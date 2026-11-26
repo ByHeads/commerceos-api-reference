@@ -40,7 +40,7 @@ So you create an integration once, and then wallets.
 
 ## Wallet Anatomy
 
-A read answers `identifiers`, `walletId`, `code`, `maskedCode`, `status`, `isIssued`, `provider` and `balance`. The other members come with `~with(…)` or `~withAll`.
+The answer to the issue request holds `identifiers`, `walletId`, `code`, `maskedCode`, `status`, `isIssued`, `provider` and `balance`. The other members come with `~with(…)` or `~withAll`.
 
 | Member | Type | Written by you? | What it holds |
 |---|---|---|---|
@@ -48,7 +48,7 @@ A read answers `identifiers`, `walletId`, `code`, `maskedCode`, `status`, `isIss
 | `identifiers.walletId`, `walletId` | string | no | The serial number of the card at its provider: `10000001`, `10000002`, … Unique within one provider only |
 | `code` | string | no | The whole code the customer presents, prefix included: `GFT-3GGL-L2DV-V8D8`. It is in the answer to the issue request; store it from there |
 | `maskedCode` | string | no | The code with all but the last four characters starred: `***-****-****-V8D8`. For display and receipts |
-| `status` | string | no | `active` after issue. The others are `redeemed`, `expired`, `cancelled` and `closed` |
+| `status` | string | no | `active` after issue. Later `redeemed`, `expired`, `cancelled` or `closed` |
 | `isIssued` | boolean | no | `true` for every wallet made by `wallets/issue` |
 | `provider` | wallet provider | no | The card type. Reads only when the credential also has `integrations:read` (see [Before You Start](#before-you-start)) |
 | `balance.available` | decimal string | no | What is left: `"500"`. Trailing zeros are not kept: `"500.00"` in, `"500"` out |
@@ -106,8 +106,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/native-wallet-in
   }'
 ```
 
+The answer is `201`:
+
 ```json
-201
 {
   "@type": "native wallet integration",
   "identifiers": {
@@ -135,7 +136,7 @@ The card type exists and is `Inactive`. It has no provider yet.
 | `currencyCode` | send it | The currency of every card of this type |
 | `validityDays` | no | Days from issue to expiry. Left out: the cards never expire |
 | `maxCardValue` | no | The largest amount of one card. Left out: no limit |
-| `providerCodePrefix` | no | The three-character prefix of the codes. Left out: CommerceOS picks one |
+| `providerCodePrefix` | no | The prefix of the codes. Send three characters from A to Z and 2 to 9, without I and O, that no other card type has. Left out: CommerceOS picks one |
 | `codeNumeric` | no | `true` for digit-only codes |
 | `codeBodyLength` | no | Length of the code after the prefix. Default 12, or 16 with `codeNumeric`. With `codeNumeric` it is at least 12 |
 | `pinThreshold` | no | Leave it out for cards issued through the API: the answer to the issue request carries no PIN, and the till asks for one |
@@ -151,8 +152,9 @@ curl -X PATCH -u ":banana" \
   -d '{"install": true}'
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "native wallet integration",
   "identifiers": {
@@ -184,8 +186,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configuratio
   }'
 ```
 
+The answer is `201`:
+
 ```json
-201
 {
   "@type": "EPI configuration",
   "identifiers": {
@@ -221,8 +224,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/wallet-providers/providerId=com.heads.gift-card~withAll"
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "wallet provider",
   "identifiers": {
@@ -245,7 +249,7 @@ curl -X GET -u ":banana" \
 }
 ```
 
-Three members matter here. `providerId` is what you name the card type by when you issue. `name` is what the cashier sees. `codePrefix` is the prefix of every code of this type; it is fixed once set. Before step 1c the same read answers `200` with `null`.
+Three members matter here. `providerId` is what you name the card type by when you issue. `name` is what the cashier sees. `codePrefix` is the prefix of every code of this type; it is fixed once set. Check that it is the prefix you asked for before you issue the first card. Before step 1c the same read answers `200` with `null`.
 
 Your card type has the provider id `com.heads.gift-card` and the prefix `GFT`.
 
@@ -261,8 +265,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
   -d '{"allowedPaymentMethods": {"add": [{"identifiers": {"methodId": "com.heads.gift-card"}}]}}'
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "POS profile",
   "identifiers": { "@type": "POS profile identifiers", "key": "d059130fa255739554cb10fa2ac59a19", "posProfileId": "default" },
@@ -293,8 +298,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
   }'
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "wallet",
   "identifiers": {
@@ -358,8 +364,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/wallets/c2643848b24bafb02395f46c2e176fdb~just(walletId,recipientName,recipientEmail,initialAmount,validThru)"
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "wallet",
   "walletId": "10000002",
@@ -387,8 +394,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
   ]'
 ```
 
+The answer is `200`:
+
 ```json
-200
 [
   { "@type": "wallet", "identifiers": { "key": "d7845c2573add2565ec7844cd5f90a47", "walletId": "10000004" }, "walletId": "10000004", "code": "GFT-RPFX-589V-8BE5", "maskedCode": "***-****-****-8BE5", "status": "active", "…": "…" },
   { "@type": "wallet", "identifiers": { "key": "…", "walletId": "10000005" }, "walletId": "10000005", "…": "…" }
@@ -422,9 +430,11 @@ The cashier takes the card in one of two ways. The labels below are the till's E
 
 **A. Scan the code at the basket.** With goods in the cart, the cashier scans a barcode of the whole code.
 
-1. The till recognises the code by its prefix and opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
+1. The till recognises the code by its prefix. When the card holds more than what is owed, it opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
 2. "Use cart amount" puts the card on the cart as a payment line for what is owed.
 3. The cashier finishes the sale. The card's balance goes down at that moment: a card of 100 reads `"80"` after a sale of 20.
+
+A card that holds as much as what is owed, or less, goes onto the cart with its whole balance, without the dialog.
 
 **B. Choose the card type in the payment dialog and type the code.**
 
@@ -432,7 +442,7 @@ The cashier takes the card in one of two ways. The labels below are the till's E
 2. The dialog shows the field "Scan or enter gift card code", with the card type's prefix above it (`Gift Card · GFT`).
 3. The cashier types the code and presses "Pay". The card pays what is owed and the sale is finished: a card of 500 reads `"480"` after a sale of 20.
 
-The field takes the whole code (`GFT-3GGL-L2DV-V8D8`) and the body alone without dashes (`YFKXFBV7KSHK` for the card `GFT-YFKX-FBV7-KSHK`). So the customer may read out the code with or without the prefix and the dashes.
+The field takes the whole code (`GFT-3GGL-L2DV-V8D8`) and the body alone without dashes (`YFKXFBV7KSHK` for the card `GFT-YFKX-FBV7-KSHK`).
 
 **A card that holds less than what is owed** pays what it has, and the cashier takes the rest another way. With a card of 15 and a sale of 20, in way B:
 
@@ -457,8 +467,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/wallets/fc381395c6c70a4619c676b66f00d1d7~just(walletId,maskedCode,status,balance)"
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "wallet",
   "walletId": "10000001",
@@ -480,8 +491,9 @@ Only the balance:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/wallets/fc381395c6c70a4619c676b66f00d1d7/balance"
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "wallet balance",
   "available": "480",
@@ -502,8 +514,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/wallets~where(code=GFT-3GGL-L2DV-V8D8)~just(identifiers,status,balance)"
 ```
 
+The answer is `200`:
+
 ```json
-200
 [
   {
     "@type": "wallet",
@@ -535,8 +548,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/wallets~where(provider/providerId=com.heads.gift-card)~just(walletId,maskedCode,status,balance)"
 ```
 
+The answer is `200`:
+
 ```json
-200
 [
   {
     "@type": "wallet",
@@ -566,8 +580,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/wallets/c14d35557d6229dcaa335af0d5538f5a~just(walletId,status,balance)"
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "wallet",
   "walletId": "10000009",
@@ -585,8 +600,9 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/receiptID=UGA00000000001~just(identifiers,totalAmount,payments~with(means))"
 ```
 
+The answer is `200`:
+
 ```json
-200
 {
   "@type": "receipt",
   "identifiers": {
@@ -659,7 +675,6 @@ Each of these is a `400` with the text below in `details`.
 | A new `codePrefix` on a wallet provider that has one | `Wallet provider codePrefix is sealed once set; cannot change from 'GFT' to 'ABC'.` |
 
 ```json
-400
 {
   "@type": "bad request",
   "error": "The request was invalid and could not be processed.",

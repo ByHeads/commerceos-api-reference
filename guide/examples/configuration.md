@@ -796,7 +796,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-integration
   -d '{"install": true}'
 
 # 4) Create EPI configuration for a specific node
-# NOTE: Both integration and node setters require database keys.
+# NOTE: integration and node are named by key here. Any other identifier of each works as well.
 # First, get the integration key:
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/epi-integrations/name=Mock/identifiers/key"
 # Then, get the node (agent) key:
