@@ -1151,7 +1151,7 @@ PATCH /v1/trade-orders/{identifier}/actions
 | `fulfillReturn` | Return ref object | Fulfills a previously-committed return (ReturnCommitted → ReturnFulfilled; restocks if `restock=true` at commit); credits the returned units' money on their payments |
 | `cancelReturn` | Return ref object | Cancels a previously-committed return (ReturnCommitted → ReturnCancelled; the line cannot be returned again) |
 | `createPayment` | Payment object | Records a payment against the order; `amount` defaults to what is still owed |
-| `createWalletPayment` | Wallet payment object | Creates a payment using a wallet (gift card, store credit, voucher) |
+| `createWalletPayment` | Wallet payment object | Creates a payment using a wallet (gift card, store credit, voucher). See [Gift Cards & Vouchers](../../guide/examples/wallets.md) for how a wallet is created. |
 | `reversePayment` | Reversal object | Refunds part of a payment recorded on the order, referenced to that payment, for units released without a credit |
 | `changeDeliveryAddress` | Address object | Updates delivery address |
 | `changeInvoiceAddress` | Address object | Updates invoice address |

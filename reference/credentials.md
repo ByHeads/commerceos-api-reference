@@ -270,7 +270,7 @@ Every `:write` scope has a `:read` twin that exposes the same collections read-o
 | `periods:write` | `periods:read` | |
 | `labels:write` | `labels:read` | |
 | `media:write` | `media:read` | |
-| `wallet:write` | `wallet:read` | |
+| `wallet:write` | `wallet:read` | see [Gift Cards & Vouchers → Before You Start](../guide/examples/wallets.md#before-you-start) |
 | `links:write` | `links:read` | |
 | `enrollment:write` | `enrollment:read` | "Read access to device enrollment token metadata. Secrets are never returned." |
 | `<name>:write` | `<name>:read` | one config panel or key-value store under `/v1/context`; see [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |

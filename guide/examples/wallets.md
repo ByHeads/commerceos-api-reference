@@ -1,0 +1,695 @@
+# Gift Cards and Vouchers: Wallets With a Balance and a Code for the Till
+
+Set up a gift card type, issue cards with a balance from your own system, hand out codes that a cashier scans or types at the till, and read each card's balance afterwards.
+
+**Base URL:** `https://example.app.heads.com/api/v1`
+**API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
+
+> **See also:** [Examples Index](../examples.md) | [Point of Sale](./pos.md) | [Orders & Fulfillment](./orders.md) | [Credentials reference](../../reference/credentials.md)
+
+---
+
+## What a Wallet Is
+
+Your system decides who gets a card and for how much. CommerceOS holds the balance, and the store's tills take the card as payment. The API calls every such card a **wallet**. Three objects are involved, and you create two of them.
+
+| Object | Collection | What it is | Who creates it |
+|---|---|---|---|
+| Native wallet integration | `/v1/native-wallet-integrations` | A card type: "Gift Card", "Bonus Check". Holds the settings: currency, validity, largest amount, form of the code | You, once ([step 1](#step-1-create-the-card-type)) |
+| Wallet provider | `/v1/wallet-providers` | The card type as wallets and tills see it. Holds the provider id and the code prefix | CommerceOS, when you configure the integration |
+| Wallet | `/v1/wallets` | One card: a code, a balance, a status, an expiry | You, one request per card ([step 3](#step-3-issue-a-card)) |
+
+**The native wallet integration** is the card type. "Native" means that CommerceOS keeps the balances itself. An external wallet integration (`/v1/wallet-integrations`) forwards to another company's gift card system instead; this page is about native ones only.
+
+**The wallet provider** is made when the integration is configured, together with a payment method of the same id. The id is `com.heads.` followed by what stands after `native://` in the integration's `baseUrl`: `native://gift-card` gives `com.heads.gift-card`. The `com.heads.` part is fixed and you choose the rest. The provider and the payment method take the integration's name, and that name is what the cashier sees in the till's list of payment methods.
+
+**The wallet** is one card of that type. Issuing a card is not a sale: the amount is booked as owed to the holder, and the revenue comes when the card pays for goods.
+
+```mermaid
+flowchart LR
+    I["native wallet integration<br/>Gift Card"] -->|configure| P["wallet provider<br/>com.heads.gift-card, prefix GFT"]
+    I -->|configure| M["payment method<br/>com.heads.gift-card"]
+    P -->|issue| W["wallet<br/>GFT-3GGL-L2DV-V8D8, 500 SEK"]
+    M -->|allowed on| T["POS profile"]
+    W -->|pays at| T
+```
+
+So you create an integration once, and then wallets.
+
+---
+
+## Wallet Anatomy
+
+A read answers `identifiers`, `walletId`, `code`, `maskedCode`, `status`, `isIssued`, `provider` and `balance`. The other members come with `~with(…)` or `~withAll`.
+
+| Member | Type | Written by you? | What it holds |
+|---|---|---|---|
+| `identifiers.key` | string | no | The wallet's key. The one safe way to name a wallet in a URL |
+| `identifiers.walletId`, `walletId` | string | no | The serial number of the card at its provider: `10000001`, `10000002`, … Unique within one provider only |
+| `code` | string | no | The whole code the customer presents, prefix included: `GFT-3GGL-L2DV-V8D8`. It is in the answer to the issue request; store it from there |
+| `maskedCode` | string | no | The code with all but the last four characters starred: `***-****-****-V8D8`. For display and receipts |
+| `status` | string | no | `active` after issue. The others are `redeemed`, `expired`, `cancelled` and `closed` |
+| `isIssued` | boolean | no | `true` for every wallet made by `wallets/issue` |
+| `provider` | wallet provider | no | The card type. Reads only when the credential also has `integrations:read` (see [Before You Start](#before-you-start)) |
+| `balance.available` | decimal string | no | What is left: `"500"`. Trailing zeros are not kept: `"500.00"` in, `"500"` out |
+| `balance.currency` | string | no | The card type's `currencyCode` |
+| `balance.validThru` | date-time | no | The expiry. Absent for a card that never expires |
+| `balance.status` | string | no | The same value as `status` |
+| `initialAmount` | decimal string | no | The amount the card was issued with |
+| `validThru` | date-time | no | The same instant as `balance.validThru` |
+| `recipientName`, `recipientEmail` | string | yes | Free text stored with the card. The issue request sends nothing to the address |
+| `actions` | object | write-only | Operations on the card. Not part of this guide |
+
+### Three Ways to Name a Wallet
+
+| Name | Example | Unique | Use it for |
+|---|---|---|---|
+| `key` | `fc381395c6c70a4619c676b66f00d1d7` | everywhere | Every URL: `GET /v1/wallets/<key>` |
+| `code` | `GFT-3GGL-L2DV-V8D8` | everywhere (the prefix belongs to one provider) | Finding a card from what the customer holds: `GET /v1/wallets~where(code=<code>)`. It is a filter, not an identifier: `GET /v1/wallets/code=<code>` answers `404` |
+| `walletId` | `10000001` | within one provider | Display, and matching against a receipt's payment line together with `providerId` |
+
+Store the `key` and the `code` from the issue answer, and use the key in URLs. Every provider counts its own `walletId`s from `10000001`, so two card types each have a wallet with the same `walletId`.
+
+---
+
+## Before You Start
+
+| To do this | The credential needs |
+|---|---|
+| Create, install and configure the card type (step 1) | `integrations` |
+| Add the payment method to a POS profile (step 2) | `pos:write` together with `retail:read` (or `retail:write`). With `pos:write` alone the request answers `200` and adds nothing |
+| Issue a card (step 3), and find a card by its code (step 6) | `wallet:write` |
+| Read cards and balances by key (step 6) | `wallet:read` is enough. Under it `code` is absent from every answer and `~where(code=…)` matches nothing. It does not issue; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) |
+| See `provider` on a wallet, filter wallets by provider, and read `/v1/wallet-providers` | `integrations:read` beside the wallet scope. Without it `provider` is absent, a filter on `provider/…` matches nothing, and `/v1/wallet-providers` answers `404` |
+| Read the receipt of a sale a card paid (step 6) | A scope that reads receipts, such as `retail:read`. The wallet scopes do not: `404` |
+
+The card is booked on the node of the credential that issues it; it can be used at every store. A key whose node is the company issues for the company, and a key whose node is a store issues for that store.
+
+---
+
+## Step 1: Create the Card Type
+
+Three requests, sent once per card type: create the integration, install it, configure it. Look first at what exists: `GET /v1/native-wallet-integrations` lists the card types with `status`, `providers` and `currencyCode`.
+
+### 1a. Create the integration
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/native-wallet-integrations" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"name": "Gift Card", "com.example.integrationId": "gift-card"},
+    "baseUrl": "native://gift-card",
+    "currencyCode": "SEK",
+    "validityDays": 730,
+    "maxCardValue": 5000,
+    "providerCodePrefix": "GFT"
+  }'
+```
+
+```json
+201
+{
+  "@type": "native wallet integration",
+  "identifiers": {
+    "@type": "EPI integration identifiers",
+    "key": "ac5723e9a0604d887dc17b70cc8c5202",
+    "name": "Gift Card",
+    "com.example.integrationId": "gift-card"
+  },
+  "status": "Inactive",
+  "providers": [],
+  "currencyCode": "SEK",
+  "baseUrl": "native://gift-card",
+  "validityDays": 730,
+  "maxCardValue": 5000,
+  "providerCodePrefix": "GFT"
+}
+```
+
+The card type exists and is `Inactive`. It has no provider yet.
+
+| Member | Required | What it sets |
+|---|---|---|
+| `identifiers.name` | yes | The card type's name. The cashier sees it as the payment method. `400 Missing name` without it |
+| `baseUrl` | send it | `native://<slug>`. The slug becomes the provider id: `com.heads.<slug>`. Lower case, no spaces |
+| `currencyCode` | send it | The currency of every card of this type |
+| `validityDays` | no | Days from issue to expiry. Left out: the cards never expire |
+| `maxCardValue` | no | The largest amount of one card. Left out: no limit |
+| `providerCodePrefix` | no | The three-character prefix of the codes. Left out: CommerceOS picks one |
+| `codeNumeric` | no | `true` for digit-only codes |
+| `codeBodyLength` | no | Length of the code after the prefix. Default 12, or 16 with `codeNumeric`. With `codeNumeric` it is at least 12 |
+| `pinThreshold` | no | Leave it out for cards issued through the API: the answer to the issue request carries no PIN, and the till asks for one |
+
+Send `baseUrl` yourself: the provider id is made from it and cannot be chosen later.
+
+### 1b. Install it
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/native-wallet-integrations/com.example.integrationId=gift-card" \
+  -H "Content-Type: application/json" \
+  -d '{"install": true}'
+```
+
+```json
+200
+{
+  "@type": "native wallet integration",
+  "identifiers": {
+    "@type": "EPI integration identifiers",
+    "key": "ac5723e9a0604d887dc17b70cc8c5202",
+    "name": "Gift Card",
+    "com.example.integrationId": "gift-card"
+  },
+  "status": "Active",
+  "providers": [],
+  "currencyCode": "SEK"
+}
+```
+
+The card type is `Active`. `providers` is still empty.
+
+### 1c. Configure it for the company
+
+This request makes the wallet provider and the payment method. `node` is the company, or the organisation node the card type belongs to. Both `integration` and `node` can be named by any identifier.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.configId": "gift-card-config"},
+    "integration": {"identifiers": {"com.example.integrationId": "gift-card"}},
+    "node": {"identifiers": {"com.example.companyId": "C-1"}},
+    "configure": true
+  }'
+```
+
+```json
+201
+{
+  "@type": "EPI configuration",
+  "identifiers": {
+    "@type": "EPI configuration identifiers",
+    "key": "07d9fa284e226da6d5d0a78bed979589",
+    "contextConfigId": "HZZl",
+    "com.example.configId": "gift-card-config"
+  },
+  "integration": {
+    "@type": "native wallet integration",
+    "identifiers": { "key": "ac5723e9a0604d887dc17b70cc8c5202", "name": "Gift Card", "com.example.integrationId": "gift-card" },
+    "status": "Active",
+    "providers": [
+      {
+        "@type": "wallet provider",
+        "identifiers": { "key": "56961453415866638a0db6a10392b15e", "providerId": "com.heads.gift-card" },
+        "providerId": "com.heads.gift-card"
+      }
+    ],
+    "currencyCode": "SEK"
+  },
+  "node": { "@type": "company", "identifiers": { "key": "521f154f1d1dcd887d1c2866f575e792", "com.example.companyId": "C-1" }, "name": "Shade AB" },
+  "…": "…"
+}
+```
+
+`providers` holds the wallet provider `com.heads.gift-card`. A native integration needs no user, no OAuth2 client and no `configuration` body, unlike a [payment integration](./payment-epi.md).
+
+### Check the result
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-providers/providerId=com.heads.gift-card~withAll"
+```
+
+```json
+200
+{
+  "@type": "wallet provider",
+  "identifiers": {
+    "@type": "wallet provider identifiers",
+    "key": "56961453415866638a0db6a10392b15e",
+    "providerId": "com.heads.gift-card"
+  },
+  "providerId": "com.heads.gift-card",
+  "name": "Gift Card",
+  "requiresPin": false,
+  "supportsTwoPhaseCapture": false,
+  "supportsIssue": true,
+  "supportsActivate": true,
+  "supportsAddFunds": false,
+  "supportsEmailDelivery": true,
+  "supportsIncoming": true,
+  "supportsOutgoing": true,
+  "supportsReversal": true,
+  "codePrefix": "GFT"
+}
+```
+
+Three members matter here. `providerId` is what you name the card type by when you issue. `name` is what the cashier sees. `codePrefix` is the prefix of every code of this type; it is fixed once set. Before step 1c the same read answers `200` with `null`.
+
+Your card type has the provider id `com.heads.gift-card` and the prefix `GFT`.
+
+---
+
+## Step 2: Let the Tills Take It
+
+A till offers a payment method only when the method is in `allowedPaymentMethods` of the till's POS profile: the payment methods the tills of this profile offer. The payment method of a card type is in no profile until you add it.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=default" \
+  -H "Content-Type: application/json" \
+  -d '{"allowedPaymentMethods": {"add": [{"identifiers": {"methodId": "com.heads.gift-card"}}]}}'
+```
+
+```json
+200
+{
+  "@type": "POS profile",
+  "identifiers": { "@type": "POS profile identifiers", "key": "d059130fa255739554cb10fa2ac59a19", "posProfileId": "default" },
+  "name": "Default",
+  "allowedPaymentMethods": [
+    "…the methods the profile had…",
+    { "@type": "payment method", "identifiers": { "key": "0ca7ce27de529c467ae3b2aea0312463", "methodId": "com.heads.gift-card" }, "name": "Gift Card" }
+  ]
+}
+```
+
+[`add`](../../reference/resource-patterns.md#array-write-operations) keeps the methods the profile has and puts the card type's method last. Send the request for every profile whose tills are to take the card; `GET /v1/pos-profiles~just(identifiers,name)` lists them.
+
+The tills of the default profile list Gift Card as a payment method.
+
+---
+
+## Step 3: Issue a Card
+
+Cards are made by `wallets/issue` only.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider": {"identifiers": {"providerId": "com.heads.gift-card"}},
+    "amount": "500.00"
+  }'
+```
+
+```json
+200
+{
+  "@type": "wallet",
+  "identifiers": {
+    "@type": "wallet identifiers",
+    "key": "fc381395c6c70a4619c676b66f00d1d7",
+    "walletId": "10000001"
+  },
+  "walletId": "10000001",
+  "code": "GFT-3GGL-L2DV-V8D8",
+  "maskedCode": "***-****-****-V8D8",
+  "status": "active",
+  "isIssued": true,
+  "provider": {
+    "@type": "wallet provider",
+    "identifiers": {
+      "@type": "wallet provider identifiers",
+      "key": "56961453415866638a0db6a10392b15e",
+      "providerId": "com.heads.gift-card"
+    },
+    "providerId": "com.heads.gift-card"
+  },
+  "balance": {
+    "@type": "wallet balance",
+    "available": "500",
+    "currency": "SEK",
+    "validThru": "2028-11-25T10:39:41.318Z",
+    "status": "active"
+  }
+}
+```
+
+The card exists with 500 SEK and expires 730 days after issue. Store `key` and `code` from this answer. The request is not idempotent: sent twice, it makes two cards, and it has no member by which a second send could be recognised.
+
+| Member | Required | What it does |
+|---|---|---|
+| `provider.identifiers.providerId` | yes | The card type. Only `providerId` names it here; the provider's `key` in its place is refused |
+| `amount` | yes | The balance to start with, as a decimal string or a number (`"500.00"`, `125.5`). Above zero and at most the card type's `maxCardValue` |
+| `recipientName`, `recipientEmail` | no | Stored on the card; read back with `~with(recipientName,recipientEmail)`. No message is sent |
+| `reason` | no | A word stored with the issue: `sale` (the default), `store_credit` or `promotion` |
+
+The card type decides the code, the currency and the expiry: `code`, `currency` and `validThru` in an issue request are ignored.
+
+With a recipient and a reason:
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider": {"identifiers": {"providerId": "com.heads.gift-card"}},
+    "amount": "250.00",
+    "recipientName": "Alex Example",
+    "recipientEmail": "alex@example.com",
+    "reason": "promotion"
+  }'
+```
+
+The answer has the same members as above, with `walletId` `10000002`, `code` `GFT-YFKX-FBV7-KSHK` and `available` `"250"`. Read the stored members back by key:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/c2643848b24bafb02395f46c2e176fdb~just(walletId,recipientName,recipientEmail,initialAmount,validThru)"
+```
+
+```json
+200
+{
+  "@type": "wallet",
+  "walletId": "10000002",
+  "recipientName": "Alex Example",
+  "recipientEmail": "alex@example.com",
+  "initialAmount": "250",
+  "validThru": "2028-11-25T10:39:41.403Z"
+}
+```
+
+You hold a key and a code, and the card has 500 SEK.
+
+---
+
+## Issuing Many Cards
+
+An array of issue arguments makes one card per element and answers an array in the same order.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"provider": {"identifiers": {"providerId": "com.heads.gift-card"}}, "amount": "100"},
+    {"provider": {"identifiers": {"providerId": "com.heads.gift-card"}}, "amount": "100"}
+  ]'
+```
+
+```json
+200
+[
+  { "@type": "wallet", "identifiers": { "key": "d7845c2573add2565ec7844cd5f90a47", "walletId": "10000004" }, "walletId": "10000004", "code": "GFT-RPFX-589V-8BE5", "maskedCode": "***-****-****-8BE5", "status": "active", "…": "…" },
+  { "@type": "wallet", "identifiers": { "key": "…", "walletId": "10000005" }, "walletId": "10000005", "…": "…" }
+]
+```
+
+Each element of the answer is a whole wallet, as in step 3. Store the `key` and the `code` of each.
+
+---
+
+## Step 4: Hand the Code to the Customer
+
+The customer needs the whole `code`, prefix and dashes included, as text or as a barcode of exactly that text. For a barcode that you print or show on a phone, use Code 128 of the whole code.
+
+A code is the card type's prefix, a dash and a body. The prefix is three characters (A to Z and 2 to 9, without I and O). Because of the prefix a till knows from the code alone which card type it is, and no code of one type can be taken for another's.
+
+| Card type setting | Body | Example |
+|---|---|---|
+| Default | 12 characters in three groups of four | `GFT-3GGL-L2DV-V8D8` |
+| `codeNumeric: true` | Digits only, no dashes, 16 by default | `X7W-5822657229637084` |
+
+Numeric codes suit tills and web forms with a numeric keypad. `codeBodyLength` on the card type sets the length of the body.
+
+Use `maskedCode` wherever a third party might see the text: an order confirmation to the buyer when the card goes to someone else, logs, support tools.
+
+---
+
+## Step 5: At the Till
+
+The cashier takes the card in one of two ways. The labels below are the till's English texts; the till shows them in its own language.
+
+**A. Scan the code at the basket.** With goods in the cart, the cashier scans a barcode of the whole code.
+
+1. The till recognises the code by its prefix and opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
+2. "Use cart amount" puts the card on the cart as a payment line for what is owed.
+3. The cashier finishes the sale. The card's balance goes down at that moment: a card of 100 reads `"80"` after a sale of 20.
+
+**B. Choose the card type in the payment dialog and type the code.**
+
+1. The cashier opens the payment dialog and picks the card type by its name, "Gift Card", in the list of payment methods.
+2. The dialog shows the field "Scan or enter gift card code", with the card type's prefix above it (`Gift Card · GFT`).
+3. The cashier types the code and presses "Pay". The card pays what is owed and the sale is finished: a card of 500 reads `"480"` after a sale of 20.
+
+The field takes the whole code (`GFT-3GGL-L2DV-V8D8`) and the body alone without dashes (`YFKXFBV7KSHK` for the card `GFT-YFKX-FBV7-KSHK`). So the customer may read out the code with or without the prefix and the dashes.
+
+**A card that holds less than what is owed** pays what it has, and the cashier takes the rest another way. With a card of 15 and a sale of 20, in way B:
+
+1. The first "Pay" takes nothing: the dialog shows "Available Balance: 15 kr" and sets the amount to 15.
+2. The second "Pay" takes 15 from the card. The cart shows the payment and 5 left to pay.
+3. The cashier takes the rest with another payment method. The receipt has two payments.
+
+After that sale the card reads `"status": "redeemed"` and `"available": "0"`. **A card that holds more than what is owed** keeps the rest: 500, then 480, and it stays `active`.
+
+The cashier scanned or typed the code and the card paid.
+
+---
+
+## Step 6: Follow the Balance
+
+The balances below are the ones after the sales of step 5.
+
+### By key
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fc381395c6c70a4619c676b66f00d1d7~just(walletId,maskedCode,status,balance)"
+```
+
+```json
+200
+{
+  "@type": "wallet",
+  "walletId": "10000001",
+  "maskedCode": "***-****-****-V8D8",
+  "status": "active",
+  "balance": {
+    "@type": "wallet balance",
+    "available": "480",
+    "currency": "SEK",
+    "validThru": "2028-11-25T10:39:41.318Z",
+    "status": "active"
+  }
+}
+```
+
+Only the balance:
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/wallets/fc381395c6c70a4619c676b66f00d1d7/balance"
+```
+
+```json
+200
+{
+  "@type": "wallet balance",
+  "available": "480",
+  "currency": "SEK",
+  "validThru": "2028-11-25T10:39:41.318Z",
+  "status": "active"
+}
+```
+
+Before the sale of 20 the same request answers `"available": "500"`.
+
+### By code
+
+For a code the customer reads out. The request needs `wallet:write` and answers an array, `[]` when no card has the code.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets~where(code=GFT-3GGL-L2DV-V8D8)~just(identifiers,status,balance)"
+```
+
+```json
+200
+[
+  {
+    "@type": "wallet",
+    "identifiers": {
+      "@type": "wallet identifiers",
+      "key": "fc381395c6c70a4619c676b66f00d1d7",
+      "walletId": "10000001"
+    },
+    "status": "active",
+    "balance": {
+      "@type": "wallet balance",
+      "available": "480",
+      "currency": "SEK",
+      "validThru": "2028-11-25T10:39:41.318Z",
+      "status": "active"
+    }
+  }
+]
+```
+
+Send the whole stored code, prefix and dashes included, in upper case. The body alone, the code without dashes and the code in lower case each match nothing; the shorter forms of step 5 are the till's own.
+
+### Every card of one type
+
+The request needs `integrations:read` beside the wallet scope. The answer below is from before the sales.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets~where(provider/providerId=com.heads.gift-card)~just(walletId,maskedCode,status,balance)"
+```
+
+```json
+200
+[
+  {
+    "@type": "wallet",
+    "walletId": "10000001",
+    "maskedCode": "***-****-****-V8D8",
+    "status": "active",
+    "balance": { "@type": "wallet balance", "available": "500", "currency": "SEK", "validThru": "2028-11-25T10:39:41.318Z", "status": "active" }
+  },
+  {
+    "@type": "wallet",
+    "walletId": "10000002",
+    "maskedCode": "***-****-****-KSHK",
+    "status": "active",
+    "balance": { "@type": "wallet balance", "available": "250", "currency": "SEK", "validThru": "2028-11-25T10:39:41.403Z", "status": "active" }
+  }
+]
+```
+
+To count instead, `GET /v1/wallets~where(status=active)~count` answers a number.
+
+### An emptied card
+
+The card of step 5 that paid 15 out of 15:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/c14d35557d6229dcaa335af0d5538f5a~just(walletId,status,balance)"
+```
+
+```json
+200
+{
+  "@type": "wallet",
+  "walletId": "10000009",
+  "status": "redeemed",
+  "balance": { "@type": "wallet balance", "available": "0", "currency": "SEK", "validThru": "2028-11-25T10:48:33.353Z", "status": "redeemed" }
+}
+```
+
+### The receipt of the sale
+
+A payment made with a card is a payment line on the receipt whose `method` is the card type's method id. Its `means` names the card and is asked for with `~with(means)`. The request needs a scope that reads receipts, such as `retail:read`.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/receipts/receiptID=UGA00000000001~just(identifiers,totalAmount,payments~with(means))"
+```
+
+```json
+200
+{
+  "@type": "receipt",
+  "identifiers": {
+    "@type": "receipt identifiers",
+    "key": "d4b1fd5668a69d9c1ae31f9bef0c9e17",
+    "receiptID": "UGA00000000001"
+  },
+  "totalAmount": "20",
+  "payments": [
+    {
+      "@type": "payment",
+      "identifiers": {
+        "@type": "payment identifiers",
+        "key": "34de2cd99520e31ebddb0c3d9a86f7a4",
+        "transactionId": "af05c583-3c01-4f31-8d99-10c0f02e7d63"
+      },
+      "paymentType": "PAYMENT",
+      "method": "com.heads.gift-card",
+      "amount": "20",
+      "currencyCode": "SEK",
+      "means": {
+        "@type": "wallet payment means",
+        "identifiers": {
+          "@type": "common identifiers",
+          "key": "e4e13bf09a40130e6c1c5b7f10070a1d"
+        },
+        "title": "Gift Card **** V8D8",
+        "walletId": "10000001",
+        "providerId": "com.heads.gift-card",
+        "provider": "Gift Card",
+        "maskedCode": "***-****-****-V8D8",
+        "validThru": "2028-11-25T10:39:41.318Z"
+      }
+    }
+  ]
+}
+```
+
+| Member of `means` | What it holds |
+|---|---|
+| `walletId` | The card's serial number at its provider. Together with `providerId` it identifies the card |
+| `providerId` | The card type's provider id |
+| `provider` | The card type's name |
+| `maskedCode` | The masked code. Safe to show |
+
+A sale that a card and another method pay together has two payment lines: the card's, with its `means`, and the other method's.
+
+From a receipt's payment line to the wallet, filter by provider and then by `walletId`. The request needs `integrations:read` beside the wallet scope and answers an array with the one wallet:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets~where(provider/providerId=com.heads.gift-card)~where(walletId=10000001)"
+```
+
+You can read what is left, by key or by code.
+
+---
+
+## When a Request Is Refused
+
+Each of these is a `400` with the text below in `details`.
+
+| Request | `details` |
+|---|---|
+| `wallets/issue` without `amount` | `amount is required for wallet issuance` |
+| `wallets/issue` without `provider`, or with the provider named by anything but `providerId` | `A valid provider is required for wallet issuance` |
+| `wallets/issue` with a `providerId` no provider has | `No wallet provider found with id 'com.example.nothing'` |
+| `native-wallet-integrations` without `identifiers.name` | `Missing name` |
+| `native-wallet-integrations` with `codeNumeric` and a `codeBodyLength` below 12 | `codeBodyLength must be a whole number from 12 to 32` |
+| A new `codePrefix` on a wallet provider that has one | `Wallet provider codePrefix is sealed once set; cannot change from 'GFT' to 'ABC'.` |
+
+```json
+400
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "No wallet provider found with id 'com.example.nothing'"
+}
+```
+
+---
+
+## Common Pitfalls
+
+1. **The till does not offer the card type.** A card type's payment method is in no POS profile until you add it ([step 2](#step-2-let-the-tills-take-it)).
+2. **A card type made after a POS profile is not in that profile.** Repeat step 2 for every profile, and for every card type you add later.
+3. **Name a wallet by its `key` in URLs.** `walletId` is counted per card type, so two card types each have a wallet `10000001`.
+4. **`code` is a filter, not an identifier in the path.** Use `~where(code=…)`.
+5. **Issue requests are not idempotent.** Two sends are two cards.
+6. **Finding a card by its code needs `wallet:write`.** Under `wallet:read` the filter matches nothing and no answer has a `code`.
+7. **`provider` on a wallet, a filter by provider and `/v1/wallet-providers` need `integrations:read`.**
+8. **`currency`, `validThru` and `code` in an issue request are ignored.** The card type decides them.
+9. **Leave `pinThreshold` out** of a card type whose cards you issue through the API.
+10. **Adding the payment method to a profile needs `pos:write` together with `retail:read`.**
+11. **An emptied card reads `status` `redeemed` with `available` `"0"`.** A card with money left stays `active`.
+
+---
+
+## See Also
+
+- [Point of Sale](./pos.md#pos-profiles) — POS profiles and terminals.
+- [Working with Orders → Available Actions](../../reference/working-with/orders.md#available-actions) — `createWalletPayment`, paying an order through the API with a card.
+- [Configuration → Installation Flow](./configuration.md#installation-flow) — the same install and configure requests for a payment integration.
+- [Credentials](../../reference/credentials.md) — the scope table.
+- [Resource Patterns → Array Write Operations](../../reference/resource-patterns.md#array-write-operations) — `add` and the other array operations.
+- [Common Gotchas → 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) — a write under a read-only scope.

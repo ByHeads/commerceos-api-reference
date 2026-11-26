@@ -20,6 +20,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | [Labels](./examples/labels.md) | Labels across all entity types | Type restrictions, filtering, integration patterns |
 | [Discount Rules](./examples/discount-rules.md) | Discount rules, manual discounts, trade restrictions | Promotions, bundles, volume tiers |
 | [Discount Coupons](./examples/discount-coupons.md) | Coupon codes that activate discount rules | Literal codes, regex patterns, redemption caps, stackable |
+| [Gift Cards & Vouchers](./examples/wallets.md) | Wallets: issue a card with a balance, hand out its code, take it at the till | Native wallet integration, `wallets/issue`, POS profile, balance |
 | [Surcharge Rules](./examples/surcharge-rules.md) | Surcharge rules, surcharge reasons, pant (deposits) | Bottle deposits, environmental fees, tariffs |
 | [Receipt Discounts & Surcharges](./examples/receipt-discounts-surcharges.md) | Extracting discount/surcharge data from receipts | Field expansion, per-rule breakdown, ERP integration |
 | [Product Packages](./examples/product-packages.md) | Package classes, product packages, supply relations | Cartons, pallets, product vs size, package discount rules |

@@ -71,6 +71,7 @@ commerceos-api-reference/
 │   │   ├── advanced.md           # Advanced usage patterns
 │   │   ├── discount-rules.md     # Discount rule examples
 │   │   ├── discount-coupons.md   # Coupon codes that activate discount rules
+│   │   ├── wallets.md            # Gift cards and vouchers: issue with a balance, codes for the till
 │   │   ├── surcharge-rules.md    # Surcharge rule configuration
 │   │   ├── receipt-discounts-surcharges.md # Discounts and surcharges on receipts
 │   │   ├── product-packages.md   # Packages, package classes and product sets

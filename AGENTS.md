@@ -50,7 +50,8 @@ commerceos-api-reference/
 │   │   ├── stock-inventory-guide.md   # End-to-end stock walkthrough
 │   │   ├── surcharge-rules.md    # Surcharge rule configuration
 │   │   ├── units-of-measure.md   # Units, divisibility and conversion
-│   │   └── users.md              # User and permission examples
+│   │   ├── users.md              # User and permission examples
+│   │   └── wallets.md            # Gift cards and vouchers: issue with a balance, codes for the till
 │   ├── advanced-queries.md       # 300 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
 │   └── creating-skills.md        # How to create Claude skills
