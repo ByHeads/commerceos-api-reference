@@ -46,7 +46,7 @@ The answer to the issue request holds `identifiers`, `walletId`, `code`, `masked
 |---|---|---|---|
 | `identifiers.key` | string | no | The wallet's key. The one safe way to name a wallet in a URL |
 | `identifiers.walletId`, `walletId` | string | no | The serial number of the card at its provider: `10000001`, `10000002`, … Unique within one provider only |
-| `code` | string | no | The whole code the customer presents, prefix included: `GFT-3GGL-L2DV-V8D8`. It is in the answer to the issue request; store it from there |
+| `code` | string | no | The whole code the customer presents, prefix included: `GFT-3GGL-L2DV-V8D8`. It is in the answer to the issue request; store it from there. A card issued under a number of your own has that number, without a prefix: `224548634817671001` |
 | `maskedCode` | string | no | The code with all but the last four characters starred: `***-****-****-V8D8`. For display and receipts |
 | `status` | string | no | `active` after issue. Later `redeemed`, `expired`, `cancelled` or `closed` |
 | `isIssued` | boolean | no | `true` for every wallet made by `wallets/issue` |
@@ -65,7 +65,7 @@ The answer to the issue request holds `identifiers`, `walletId`, `code`, `masked
 | Name | Example | Unique | Use it for |
 |---|---|---|---|
 | `key` | `fc381395c6c70a4619c676b66f00d1d7` | everywhere | Every URL: `GET /v1/wallets/<key>` |
-| `code` | `GFT-3GGL-L2DV-V8D8` | everywhere (the prefix belongs to one provider) | Finding a card from what the customer holds: `GET /v1/wallets~where(code=<code>)`. It is a filter, not an identifier: `GET /v1/wallets/code=<code>` answers `404` |
+| `code` | `GFT-3GGL-L2DV-V8D8` | everywhere: no two cards have the same code | Finding a card from what the customer holds: `GET /v1/wallets~where(code=<code>)`. It is a filter, not an identifier: `GET /v1/wallets/code=<code>` answers `404`. For a card issued under a number of your own, use the key |
 | `walletId` | `10000001` | within one provider | Display, and matching against a receipt's payment line together with `providerId` |
 
 Store the `key` and the `code` from the issue answer, and use the key in URLs. Every provider counts its own `walletId`s from `10000001`, so two card types each have a wallet with the same `walletId`.
@@ -77,6 +77,7 @@ Store the `key` and the `code` from the issue answer, and use the key in URLs. E
 | To do this | The credential needs |
 |---|---|
 | Create, install and configure the card type (step 1) | `integrations` |
+| Tell a card type which numbers are cards (`barcodePattern` on its wallet provider) | `integrations`. With `integrations:read` alone the request answers `200` and stores nothing; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) |
 | Add the payment method to a POS profile (step 2) | `pos:write` together with `retail:read` (or `retail:write`). With `pos:write` alone the request answers `200` and adds nothing |
 | Issue a card (step 3), and find a card by its code (step 6) | `wallet:write` |
 | Read cards and balances by key (step 6) | `wallet:read` is enough. Under it `code` is absent from every answer and `~where(code=…)` matches nothing. It does not issue; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) |
@@ -332,16 +333,18 @@ The answer is `200`:
 }
 ```
 
-The card exists with 500 SEK and expires 730 days after issue. Store `key` and `code` from this answer. The request is not idempotent: sent twice, it makes two cards, and it has no member by which a second send could be recognised.
+The card exists with 500 SEK and expires 730 days after issue. Store `key` and `code` from this answer. The request is not idempotent: sent twice, it makes two cards. A request that names a `code` is the exception, on a release that reads the member: the second send answers `400` and makes nothing ([Cards the Customers Already Hold](#cards-the-customers-already-hold)).
 
 | Member | Required | What it does |
 |---|---|---|
 | `provider.identifiers.providerId` | yes | The card type. Only `providerId` names it here; the provider's `key` in its place is refused |
 | `amount` | yes | The balance to start with, as a decimal string or a number (`"500.00"`, `125.5`). Above zero and at most the card type's `maxCardValue` |
+| `code` | no | The number the card is issued under, as a string. Only on a release that reads it, and for a card type whose `barcodePattern` accepts it: [Cards the Customers Already Hold](#cards-the-customers-already-hold). Left out: the card type makes the code |
+| `validThru` | no | The instant the card expires, later than now. Read by the same releases as `code`. Left out: the card type's `validityDays` decides |
 | `recipientName`, `recipientEmail` | no | Stored on the card; read back with `~with(recipientName,recipientEmail)`. No message is sent |
 | `reason` | no | A word stored with the issue: `sale` (the default), `store_credit` or `promotion` |
 
-The card type decides the code, the currency and the expiry: `code`, `currency` and `validThru` in an issue request are ignored.
+The card type decides the currency: `currency` in an issue request is ignored. It also makes the code and sets the expiry, unless the request names them on a release that reads them ([Cards the Customers Already Hold](#cards-the-customers-already-hold)).
 
 With a recipient and a reason:
 
@@ -411,7 +414,7 @@ Each element of the answer is a whole wallet, as in step 3. Store the `key` and 
 
 The customer needs the whole `code`, prefix and dashes included, as text or as a barcode of exactly that text. For a barcode that you print or show on a phone, use Code 128 of the whole code.
 
-A code is the card type's prefix, a dash and a body. The prefix is three characters (A to Z and 2 to 9, without I and O). Because of the prefix a till knows from the code alone which card type it is, and no code of one type can be taken for another's.
+A code that the card type makes is its prefix, a dash and a body. The prefix is three characters (A to Z and 2 to 9, without I and O). Because of the prefix a till knows from the code alone which card type it is, and no code of one type can be taken for another's.
 
 | Card type setting | Body | Example |
 |---|---|---|
@@ -507,7 +510,7 @@ Before the sale of 20 the same request answers `"available": "500"`.
 
 ### By code
 
-For a code the customer reads out. The request needs `wallet:write` and answers an array, `[]` when no card has the code.
+For a code that the card type made, read out by the customer. A card issued under a number of your own is read by its key ([After the Move](#after-the-move)). The request needs `wallet:write` and answers an array, `[]` when no card has the code.
 
 ```bash
 curl -X GET -u ":banana" \
@@ -661,6 +664,260 @@ You can read what is left, by key or by code.
 
 ---
 
+## Cards the Customers Already Hold
+
+This section is for a move from another gift card system, and for cards that were printed with their numbers before they are issued. The customers hold those cards, so each card is issued under the number printed on it. The request is the one of [step 3](#step-3-issue-a-card) with two more members: `code` names the number, and `validThru` names the expiry when the card has one of its own.
+
+> **Availability:** release 26.2.4.1 and later. An older release ignores `code`, `validThru` and `barcodePattern` and answers `200`: the card gets a code and an expiry of the card type's making. Check that the answer's `code` is the number you sent.
+
+The card type is made and allowed on the tills as in steps 1 and 2. The examples use the card type of this page, and cards with numbers of 18 digits.
+
+### Tell the Card Type Which Numbers Are Cards
+
+A card type takes a number of yours only when its wallet provider has a `barcodePattern` that accepts the number. The pattern is a regular expression. The request needs the scope `integrations`.
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-providers/providerId=com.heads.gift-card" \
+  -H "Content-Type: application/json" \
+  -d '{"barcodePattern": "^\\d{18}$"}'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet provider",
+  "identifiers": {
+    "@type": "wallet provider identifiers",
+    "key": "56961453415866638a0db6a10392b15e",
+    "providerId": "com.heads.gift-card"
+  },
+  "providerId": "com.heads.gift-card",
+  "barcodePattern": "^\\d{18}$"
+}
+```
+
+- The pattern is matched against the number in its stored form: upper case, without spaces and dashes ([How to Write the Number and the Date](#how-to-write-the-number-and-the-date)).
+- Anchor the pattern at both ends, as here, so that it accepts numbers of exactly 18 digits.
+- Check that the answer has `barcodePattern`. With `integrations:read` alone the request answers `200` and stores nothing ([gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)); under a wallet scope alone it answers `404`.
+- A pattern that is no regular expression is refused with a `400`, and the provider keeps the pattern it had.
+- `validThru` needs no pattern: a card type without one takes an expiry.
+
+Before this request, an issue request with a `code` answers `400` `The provider's barcodePattern does not accept the code`.
+
+Your card type takes numbers of 18 digits.
+
+### Issue a Card Under Its Number
+
+Send the number as a string, and the expiry as an instant with a zone. The request needs `wallet:write`, as every issue.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider": {"identifiers": {"providerId": "com.heads.gift-card"}},
+    "amount": "350.00",
+    "code": "224548634817671001",
+    "validThru": "2027-03-31T21:59:59Z"
+  }'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet",
+  "identifiers": {
+    "@type": "wallet identifiers",
+    "key": "fa63dd6ac92dc6323737df4b40fbdb6c",
+    "walletId": "10000015"
+  },
+  "walletId": "10000015",
+  "code": "224548634817671001",
+  "maskedCode": "**************1001",
+  "status": "active",
+  "isIssued": true,
+  "provider": {
+    "@type": "wallet provider",
+    "identifiers": {
+      "@type": "wallet provider identifiers",
+      "key": "56961453415866638a0db6a10392b15e",
+      "providerId": "com.heads.gift-card"
+    },
+    "providerId": "com.heads.gift-card"
+  },
+  "balance": {
+    "@type": "wallet balance",
+    "available": "350",
+    "currency": "SEK",
+    "validThru": "2027-03-31T21:59:59.000Z",
+    "status": "active"
+  }
+}
+```
+
+- `code` is the number, without the card type's prefix. Check that it is the number you sent.
+- `balance.validThru` is the expiry you sent. Without `validThru` in the request, the card type's `validityDays` decides, as for every other card.
+- Store the `key` beside the number. The key is how you read the card later ([After the Move](#after-the-move)).
+- `recipientName`, `recipientEmail` and `reason` work as in step 3.
+- A card issued under a number has no PIN, whatever the card type's `pinThreshold`.
+
+The same request sent again answers `400`:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "The code belongs to another wallet"
+}
+```
+
+No second card is made. A number that a card has is refused however it is written, and whatever card type the card is of.
+
+The card `224548634817671001` exists with 350 SEK and expires on 31 March 2027.
+
+### Many Cards in One Request
+
+An array makes one card per element, in the order sent, as in [Issuing Many Cards](#issuing-many-cards).
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"provider": {"identifiers": {"providerId": "com.heads.gift-card"}}, "amount": "120.00", "code": "224548634817671019", "validThru": "2027-06-30T21:59:59Z"},
+    {"provider": {"identifiers": {"providerId": "com.heads.gift-card"}}, "amount": "80.00", "code": "224548634817671027", "validThru": "2026-12-31T22:59:59Z"}
+  ]'
+```
+
+The answer is `200`:
+
+```json
+[
+  { "@type": "wallet", "identifiers": { "key": "a053eebb34738490f83a595e24ffb7fc", "walletId": "10000016" }, "walletId": "10000016", "code": "224548634817671019", "maskedCode": "**************1019", "status": "active", "balance": { "@type": "wallet balance", "available": "120", "currency": "SEK", "validThru": "2027-06-30T21:59:59.000Z", "status": "active" }, "…": "…" },
+  { "@type": "wallet", "identifiers": { "key": "a606f41e55dfde6bcc7fa7b3805d0a8b", "walletId": "10000017" }, "walletId": "10000017", "code": "224548634817671027", "maskedCode": "**************1027", "status": "active", "balance": { "@type": "wallet balance", "available": "80", "currency": "SEK", "validThru": "2026-12-31T22:59:59.000Z", "status": "active" }, "…": "…" }
+]
+```
+
+- One refused element refuses the whole request. An array whose second element names `224548634817671001`, the card issued above, answers `400` `The code belongs to another wallet`, and the card of its first element does not exist.
+- The `400` does not say which element it was. To find the card, send the elements of the refused array one at a time.
+- Send some hundreds of cards per request.
+- An element without a `code` gets a code of the card type's making. Check that every row of your file has a number before you send it.
+
+A request of many cards makes all of them or none.
+
+### How to Write the Number and the Date
+
+**The number.** `code` is a string. The card is stored under the number in upper case, without spaces, tabs, line ends and dashes, and without the card type's own prefix when the prefix is written with its dash. The pattern must accept that stored form, and the stored form is 8 to 256 characters long.
+
+| Sent as `code` | The answer |
+|---|---|
+| `"224548634817671001"` | `200`, the card's `code` is `224548634817671001` |
+| `"2245 4863 4817 6710 35"` | `200`, `224548634817671035` |
+| `"2245-4863-4817-6700-27"` | `200`, `224548634817670027` |
+| `"GFT-224548634817671043"` (the card type's prefix and its dash) | `200`, `224548634817671043` |
+| `"gft-224548634817670045"` | `200`, `224548634817670045` |
+| `"000000000000000019"` | `200`, `000000000000000019`: leading zeros are kept |
+| `"GFT224548634817670036"` (the prefix without its dash), `"ZZZ-224548634817670072"` (another prefix) | `400` `The provider's barcodePattern does not accept the code` |
+| `"22454863481767109"` (17 digits) | `400` `The provider's barcodePattern does not accept the code` |
+| `224548634817671050` (a JSON number) | `400` `failed coercion` ([When a Request Is Refused](#when-a-request-is-refused)). A JSON number of 18 digits has lost its last digits before it arrives |
+| left out, `null`, `""` | `200`, a code the card type makes: `GFT-P8TT-CA47-VEQP` |
+
+**The date.** `validThru` is an instant, later than now. Send the last second the card is good, with a zone: a card good through 31 March 2027 in Sweden is `2027-03-31T23:59:59+02:00`.
+
+| Sent as `validThru` | The answer |
+|---|---|
+| `"2027-03-31T21:59:59Z"` | `200`, the card's `validThru` is `2027-03-31T21:59:59.000Z` |
+| `"2027-03-31T23:59:59+02:00"` | `200`, `2027-03-31T21:59:59.000Z` |
+| `"2027-03-31"` (a date alone) | `200`, `2027-03-31T00:00:00.000Z`: the card ends as that day begins, in UTC |
+| `"2099-12-31T22:00:00"` (no zone) | `200`, read in the zone of the server. Send a zone |
+| `"2020-01-01T00:00:00Z"` (not later than now) | `400` `validThru must be later than now` |
+| `"next year"` | `400` `failed coercion` ([When a Request Is Refused](#when-a-request-is-refused)) |
+| left out, `null` | `200`, the card type's `validityDays` decides |
+
+No value of `validThru` says "never". For a card that never expires, use a card type without `validityDays`, or send a far date: `"9999-12-31T23:59:59Z"` is stored as sent, and the card pays.
+
+### At the Till
+
+A card issued under its number is taken the two ways of [step 5](#step-5-at-the-till).
+
+- **Scanned at the basket.** With goods in the cart, the cashier scans the card. The till opens the dialog "Redeem wallet" with "Use cart amount" and "Use full balance", and the card pays: a card of 350 reads `"330"` after a sale of 20.
+- **Typed in the payment dialog.** The cashier picks "Gift Card", types the digits alone in "Scan or enter gift card code" and presses "Pay". The same card reads `"310"` after a second sale of 20.
+
+**A number that no card has.** While the pattern is set, the till reads a scanned number that the pattern accepts as a pre-printed card that is about to be sold. It answers "Choose the gift card product first, then scan the card" and puts nothing on the cart or, where the stores sell this card type, offers the number for sale as a new card. So this message at a till means: no card has this number. The card was not moved, or the number was misread. Typed in the payment dialog, such a number answers "Payment declined: Card not found."
+
+**Clearing the pattern after the move.** When every card is moved, you can clear the pattern:
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-providers/providerId=com.heads.gift-card" \
+  -H "Content-Type: application/json" \
+  -d '{"barcodePattern": null}'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet provider",
+  "identifiers": {
+    "@type": "wallet provider identifiers",
+    "key": "56961453415866638a0db6a10392b15e",
+    "providerId": "com.heads.gift-card"
+  },
+  "providerId": "com.heads.gift-card"
+}
+```
+
+- The moved cards are taken as before, scanned and typed, and read as before.
+- A scanned number that no card has answers as any unknown barcode: "224548634817679999 is not a valid product, mobile device, receipt or order."
+- An issue request with a `code` answers `400` `The provider's barcodePattern does not accept the code` until the pattern is set again.
+- Clear the pattern only if the cards scan as the stored number, as a barcode of digits does. A barcode that reads with spaces, dashes, lower-case letters or the card type's prefix finds its card only while the pattern is set.
+- Leave the pattern in place if the stores sell pre-printed cards of this type.
+
+The cashier scans or types the old card and it pays.
+
+### After the Move
+
+**A number is issued once.** A card that is cancelled or bought back keeps its number: an issue request with that number answers `400` `The code belongs to another wallet`.
+
+**The number and the expiry stay as issued.** No request changes them, and no request removes a card. A `PATCH` of the wallet with `validThru` or `code` answers `200`, and the wallet reads as before. A new `validityDays` on the card type changes the cards issued after it, not the ones issued before. A card moved with a wrong number or a wrong date stays as it is, so try the move on a test instance first, and check a few cards at a till before the real one.
+
+**Read a moved card by its key**, the one you stored from the issue answer:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fa63dd6ac92dc6323737df4b40fbdb6c~just(walletId,maskedCode,status,initialAmount,validThru,balance)"
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet",
+  "walletId": "10000015",
+  "maskedCode": "**************1001",
+  "status": "active",
+  "initialAmount": "350",
+  "validThru": "2027-03-31T21:59:59.000Z",
+  "balance": {
+    "@type": "wallet balance",
+    "available": "350",
+    "currency": "SEK",
+    "validThru": "2027-03-31T21:59:59.000Z",
+    "status": "active"
+  }
+}
+```
+
+A card of 350 that has paid 20 twice at a till reads `"available": "310"` in the same read.
+
+**To pay an order through the API with such a card** ([`createWalletPayment`](../../reference/working-with/orders.md#available-actions)), name the number as the issue answered it: the digits alone, without spaces and without a prefix.
+
+You hold a key for every card you moved, and a number cannot be issued twice.
+
+---
+
 ## When a Request Is Refused
 
 Each of these is a `400` with the text below in `details`.
@@ -670,6 +927,12 @@ Each of these is a `400` with the text below in `details`.
 | `wallets/issue` without `amount` | `amount is required for wallet issuance` |
 | `wallets/issue` without `provider`, or with the provider named by anything but `providerId` | `A valid provider is required for wallet issuance` |
 | `wallets/issue` with a `providerId` no provider has | `No wallet provider found with id 'com.example.nothing'` |
+| `wallets/issue` with a `code` the card type's `barcodePattern` does not accept, or for a card type without a pattern | `The provider's barcodePattern does not accept the code` |
+| `wallets/issue` with a `code` a card has, however it is written | `The code belongs to another wallet` |
+| `wallets/issue` with a `validThru` that is not later than now | `validThru must be later than now` |
+| `wallets/issue` with a `code`, for a card type of an external wallet integration | `Only a native wallet provider issues a wallet under a given code` |
+| `wallets/issue` with a `validThru`, for such a card type | `Only a native wallet provider issues a wallet with a given validThru` |
+| A `barcodePattern` that is no regular expression | `Wallet provider barcodePattern '^(\d{18}$' is not a valid regular expression.` |
 | `native-wallet-integrations` without `identifiers.name` | `Missing name` |
 | `native-wallet-integrations` with `codeNumeric` and a `codeBodyLength` below 12 | `codeBodyLength must be a whole number from 12 to 32` |
 | A new `codePrefix` on a wallet provider that has one | `Wallet provider codePrefix is sealed once set; cannot change from 'GFT' to 'ABC'.` |
@@ -682,6 +945,23 @@ Each of these is a `400` with the text below in `details`.
 }
 ```
 
+A refused request makes no card.
+
+A card's number sent as a JSON number, and a `validThru` that is no date, are refused another way: `400` with `@type` `failed coercion`. That answer has no `details`; its `failedCoercions` names the value ([Overview → Error Types](../../reference/overview.md#error-types)). For `"code": 224548634817671050` an entry of `failedCoercions` reads:
+
+```json
+{
+  "success": false,
+  "path": "issue/code",
+  "targetType": "strict string",
+  "inputValue": 224548634817671040,
+  "inputType": "number",
+  "message": "The input value was not a valid strict string"
+}
+```
+
+`inputValue` is not the number that was sent: 18 digits are more than a JSON number holds. For `"validThru": "next year"` the entry has `path` `issue/validThru`, `targetType` `date-time`, `inputType` `string` and `message` `The input value was not a valid date-time`.
+
 ---
 
 ## Common Pitfalls
@@ -690,13 +970,16 @@ Each of these is a `400` with the text below in `details`.
 2. **A card type made after a POS profile is not in that profile.** Repeat step 2 for every profile, and for every card type you add later.
 3. **Name a wallet by its `key` in URLs.** `walletId` is counted per card type, so two card types each have a wallet `10000001`.
 4. **`code` is a filter, not an identifier in the path.** Use `~where(code=…)`.
-5. **Issue requests are not idempotent.** Two sends are two cards.
+5. **Issue requests are not idempotent.** Two sends are two cards. Only a `code` of your own stops the second, on a release that reads it.
 6. **Finding a card by its code needs `wallet:write`.** Under `wallet:read` the filter matches nothing and no answer has a `code`.
 7. **`provider` on a wallet, a filter by provider and `/v1/wallet-providers` need `integrations:read`.**
-8. **`currency`, `validThru` and `code` in an issue request are ignored.** The card type decides them.
+8. **`currency` in an issue request is ignored.** The card type decides it. So are `code` and `validThru` on a release that does not read them yet ([Cards the Customers Already Hold](#cards-the-customers-already-hold)): the answer is `200`, with a code and an expiry of the card type's making. Check that the answer's `code` is the number you sent.
 9. **Leave `pinThreshold` out** of a card type whose cards you issue through the API.
 10. **Adding the payment method to a profile needs `pos:write` together with `retail:read`.**
 11. **An emptied card reads `status` `redeemed` with `available` `"0"`.** A card with money left stays `active`.
+12. **Send a card's number as a string.** A JSON number of 18 digits has lost its last digits before it arrives.
+13. **A number is issued once.** A card that is cancelled or bought back keeps its number, and no request frees it or changes its expiry. Try a move on a test instance first.
+14. **Send the expiry as an instant with a zone.** A date alone ends the card at 00:00 UTC that day.
 
 ---
 
