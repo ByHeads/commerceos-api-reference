@@ -583,7 +583,7 @@ Four rules complete the picture:
 
 #### The two restricted twins: `integrations:read` and `admin:read`
 
-**`integrations:read`** lists the eight integration collections. An integration reads its `identifiers`, `status`, `baseUrl`, `configurations`, `users`, and `methods`, `providers` or `assignedTerminals` where the type has them.
+**`integrations:read`** lists the nine integration collections. An integration reads its `identifiers`, `status`, `baseUrl`, `configurations`, `users`, and `methods`, `providers` or `assignedTerminals` where the type has them.
 
 - **Configuration bodies are withheld.** The `configuration` member is absent on `/v1/epi-configurations/{id}` and on each entry of an integration's `configurations`. A key with `integrations` still reads them.
 - **`configurationHash` is served**, so a poller can tell that a configuration changed. It is outside the default projection: ask for it with `~with(configurationHash)`.

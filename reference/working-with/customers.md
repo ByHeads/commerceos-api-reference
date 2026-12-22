@@ -714,7 +714,6 @@ POST /v1/trade-relationships
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
   "acceptedMembershipTerms": true,
-  "intervalStart": "2024-01-01T00:00:00Z",
   "intervalEnd": "2024-12-31T23:59:59Z"
 }
 ```
@@ -727,7 +726,7 @@ POST /v1/trade-relationships
 | `customerAgent` | reference | Agent receiving goods/services |
 | `defaultCurrency` | reference | Default transaction currency |
 | `creditAllowed` | boolean | Allow credit purchases |
-| `intervalStart` | datetime | Validity start |
+| `intervalStart` | datetime | Validity start. Reads the time the relationship was created; a value sent in a write is answered `200` and not kept |
 | `intervalEnd` | datetime | Validity end |
 | `supplierId` | string | Supplier's local reference ID |
 | `customerId` | string | Customer's local reference ID |

@@ -1540,7 +1540,7 @@ Full rules: [Resource Patterns → Write Envelopes](resource-patterns.md#write-e
 
 ## 51. Echoing `@type` on a Nested Element (retired)
 
-Retired: described a pre-26.2.2 difference.
+Retired: described a difference of an older release.
 
 ---
 

@@ -1662,7 +1662,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 Price the lines first (`unitAmountExclVat`) when the cap matters.
 
-A negative `amount` is not capped: it records an **unreferenced payout** — a payment order of its own, `limitAmount "50"`, `status ["Debited"]` for `amount: "-50"` — that does not settle against the order: the order's `payments` and `balanceAmount` do not change, and the payout's payment order has no related trade orders. To refund money that was paid towards released units, use the cancel actions, `fulfillReturn` or [`reversePayment`](#reverse-a-payment-reversepayment) instead. Other refusals, all `400` with nothing recorded: `Currency not found.` for an unknown currency, `Order item not found.` for an unknown item (the same text in `createWalletPayment`); an unpriced line with an explicit amount is refused as well, since nothing is owed on it.
+A negative `amount` is not capped: it records an **unreferenced payout** — a payment order of its own, `limitAmount "50"`, `status ["Debited"]` for `amount: "-50"` — that does not settle against the order: the order's `payments` and `balanceAmount` do not change, and the payout's payment order has no related trade orders. To refund money that was paid towards released units, use the cancel actions, `fulfillReturn` or [`reversePayment`](#reverse-a-payment-reversepayment) instead. Other refusals, all `400` with nothing recorded: `Currency not found.` for an unknown currency, `Order item not found.` for an unknown item (the same text in `createWalletPayment`).
 
 **Retry and idempotency:**
 

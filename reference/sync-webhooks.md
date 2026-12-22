@@ -917,7 +917,7 @@ After successful delivery, the `then.set` object is applied:
   "then": {
     "set": {
       "identifiers": {
-        "com.myapp.synced": "true"
+        "com.myapp.synced": "'true'"
       }
     }
   }

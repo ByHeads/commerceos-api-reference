@@ -54,7 +54,7 @@ In this guide the integration goes live at `2026-12-22T02:41:10.782Z`, and the t
 
 ## Step 1 — Pick the route and its mode
 
-A collection that can be read by time has two routes, `/after/<time>` and `/before/<time>`. `after` answers the records whose time is at or after the one you give.
+A collection that can be read by time has two routes, `/after/<time>` and `/before/<time>`. `after` answers the records whose time is after the one you give. Whether a record at exactly that time is in the answer differs between collections (orders answered it, receipts and wallet liability records did not), so never rely on the boundary: the overlap of step 5 covers it.
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:41:10.782Z"

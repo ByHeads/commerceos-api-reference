@@ -32,7 +32,7 @@ Start with the Quickstart (Section 2), then jump to Task Recipes (Section 3) for
 
 | Need | Document |
 |------|----------|
-| Full endpoint reference | OpenAPI: `/api/v1/openapi.json` |
+| Full endpoint reference | OpenAPI: `/openapi/spec.json` |
 | Operator behavior details | [Operators Reference](../reference/operators.md) |
 | Mapped type syntax | [Mapped Types Reference](../reference/mapped-types.md) |
 | Curl examples | [Examples](./examples.md) |
@@ -1005,7 +1005,7 @@ When something doesn't work:
 2. **Endpoint exists?**
    ```bash
    # Check OpenAPI spec for available endpoints
-   curl -u ":banana" "https://example.app.heads.com/api/v1/openapi.json"
+   curl -u ":banana" "https://example.app.heads.com/openapi/spec.json"
 
    # Or query the elements API for schema introspection. Every element carries a
    # title and a description; an enum type lists its values with their titles

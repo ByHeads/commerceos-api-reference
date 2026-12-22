@@ -57,6 +57,13 @@ This creates a mapped type that:
 - Reference: [`../reference/users.md`](../reference/users.md), [`../reference/credentials.md`](../reference/credentials.md), [`../reference/user-roles.md`](../reference/user-roles.md).
 - Note before you start: this area needs the `admin` scope, and it is **not** described by the generated OpenAPI spec.
 
+## 5c) Writing and reading for real (when the client goes to production)
+
+- [`../guide/idempotent-writes.md`](../guide/idempotent-writes.md): writes a retry can send twice.
+- [`../guide/pulling-changes.md`](../guide/pulling-changes.md): a pull that loses no record.
+- [`../reference/methods-and-actions.md`](../reference/methods-and-actions.md): how finders, methods and actions are called.
+- [`../guide/configuration-as-files.md`](../guide/configuration-as-files.md) and [`../reference/assert.md`](../reference/assert.md): apply, then check what the tenant holds.
+
 ## 6) Targeted practice
 
 - Create new examples in [`../guide/examples.md`](../guide/examples.md) when you learn a new pattern.

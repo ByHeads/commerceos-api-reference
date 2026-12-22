@@ -430,12 +430,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
       "url": "api/v1/products~where(status=Active)~take(100)"
     },
     "out": {
-      "method": "POST",
-      "url": "https://erp.example.com/api/products",
-      "auth": {
-        "basic": {
-          "username": "api-user",
-          "password": "api-secret"
+      "http": {
+        "method": "POST",
+        "url": "https://erp.example.com/api/products",
+        "auth": {
+          "basic": {
+            "username": "api-user",
+            "password": "api-secret"
+          }
         }
       }
     }

@@ -49,6 +49,17 @@ commerceos-api-reference/
 │   ├── agent-guide.md            # Contextual usage guide, task recipes, troubleshooting
 │   ├── examples.md               # Comprehensive curl examples (index)
 │   ├── examples/                 # Example sub-guides by domain
+│   │   ├── calendars-and-supply-routes.md  # Guide: calendars and supply route schedules
+│   │   ├── replenishment.md      # Guide: from replenishment rule to purchase order
+│   │   ├── purchase-orders.md    # Guide: a purchase order from draft to goods receipt
+│   │   ├── suppliers.md          # Guide: suppliers end to end
+│   │   ├── store-transfers.md    # Guide: a store transfer from setup to receipt
+│   │   ├── stock-counts.md       # Guide: a stock count from queue to approval
+│   │   ├── campaigns.md          # Guide: run a campaign
+│   │   ├── product-variants.md   # Guide: from a family to its variants
+│   │   ├── pos-audit-reports.md  # Guide: the audit file of a till
+│   │   ├── sales-statistics.md   # Guide: sales figures for a dashboard
+│   │   ├── till-hardware.md      # Guide: connect a till's hardware
 │   │   ├── organization.md       # Organization and agent examples
 │   │   ├── products.md           # Product and catalog examples
 │   │   ├── pricing.md            # Pricing and discount examples
@@ -81,12 +92,24 @@ commerceos-api-reference/
 │   │   └── stock-inventory-guide.md # End-to-end stock walkthrough
 │   ├── advanced-queries.md       # 300 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
+│   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
+│   ├── pulling-changes.md        # Guide: pulling changes without losing any
+│   ├── configuration-as-files.md # Guide: apply configuration from files, then assert
+│   ├── investigating-sign-in.md  # Guide: sign-in attempts, links and codes, the audit log
+│   ├── gdpr-access-request.md    # Guide: answering a GDPR access request
 │   └── creating-skills.md        # How to create Claude skills
 ├── reference/                    # API reference documentation
 │   ├── overview.md               # API basics, auth, endpoints
 │   ├── upgrading-to-26-2-7.md    # What changed for clients written against an older release
+│   ├── assert.md                 # PUT /v1/assert: say what paths hold, get one answer
+│   ├── methods-and-actions.md    # How a method, a finder and an action are called and what they answer
+│   ├── cash.md                   # Cash register reports, cash transfers, float slips
+│   ├── pos-audit.md              # POS audit events and reports, X and Z reports
+│   ├── sales-reports.md          # Period reports and sales statistics
+│   ├── sign-in-and-audit.md      # Sign-in attempts, lockouts, the audit log
+│   ├── operations.md             # System tasks and the message log
 │   ├── users.md                  # User accounts and lifecycle
-│   ├── credentials.md            # The nine credential types, auth providers
+│   ├── credentials.md            # The ten credential types, auth providers
 │   ├── user-roles.md             # Roles, permissions, role assignments
 │   ├── operators.md              # Query operators (~where, ~with, etc.)
 │   ├── operators-catalog.md      # Complete operator reference catalog
@@ -105,6 +128,11 @@ commerceos-api-reference/
 │   ├── platform-takeaways.md     # Cross-cutting behaviors
 │   ├── email-integrations.md     # Email provider configuration
 │   ├── working-with/             # Domain-specific guides
+│   │   ├── calendars-and-supply-routes.md  # Time zones, calendars, supply routes and their schedule
+│   │   ├── replenishment.md      # Replenishment rules and order proposals
+│   │   ├── supplier-compliance.md  # Manufacturers, certifications, site audits
+│   │   ├── dangerous-goods.md    # Dangerous goods, hazard classes, fire permits
+│   │   ├── exchange-rates.md     # Currency pairs and rates; an order's rate
 │   │   ├── assortments.md        # Assortment owners, contexts, what makes a product sell
 │   │   ├── products.md           # Working with products
 │   │   ├── customers.md          # Working with customers
@@ -155,6 +183,15 @@ commerceos-api-reference/
 | Type Members | [`reference/type-members.md`](reference/type-members.md) |
 | Users & Credentials | [`reference/users.md`](reference/users.md), [`reference/credentials.md`](reference/credentials.md), [`reference/user-roles.md`](reference/user-roles.md) |
 | Provisioning Users | [`guide/provisioning-users.md`](guide/provisioning-users.md) |
+| Safe Retries | [`guide/idempotent-writes.md`](guide/idempotent-writes.md) |
+| Pulling Changes | [`guide/pulling-changes.md`](guide/pulling-changes.md) |
+| Configuration from Files, Assert | [`guide/configuration-as-files.md`](guide/configuration-as-files.md), [`reference/assert.md`](reference/assert.md) |
+| Methods and Actions | [`reference/methods-and-actions.md`](reference/methods-and-actions.md) |
+| Purchasing and Replenishment | [`guide/examples/purchase-orders.md`](guide/examples/purchase-orders.md), [`guide/examples/replenishment.md`](guide/examples/replenishment.md), [`guide/examples/calendars-and-supply-routes.md`](guide/examples/calendars-and-supply-routes.md), [`guide/examples/suppliers.md`](guide/examples/suppliers.md) |
+| Stock Counts and Transfers | [`guide/examples/stock-counts.md`](guide/examples/stock-counts.md), [`guide/examples/store-transfers.md`](guide/examples/store-transfers.md) |
+| Campaigns and Variants | [`guide/examples/campaigns.md`](guide/examples/campaigns.md), [`guide/examples/product-variants.md`](guide/examples/product-variants.md) |
+| Tills: Hardware, Audit, Cash, Sales Figures | [`guide/examples/till-hardware.md`](guide/examples/till-hardware.md), [`guide/examples/pos-audit-reports.md`](guide/examples/pos-audit-reports.md), [`reference/cash.md`](reference/cash.md), [`guide/examples/sales-statistics.md`](guide/examples/sales-statistics.md) |
+| Sign-in, Audit Log, GDPR | [`guide/investigating-sign-in.md`](guide/investigating-sign-in.md), [`reference/sign-in-and-audit.md`](reference/sign-in-and-audit.md), [`guide/gdpr-access-request.md`](guide/gdpr-access-request.md) |
 | OpenAPI Extensions | [`reference/openapi-extensions.md`](reference/openapi-extensions.md) |
 | Streaming | [`features/streaming.md`](features/streaming.md) |
 | Common Gotchas | [`reference/common-gotchas.md`](reference/common-gotchas.md) |

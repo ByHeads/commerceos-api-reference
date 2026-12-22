@@ -21,6 +21,17 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | [Discount Rules](./examples/discount-rules.md) | Discount rules, manual discounts, trade restrictions | Promotions, bundles, volume tiers |
 | [Discount Coupons](./examples/discount-coupons.md) | Coupon codes that activate discount rules | Literal codes, regex patterns, redemption caps, stackable |
 | [Gift Cards & Vouchers](./examples/wallets.md) | Wallets: issue a card with a balance, hand out its code, take it at the till, move in cards from another system | Native wallet integration, `wallets/issue`, POS profile, balance |
+| [Calendars & Supply Routes](./examples/calendars-and-supply-routes.md) | Guide: time zones, a calendar with exclusions, a route with its calendars, the cycles | Supply schedules |
+| [Replenishment](./examples/replenishment.md) | Guide: a rule, the resolved rule, a proposal, a decision, the orders placed | Automated purchasing |
+| [Purchase Orders](./examples/purchase-orders.md) | Guide: a purchase order from draft to goods receipt | Purchasing, goods receipt |
+| [Suppliers](./examples/suppliers.md) | Guide: the company, contacts, the relationship, certifications, restrictions, a chain's stores | Supplier register |
+| [Store Transfers](./examples/store-transfers.md) | Guide: setup, the transfer order, pick, send, receive | Moving goods between stores |
+| [Stock Counts](./examples/stock-counts.md) | Guide: the count queue, counting, recount, tolerance, approval | Stocktaking |
+| [Campaigns](./examples/campaigns.md) | Guide: a campaign, its prices, its window, the orders that fell in it | Campaign pricing |
+| [Product Variants](./examples/product-variants.md) | Guide: dimensions, a family, its variants, GTINs | Loading an assortment |
+| [POS Audit Reports](./examples/pos-audit-reports.md) | Guide: the audit events of a till, a report for a period, its file | Tax authority files |
+| [Sales Statistics](./examples/sales-statistics.md) | Guide: figures by dimension, a time series, product rows, period reports | Dashboards, reporting |
+| [Till Hardware](./examples/till-hardware.md) | Guide: a device, scanner, printers, scale, payment terminal, device roles | Store roll-out |
 | [Surcharge Rules](./examples/surcharge-rules.md) | Surcharge rules, surcharge reasons, pant (deposits) | Bottle deposits, environmental fees, tariffs |
 | [Receipt Discounts & Surcharges](./examples/receipt-discounts-surcharges.md) | Extracting discount/surcharge data from receipts | Field expansion, per-rule breakdown, ERP integration |
 | [Product Packages](./examples/product-packages.md) | Package classes, product packages, supply relations | Cartons, pallets, product vs size, package discount rules |
