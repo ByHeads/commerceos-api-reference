@@ -706,7 +706,7 @@ GET /v1/trade-orders~where(identifiers/com.acme.channel=webshop)~with(status)~ta
 
 ### Before the Webhooks
 
-Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the three clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`. Give each client a secret of its own.
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the three clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`.
 
 ```bash
 POST /v1/users/com.acme.user-id=ORDER-SYNC/oauth2Clients
@@ -715,26 +715,17 @@ Content-Type: application/json
 [
   {
     "identifiers": {"clientID": "order-status-push"},
-    "secret": "generate-a-long-random-value-here",
-    "grants": ["client_credentials"],
     "scopes": ["orders.sales:write"],
-    "isConfidential": true,
     "node": {"identifiers": {"com.heads.id": "ourcompany"}}
   },
   {
     "identifiers": {"clientID": "order-created-webhook"},
-    "secret": "generate-a-long-random-value-here",
-    "grants": ["client_credentials"],
     "scopes": ["orders.sales:read", "customers:read", "products:read"],
-    "isConfidential": true,
     "node": {"identifiers": {"com.heads.id": "ourcompany"}}
   },
   {
     "identifiers": {"clientID": "shipment-completed-webhook"},
-    "secret": "generate-a-long-random-value-here",
-    "grants": ["client_credentials"],
     "scopes": ["logistics:write", "orders.sales:read"],
-    "isConfidential": true,
     "node": {"identifiers": {"com.heads.id": "ourcompany"}}
   }
 ]
@@ -743,7 +734,16 @@ Content-Type: application/json
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/companies~just(identifiers,name)` and use one of them.
 
-The answer is `200` with the three clients, each `secret` read as `"********"` and each `scopes` list sorted.
+The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
+
+A webhook takes four things from its client:
+
+- **`identifiers.clientID`**, the name the webhook's `oauth2Client` gives.
+- **`scopes`**, which are all the webhook may read and write: the table below.
+- **`node`**, the company or store the webhook acts within. Without it no run starts: the webhook stops with `when` `"never"` and the `error` `Webhook's oauth2Client has no node (tenant) set.`
+- **The user that holds it.** A client that no user holds, because it was written at `/v1/oauth2-clients` or deleted under its user, stops the webhook the same way, with `Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user.`
+
+`secret`, `grants` and `isConfidential` are for the token endpoint, and a webhook uses none of them, so these clients have none. A client that also asks for tokens of its own gets all three, with a secret that is kept: [OAuth2](../oauth2.md) says how such a client is made.
 
 | Client | Scopes | What each scope is for |
 |--------|--------|------------------------|
@@ -751,7 +751,7 @@ The answer is `200` with the three clients, each `secret` read as `"********"` a
 | `order-created-webhook` | `orders.sales:read`, `customers:read`, `products:read` | `orders.sales:read` reads the trade orders and their items. `customers:read` reads the `customer` of each order, `products:read` the `product` of each item |
 | `shipment-completed-webhook` | `logistics:write`, `orders.sales:read` | `logistics:write` reads the shipment orders and writes the `then.set` marker on each. `orders.sales:read` reads the `orders` of each shipment order |
 
-Under `orders.sales:read` alone, `order-status-push` sends the orders, reports success and writes no marker, so every run sends them again; `shipment-completed-webhook` does the same under `logistics:read`. A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read`: under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`.
+Under `orders.sales:read` alone, `order-status-push` sends the orders, reports success and writes no marker, so every run sends them again; `shipment-completed-webhook` does the same under `logistics:read`. A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read` beside `advanced`: under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
 
 None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
 

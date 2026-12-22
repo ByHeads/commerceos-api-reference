@@ -486,7 +486,7 @@ PUT /v1/stock-adjustment-reasons
 
 ### Before the Webhooks
 
-The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. Create them on the integration's user, here `com.northwind-retail.user-id=U-1`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`.
+The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the clients on the integration's user, here `com.northwind-retail.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`.
 
 `bc-receipt-export` holds `retail:read` to read the receipts and `customers:read` to reach the agents a receipt names as `seller` and `buyer`; under `org:read` in its place the receipts are sent without them. `bc-stock-sync` holds `stock:read` to read the stock adjustments, and three scopes for what an adjustment names: `customers:read` for its `owner`, `products:read` for the `product` of each item and `geo:read` for its `place`. Without one of them the adjustments are sent with that member left out.
 
@@ -495,24 +495,27 @@ POST /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients
 [
   {
     "identifiers": { "clientID": "bc-receipt-export" },
-    "secret": "generate-a-long-random-value-here",
-    "grants": ["client_credentials"],
     "scopes": ["retail:read", "customers:read"],
-    "isConfidential": true,
     "node": { "identifiers": { "com.northwind-retail.org-id": "ORG-001" } }
   },
   {
     "identifiers": { "clientID": "bc-stock-sync" },
-    "secret": "generate-another-long-random-value-here",
-    "grants": ["client_credentials"],
     "scopes": ["stock:read", "customers:read", "products:read", "geo:read"],
-    "isConfidential": true,
     "node": { "identifiers": { "com.northwind-retail.org-id": "ORG-001" } }
   }
 ]
 ```
 
-`200`, with the two clients: each `secret` reads `"********"`, the `scopes` are sorted, and the `node` is the company. `GET /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients` reads them back.
+`200`, with the two clients: the `scopes` are sorted, the `node` is the company, `grants` reads `[]` and `isConfidential` `false`. `GET /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients` reads them back.
+
+A webhook takes four things from its client:
+
+- **`identifiers.clientID`**, the name the webhook's `oauth2Client` gives.
+- **`scopes`**, which are all the webhook may read and write.
+- **`node`**, the company or store the webhook acts within. Without it no run starts: the webhook stops with `when` `"never"` and the `error` `Webhook's oauth2Client has no node (tenant) set.`
+- **The user that holds it.** A client that no user holds, because it was written at `/v1/oauth2-clients` or deleted under its user, stops the webhook the same way, with `Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user.`
+
+`secret`, `grants` and `isConfidential` are for the token endpoint, and a webhook uses none of them, so these clients have none. A client that also asks for tokens of its own gets all three, with a secret that is kept: [OAuth2](../oauth2.md) says how such a client is made.
 
 ### Receipt Data
 
@@ -556,7 +559,7 @@ GET /v1/receipts~orderBy(timestamp:desc)~take(100)
 
 Send it with `PUT /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export`; it answers `200`. Each receipt is sent as one `POST` of its own. Three things in this body decide whether the webhook runs at all:
 
-- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and `customers:read` if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without it. The client belongs to a user and has a `node`. The key that writes the webhook holds `admin` or `admin:read`: under a key without either the write answers `200` and the webhook reads back with `oauth2Client` `null`. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and `customers:read` if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without it. The client belongs to a user and has a `node`. The key that writes the webhook holds `admin` or `admin:read` beside `advanced`: under a key without either the write answers `200` and the webhook reads back with `oauth2Client` `null`, so read `oauth2Client` back after the write. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
 - **`out.http`.** The target is written inside `http`. A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, runs, and sends nothing.
 - **`in.url` starts with `api/v1/`**, without a leading slash.
 

@@ -86,7 +86,7 @@ These are the only per-webhook retry controls; `backoff` paces an idle webhook a
 | Field | Type | Description |
 |-------|------|-------------|
 | `authorizedScopes` | string[] | Reads `null`. A value sent in a write is not kept, and a webhook runs without it: what the webhook may read and write is set by the scopes of its `oauth2Client` |
-| `oauth2Client` | object | The OAuth2 client this webhook authenticates as for internal API calls. Its `node` (tenant) and `scopes` define the identity and authorization used when resolving `in` URLs and `then.set` mutations. Required for webhooks that touch internal COS APIs; optional for external-only webhooks. |
+| `oauth2Client` | object | The OAuth2 client this webhook authenticates as for internal API calls. Its `node` (tenant) and `scopes` define the identity and authorization used when resolving `in` URLs and `then.set` mutations. Required for every webhook, one whose `in` and `out` are both addresses outside the API included: without it the webhook is not scheduled and a run started by hand sends nothing. See [Authorized Scopes](#authorized-scopes) |
 | `verboseLogging` | boolean | Enable detailed logging for debugging |
 
 ### Configuration for a webhook: config panels
@@ -1101,6 +1101,8 @@ A webhook whose `when` is an expression needs an `oauth2Client` to resolve it. W
 - `error` reads `"Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. Resolving the schedule ('<when>') requires an authorized client. Set an oauth2Client on the webhook, then unpause it. Webhook paused."`, and `errorDetails` carries `"stage": "schedule"` and `"reason": "no oauth2Client"`
 - `when` is set to `"never"`; the expression is kept in `lastWhen`
 
+The answer of the write itself reads `when` as it was sent and no `error`; a read a moment later shows the three. A client with an empty `scopes` list stops the schedule in the same way, with `"reason": "no scopes"` and the `error` `"Cannot schedule 'WebHook '<name>'' — its oauth2Client has no usable scopes. Add scopes to the OAuth2 client, then unpause the webhook. Webhook paused."`
+
 Set `oauth2Client` and write `when` again. `authorizedScopes` plays no part: it reads `null` on a webhook that runs.
 
 ### Schedule Resolution (`when`)
@@ -1440,6 +1442,21 @@ A sync webhook reads and writes the API as its `oauth2Client`, with that client'
 }
 ```
 
+A webhook asks the token endpoint for nothing and holds no token. Each run reads the client's record and takes four things from it:
+
+| From the client | What it is for | Without it |
+|-----------------|----------------|------------|
+| `identifiers.clientID` | The name the webhook's `oauth2Client` gives | The webhook is not scheduled; a run started by hand stops with `Webhook has no oauth2Client. …` |
+| `scopes` | All the webhook may read and write: the read scope of what `in.url` selects, the scopes of what the selection names by reference, the write scope of what `then.set` writes, and `<panel>:read` for every config panel the webhook takes a value or a credential from | With an empty list the webhook is not scheduled, and a run started by hand stops with `Webhook's oauth2Client has no usable scopes. …`. With scopes that do not reach the collection of `in.url` the run succeeds and sends nothing |
+| `node` | The company or store the webhook acts within | A run stops with `Webhook's oauth2Client has no node (tenant) set.` |
+| The user that holds the client | A run needs one. The client is made under a user, with `POST /v1/users/{id}/oauth2Clients` | A run stops with `Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user.` That is a client written at `/v1/oauth2-clients` with no user, or one deleted under its user |
+
+A run that stops with one of these texts parks the webhook: `when` reads `"never"`, `lastFailed` is set, `attempts` stays as it was and `errorDetails.stage` is `config`. A scope added to the client or cut from it applies to the next run.
+
+The client's `secret`, `grants`, `isConfidential` and token lifetimes play no part in a webhook: a client made with `identifiers.clientID`, `scopes` and `node` alone runs one. They matter when the same client also asks the token endpoint for tokens: see [OAuth2](oauth2.md), which says how a client is made.
+
+The webhook itself is written under a key that holds `admin` or `admin:read` beside `advanced`. Under a key with neither, the write answers `200` and the webhook is stored without its client: read `oauth2Client` back after the write.
+
 The member `authorizedScopes` does not set this: it reads `null`, a value sent in a write is not kept, and a webhook without an `oauth2Client` is not scheduled (see [Authorization Check](#authorization-check)).
 
 ### Credential Security
@@ -1724,7 +1741,8 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `when` is armed and `error` is set | The webhook is retrying; `error` is the last attempt's message | Read `error` and `errorDetails`; the run will retry on its own until `maxAttempts` |
 | `error` is empty but `lastFailed` is recent | A later run succeeded; the failure's text is kept in `lastError` | Read `lastError` for what went wrong; `reset` or `catchUp` clears it |
 | `next` is in the past | Task queue delay or system restart | The webhook will run on next queue processing |
-| `when` is `"never"` and `errorDetails.stage` is `schedule` | The webhook has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
+| `when` is `"never"` and `errorDetails.stage` is `schedule` | The webhook has no `oauth2Client` (`reason` `no oauth2Client`), or its client has no scopes (`reason` `no scopes`) | Set `oauth2Client`, or give the client its scopes, then write `when` again |
+| `when` is `"never"`, `errorDetails.stage` is `config` and `error` begins `Webhook's oauth2Client` | The client has no scopes, no `node`, or no user that holds it | See [Authorized Scopes](#authorized-scopes); correct the client, then write `when` again |
 | `when` is `"never"`, `errorDetails.stage` is `config` and `error` begins `Webhook has no oauth2Client.` | A run was started by hand on a webhook that has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
 | Runs succeed and nothing is sent, `error` is `null` | The first run of a selection on `/after/{…lastStart…}`; or a client that holds none of `me`, `admin:read`, `admin` and the scope of a config panel or of a key-value store, for which the `lastStart` placeholder resolves to the text `null`; or an `out` written without the `http` member, which is not stored | See [Pulling Changes Without Losing Any](../guide/pulling-changes.md#what-can-go-wrong); read `out` back and write it as `{"http": {…}}` |
 
@@ -1735,6 +1753,9 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `"Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. … Webhook paused."` | The webhook has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
 | `"Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution."` | A run was started by hand (`runOnce`) on a webhook that has no `oauth2Client`. The run sends nothing, `when` reads `"never"`, `lastFailed` is set, `attempts` stays `0` and `errorDetails.stage` is `config` | Set `oauth2Client`, then write `when` again |
 | `"Webhook's oauth2Client has no usable scopes. Add scopes to the OAuth2 client."` | A run was started by hand on a webhook whose client has an empty `scopes`. The webhook parks in the same way, with `errorDetails.stage` `config` | Give the client the scopes the run needs |
+| `"Cannot schedule 'WebHook '<name>'' — its oauth2Client has no usable scopes. Add scopes to the OAuth2 client, then unpause the webhook. Webhook paused."` | The webhook's client has an empty `scopes`. `when` reads `"never"` and `errorDetails` carries `"stage": "schedule"` and `"reason": "no scopes"` | Give the client the scopes the run needs, then write `when` again |
+| `"Webhook's oauth2Client has no node (tenant) set."` | A run started on a webhook whose client has no `node`. The webhook parks with `errorDetails.stage` `config` | `PATCH /v1/oauth2-clients/clientID=<id>` with the `node`, then write `when` again |
+| `"Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user."` | A run started on a webhook whose client no user holds: the client was written at `/v1/oauth2-clients`, or deleted under its user, which takes it off the user and leaves the record. The webhook parks with `errorDetails.stage` `config` | Make the client under a user, with `POST /v1/users/{id}/oauth2Clients`, name it on the webhook, then write `when` again |
 | `"Error while executing: Request to {url} with item N in sequence failed with: {status}: {statusText} – {body}"` | External endpoint returned non-2xx status | Check `out.auth` credentials and external API permissions |
 | `"Error while getting date for 'when' using URI '{whenUri}': The response was not a date. Result was: {result}. Could be a permissions issue..."` | Invalid `when` expression | Ensure `when` URL returns a date-time value, or check authorized scopes |
 | `"Invalid configuration for client credentials. Missing tokenUrl, client_id"` | Missing OAuth fields | Provide all required fields: `tokenUrl`, `client_id`, `client_secret`, `scope` |

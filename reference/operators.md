@@ -124,7 +124,7 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
   - A key that no type of the collection declares is refused with `400` `Invalid where key '<key>': field not found` ([what is admitted](operators-catalog.md#wherepredicates))
   - Truthy/falsy: `field` (truthy check) / `!field` (falsy check, matches null/undefined/false/0/empty string)
   - No path at all: an expression opening with a comparison operator compares the piped value — `~where(=Martin)` ([details](#a-predicate-may-open-with-its-operator))
-  - A filter on a path of more than one step, such as an identifier path (`~where(seller/identifiers/com.example.storeId=S-1)`) or `~where(supplier/name=City)`, adds one member named after the path to each element of the answer (`"seller/identifiers/com.example.storeId": "S-1"`): add `~just(…)` after the `~where` or ignore it
+  - A filter on a path of more than one step, such as an identifier path (`~where(seller/identifiers/com.example.storeId=S-1)`) or `~where(supplier/name=City)`, adds one member named after the path to each element of the answer (`"seller/identifiers/com.example.storeId": "S-1"`): add `~just(…)` after the `~where` or ignore it. A predicate with an operator in it does the same: `~where(labels~count>0)` adds `"labels~count": 1`, and `~where(prices~any(amount>500))` adds `"prices~any(amount>500)": true`
   - Predicate separators: `,` or `&` within `~where(...)` - both are AND
   - Multiple `~where` clauses: Each additional `~where` adds more AND conditions (they combine as AND)
   - **Value parsing rules:**
@@ -156,8 +156,13 @@ GET /v1/people~where(languages=~sv)          # languages=~s matches nothing
 
 # A value in digits does not match a list of texts with =~ (gtin=~7312345000017 answers []),
 # and = compares the whole list (gtin=7312345000017 matches only a gtin of ["7312345000017"]).
-# To match one element, filter the list inside the predicate:
+# To match one element, filter the list inside the predicate. Without a ~just(…) after it, the
+# answer prints gtin cut down to the matching code:
 GET /v1/products~where(gtin~where(=7312345000017))
+
+# A list member that holds an element which meets a predicate (see ~any below)
+GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))
+GET /v1/products~where(prices~any(amount>500))
 
 # Truthy check (field exists and is truthy)
 GET /v1/products~where(hidden)
@@ -197,7 +202,7 @@ GET /v1/people/*givenName~count(=Jean)
 ```
 
 Every comparison operator takes this form — `=`, `!=`, `>`, `<`, `>=`, `<=`, `=~` and `!~` — wherever a predicate is
-accepted: `~where`, `~either`, `~count`, `~first`, and the
+accepted: `~where`, `~either`, `~count`, `~any`, `~first`, and the
 [`while` expression](sync-webhooks.md#the-while-expression) of a sync webhook.
 
 **On a collection of objects, keep naming the member.** `/v1/people~where(=Martin)` compares whole person objects
@@ -239,6 +244,54 @@ GET /v1/products~either(status=Inactive,name=~Apple)~where(name=~Pro)
 | Any predicate may hold (same or different fields) | `~either(A,B,C)` |
 | Mixed: some AND, some OR | Chain them: `~either(A,B)~where(C)` for `(A OR B) AND C` |
 
+#### `~any` (whether there is an element)
+
+`~any` answers `true` where `~count` answers a number above zero, and `false` where it answers `0`. In parentheses it takes the predicates `~count` takes; several, separated by a comma, must all hold. `~any()` answers as `~any`.
+
+```bash
+GET /v1/products~any                              # true
+GET /v1/products~any(name=nope)                   # false
+GET /v1/products~any(status=Active,name=nope)     # false: both must hold
+GET /v1/nope~any                                  # 404: no such collection
+
+# On a list member of one element
+GET /v1/products/com.example.sku=PHONE/prices~any
+GET /v1/products/com.example.sku=PHONE/prices~any(amount>500)
+GET /v1/products/com.example.sku=PHONE/gtin~any   # false on a product without a GTIN
+
+# A predicate without a member name compares the element itself
+GET /v1/products/com.example.sku=PHONE/gtin~any(=7312345000031)
+```
+
+**Inside `~where` it filters on a list member, on the server.** It stands where a count compared with zero stands:
+
+| Filter | The same as | Selects |
+|---|---|---|
+| `~where(prices~any)` | `~where(prices~count>0)` | the products that have a price |
+| `~where(!prices~any)` | `~where(prices~count=0)` | the products that have none |
+| `~where(prices~any(amount>500))` | | the products that have a price above 500 |
+| `~where(labels~any(identifiers/com.example.labelId=sale))` | | the products that carry the label |
+
+```bash
+GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))~just(name)
+```
+
+```json
+[{"@type": "product", "name": "Phone Pro"}]
+```
+
+The same filter works on every list member: `~where(groups~any(…))` on trade relationships, `~where(sellers~any(…))` and `~where(buyers~any(…))` on prices, `~where(labels~any(…))` on people, companies and orders. Without a projection after it, each element of the answer carries one member more, named after the predicate (`"labels~any(identifiers/com.example.labelId=sale)": true`); `~just(…)` after the filter leaves it out.
+
+Under an alias in `~just` it prints the boolean: `~just(fullName,hasLabel:labels~any)` answers `"hasLabel": true` or `false` for each person. The answer goes on as a boolean: `~any/str` is `"true"`.
+
+**The predicate goes inside the parentheses.** `~where(gtin~any=7312345000031)` compares the boolean with the value and selects nothing (`[]`). Write `~where(gtin~any(=7312345000031))`.
+
+**On one element `~any` is `true`, also for an element nobody has.** `GET /v1/products/com.example.sku=NOPE` answers `200` `null`, and one `null` is one thing: `…sku=NOPE~any` is `true` as `…sku=NOPE~count` is `1`. To ask whether an element is there, ask the collection: `GET /v1/products~any(identifiers/com.example.sku=NOPE)` answers `false`. With a predicate on one element it tells whether the element meets it: `<product>~any(status=Inactive)` is `false` for an active product.
+
+**After `~entries` it tells whether an object holds a key.** An object is one thing, so `GET /v1/context/com.example.kiosk~any` is `true` for a panel without values as well; `GET /v1/context/com.example.kiosk~entries~any` is `false` for it.
+
+A predicate on a member the type lacks is not refused: `~any(nosuch=1)` answers `false`, as `~count(nosuch=1)` answers `0`.
+
 ### Ordering & Pagination
 
 > **Note:** the `/before/` and `/after/` time-relative endpoints already return results in timestamp order, so chaining `~orderBy(timestamp)` after them is redundant. For every other query — including `~where(timestamp...)` filters, plain collection listings, and any sort by a non-timestamp field — `~orderBy(...)` is still required when you want a specific order.
@@ -249,7 +302,8 @@ GET /v1/products~either(status=Inactive,name=~Apple)~where(name=~Pro)
 - `~skip(N)` - Skip first N items.
 - `~first` - Return first item (reducer). Returns `null` if collection is empty.
 - `~last` - Return last item (reducer). Returns `null` if collection is empty.
-- `~count` - Return item count as number (reducer). Returns `0` for empty collections.
+- `~count` - Return item count as number (reducer). Returns `0` for empty collections. The answer is the bare number (`156`), not an object. In `~just(name,assortment~count)`, without an alias, the number prints under the member's own name (`"assortment": 181`).
+- `~any` - Return `true` where `~count` is above zero, else `false` (reducer). See [`~any`](#any-whether-there-is-an-element).
 
 **Ordering Examples:**
 
@@ -310,6 +364,113 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 
 ---
 
+## Star Segments
+
+A path segment that begins with `*` reads the rest of the segment on each part of the value before it. `*<segment>` is written in a URL and in every selector: an operator argument, a mapped type's body. What the parts are depends on the value.
+
+### On a list
+
+The parts are the elements, and the answer is a list with one entry for each:
+
+```bash
+GET /v1/people~take(2)/*fullName
+```
+
+```json
+["Carl Shade", "Jean Globe"]
+```
+
+An element the segment reads nothing on gives `null`: `/v1/people~take(2)/*nosuch` answers `[null, null]`. An operator after the segment applies to the list (`/v1/people/*givenName~where(=Martin)`, `~count(=Jean)`, `~any(=Martin)`). `items/*actions~flat` collects a list member of every element into one list.
+
+A write through the segment writes each element. This sets the family name of every person the filter selects, and answers the values written:
+
+```bash
+PUT /v1/people~where(identifiers/com.example.personId)/*familyName
+"Stone"
+```
+
+```json
+["Stone", "Stone"]
+```
+
+### On an object
+
+The parts are the members the object shows at that point. The answer is an object with the same names in the same order, without `@type`:
+
+```bash
+GET /v1/people/com.example.personId=anna/*length
+```
+
+```json
+{"identifiers": null, "fullName": 9, "givenName": 4, "familyName": 4}
+```
+
+- **A member the segment reads nothing on is kept as `null`.** `length` of a text is its number of characters and of a list its count; of an object it is `null`, as for `identifiers` above.
+- **The members are chosen before the star.** `~just(…)` names them and sets their order, `~with(…)` adds, `~without(…)` takes out, `~withAll` shows all:
+
+  ```bash
+  GET /v1/people/com.example.personId=anna~just(givenName,fullName)/*length
+  ```
+
+  ```json
+  {"givenName": 4, "fullName": 9}
+  ```
+
+- **Under `identifiers` the members are the keys the object holds.** `GET /v1/people/com.example.personId=anna/identifiers/*length` answers `{"key": 32, "com.example.personId": 4}`.
+- **On an object of objects it reads each of them.** `GET /v1/trade-relationships/com.example.relId=TR-1~just(supplierAgent,customerAgent)/*name` answers `{"supplierAgent": "Shade AB", "customerAgent": "Ryley Breitenberg"}`, and a star segment after it reads each value again (`/*identifiers/*key`).
+- **What follows reads the answer as a whole.** A plain segment reads a member of it: `/*length/fullName` is `9`. An operator applies to the one object: `/*length~count` is `1`, `/*length~just(fullName)` is `{"fullName": 9}`, and `/*length~entries` lists the members as entries.
+- **Every segment after a star on an object answers `200`.** `GET /v1/people/com.example.personId=anna/*nosuch` answers `{"identifiers": null, "fullName": null, "givenName": null, "familyName": null}`, not a `404`: look at the values. An object that shows no member answers `{}`.
+- **It is read only.** `PUT`, `PATCH`, `POST` and `DELETE` through it answer `400` and change nothing:
+
+  ```json
+  {
+    "@type": "bad request",
+    "error": "The request was invalid and could not be processed.",
+    "details": "A path that reads '*<segment>' on the members of an object is read only: '/v1/people/com.example.personId=anna/*length'"
+  }
+  ```
+
+  In the return path of a write it is read: `PATCH /v1/people/com.example.personId=anna/@/*length` with `{"givenName": "Annie"}` writes the name and answers `{"identifiers": null, "fullName": 10, "givenName": 5, "familyName": 4}`.
+
+On a config panel whose values are objects, the star reads one member of each, and `~entries~any` tells whether any of them has it. With a panel `com.example.kiosk` that holds `{"se": {"sv": "Hej", "en": "Hello"}, "no": {"en": "Hello"}}`:
+
+```bash
+GET /v1/context/com.example.kiosk/*sv                       # {"se": "Hej", "no": null}
+GET /v1/context/com.example.kiosk/*sv~entries~any(value)    # true: one of them has "sv"
+GET /v1/context/com.example.kiosk/*fi~entries~any(value)    # false
+GET /v1/context/com.example.kiosk/*fi~entries~any           # true: "se" and "no" are kept, as null
+```
+
+### In an operator argument
+
+`~with(lengths:*length)` adds the answer under the alias:
+
+```bash
+GET /v1/people/com.example.personId=anna~with(lengths:*length)
+```
+
+```json
+{
+  "@type": "person",
+  "identifiers": {"@type": "common identifiers", "key": "…", "com.example.personId": "anna"},
+  "fullName": "Anna Lind",
+  "givenName": "Anna",
+  "familyName": "Lind",
+  "lengths": {"identifiers": null, "fullName": 9, "givenName": 4, "familyName": 4}
+}
+```
+
+`~just(x:*length)` answers `"x": {}`: `~just` empties the selection first, so the star has no member left to read. Write `~with(x:*length)`.
+
+### Where it is not there
+
+- On a scalar: `GET /v1/people/com.example.personId=anna/fullName/*length` is `404`.
+- On an element nobody has: `GET /v1/people/com.example.personId=nobody/*length` is `404`.
+- On a directory: `GET /v1/*count` and `GET /v1/config/*count` are `404`.
+- A bare `*` is no star segment on an object: `GET /v1/people/com.example.personId=anna/*` answers as the person does.
+
+---
+
 ## Parameter Rules
 
 **Argument-taking operators** — write them with an argument:
@@ -318,7 +479,7 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 - `~map(...)`, `~join(...)`, `~take(...)`, `~skip(...)`, `~repeat(...)`, `~array(...)`
 
 **Parameterless operators** — write them bare:
-- `~withAll`, `~first`, `~last`, `~count`, `~distinct`
+- `~withAll`, `~first`, `~last`, `~count`, `~any`, `~distinct`
 - `~flat`, `~entries`, `~typeless`
 - `~toLower`, `~toUpper`, `~toString`, `~metadata`
 
@@ -326,7 +487,7 @@ What empty parentheses do depends on the operator and on what it is applied to:
 
 | Operator | `()` on one value (an object or a text) | `()` on a collection |
 |---|---|---|
-| `~first()`, `~last()` | As the bare operator | As the bare operator |
+| `~first()`, `~last()`, `~count()`, `~any()` | As the bare operator | As the bare operator |
 | `~distinct()`, `~typeless()`, `~withAll()`, `~toLower()`, `~toUpper()`, `~toString()` | As the bare operator | `200 null` |
 | `~metadata()` | As the bare operator | As the bare operator |
 | `~entries()` | `200 null` | `200 null` |
@@ -334,9 +495,9 @@ What empty parentheses do depends on the operator and on what it is applied to:
 
 An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metadata` indexes the answer: `name~toUpper(1)` answers `"N"` for "Anchor bolt", and `~metadata(type)` answers what `~metadata/type` answers. `<one object>~typeless(1)`, `~withAll(1)` and `~distinct(1)` are a `404`.
 
-> **`~first` and `~count` do take one thing in parentheses: a predicate.** `~count(=Jean)` counts only the items
+> **`~first`, `~count` and `~any` do take one thing in parentheses: a predicate.** `~count(=Jean)` counts only the items
 > matching it ([predicate syntax](#a-predicate-may-open-with-its-operator)). `~first(1)` is therefore a filter that
-> matches nothing, and answers `null`.
+> matches nothing, and answers `null`; `~any(1)` answers `false`.
 
 > **The parentheses are not what decides anything in the first list — the argument is.** A bare operator and one with
 > empty parentheses mean the same request, so `~where` and `~where()` are identical. Four of them refuse to run

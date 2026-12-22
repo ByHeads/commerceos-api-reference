@@ -260,7 +260,7 @@ VAT is summed per area, treatment and rate, then totalled; see [VAT in Receipts 
 
 The reference pack ships thirteen classes, addressed by `com.heads.cid`. Names are in Swedish.
 
-| Seed ID | Name | `supplyKind` |
+| Id | Name | `supplyKind` |
 |---------|------|--------------|
 | `vat-class-standard` | Normalskattesats | Goods |
 | `vat-class-food` | Livsmedel och alkoholfria drycker | Goods |
@@ -284,7 +284,7 @@ The last two have rules in Sweden only; they are what a bare 12 and 6 stand for 
 # Every class, with the supply kind
 GET /v1/vat-classes~with(supplyKind)
 
-# One class by seed ID
+# One class by its id
 GET /v1/vat-classes/com.heads.cid=vat-class-food
 ```
 
@@ -339,19 +339,32 @@ POST /v1/vat-areas
 
 This creates the area "Sverige" (`SE`, `Europe/Stockholm`, `["Goods","Services"]`) together with the thirteen classes, the 15 Swedish rules and the 4 Swedish rate defaults (25, 12, 6, 0). The request is idempotent: a replay answers `200` with the area and changes nothing.
 
-| Seed ID | Area | Rules | Rate defaults |
-|---------|------|-------|---------------|
-| `vat-area-se` | Sverige | 14 | 25, 12, 6, 0 |
-| `vat-area-no` | Norge | 10 | 25, 15, 12, 0 |
-| `vat-area-dk` | Danmark | 10 | 25, 0 |
-| `vat-area-fi` | Finland | 23 | 25.5, 14, 13.5, 10, 0 |
-| `vat-area-ax` | Åland | 23 | 25.5, 14, 13.5, 10, 0 |
+| Id | Area | Rules | Rate defaults |
+|----|------|-------|---------------|
+| `vat-area-se` | Sverige | 15 | 25, 12, 6, 0 |
+| `vat-area-no` | Norge | 11 | 25, 15, 12, 0 |
+| `vat-area-dk` | Danmark | 11 | 25, 0 |
+| `vat-area-fi` | Finland | 25 | 25.5, 14, 13.5, 10, 0 |
+| `vat-area-ax` | Åland | 25 | 25.5, 14, 13.5, 10, 0 |
+
+**The pack is found by `com.heads.cid` and by nothing else.** A pack id under another key is an area of your own: `POST /v1/vat-areas` with `[{"identifiers": {"com.example.id": "vat-area-no"}}]` answers `200` and makes an area without a name, a country or a rule.
+
+**Which pack areas the tenant has** is read at `GET /v1/config/tax-reference`, under the `config` scope: `installedAreas` lists the ids of the pack areas the tenant has and `availableAreas` those it does not have. An area of your own is in neither list.
+
+```http
+GET /v1/config/tax-reference
+```
+```json
+{"@type":"tax reference state","packVersion":3,"installedVersion":3,"installedAreas":["vat-area-se","vat-area-dk"],"availableAreas":["vat-area-no","vat-area-fi","vat-area-ax"]}
+```
+
+After `POST /v1/vat-areas` with `[{"identifiers": {"com.heads.cid": "vat-area-no"}}]` the same read answers `"installedAreas":["vat-area-se","vat-area-no","vat-area-dk"]` and `"availableAreas":["vat-area-fi","vat-area-ax"]`. The document is read-only; its members are described in [Configuration examples → The VAT reference pack](../../guide/examples/configuration.md#the-vat-reference-pack-v1configtax-reference).
 
 A conflict between the pack's rules and rules the tenant already has is a `400`, and nothing is applied. The platform re-applies the pack at every start, so pack rows that are still as shipped cannot be deleted (see the refusals under [VAT Rules](#vat-rules) and [VAT Rate Defaults](#vat-rate-defaults)).
 
 ### Creating Your Own Area
 
-Any identifier other than a pack seed ID creates an empty area:
+Any identifier other than a pack id under `com.heads.cid` creates an empty area:
 
 ```http
 POST /v1/vat-areas
@@ -446,7 +459,7 @@ POST /v1/vat-rules
   "treatment": "Standard", "percentage": "24", "from": "2026-12-31T23:00:00Z"}]
 ```
 
-Shortening `to` is the one change allowed on a pack rule, and it has a price. The pack checks its rows at every start of the platform; a pack rule that ends earlier than shipped counts as changed, and the pack then applies nothing for the tenant: the back office warns `The VAT reference pack (version 2) could not be applied: Reference pack row vat-rule-se-standard: the tenant's rule differs in its end; reconcile it by hand.`, and installing another pack area answers `400` with the same `Reference pack row …` text. The change cannot be undone through the API: `to` only moves earlier, and a started rule cannot be deleted. The block ends no earlier than a platform release that ships the same change. That release clears your rule only if its `to` is not earlier than the pack's, the area's local midnight as in the example above; an end even an hour earlier keeps the pack blocked for good. The release's successor row also overlaps the rule you created, and the pack stays blocked until you delete yours, which you can do only before it starts. The pack then creates its own row at the next start; if the change takes effect before that start, the class has no rule in between and its lines are refused. Pre-empt a rate change only when you must, and never one the pack already ships.
+Shortening `to` is the one change allowed on a pack rule, and it has a price. The pack checks its rows at every start of the platform; a pack rule that ends earlier than shipped counts as changed, and the pack then applies nothing for the tenant: the back office warns `The VAT reference pack … could not be applied: Reference pack row vat-rule-se-standard: the tenant's rule differs in its end; reconcile it by hand.`, and installing another pack area answers `400` with the same `Reference pack row …` text. The change cannot be undone through the API: `to` only moves earlier, and a started rule cannot be deleted. The block ends no earlier than a platform release that ships the same change. That release clears your rule only if its `to` is not earlier than the pack's, the area's local midnight as in the example above; an end even an hour earlier keeps the pack blocked for good. The release's successor row also overlaps the rule you created, and the pack stays blocked until you delete yours, which you can do only before it starts. The pack then creates its own row at the next start; if the change takes effect before that start, the class has no rule in between and its lines are refused. Pre-empt a rate change only when you must, and never one the pack already ships.
 
 What a `PATCH` or `DELETE` on a rule does:
 
@@ -490,7 +503,7 @@ GET /v1/vat-rate-defaults~where(vatArea/identifiers/com.heads.cid=vat-area-se)
 
 The Swedish pack defaults:
 
-| Seed ID | `percentage` | `vatClass` |
+| Id | `percentage` | `vatClass` |
 |---------|--------------|------------|
 | `vat-default-se-25` | 25 | `vat-class-standard` |
 | `vat-default-se-12` | 12 | `vat-class-reduced-12` |

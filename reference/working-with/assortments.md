@@ -662,8 +662,10 @@ GET /v1/products/com.example.sku=BOOT/assortmentOwners~just(name)
 [{"@type": "company", "name": "Company A"}, {"@type": "company", "name": "Maker AB"}, {"@type": "company", "name": "Our Company"}]
 ```
 
+- `primaryManufacturer` and `primarySupplier` of one context share one stored value. A write of `primaryManufacturer` is read back in both. A write of `primarySupplier` that names a company that is not one of the owner's manufacturers is read back in `primarySupplier`, and `primaryManufacturer` then reads the owner's only manufacturer that has the product, or `null` when two or more have it. A body with both members ends with the manufacturer in both
+- An owner with one manufacturer that has the product in its assortment, and nothing set, reads that manufacturer in `primaryManufacturer` and `null` in `primarySupplier`
 - Setting the manufacturer the context already answers changes nothing
-- `null` unsets the one that was set. An only manufacturer of the owner that has the product in its assortment stays in place: the member then still reads it
+- `null` unsets the one that was set, and `primarySupplier` reads `null` with it. An only manufacturer of the owner that has the product in its assortment stays in place: the member then still reads it
 - It is written on the node addressed alone: a family's is not passed on to its variants
 - `primaryManufacturer` is a reference to a company. A key that holds no scope that reads companies (`supply-chains:read`) reads it as `null`, and its write of it answers `200` and stores nothing
 

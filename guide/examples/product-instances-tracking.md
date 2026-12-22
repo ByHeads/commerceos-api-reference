@@ -27,10 +27,12 @@ A comprehensive guide to product instance management in CommerceOS — covering 
   - [4.5 Stock Transfers with Instances](#45-stock-transfers-with-instances)
   - [4.6 Stock Counts with Tracked Products](#46-stock-counts-with-tracked-products)
   - [4.7 Reading Instances on Receipts](#47-reading-instances-on-receipts)
+  - [4.8 Replacing a Row's Units](#48-replacing-a-rows-units)
 - [Part 5: Reading Instance Data](#part-5-reading-instance-data)
   - [5.1 Expanding Product Instances on Transactions](#51-expanding-product-instances-on-transactions)
   - [5.2 The domain Field — Type-Specific Properties](#52-the-domain-field--type-specific-properties)
   - [5.3 Reading Instance Data Across Multiple Items](#53-reading-instance-data-across-multiple-items)
+  - [5.4 Directives in domain, and What a Member Takes](#54-directives-in-domain-and-what-a-member-takes)
 - [Part 6: Integration Patterns](#part-6-integration-patterns)
   - [6.1 WMS Integration — Serial Number Sync](#61-wms-integration--serial-number-sync)
   - [6.2 E-Commerce — Serial Assignment at Fulfillment](#62-e-commerce--serial-assignment-at-fulfillment)
@@ -641,7 +643,7 @@ Key points:
 - The **MobileDevice item** (phone) must appear **before** the **MobilePlan item** (plan) in the `items` array.
 - The plan's `domain.device.serialNumber` must match the phone's `serialNumber` (which maps to `imei` for MobileDevice products).
 - The device is looked up **within the same transaction** and bound to the plan.
-- If the plan item appears before the phone item, the lookup fails because the phone instance doesn't exist yet.
+- If the plan item appears before the phone item, the lookup fails because the phone instance doesn't exist yet: the request answers `400` `No product instance matches 'device'.` and no order is made.
 
 Here's what **NOT** to do:
 
@@ -879,6 +881,60 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/after/20
 
 > **See also:** [Receipt Discounts & Surcharges Guide](./receipt-discounts-surcharges.md) for how to combine instance expansion with discount/surcharge expansion.
 
+### 4.8 Replacing a Row's Units
+
+Four lists are set to what they are given: `productInstances` of a delivery row, of a row of a draft stock adjustment and of a return row, and `countedInstances` of a stock count row. A `replace` of such a list is one request, and the row ends as every element of the body: a row sent `4` and `6` holds `10`.
+
+```bash
+# A delivery row that is New: 4 units of one batch and 6 of another
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/delivery-items/{key}~just(quantity,productInstances)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productInstances": { "replace": [
+      { "quantity": "4", "batch": { "identifiers": { "com.example.id": "batch-milk-2026-03" } } },
+      { "quantity": "6", "batch": { "identifiers": { "com.example.id": "batch-milk-2026-02" } } }
+    ] }
+  }'
+```
+
+Response `200`:
+
+```json
+{
+  "@type": "delivery item",
+  "quantity": "10",
+  "productInstances": [
+    { "@type": "product instance", "identifiers": { "@type": "product instance identifiers" }, "quantity": "4",
+      "batch": { "@type": "batch", "identifiers": { "@type": "common identifiers", "key": "<key>", "com.example.id": "batch-milk-2026-03" }, "batchNumber": "LOT-2026-0315", "product": {…} },
+      "domain": {} },
+    { "@type": "product instance", "identifiers": { "@type": "product instance identifiers" }, "quantity": "6",
+      "batch": { "@type": "batch", "identifiers": { "@type": "common identifiers", "key": "<key>", "com.example.id": "batch-milk-2026-02" }, "batchNumber": "LOT-2026-0215", "product": {…} },
+      "domain": {} }
+  ]
+}
+```
+
+Approved, the delivery puts 4 units of the one batch and 6 of the other into the receiver's stock. On a product without tracking the same `replace` of `4` and `6` reads back as one entry of `"quantity": "10"`.
+
+- **The list ends as the body, or stays as it was.** When one element is refused, such as a `batch` that does not exist, the answer is `400` and the row keeps the units it had.
+- **`null` after a unit does not empty the row.** `{"replace": [{"quantity": "3", …}, null]}` leaves the row with the 3 units.
+- **Send the units under `replace` in a `PATCH` of the row.** A `PUT` of units at the list's own address, `PUT /v1/delivery-items/{key}/productInstances [{"quantity": "4"}, {"quantity": "6"}]`, does not store them.
+- **A delivery row made from an order row** holds the units and books them into stock, and the order row is not fulfilled by them: see [Delivery Items](../../reference/working-with/purchasing.md#delivery-items).
+
+**An empty list empties the row.** `{"productInstances": {"replace": []}}`, or `PUT /v1/delivery-items/{key}/productInstances` with `[]`, answers `200`, and the row reads `"quantity": "0"`, `"productInstances": []`.
+
+| Row | An empty replace |
+|---|---|
+| A delivery row that is `New` | `200`; the row reads `"quantity": "0"` |
+| A row of a draft stock adjustment | `200`; the row reads `"quantity": "0"`. The draft then answers its `actions.post` with `400` `Row 1: enter a quantity.` (the number is the row's), and `info.problems` reads `[{"row": 1, "missing": "quantity"}]` |
+| A return row that is `New` | `400` `A return item must have a quantity greater than zero.` The row keeps its units |
+| `countedInstances` of a row of a stock count that is `New` or `Ongoing` | `200`; the row is counted as none found: `"counted": true`, `"countedQuantity": "0"` |
+| A delivery row that is `Delivered` | `409` `Product instances can only be changed while the delivery item is New.` |
+| A return row that is `Fulfilled` | `409` `Product instances can only be changed while the return item is New.` |
+| A row of a posted stock adjustment | `409` `Cannot change a posted stock adjustment.` |
+
+The three `409` rows answer the same to a `replace` that holds units, and the row stays as it was.
+
 ---
 
 ## Part 5: Reading Instance Data
@@ -954,6 +1010,107 @@ You can also use `~just()` to limit the response to only instance-related fields
 # Get just the product and instances for each adjustment item
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~just(product,productInstances)~take(100)"
 ```
+
+### 5.4 Directives in domain, and What a Member Takes
+
+A [write envelope](../../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value) (`@if`, `@resolveValue`, `@value`) in the `domain` of a unit, or in one member of it, is decided before the value is read. It holds for `productInstances[].domain` on an order line, a delivery row, a stock adjustment row and a stock entry, and for `instances[].domain` on a stock transfer row.
+
+```bash
+# A unit whose storage is written only when the condition holds
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/delivery-items/{key}~just(productInstances)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productInstances": { "replace": [
+      { "quantity": "1", "domain": { "storage": { "@if": "false", "@value": 128 } } }
+    ] }
+  }'
+```
+
+Response `200`, the unit without `storage`:
+
+```json
+{
+  "@type": "delivery item",
+  "productInstances": [
+    { "@type": "product instance", "identifiers": { "@type": "product instance identifiers" }, "quantity": "1",
+      "domain": { "color": "", "financing": false, "imei": "", "unverifiedImei": "", "z_condition": "" } }
+  ]
+}
+```
+
+| `domain` of a MobileDevice unit | The unit reads |
+|---|---|
+| `{"storage": {"@if": "false", "@value": 128}}` | no `storage` |
+| `{"storage": {"@value": "64"}}` | `"storage": 64` |
+| `{"storage": {"@if": "!$this", "@value": 32}}` | `"storage": 32` |
+| `{"color": {"@resolveValue": "$this ?? 'Fallback'"}}` | `"color": "Fallback"` |
+| `{"@if": "false", "@value": {"storage": 256}}` | no `storage`: the whole `domain` is skipped |
+| `{"@if": "true", "@value": {"storage": 256, "color": "Black"}}` | `"storage": 256`, `"color": "Black"` |
+
+`$this` reads `null` in a unit's `domain` and in each member of it, and `$prior` reads nothing: `{"color": {"@if": "$prior", "@value": "Red"}}` is skipped. A key that begins with `@` and is no directive answers `400` `unknown directive`, as everywhere.
+
+**A member that refers to another unit.** The `device` of a MobilePlan unit takes a directive around it and on its `serialNumber`:
+
+```json
+{ "domain": { "device": { "serialNumber": { "@if": "true", "@value": "353456789012346" } } } }
+```
+
+`{"device": {"@if": "false", "@value": {"serialNumber": "353456789012346"}}}` makes the plan's unit without a device. A directive key directly inside the `identifiers` of `device` answers `400` `'@if' is not allowed inside the identifying member 'identifiers': identification must be unconditional.`
+
+A `device` that finds or names no unit is refused, and the order is not made:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "No product instance matches 'device'.",
+  "info": { "invalidItem": { "serialNumber": "359999999999999" } }
+}
+```
+
+The same `400` answers a `device` of `{}`, a `serialNumber` under a false `@if`, and a plan line that stands before the line of its phone (see [Section 4.4](#44-mobiledevice--mobileplan-bundling)). `'device'` in the text is the member.
+
+**What a member takes.** A value of the wrong kind is refused with `400`, also where a directive decides to it. The text names the member, and `info.invalidItem` is the value sent:
+
+| Member | Takes | Refused |
+|---|---|---|
+| A number, such as `storage` | A number, or a text that is all of one number: `128`, `"128"`, `" 128"`, `"12.5"`, `"-5"` | `'storage' takes a number.` for `"abc"`, `"128GB"`, `"12,5"`, `"1e3"`, `"0x10"`, `"1 000"`, `"1e999"`, `true`, `[128]`, and for `{"@value": "128GB"}` |
+| A flag, such as `financing` | `true`, `false`, `"true"` | `'financing' takes true or false.` for `"yes"`, `1`, `[true]` |
+| A text, such as `color` | A text | `'color' takes a text.` for `5` |
+
+`null` and `""` for a number leave the member unset. A refused value writes nothing: the order, the delivery, the stock adjustment, the stock transfer or the stock entry of the request is not made.
+
+```bash
+# "128GB" is not a number
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
+  -H "Content-Type: application/json" \
+  -d '[{ …, "items": [{ "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } }, "quantity": 1,
+        "productInstances": [{ "quantity": 1, "domain": { "storage": "128GB" } }] }] }]'
+```
+
+Response `400`:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "'storage' takes a number.",
+  "info": { "invalidItem": "128GB" }
+}
+```
+
+**The legacy fields.** In the legacy `instances` of an order line that has no `productInstances`, each element takes a directive, and so do its `imei` and `phoneImei`: `[{"imei": {"@if": "true", "@value": "353456789012346"}}]` and `[{"@if": "true", "@value": {"imei": "353456789012346"}}]` both make the unit. The legacy `instance` of a stock row takes none, on a stock adjustment and on a stock entry:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "'instance' takes no directive.",
+  "info": { "invalidItem": { "@if": "true", "@value": { "imei": "353456789012345" } } }
+}
+```
+
+The legacy `instance` writes text members only. Write a number member such as `storage` in `productInstances[].domain`.
 
 ---
 
@@ -1144,7 +1301,7 @@ Inspect the `productInstances` on each item to identify which stock places recei
 | `quantity` | decimal | Optional (defaults to 1) | No | Number of units. Always 1 for serial-tracked. |
 | `serialNumber` | string | For serial-tracked | No | Universal serial number accessor |
 | `batch` | batch reference | For batch-tracked | No | The batch this instance belongs to |
-| `domain` | dynamic object | Optional | No | Type-specific properties (IMEI, color, etc.) |
+| `domain` | dynamic object | Optional | No | Type-specific properties (IMEI, color, etc.). It and each member of it take a write envelope, and a value of the wrong kind is `400`: see [Section 5.4](#54-directives-in-domain-and-what-a-member-takes) |
 | `product` | product reference | — | Yes | The product this is an instance of |
 
 ### Batch
@@ -1201,7 +1358,7 @@ The `productInstances` field is the current, supported way to provide instance d
 - **`instance`** (singular dynamic on stock adjustment items) accepts raw domain properties like `{ "imei": "..." }`.
 - **`instances`** (plural array on trade order items) accepts ICE-era entries shaped like `[{ "imei": "..." }, { "phoneImei": "..." }]`. ICE-era integrators sending `phoneImei` directly on this legacy field will keep working until the field is removed. On `productInstances`, `phoneImei` is read-only and the canonical input form is `domain.device.serialNumber` (see [Section 3](#part-3-the-serialnumber-field--a-universal-accessor)).
 
-For new code, always use `productInstances` with the structured format (`quantity`, `serialNumber`, `batch`, `domain`).
+For new code, always use `productInstances` with the structured format (`quantity`, `serialNumber`, `batch`, `domain`). The legacy `instance` of a stock row takes no directive and writes text members only: see [Section 5.4](#54-directives-in-domain-and-what-a-member-takes).
 
 ### 3. Serial-tracked instances always have quantity 1
 

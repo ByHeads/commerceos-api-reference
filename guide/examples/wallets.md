@@ -550,7 +550,7 @@ The answer is `200`:
 
 - `initialAmount` is the product's price. An `amount` in the request wins over the price: `"amount": "150"` beside the product gives a card of `"150"`.
 - The card has no balance, no `issuedAt` and no transactions, and no liability record is made for it.
-- The card becomes `active` when a till sells it. No request of the API activates it, and `addFunds` and `cancel` refuse it with `400` `Wallet is not active (status: unactivated)`.
+- The card becomes `active` when a till sells it. No request of the API activates it, and `addFunds`, `cancel` and `repurchase` refuse it with `400` `Wallet is not active (status: unactivated)`.
 - `GET /v1/wallets~where(templateId=tpl-500)` lists the cards issued from the product's template.
 - `"activate": false` in an issue request without a product makes an unactivated card of the `amount` sent. `"activate": true` beside a `walletProduct` is refused.
 
@@ -951,7 +951,7 @@ curl -X PATCH -u ":banana" \
   -d '{"supportsAddFunds": true}'
 ```
 
-The answer is `200` with `"supportsAddFunds": true`. Until then a top-up adds nothing, and the answer's `details` reads `This gift card's provider takes no top-ups.`
+The answer is `200` with `"supportsAddFunds": true`. Until then a top-up is not taken: the request fails, and the card keeps its balance and its history.
 
 The card of [The history of a card](#the-history-of-a-card), right after its issue with 500:
 
@@ -1120,8 +1120,8 @@ Each of these is a `400` with the text in `details`, and the card is unchanged:
 |---|---|
 | `addFunds` with an `amount` of `0` or below | `Amount must be greater than zero` |
 | `addFunds` without an `amount` | `Amount is required for addFunds` |
-| `addFunds` or `cancel` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status: `unactivated`, `closed` or `cancelled` |
-| `addFunds` on a card past its `validThru` | `Wallet has expired` |
+| `addFunds`, `cancel` or `repurchase` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status: `unactivated`, `closed` or `cancelled` |
+| `addFunds` or `repurchase` on an active card past its `validThru` | `Wallet has expired` |
 
 You can top a card up, end it, and buy it back.
 
@@ -1572,8 +1572,8 @@ Each of these is a `400` with the text below in `details`.
 | A new `codePrefix` on a wallet provider that has one | `Wallet provider codePrefix is sealed once set; cannot change from 'GFT' to 'ABC'.` |
 | `addFunds` with an `amount` of `0` or below | `Amount must be greater than zero` |
 | `addFunds` without an `amount` | `Amount is required for addFunds` |
-| `addFunds` or `cancel` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status |
-| `addFunds` on a card past its `validThru` | `Wallet has expired` |
+| `addFunds`, `cancel` or `repurchase` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status |
+| `addFunds` or `repurchase` on an active card past its `validThru` | `Wallet has expired` |
 
 ```json
 {
@@ -1618,7 +1618,7 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 12. **Send a card's number as a string.** A JSON number of 18 digits has lost its last digits before it arrives.
 13. **A number is issued once.** A card that is cancelled or bought back keeps its number, and no request frees it or changes its expiry. Try a move on a test instance first.
 14. **Send the expiry as an instant with a zone.** A date alone ends the card at 00:00 UTC that day.
-15. **A card from a product, or with `activate: false`, is `unactivated`.** It has no balance, no `issuedAt` and no transactions, and `addFunds` and `cancel` refuse it. It becomes active when a till sells it. Issue without both to get a card that pays at once ([Cards Sold From a Product](#cards-sold-from-a-product)).
+15. **A card from a product, or with `activate: false`, is `unactivated`.** It has no balance, no `issuedAt` and no transactions, and `addFunds`, `cancel` and `repurchase` refuse it. It becomes active when a till sells it. Issue without both to get a card that pays at once ([Cards Sold From a Product](#cards-sold-from-a-product)).
 16. **`repurchase` does not pay the customer.** It closes the card and records the buy-back. Pay the money out yourself.
 17. **`cancel` writes the balance off; `repurchase` hands it back.** Both end the card for good. Pick by who keeps the money.
 18. **`checkBalance` answers the balance only at its own address.** Inside a `PATCH` of the wallet it answers the whole wallet, and a `GET` of the address answers `null`. To read the balance, `GET /v1/wallets/<key>/balance` is enough.

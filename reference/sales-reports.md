@@ -47,7 +47,7 @@ Two ways to read what was sold without summing receipts yourself. A **period rep
 | `identifiers` | `common identifiers` | "The identifiers of this period report" |
 | `name` | `string?` | "The name of the report; a new report is named by a number of its own" (`PR0000000002`) |
 | `created` | `date-time`, read-only | "When the report was made" |
-| `store` | `store?` | "The store whose receipts are summed; a new report takes the caller's node. Read and written under a scope that reaches stores" |
+| `store` | `store?` | "The store whose receipts are summed; a new report takes the caller's node, and a report without a store sums nothing. Read and written under a scope that reaches stores." A report made by a key bound to no store, with no `store` in its body, has no `store`: every figure of its `salesSummary` reads `0` and `userSales` is empty |
 | `currencyCode` | `currency code?` | "The currency of the receipts summed; receipts in other currencies are left out" |
 | `salesSpan` | `period report sales span?` | `start` and `end`: "The days whose receipts are summed; the end day is included whole. A new report sums today. Null for a bound empties the span, and a report without a span sums nothing; a bound written to a report without a span makes a span of that day" |
 | `salesSummary` | `period report sales summary?`, read-only | "The figures of the period, for the store and for each user" |

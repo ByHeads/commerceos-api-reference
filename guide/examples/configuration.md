@@ -118,8 +118,23 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
 # Use mapped type in query
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~map(com.myapp.product-export)~take(10)"
 
-# Map a receipts bundle (default mapped type)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.heads.receipts-zip)"
+# One object for all receipts: a bundle of your own, an array body that ends in "~first"
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"mappedTypeName": "com.myapp.receipt-bundle"},
+    "active": true,
+    "body": [
+      {
+        "receipts": "$prior~map(com.heads.receipt-csv)",
+        "items": "$prior~just(items~map(com.heads.receipt-item-csv))/*items~flat"
+      },
+      "~first"
+    ]
+  }'
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-bundle)"
+# {"receipts": [{"Receipt ID": "EXA00000000001", …}, …], "items": [{"Receipt ID": "EXA00000000001", …}, …]}
+# The default mapped type com.heads.receipts-zip ends in "$first" and answers 200 null: do not use it
 
 # Map request bodies on write (NOT CURRENTLY WORKING - see note below)
 # This example shows intended usage but X-Request-Map is blocked pending resolver changes.
@@ -622,11 +637,30 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 
 **The element.** `identifiers` (`name`, the COS `key`, any external identifiers; `name` never changes), `title` (a `localized text` — a string is `400`), `documentationUrl` (one absolute http or https URL, else `400 '…' is not an absolute http or https URL`; `null` or a `DELETE` of the member removes it), `schema`, `configurationType` (the type of the schema that `configuration` is an instance of), `configuration` and `configurationHash`. `title` and `documentationUrl` are presentation only — the back office titles the panel with the one and links the other — and neither is part of the hash; the hash changes with the values.
 
-**The schema** is written as the API's own type declarations are: types by name, each `{ "description", "members", "examples"? }`, a member `{ "type", "description", "title"?, "examples"?, "requiredOnCreate"?, "multiline"?, "hidden"?, "sortOrder"? }`. A member's `type` is a type expression over the API's primitive types — `string`, `number`, `boolean`, `date-time`, `secret`, `'a' or 'b'`, a trailing `?` for optional, `[]` for a list — or the name of another type of the panel for a nested object (`"sender": {"type": "carrier sender"}`, a list of them `"carrier parcel[]?"`). A map of free keys is a type with `additionals: { "key", "value" }`. Descriptions and titles take a string (the en-US text) or the text by locale, `{"en-US": "…", "sv-SE": "…"}`. The back office labels a field by its `title`, keeps the `description` behind an info icon and uses the first of `examples` as the placeholder.
+**The schema** is written as the API's own type declarations are: types by name, each `{ "description", "members", "examples"? }`, a member `{ "type", "description", "title"?, "examples"?, "requiredOnCreate"?, "multiline"?, "hidden"?, "sortOrder"? }`. A member's `type` is a type expression (below). A map of free keys is a type with `additionals: { "key", "value" }`, each of the two a member with its own `type` and `description`. Descriptions and titles take a string (the en-US text) or the text by locale, `{"en-US": "…", "sv-SE": "…"}`. The back office labels a field by its `title`, keeps the `description` behind an info icon and uses the first of `examples` as the placeholder.
 
-**What a schema may not do.** A member without a `description` fails the whole schema (`400 Expected a type schema: a map from type names to their descriptions and members`). No member may be typed `dynamic`, in any type of the panel (`400 The member '<member>' of '<type>' is typed dynamic; a config panel member needs a declared type`) — declare a list of a row type instead and read a row with `…/rows~where(code=…)~first`. A type may not take a name the API already uses (`400 'secret' is a type of the API; a type schema's types need names of their own`). `configurationType` must name a type of the schema.
+**A type expression** is read like this:
 
-**Writes.** A write of the element validates the complete resulting panel — `schema`, `configurationType` and `configuration` together — so a body that adds a type, a member and its value is one request. A member the body leaves out keeps its stored value; `configuration` given is merged into the values held: a value the body names is set, a value it leaves out is kept, `null` removes one, an object for a group is merged into the group and a list replaces the list. `{"configuration": null}` empties the values, unless the panel has a `requiredOnCreate` member (`400 Missing required config panel member '<member>'`). A `schema` written without a member that holds a value is `400 Unknown config panel member '<name>'` until the same body sends `null` for that member. The rules of a write below the values — a group that holds nothing, a key the schema does not take, lists, a write envelope at the path of one value — are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#config-panel-values). Values beside `schema` are `400 Unknown config panel member '<name>': values go under configuration`; an undeclared member under `configuration` is `400 Unknown config panel member '<name>'`, and inside a nested object `400 Unknown member '<name>' of '<type>'`. A map body keyed by name at `PUT /v1/config-panels` is `400`. Members typed `secret` read back `********` on these routes, nested and in lists too; the integration reads them in clear through [`/v1/context`](../../reference/working-with/configuration-store.md#secrets).
+- It is split into alternatives at ` or ` and at `, `: `'standard', 'express' or 'pickup'` and `'standard' or 'express' or 'pickup'` are the same three.
+- An alternative is the name of a type of the API (`string`, `number`, `boolean`, `date-time`, `secret`, `language code`, `null`), the name of another type of the panel for a nested object (`"sender": {"type": "carrier sender"}`), or a literal in single quotes (`'express'`).
+- After a type name an alternative may carry `?` for a value that may be absent and `[]` for a list: `string?`, `string[]?`, `string or number?`, a list of nested objects `carrier parcel[]?`.
+- **A quoted literal takes no `?`.** `'standard' or 'express'?` refuses the whole schema: `400` with `details` `Unknown type ''standard' or 'express'?' for 'carrier settings/service'`, naming the type and the member. A choice that may be absent is written `'standard' or 'express' or null`. The `?` is seldom needed on a choice: a member that is not `requiredOnCreate` may be left out of the values, and `null` in a write removes it, with `'standard' or 'express'` as its type too.
+- Every type expression of the schema is resolved when the schema is written, in a type no value uses as well. One that names nothing is `400 Unknown type '<expression>' for '<type>/<member>'`; for the key or the value of a map the place reads `<type>/additionals/key` or `<type>/additionals/value`.
+
+```bash
+# A panel nobody has made yet
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.courier" \
+  -H "Content-Type: application/json" \
+  -d '{"schema": {"carrier settings": {"description": "Carrier", "members": {
+         "service": {"type": "'"'"'standard'"'"' or '"'"'express'"'"'?", "description": "The service booked."}}}},
+       "configurationType": "carrier settings", "configuration": {}}'
+# → 400  { "@type": "bad request", "error": "The request was invalid and could not be processed.",
+#          "details": "Unknown type ''standard' or 'express'?' for 'carrier settings/service'" }
+```
+
+**What a schema may not do.** A member or a type without a `description` fails the whole schema: `400` `failed coercion` with `The input value was not a valid type schema` in `failedCoercions`, at the path of `schema`. So does a schema that is not a map from type names to types. No member may be typed `dynamic`, in any type of the panel, alone, as a list or among alternatives (`dynamic`, `dynamic[]`, `string or dynamic`: `400 The member '<member>' of '<type>' is typed dynamic; a config panel member needs a declared type`) — declare a list of a row type instead and read a row with `…/rows~where(code=…)~first`. Nor may the key or the value of a map (`400 The key type of the entries of '<type>' is typed dynamic; a config panel member needs a declared type`, and `The value type of the entries …`). A type may not take a name the API already uses (`400 'secret' is a type of the API; a type schema's types need names of their own`). `configurationType` must name a type of the schema (`400 configurationType must name a type of the schema`), and a new panel needs both: `400 A config panel needs a schema`, `400 A config panel needs a configurationType naming the type of its configuration`.
+
+**Writes.** A write of the element validates the complete resulting panel — `schema`, `configurationType` and `configuration` together — so a body that adds a type, a member and its value is one request. A member the body leaves out keeps its stored value; `configuration` given is merged into the values held: a value the body names is set, a value it leaves out is kept, `null` removes one, an object for a group is merged into the group and a list replaces the list. `{"configuration": null}` empties the values, unless the panel has a `requiredOnCreate` member (`400 Missing required config panel member '<member>'`). A `schema` written without a member that holds a value is `400 Unknown config panel member '<name>'` until the same body sends `null` for that member. The rules of a write below the values — a group that holds nothing, a key the schema does not take, lists, a write envelope at the path of one value — are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#config-panel-values). Values beside `schema` are `400 Unknown config panel member '<name>': values go under configuration`; an undeclared member under `configuration` is `400 Unknown config panel member '<name>'`, and inside a nested object `400 Unknown member '<name>' of '<type>'`. A value outside its member's type is `400` `failed coercion` naming the member; a list where the member is no list is `400 Expected a scalar config panel value`; an `@type` on a nested object that is not the member's type is `400 Type annotation '<type>' does not match the config panel schema`; and values that are no object are `400 Expected a configuration object`. In a map, a key that fails the key type is `400` `failed coercion` in a body, its place in `path` marked with a caret (`^SV` for a key typed `language code`), and `404` at its own path; a value that fails the value type is `400` `failed coercion`. Nothing of a refused write is stored. A map body keyed by name at `PUT /v1/config-panels` is `400`. Members typed `secret` read back `********` on these routes, nested and in lists too; the integration reads them in clear through [`/v1/context`](../../reference/working-with/configuration-store.md#secrets).
 
 **Who reads it.** An integration's OAuth2 client or API key holding `com.example.carrier:read` or `com.example.carrier:write` reaches the values — and only the values — at `/v1/context/com.example.carrier`; `admin:read` reads every panel there with secrets masked and `admin` in clear. Neither creates or deletes a panel: that stays with `config` here. The route, the scopes and the `{com.example.carrier/apiKey}` placeholder for webhooks are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md).
 
@@ -766,10 +800,18 @@ The tenant's settings are documents under `/v1/config`. Every one of them takes 
 | `/v1/config/desktop-client` | The desktop client release the server offers for download and serves to its tills | an object |
 | `/v1/config/authn-lockout`, `/v1/config/audit-log-rules`, `/v1/config/lifecycle-audit-log-rules`, `/v1/config/mutation-audit-log-rules` | The lockout policy and the audit log rules: [Sign-in and Audit](../../reference/sign-in-and-audit.md). `audit-log-rules` is a list of both kinds of rule; a rule is made with `POST` and removed with `DELETE` in the collection of its kind, and a `POST` at the list answers `201` and makes nothing ([Audit log rules](../../reference/sign-in-and-audit.md#audit-log-rules)) | `authn-lockout` reads `null` until its first `PUT`; the others are lists |
 | `/v1/config/gateway-api`, `/v1/config/infrasec`, `/v1/config/spar` | The SMS provider, the fiscal control unit and the population register lookup | reads `null` |
+| `/v1/config/click-and-collect` | [The templates of the "order picked" notification](#click-and-collect-v1configclick-and-collect-v1configroot-click-and-collect) at the caller's organization | an object |
+| `/v1/config/root-click-and-collect` | The same two templates at the root organization | |
+| `/v1/config/local-credentials` | [The e-mail templates of local sign-in](#the-e-mails-of-local-sign-in-v1configlocal-credentials): invitation, password reset, password changed | reads `null` |
+| `/v1/config/file-signing` | [The secret that signs the links of `Signed` files](#file-signing-v1configfile-signing) | |
+| `/v1/config/booking` | The appointment booking service: its base URL, the operator's and the admin's e-mail address, the secret that signs its links, and the subject and body of the link, confirmation and cancellation e-mails | reads `null` |
+| `/v1/config/bankID` | BankID: `environment`, `certificate`, `privateKey` (a secret) and `caCertificate` | |
+| `/v1/config/oauth2` | The built-in OAuth2 server: `publicURL`, the key pair (`privateKeyPem`, a secret, and `publicKeyPem`), `algorithm`, `requirePKCE`, and the action `rotateKeyPair` | |
+| `/v1/config/consumer-signin` | The consumer sign-in and registration pages: which sign-in methods are on, the lifetimes of tokens and links, texts, branding and the validation of customer data | |
 
-`/v1/config/order` and `/v1/config/kivra` act at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the value in effect there (the node's own, else the nearest ancestor's), a write is stored at that node, and `null` removes the node's own value.
+`/v1/config/order`, `/v1/config/kivra` and `/v1/config/click-and-collect` act at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the value in effect there (the node's own, else the nearest ancestor's), a write is stored at that node, and `null` removes the node's own value.
 
-The table lists the documents described so far. `GET /v1/config` answers more names than it holds.
+The table holds every name `GET /v1/config` answers.
 
 **Reading and writing a document.** The rules are the same on every path that reads `null` before its first write:
 
@@ -1035,6 +1077,79 @@ The document reads which desktop client release the server offers for download a
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/desktop-client"
 # → { "@type": "desktop client config", "effectiveVersion": "v1.7.3", "releaseVersion": "v1.7.3" }
+```
+
+### Click and collect (`/v1/config/click-and-collect`, `/v1/config/root-click-and-collect`)
+
+"Configuration for Click & Collect order fulfillment. Define the email and SMS templates sent to customers when their orders are ready for in-store pickup." Both documents are a `click & collect config` with two members, each a reference to one of `/v1/templates`:
+
+| Member | Type | What it is |
+|---|---|---|
+| `orderPickedEmailTemplate` | `template?` | "The email template for the order picked notification." |
+| `orderPickedSmsTemplate` | `template?` | "The SMS text template for the order picked notification." |
+
+The two templates are kept for each organization node, as the [purchasing setting](#purchasing-settings-v1configorder) is.
+
+- `/v1/config/click-and-collect` works at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the templates in effect there, each member on its own: the node's own, else the nearest ancestor's. A write is stored at that node and changes nothing above or beside it. `null` for a member removes the node's own value, and the member reads the ancestor's again.
+- `/v1/config/root-click-and-collect` reads the root's templates, whoever calls. For a caller bound to no node the two addresses hold the same: a write at `/v1/config/click-and-collect` by such a caller changes the root, and every store without a template of its own reads the new one.
+- A plain read holds both members, each as the whole template with its `text`.
+- `/v1/config/click-and-collect` takes a `PATCH` at a node that holds no template of its own. A `PUT` with `{}` changes nothing.
+- A request on the document removes nothing: `PUT` of `null` answers `204` and `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the node's own templates stay. One member is removed with `null` in a body, or with `PUT` of `null` or `DELETE` at its path.
+- A template is named by an identifier, as its `templateId`. A reference that matches no template makes a template with that `templateId` and nothing else, and the document refers to it: read the answer.
+
+```bash
+# A key bound to store B gives that store an SMS template of its own
+curl -X PATCH -u ":<key bound to store B>" "https://example.app.heads.com/api/v1/config/click-and-collect" \
+  -H "Content-Type: application/json" \
+  -d '{"orderPickedSmsTemplate": {"identifiers": {"templateId": "store-b-order-picked-sms"}}}'
+# → { "@type": "click & collect config",
+#     "orderPickedEmailTemplate": { "@type": "template", "identifiers": { "key": "…", "templateId": "click-collect-order-picked-email-template-en", … }, "name": "Click & Collect order picked email template (EN)", … },
+#     "orderPickedSmsTemplate": { "@type": "template", "identifiers": { "key": "…", "templateId": "store-b-order-picked-sms" }, "name": "Store B order picked SMS", … } }
+
+# A key bound to store C reads the root's two templates
+curl -X GET -u ":<key bound to store C>" "https://example.app.heads.com/api/v1/config/click-and-collect"
+# → { "@type": "click & collect config",
+#     "orderPickedEmailTemplate": { …, "templateId": "click-collect-order-picked-email-template-en", … },
+#     "orderPickedSmsTemplate": { …, "templateId": "click-collect-order-picked-sms-template-en", … } }
+
+# The root's templates, with any key
+curl -X GET -u ":<key bound to store B>" "https://example.app.heads.com/api/v1/config/root-click-and-collect"
+
+# Store B goes back to the root's SMS template
+curl -X PATCH -u ":<key bound to store B>" "https://example.app.heads.com/api/v1/config/click-and-collect" \
+  -H "Content-Type: application/json" \
+  -d '{"orderPickedSmsTemplate": null}'
+# → the root's two templates
+```
+
+A value that is no template is `400` `Invalid data format. A value could not be coerced to the expected target type.`
+
+### The e-mails of local sign-in (`/v1/config/local-credentials`)
+
+"Configuration for local sign-in (username or email address, plus password). Defines the email templates used when inviting a user to set a password, when resetting one, and when notifying that a password was changed." One document for the tenant, a `local credentials config`. It reads `null` until it is written, and each member's path does too. Each member is a reference to one of `/v1/templates`, typed `template?`:
+
+| Member | What it is |
+|---|---|
+| `invitationEmailTemplate` | "The Template for the invitation email (LiquidJS "Mail" layout — subject/content/footer blocks — rendered against the binding grant, with `link` and `expiresAt` in scope)." |
+| `resetEmailTemplate` | "The Template for the password-reset email (LiquidJS "Mail" layout — subject/content/footer blocks — rendered against the binding grant, with `link` and `expiresAt` in scope)." |
+| `passwordChangedEmailTemplate` | "The Template for the notification sent after a password was reset (LiquidJS "Mail" layout — subject/content/footer blocks — rendered against the completed binding grant, with `changedAt` in scope)." |
+
+The invitation and the reset themselves are in [Provisioning Users](../provisioning-users.md).
+
+### File signing (`/v1/config/file-signing`)
+
+"Configuration for cryptographic signing of downloadable files. File signing generates secure tokens that validate file authenticity, preventing unauthorized access to exported reports and documents." One document for the tenant, a `file signing config` with one member, `secret` (`secret?`): "The secret used to sign files." It reads `********` once set.
+
+The secret signs the `contentUrl` of a file whose `accessControl` is `Signed` ([Working with Products → Files](../../reference/working-with/products.md#files)):
+
+- Without a secret a `Signed` file has no `contentUrl`, and a link handed out before answers no content. The link answers again once the same secret is written back.
+- `DELETE /v1/config/file-signing/secret` removes the secret. A `DELETE` or a `PUT` of `null` at the document answers `200` and [changes nothing](../../reference/common-gotchas.md#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put).
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/file-signing" \
+  -H "Content-Type: application/json" \
+  -d '{"secret": "a-long-random-value"}'
+# → { "@type": "file signing config", "secret": "********" }
 ```
 
 ---

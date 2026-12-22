@@ -437,6 +437,36 @@ A temporary password is the first form with a password in the same request: `{"p
 
 The reset e-mail is followed as the invitation is ([Was it sent?](#was-it-sent)), and `revokeLinksAndCodes` takes back a reset link or code as well. Every refusal is in [Credentials → Refusals on local credentials](../reference/credentials.md#refusals-on-local-credentials).
 
+### A user made with a stored password
+
+A user moved from another installation can keep the password they had. The operator of that installation supplies the password in its stored form, one text that begins `scrypt-16384-8-1-64:`, and `passwordHash` writes it. The password itself is never sent, and no request reads the text back. The user and the credentials are made in one request:
+
+```bash
+curl -X PUT -u ":banana" \
+  "https://example.app.heads.com/api/v1/users/com.example.userId=U-2" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent": {"@type": "person", "identifiers": {"com.example.personId": "P-2"}, "givenName": "Bo", "familyName": "Ek"},
+    "localCredentials": [{
+      "identifiers": {"username": "bo"},
+      "passwordHash": "scrypt-16384-8-1-64:000102030405060708090a0b0c0d0e0f:d7590aca2c9801cf06eeba772a69dc31ce3862591d96522ac4e6bba6ad1f31a52d6f736f2b85adaa6262335eb112e56f014f417a37d74be0def7669b2c51c29e"
+    }]
+  }'
+# 200 {"@type":"user", …, "localCredentials":[{"@type":"local credentials","identifiers":{…,"username":"bo"},"passwordResetRequired":false,"password":"********","actions":{"@type":"local credentials actions"}}], …}
+```
+
+The text of the example is the stored form of the password `correct horse battery staple`, and the user signs in with it. The credentials read `"password": "********"` as any that have a password.
+
+Write it when the user is made, before any invitation. On credentials that exist, a text other than the one stored acts as a new password:
+
+- every invitation or reset link and code that was not used is revoked;
+- the user is signed out;
+- an invitation is refused afterwards with `409`: the credentials have a password. A reset link or code is the way from there.
+
+The same text written a second time changes nothing: the user stays signed in and a code not yet used stays active. `{"passwordHash": null}` changes nothing either, and does not remove the password.
+
+It needs `admin`, as every write on this page. Under a read scope the request answers `200` and stores no password, so check with a key that writes. A text that was cut or changed on the way is `400` `passwordHash takes scrypt-16384-8-1-64, a salt of 32 hex digits and a hash of 128, with a colon between each.`, and neither the user nor the credentials are made. `passwordHash` beside `password` in one body is `400`. See [Credentials → A stored password](../reference/credentials.md#a-stored-password-passwordhash).
+
 **Revoke one API key, leaving the account and its other logins intact.** `DELETE` on a credentials record purges it:
 
 ```bash
@@ -469,7 +499,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/users~where(!inactive)~take(100)"
 ```
 
-Deactivating refuses every credential of the account at once without removing any of them: an API key answers `401`, the token endpoint answers `401 invalid_client` for the user's OAuth2 clients, and a token issued before the deactivation answers `401`. `{"inactive": false}` brings them all back. To stop one login for good while the account stays active, delete that credentials record.
+Deactivating refuses every credential of the account at once without removing any of them: an API key answers `401`, the token endpoint answers `401 invalid_client` for the user's OAuth2 clients, and a token issued before the deactivation answers `401`, introspects `{"active": false}` and is not refreshed. `{"inactive": false}` brings them all back. To stop one login for good while the account stays active, delete that credentials record.
 
 ---
 

@@ -729,21 +729,27 @@ PATCH /v1/products/com.acme.pim-id=PIM-PROD-00002
 
 ### Before the Webhook
 
-The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. Create it on the integration's user, here `com.acme.user-id=U-1`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
+The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 [{
   "identifiers": {"clientID": "pim-product-pull"},
-  "secret": "generate-a-long-random-value-here",
-  "grants": ["client_credentials"],
   "scopes": ["products:write"],
-  "isConfidential": true,
   "node": {"identifiers": {"com.acme.company-id": "COMPANY-STOCKHOLM"}}
 }]
 ```
 
-`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The answer is `200` with the client, its `secret` read as `"********"` and its `node` the company. A product the webhook creates goes into the assortment of that company.
+`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
+
+A webhook takes four things from its client:
+
+- **`identifiers.clientID`**, the name the webhook's `oauth2Client` gives.
+- **`scopes`**, which are all the webhook may read and write.
+- **`node`**, the company or store the webhook acts within. Without it no run starts: the webhook stops with `when` `"never"` and the `error` `Webhook's oauth2Client has no node (tenant) set.`
+- **The user that holds it.** A client that no user holds, because it was written at `/v1/oauth2-clients` or deleted under its user, stops the webhook the same way, with `Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user.`
+
+`secret`, `grants` and `isConfidential` are for the token endpoint, and a webhook uses none of them, so this client has none. A client that also asks for tokens of its own gets all three, with a secret that is kept: [OAuth2](../oauth2.md) says how such a client is made.
 
 ### Sync Webhook for PIM → CommerceOS
 
@@ -776,7 +782,7 @@ The answer is `200` with the webhook, its `out` read back as `{"@type": "webhook
 
 - **`out` is written as `{"http": {…}}`.** Written flat (`"out": {"method": …, "url": …}`), the answer is `200` and `out` reads back empty.
 - **`wrapBody: "array"`.** The PIM answers a JSON array of products, and the webhook sends each element to `out` on its own. `PUT /v1/products` takes an array, so an element sent bare is refused and the run fails with `Internal request to api/v1/products with item 1 failed with status 400`, kept in the webhook's `error`. See [Request Body Wrapping](../sync-webhooks.md#request-body-wrapping).
-- **`oauth2Client`** names the client the webhook writes as, here one holding `products:write`. What the webhook may do is set by that client's scopes; see [Security & Logging](../sync-webhooks.md#security--logging). Under a client with `products:read` alone the run fails with `Internal request to api/v1/products with item 1 failed with status 400: {"error":"Found no matching 'product' using this index. Check identifiers.", …}`. The webhook keeps the client only when the key that writes the webhook holds `admin` or `admin:read`; under a key with `advanced` alone it reads back with `oauth2Client` `null`.
+- **`oauth2Client`** names the client the webhook writes as, here one holding `products:write`. What the webhook may do is set by that client's scopes; see [Security & Logging](../sync-webhooks.md#security--logging). Under a client with `products:read` alone the run fails with `Internal request to api/v1/products with item 1 failed with status 400: {"error":"Found no matching 'product' using this index. Check identifiers.", …}`. The webhook keeps the client only when the key that writes the webhook holds `admin` or `admin:read` beside `advanced`; under a key with `advanced` alone it reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
 
 `PATCH` the webhook with `{"runOnce": true}` to try it without waiting for the schedule, then read `error` and `lastSuccess`.
 
@@ -1565,8 +1571,11 @@ POST /v1/product-categories/com.acme.cat-id=ELECTRONICS/childCategories
 # Get product with full expansion
 GET /v1/products/com.acme.pim-id=COMPLETE-PRODUCT~with(prices,categories,labels,images,assortmentContexts,stockLevels)
 
-# Get products with labels expanded (filter client-side for specific label)
+# Get products with labels expanded
 GET /v1/products~with(labels)~take(100)
+
+# The products that carry one label: the filter runs on the server
+GET /v1/products~where(labels~any(identifiers/com.acme.label-id=new-arrival))~with(labels)~take(100)
 
 # Get products by GTIN
 GET /v1/products~where(gtin~where(=7312345670999))~first

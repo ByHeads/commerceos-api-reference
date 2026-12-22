@@ -20,6 +20,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~wher
 
 # Filter by count
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(items~count>5)~take(10)"
+
+# Filter on a list member: the receipts that have an item with a quantity above 1
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(items~any(quantity>1))~take(10)"
 ```
 
 ---
@@ -305,7 +308,8 @@ The following CSV-producing mapped types are there on a tenant set up with the d
 | `com.heads.receipt-csv` | Flattens receipt to CSV row columns |
 | `com.heads.receipt-item-csv` | Flattens receipt items to CSV rows |
 | `com.heads.receipt-payment-csv` | Flattens receipt payments to CSV rows |
-| `com.heads.receipts-zip` | Bundles receipts, items, and payments into a single ZIP-ready export |
+
+`com.heads.receipts-zip` is there too and is no working bundle: its body ends in `"$first"`, and `~map(com.heads.receipts-zip)` answers `200` `null`. Make a bundle of your own that ends in `"~first"`, as `com.myapp.receipt-bundle` under [Mapped Type Patterns](#mapped-type-patterns); see [Mapped Types → Default Mapped Types](../../reference/mapped-types.md#default-mapped-types).
 
 > **Note:** SQL-producing mapped types (INSERT, DELETE, MERGE) are **not included by default** and must be created manually using the custom mapped type examples below. The default mapped types are CSV export formats only.
 
@@ -316,9 +320,10 @@ The following CSV-producing mapped types are there on a tenant set up with the d
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.heads.receipt-csv)" \
   -H "Accept: application/vnd.ms-sqlserver.csv"
 
-# Export as bundled ZIP (receipts + items + payments)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.heads.receipts-zip)" \
+# One object for all receipts (receipts + items), with the bundle com.myapp.receipt-bundle made above
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-bundle)" \
   -H "Accept: application/json"
+# {"receipts": [{"Receipt ID": "EXA00000000001", …}, …], "items": [{"Receipt ID": "EXA00000000001", "Product name": "Anchor bolt", …}, …]}
 ```
 
 **Usage with custom SQL mapped types (after creating them):**
@@ -437,6 +442,8 @@ Key patterns:
 - A leading `@`: makes the rest a literal string rather than a selector (e.g. `@dbo.HeadsReceipt` is the text `dbo.HeadsReceipt`). This is the mapping language's string literal, not the `@value` write directive — see [Resource Patterns → Write Envelopes](../../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value)
 - `$prior~map(...)`: References the parent collection and maps each item
 - `$prior~just(field)/*field`: Collects all values of a field into an array
+- `$prior` is the collection before a `~where` or a `~take` in the path: `/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)` emits a row for every receipt, not for ten. For the receipts that reached the `~map`, write `$root` where the templates above say `$prior`: `"VALUES": "$root~map(com.myapp.receipt-sql-row)"`, `"$root~just(objectID)/*objectID"`
+- Over no receipts at all the request answers `404` `not found`: there is no first entry for `"~first"`
 
 ### SQL Server CSV Format
 

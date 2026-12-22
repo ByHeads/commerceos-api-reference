@@ -371,9 +371,30 @@ PATCH /v1/trade-orders/com.example.orderId=PO-1/actions   { "cancelRemainder": t
 
 Result: order `status: ["Cancelled", "Fulfilled"]`, the first line's `statusDetails` `[{ "quantity": "2", "status": "Cancelled" }, { "quantity": "8", "status": "Fulfilled" }]`, the untouched second line `Cancelled`, store stock still 8, one new trade record with a `Cancel` action per line, and a further `POST /v1/deliveries` from the order is `400` `"The order has no committed items to deliver."` A repeat call, and a call on a `New` order, answer `400` `Cannot cancel remainder: There are no undelivered committed units to cancel.` and post no record. Money paid towards the cancelled units is credited back on its payments, and the action is refused when that refund has to be made in the POS — the [refund gate](orders.md#cancel-order-trycancel); a purchase order paid through the API is not affected. To cancel the open units of one line only, use [`cancelItems`](orders.md#cancel-items-cancelitems) with the line and a `cancelledQuantity`.
 
+**A cancelled shortfall stays an underdelivery on the order.** After the `cancelRemainder` above, where the approved delivery had a row for the first line only, the order reads:
+
+```json
+GET /v1/trade-orders/com.example.orderId=PO-1~just(status,deliveryDiscrepancy)
+200
+{ "@type": "trade order", "status": ["Cancelled", "Fulfilled"], "deliveryDiscrepancy": ["Underdelivery"] }
+```
+
+Each row has one value and the order reads the set of them. Units that an approved delivery expected and that were cancelled instead of received keep the row at `Underdelivery`, or at `ZeroDelivery` when nothing of the row was received. Units cancelled that no approved delivery expected count as not ordered.
+
+| The order, 10 + 5 ordered | `deliveryDiscrepancy` |
+|---|---|
+| A delivery with a row for the first line only, 8 counted, approved | `["Underdelivery"]` |
+| Then `cancelRemainder` | `["Underdelivery"]`, `status` `["Cancelled", "Fulfilled"]` |
+| A delivery with a row for each line, 8 and 0 counted, approved | `["Underdelivery", "ZeroDelivery"]` |
+| Then `cancelRemainder`, or `cancelItems` for the 2 and the 5 open units | `["Underdelivery", "ZeroDelivery"]`, `status` `["Cancelled", "Fulfilled"]` |
+| The first line cut to 8 and the second to 0 with `cancelItems` before any delivery, then a delivery of 8, approved | `["None"]`, `status` `["Cancelled", "Fulfilled"]` |
+| Received in full over two deliveries, 8 and then 2 and 5 | `["None"]`, `status` `["Fulfilled"]` |
+
+So `["None"]` on a closed order says that every unit a delivery expected arrived, and a value other than `None` stays after the order is closed. For what was cancelled read `status` and the rows' `statusDetails`. `~where(deliveryDiscrepancy=Underdelivery)` compares the whole list and matches the orders that read `["Underdelivery"]` alone; `deliveryDiscrepancy=~Underdelivery` also matches `["Underdelivery", "ZeroDelivery"]`.
+
 **Approve the open delivery first.** `cancelRemainder` run while a delivery of the order is still `New` makes that delivery's approval answer `409` — `2 row(s) were changed or cancelled on their order. Remove them.` for a delivery of two rows — for the units it has counted too. Approve the delivery, then close the remainder. A delivery caught the other way round is deleted, or its rows are removed: see [Safe Receiving](#safe-receiving).
 
-The underdelivery policy still closes a remainder as a side effect of receiving: with `underdeliveryPolicy: "Cancel"` on the order, approving a short delivery cancels what it did not bring (`"Cancel"` set at order creation gives the same end state on the first short delivery). Use the policy when the shortfall is known at receipt time; use `cancelRemainder` when the decision comes later. See [gotcha 54](../common-gotchas.md#54-trycancel-on-a-partly-received-order-is-refused-with-400).
+The underdelivery policy still closes a remainder as a side effect of receiving: with `underdeliveryPolicy: "Cancel"` on the order, approving a short delivery cancels what it did not bring (`"Cancel"` set at order creation gives the same end state on the first short delivery). It cancels the open units of the rows that are on the delivery: a line the delivery has no row for stays `Committed`. The order reads `deliveryDiscrepancy` as after `cancelRemainder`: `["Underdelivery", "ZeroDelivery"]` and `status` `["Cancelled", "Fulfilled"]` for a delivery with a row for each line, 8 of 10 and 0 of 5 counted. Use the policy when the shortfall is known at receipt time; use `cancelRemainder` when the decision comes later. See [gotcha 54](../common-gotchas.md#54-trycancel-on-a-partly-received-order-is-refused-with-400).
 
 ### Receive Everything Without a Document: `tryFulfill`
 
@@ -503,10 +524,10 @@ See [One Delivery for Several Orders](#one-delivery-for-several-orders).
 
 | Item form | Meaning |
 |---|---|
-| `{ "orderItem": { "identifiers": {...} } }` | A line delivering against that order line — `expectedQuantity` is its committed quantity, `quantity` starts at `0` |
+| `{ "orderItem": { "identifiers": {...} } }` | A line delivering against that order line — `expectedQuantity` is its committed quantity, `quantity` starts at `0`. A second line for an order line the delivery already has a line for expects what the other lines leave: see [Several Rows for One Order Row](#several-rows-for-one-order-row) |
 | `{ "product": { "identifiers": {...} }, "quantity": "n" }` | An unreferenced line — nothing was ordered, so `expectedQuantity` is `0` and the line reads `discrepancy: ["Overdelivery"]` |
 
-Extra `items` are for lines the shape did **not** bring in: unreferenced products, or lines of another order. A line in `items` that names an order line the `order` / `orderItems` shape already brought in is **added again** — `{ "order": PO-1, "items": [{ "orderItem": <WIDGET line>, "quantity": "8" }] }` produces two WIDGET lines, one `0` of 10 and one `8` of 10. To create a delivery with the counts already filled in, use the bare shape ([A Receipt in One Request](#a-receipt-in-one-request)).
+Extra `items` are for lines the shape did **not** bring in: unreferenced products, or lines of another order. A line in `items` that names an order line the `order` / `orderItems` shape already brought in is a second line for that order line, and the two share the order line's units — `{ "order": PO-1, "items": [{ "orderItem": <WIDGET line>, "quantity": "8" }] }` produces two WIDGET lines, one `8` of 8 and one `0` of 2 ([Several Rows for One Order Row](#several-rows-for-one-order-row)). To create a delivery with the counts already filled in, use the bare shape ([A Receipt in One Request](#a-receipt-in-one-request)).
 
 **Create errors** — all `400` with `error: "The request was invalid and could not be processed."` and these `details`:
 
@@ -522,7 +543,7 @@ Extra `items` are for lines the shape did **not** bring in: unreferenced product
 | A negative `quantity` | rejected |
 | Bare, a party with several stock roots | `Could not add delivery item: <name> has several stock roots; a trade needs exactly one.` — the goods need one place to land on |
 
-**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are **refused** while the committed order row already sits on a delivery that is not yet approved; the body's `details` names the open delivery by its number: its `receiversId`, its `sendersId` when it has no `receiversId` (`… open delivery #DN-4711.`), and its key, without the `#`, when it has neither:
+**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are **refused** while the committed order row already sits on another delivery that is not yet approved (a second row on the same delivery is a split: see [Several Rows for One Order Row](#several-rows-for-one-order-row)); the body's `details` names the open delivery by its number: its `receiversId`, its `sendersId` when it has no `receiversId` (`… open delivery #DN-4711.`), and its key, without the `#`, when it has neither:
 
 ```json
 { "details": "Order row Widget is already on open delivery #GR-1." }
@@ -555,7 +576,7 @@ POST /v1/deliveries
 
 ### Safe Receiving
 
-**Always send your own identifier.** A `POST` is an upsert. A retry with the same identifier is harmless **for the `order` and `orderItems` shapes**, which carry no lines of their own: the replay resolves to the existing delivery and applies the body to it. A body with inline `items` is different — the lines carry no identifier of their own, so every replay adds them again while the delivery is `New`, and is refused once it is `Delivered`. Without an identifier, every retry is a new document:
+**Always send your own identifier.** A `POST` is an upsert. A retry with the same identifier is harmless **for the `order` and `orderItems` shapes**, which carry no lines of their own: the replay resolves to the existing delivery and applies the body to it. A body with inline `items` is different — the lines carry no identifier of their own, so every replay adds them again while the delivery is `New`, and is refused once it is `Delivered`. Give each inline line an `identifiers` of its own and the replay changes nothing: the delivery keeps its lines as they were. Without an identifier, every retry is a new document:
 
 | Request | Deliveries afterwards |
 |---|---|
@@ -675,6 +696,8 @@ A line's essentials are `identifiers`, `product`, `quantity` (received), `expect
 | `totalAmount` | decimal | Read-only. `quantity` × the line's unit amount including VAT. The unit amount is the order line's unless one was written on the delivery line. See [What an Overdelivery Is Worth](#what-an-overdelivery-is-worth). |
 
 > **Serial and batch capture at receipt does not work end to end.** A delivery line accepts `productInstances`, but the received units are not counted against the order line. Receive tracked products by `quantity`: a serial- or batch-tracked product is accepted on a plain count and the order line is fulfilled as usual.
+>
+> What a line does with the units: `PATCH /v1/delivery-items/{key}` with `{ "productInstances": { "replace": [ { "quantity": "4", "batch": {…} }, { "quantity": "6", "batch": {…} } ] } }` sets the line to every unit of the body, so it reads `quantity "10"`, and an empty `replace` empties it to `"0"`. On a line made from an order line of 10 the line then reads `remainingQuantity "10"` and `discrepancy: ["Overdelivery", "Underdelivery"]`; `approve` puts the 4 and the 6 into the receiver's stock, each under its batch, and the order stays `["Committed"]` with `deliveryDiscrepancy: ["Underdelivery"]`. Once the line is `Delivered` a `replace` answers `409` `Product instances can only be changed while the delivery item is New.` See [Product Instances → Replacing a Row's Units](../../guide/examples/product-instances-tracking.md#48-replacing-a-rows-units); the `domain` of a unit takes a write envelope, [Directives in domain](../../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
 
 #### The Purchase Price on a Delivery Line
 
@@ -715,6 +738,38 @@ GET /v1/deliveries/com.example.deliveryId=GR-1~just(totalAmount,totalAmountExclV
 |---|---|---|
 | `status` | `New` \| `Delivered` | On the item and on the document. An array, as on trade orders — but a delivery has one status at a time, so `~where(status=Delivered)` is enough. |
 | `discrepancy` | `ZeroDelivery` \| `Underdelivery` \| `Overdelivery` \| `None` | On the item and on the document. The document aggregates every non-`None` value its lines carry, so a delivery with one short line and one surplus line reads `["Underdelivery", "Overdelivery"]`. A delivery whose lines were all removed reads `["None"]`. |
+
+### Several Rows for One Order Row
+
+A delivery can hold more than one row for the same order row: two pallets of one product, counted apart. The rows share the order row's units. `expectedQuantity` on a delivery item is "The quantity the item expects of its order item. The items of one order item on a delivery share the order item's quantity."
+
+A second row comes from `POST /v1/deliveries/{id}/items` with an `orderItem` the delivery already has a row for, from `POST /v1/delivery-items` with the `delivery` and that `orderItem`, and from a `POST /v1/deliveries` that names one order row twice: twice in `orderItems`, in two `items`, or in `items` beside the `order` or `orderItems` that brought it in.
+
+```json
+# GR-1 has one row for PO-1-1: 0 of 10
+POST /v1/deliveries/com.example.deliveryId=GR-1/items
+[{ "identifiers": { "com.example.deliveryItemId": "GR-1-B" }, "orderItem": { "identifiers": { "com.example.itemId": "PO-1-1" } } }]
+200
+[{ "@type": "delivery item", "identifiers": { "@type": "common identifiers", "key": "…", "com.example.deliveryItemId": "GR-1-B" },
+   "product": { … "WIDGET" … }, "quantity": "0", "expectedQuantity": "0", "remainingQuantity": "0", "status": ["New"], "discrepancy": ["None"] }]
+```
+
+The new row expects the committed units that no other row of the delivery expects: beside a first row of 10 it reads `expectedQuantity "0"`. "An item that expects nothing and received nothing reads None." A write of `quantity` sets the rows apart:
+
+| Request | First row | Second row |
+|---|---|---|
+| The `POST` above | `0` of `10`, `["ZeroDelivery"]` | `0` of `0`, `["None"]` |
+| `PATCH /v1/delivery-items/com.example.deliveryItemId=GR-1-B { "quantity": "6" }` | `0` of `4`, `remainingQuantity "4"` | `6` of `6`, `["None"]` |
+| `PATCH /v1/delivery-items/{first row} { "quantity": "4" }` | `4` of `4`, `["None"]` | `6` of `6`, `["None"]` |
+| `approve` | `["Delivered"]` | `["Delivered"]` |
+
+After the approval the order row reads 10 `Fulfilled` and the order `deliveryDiscrepancy: ["None"]`.
+
+- **Give the rows identifiers.** A body with inline `items` that carry no identifier of their own, sent twice, counts twice. `{ "order": PO-1, "items": [{ "orderItem": <WIDGET line>, "quantity": "8" }] }` sent a second time adds a fourth row: the delivery then reads `8` of `8`, `8` of `2` with `["Overdelivery"]`, and `0` of `0`, and on an order that accepts overdelivery its approval puts 16 in stock for the 10 ordered. The same body with an `identifiers` on each inline row is sent again without a change
+- **Only `quantity` moves units between the rows.** `productInstances` written on a row of a split answers `200` and does not change what the rows expect
+- **A product that takes serial numbers or batches is not split.** A second row for an order row of such a product is not made, and the delivery stays as it was
+- **An order row with nothing committed left takes no row.** `POST /v1/deliveries/{id}/items` with an `orderItem` that is received in full answers `400` `Could not add delivery item from order item: The source item has no product instance in an eligible status.`
+- No action of the API splits a row or receives everything at once: the rows are made and counted with the requests above
 
 ### What Can Be Changed, and When
 
@@ -1101,7 +1156,7 @@ GET /v1/returns/com.example.returnId=RET-1/items~just(quantity,unitAmountExclVat
 
 With the first item lowered to 4 the return reads `"350"` and `"280"`.
 
-> **Serial and batch capture on a return line does not work end to end**, as on a delivery line. A return line accepts `productInstances`. Return tracked products by `quantity`.
+> **Serial and batch capture on a return line does not work end to end**, as on a delivery line. A return line accepts `productInstances`. Return tracked products by `quantity`. A `replace` of a line's `productInstances` sets the line to every unit of the body while the line is `New` (`1` and `2` read `quantity "3"`); on a `Fulfilled` line it answers `409` `Product instances can only be changed while the return item is New.`
 
 ### Editing Return Items
 
@@ -1113,6 +1168,13 @@ PATCH /v1/return-items/{key}
 ```
 
 `quantity` and `reason` are the writable members. Setting a reason also adopts the reason's `restock` directive, which is what decides whether `fulfill` puts the units into the returnee's stock (see below). After `commit` or `execute`, a write to either is a `409`. An item's amounts and the return's totals are read-only: a write of them answers `200` and stores nothing.
+
+An item's units are replaced with `{ "productInstances": { "replace": [ { "quantity": "1" } ] } }` while the item is `New`; `quantity` then reads the sum of the units listed.
+
+| Request | Response |
+|---|---|
+| A `replace` that leaves the item without units: `{ "replace": [] }`, or `{ "replace": [ { "quantity": "0" } ] }` | `400` with `details` `A return item must have a quantity greater than zero.` The item keeps its units and its `quantity`. |
+| A `replace` on an item that is not `New` | `409` with `details` `Product instances can only be changed while the return item is New.` |
 
 On the return itself, `carrier` and `exchangeRate` are written with `PATCH /v1/returns/{id}`:
 

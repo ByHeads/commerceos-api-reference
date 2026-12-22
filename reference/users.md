@@ -52,7 +52,7 @@ GET /v1/users/com.example.userId=U-1
 |---|---|---|---|
 | `identifiers` | `user identifiers` | ✓ | `key`, the system-assigned `userId`, plus your own namespaced identifiers. `userId` reads under every scope that reads users: `users:read`, `admin:read` and `admin` |
 | `agent` | `agent?` | ✓ | The person/company/store this account represents. Settable |
-| `localCredentials` | `local credentials[]` | ✓ | Email or username + password |
+| `localCredentials` | `local credentials[]` | ✓ | Email or username + password. A password is written as itself (`password`) or in its stored form ([`passwordHash`](credentials.md#a-stored-password-passwordhash)) |
 | `retailCredentials` | `retail credentials[]` | ✓ | Username known to Heads Retail |
 | `bankIDCredentials` | `bankid credentials[]` | ✓ | |
 | `mobileCredentials` | `mobile credentials[]` | ✓ | |
@@ -185,7 +185,7 @@ GET /v1/users~where(!inactive)~take(100)
 GET /v1/users~where(inactive)~take(100)
 ```
 
-**A deactivated user's credentials stop working at once, and they are not removed.** Its API keys answer `401`; the token endpoint answers `401 invalid_client` (`"Client authentication failed"`, `"Client has been revoked or is invalid."`) for its OAuth2 clients; and a token issued before the deactivation answers `401` on every request. Setting `inactive` back to `false` brings all of them back, since the records are still there. `hidden` changes nothing about credentials. To stop one login for good while the account stays active, delete that credentials record — see [Credentials → Removing a credential](credentials.md#removing-a-credential).
+**A deactivated user's credentials stop working at once, and they are not removed.** Its API keys answer `401`; the token endpoint answers `401 invalid_client` (`"Client authentication failed"`, `"Client has been revoked or is invalid."`) for its OAuth2 clients; and a token issued before the deactivation answers `401` on every request, introspects `{"active": false}` and is not refreshed (`400`, `Token has been revoked`). The user cannot sign in through the authorization code flow, and a code issued before the deactivation is refused at the exchange; see [OAuth2](oauth2.md). Setting `inactive` back to `false` brings all of them back, since the records are still there. `hidden` changes nothing about credentials. To stop one login for good while the account stays active, delete that credentials record — see [Credentials → Removing a credential](credentials.md#removing-a-credential).
 
 ---
 
@@ -210,7 +210,7 @@ The API authorizes a request from the **scopes carried by the credential that ma
 
 ## Anti-patterns
 
-- **Don't create a user without an agent.** The account has no name of its own; a user with an empty `agent` cannot be displayed sensibly, and authorization rejects a credential whose user has no holder.
+- **Don't create a user without an agent.** The account has no name of its own; a user with an empty `agent` cannot be displayed sensibly, and authorization rejects a credential whose user has no holder: its API key answers `401`, and so does a token of its OAuth2 client, which the token endpoint still issues with `200`. See [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 - **Don't expect a copied user to carry its secrets.** Credential secrets read back as a `********` placeholder, and that placeholder written back changes nothing: a secret that is set stays as it is, and one created with the placeholder is empty. So a user read and written back whole keeps its secrets, and a user copied elsewhere by its read has none — see [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 - **Don't treat `DELETE` as a purge.** It deactivates. The user, its identifiers and its credentials all remain (refused while the account is inactive, working again when it is reactivated) — and the response is `{"deletedCount": 1, "info": "Deleted 1 items"}` either way, because the count reports that a setter ran rather than that a record is gone ([What a `DELETE` reports](overview.md#what-a-delete-reports)).
 - **Don't assume the default representation is complete.** Roles, PIN and scan-token credentials, labels and config all need `~with(...)` or `~withAll`.

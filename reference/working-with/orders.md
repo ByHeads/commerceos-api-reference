@@ -410,7 +410,7 @@ Two stores of different organizations answer `400` `Could not approve order. The
 | `payments` | Payment[] | Associated payments |
 | `shipments` | Shipment[] | Associated shipments |
 | `records` | TradeRecord[] | Non-essential — the ledger's log of what was actually done to this order. Use `~with(records)`; see [Trade Records](../trade-records.md) |
-| `deliveryDiscrepancy` | string[] | Non-essential — the summarised difference between what was ordered and what arrived, with the same values as a delivery's `discrepancy` (`ZeroDelivery`, `Underdelivery`, `Overdelivery`, `None`). See [Working with Purchasing](purchasing.md#status-and-discrepancy-values) |
+| `deliveryDiscrepancy` | string[] | Non-essential — the summarised difference between what was ordered and what arrived, with the same values as a delivery's `discrepancy` (`ZeroDelivery`, `Underdelivery`, `Overdelivery`, `None`). A shortfall that was cancelled stays in it: see [Cancelling, and Closing the Rest of a Partly Received Order](purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order). See [Working with Purchasing](purchasing.md#status-and-discrepancy-values) |
 | `deliveries` | Delivery[] | Non-essential — the goods receipts raised against this order. See [Working with Purchasing](purchasing.md#deliveries) |
 | `returns` | Return[] | Non-essential — the supplier returns raised against this order. See [Working with Purchasing](purchasing.md#returns) |
 | `totalAmountExclVat` | decimal | Non-essential. "The total amount of the trade order, excluding VAT" |
@@ -1180,6 +1180,8 @@ POST /v1/trade-orders
 3. **Instance count = quantity:** When using instances, the quantity is derived from the instance array length. For `MobileDevice` and `MobilePlan`, only the first `imei`/`phoneImei` entry is honored—use separate items for multiple devices or plans.
 
 4. **IMEI uniqueness not enforced:** The API does not validate that an IMEI is unique within an order. Duplicate IMEIs in the same order will not trigger a validation error.
+
+5. **Write envelopes on a unit:** In `instances`, each element and its `imei` and `phoneImei` take a write envelope (`[{"imei": {"@if": "true", "@value": "123456789012345"}}]`). On a line written with `productInstances`, the `domain` of a unit and each member of it take one, and a value of the wrong kind is refused: `"domain": {"storage": "128GB"}` answers `400` `'storage' takes a number.` and no order is made, while `"128"` is stored as `128`. A plan whose `domain.device` finds no unit answers `400` `No product instance matches 'device'.` See [Product Instances → Directives in domain, and What a Member Takes](../../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
 
 ### Querying by Instance
 
@@ -2292,8 +2294,11 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/labels
 # Get order with labels expanded
 GET /v1/trade-orders/com.example.orderId=ORD-001~with(labels)
 
-# Get orders with labels expanded (filter client-side)
+# Get orders with labels expanded
 GET /v1/trade-orders~with(labels)~take(50)
+
+# The orders that carry the label: the filter runs on the server
+GET /v1/trade-orders~where(labels~any(identifiers/com.example.labelId=urgent))~with(labels)~take(50)
 ```
 
 See the [Labels guide](../../guide/examples/labels.md#filtering-and-querying-by-labels) for more examples.

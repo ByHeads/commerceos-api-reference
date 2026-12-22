@@ -24,13 +24,14 @@ When `body` is an array, its elements are steps. They are applied in order, each
 
 - The first step is applied to each element of the collection. It is an object (a template: output name to selector) or a string (one selector). Its result is a list with one entry for each element.
 - Each later step is applied to the result of the step before it. A string is a selector read on that result as a whole. An object is a template: it is applied to each entry where the result is a list, and to the one value where it is not.
+- A later step that is a string takes the operators a path takes. With `{"n": "name"}` as the first step over `/v1/products`: `"~count"` answers the number of products, `"~take(2)"` a list of two (`[{"n": "1 kr"}, {"n": "2 kr"}]`), `"~last"` the last entry, `"~where(n=Widget)"` the entries with that name, and `"~orderBy(n:desc)"`, `"~take(2)"` as two steps the two last names. The names in such a step are those of the step before it (`n`), not those of the product.
 - `"~first"` as the last step answers the first entry: one object where the answer would be a list.
 - Without `"~first"` the answer is a list, also for an array body of one step.
 - A step that reads nothing ends the steps there, and the map answers `null` with `200`.
 
 **The steps over one element** (`<element>~map(<name>)`): the steps run in order on the element. `"~first"` of one object is that object.
 
-**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. Over a collection that was filtered, read [Aggregation with $root](#aggregation-with-root) for what `$prior` is.
+**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. `$root` reads the collection as it reached the `~map`: with the body `[{"n": "name", "all": "$root~count"}, "~first"]`, `GET /v1/products~take(3)~map(<name>)` answers `{"n": "1 kr", "all": 3}`. `$prior` is the collection before a `~where` or a `~take` in the path: `"$prior~count"` in the same request counts every product. Read [Aggregation with $root](#aggregation-with-root) for the two.
 
 **One object for a whole collection.** Write one template whose members all read `$prior`, then `"~first"`:
 
@@ -48,7 +49,9 @@ When `body` is an array, its elements are steps. They are applied in order, each
 }
 ```
 
-The template is evaluated once for each element and gives the same object each time; `"~first"` keeps one. Over an empty collection the map answers an empty list, not an object.
+The template is evaluated once for each element and gives the same object each time; `"~first"` keeps one. Over a collection that was filtered or cut in the path, write `$root` where the template says `$prior`, or the object holds the whole collection.
+
+Over an empty collection there is no first entry: a body that ends in `"~first"` answers `404` `not found`, a body that ends in `"~count"` answers `0`, and a body of one step answers `[]`.
 
 **`"$first"` is not a step.** It is not read as an operator, so it is a step that reads nothing: a `GET` with `~map` of an array body that ends in `"$first"` answers `200` `null` over a collection, and `404` over one object. Write `"~first"`. See [gotcha 146](common-gotchas.md#146-first-in-an-array-body-is-not-read-the-step-is-first).
 

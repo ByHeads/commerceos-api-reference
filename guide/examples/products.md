@@ -775,8 +775,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"com.myapp.fileId": "SKU-001-datasheet"}, "name": "datasheet.pdf",
         "data": "data:application/pdf;base64,JVBERi0xLjQK…", "accessControl": "Signed"}]'
-# [{"@type": "file", "identifiers": {…}, "name": "datasheet.pdf", "mediaType": "application/pdf",
-#   "contentUrl": "…"}]
+# 200
+# [{"@type": "file", "identifiers": {"@type": "file identifiers", "key": "4b7e1f0c9a2d48e6b3c5d7f8a1e09b62", "com.myapp.fileId": "SKU-001-datasheet"},
+#   "name": "datasheet.pdf", "mediaType": "application/pdf",
+#   "contentUrl": "https://example.app.heads.com/files/4b7e1f0c9a2d48e6b3c5d7f8a1e09b62?exp=1798055830&sig=EaF0q2BX…"}]
+
+# Fetch the content: the link needs no credential. exp is its expiry in seconds since 1970, sig its signature
+curl "https://example.app.heads.com/files/4b7e1f0c9a2d48e6b3c5d7f8a1e09b62?exp=1798055830&sig=EaF0q2BX…" -o datasheet.pdf
+# 200 with Content-Type application/pdf; 403 without exp and sig, or with a sig that is not the link's
 
 # A file that refers to a URL instead of carrying content
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files" \
@@ -1039,7 +1045,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 - Both need `media:read` / `media:write`
 
 ### Lookups
-- **GTIN/PLU Lookup**: Use `~where(gtin~where(=...))~first` and `~where(plu~where(=...))~first`, NOT direct indexer
+- **GTIN/PLU Lookup**: Use `~where(gtin~where(=...))~first` and `~where(plu~where(=...))~first`, NOT direct indexer. Add `~just(...)` to read the product's `gtin`: without a projection the answer prints the list cut down to the matching code, and one member named after the predicate ([GTIN Lookup Patterns](../../reference/working-with/products.md#gtin-lookup-patterns))
 - **External IDs**: Use reverse domain notation for namespacing (e.g., `com.myapp.sku`)
 
 ### Reading Variants

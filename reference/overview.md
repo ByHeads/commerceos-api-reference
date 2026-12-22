@@ -97,6 +97,8 @@ curl -X POST example.app.heads.com/oauth2/v1/token \
 curl -H "Authorization: Bearer TOKEN" example.app.heads.com/api/v1/void
 ```
 
+Client credentials need a confidential client (`isConfidential: true`) with a secret. The server has three grants, `client_credentials`, `authorization_code` and `refresh_token`, and answers at `/oauth2/v1/`, beside `/api/v1`: `token`, `authorize`, `revoke`, `introspect`, `userinfo`, `.well-known/openid-configuration` and `.well-known/jwks.json`. See [OAuth2](oauth2.md).
+
 Both an API key and an OAuth2 client are **credentials on a user** — that is what makes a request attributable to someone. Creating them, and choosing the scopes they carry, is covered in [Credentials](credentials.md); the whole provisioning flow is walked through in [Provisioning Users and Access](../guide/provisioning-users.md).
 
 ### Checking What a Key Can Do (`/v1/scopes`)
@@ -159,8 +161,11 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | `/v1/void` | A constant string, for connectivity checks |
 | `/v1/new` | An ad-hoc object assembled from the selectors you supply |
 | `/v1/scopes` | The fine-grained scopes the requesting credential holds — see [Checking what a key can do](#checking-what-a-key-can-do-v1scopes) |
+| `/v1/about` | Which build the server runs: the release its code is based on, the kind of environment, the feature flags. Open to every credential — see [About the Server](about.md), which also says where the OpenAPI documents are served |
 | `/v1/random` | Text made at random: 32 letters and digits, or text that fits a pattern — see [Random text](#random-text-v1random) |
 | `/v1/assert` | `PUT` what a set of paths should hold and get one answer: `200` `null` when every assertion holds, `409` with an entry for each path that does not. It writes nothing — see [Assert](assert.md) |
+| `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers, `400` `refused paths` with the error of each refused path — see [Write and Read](write-and-read.md) |
+| `/v1/read` | `PUT` a list of paths, or an object of name to path, and get what a `GET` of each prints in one document. It writes nothing — see [Write and Read](write-and-read.md#read-put-v1read) |
 
 See [Query Operator Examples](../guide/examples/query-operators.md#system-resources) for runnable curl versions.
 
@@ -687,7 +692,7 @@ GET /v1/products/gtin=1/name.txt
 
 The extensions are `.json`, `.ndjson`, `.csv`, `.sql`, `.txt` and `.html` — the same set as the shorthands in the table above.
 
-**The suffix belongs to the segment, so it goes before the operators and the query.** `/v1/products~take(1).csv` is a `404`: the suffix landed on the operator chain rather than on a member, and nothing there answers to it.
+**The suffix stands on the member or at the end of the path, before the query.** `/v1/products.csv~just(name)~take(1)` and `/v1/products~just(name)~take(1).csv` answer the same CSV. On the member it must be in the last path segment: an operator after it whose argument holds a `/` (`/v1/products.csv~where(identifiers/com.example.sku)`) starts a new segment, and the request answers `404`. Put the suffix at the end of such a path.
 
 **The `Accept` entry naming the same type supplies the parameters.** `/v1/products.csv` with `Accept: text/csv;delimiter=|` is pipe-delimited. Parameters sitting on some *other* type's entry are ignored, because that entry is not the one that won: `Accept: application/json;stream=true` with `.csv` is a buffered CSV, not a streamed one. Put the parameters on the entry for the format the suffix selects.
 
@@ -781,6 +786,33 @@ product,"Shirt, Blue","7312345678901[+]7312345678902",
 **The same four parameters serve a CSV *upload*.** `Content-Type: text/csv;delimiter=|` is read by the same parser out of the same settings, so a request body is split on the delimiter, array delimiter and quote character you name — and the three delimiters that need quoting below need it there too.
 
 **`arrayDelimiter` and `quoteChar` belong to `text/csv` alone.** The SQL Server CSV format has its own smaller set — `delimiter`, `nullValue` and `stream`, and no way to change the quoting or to join an array. Sent to `application/vnd.ms-sqlserver.csv`, `arrayDelimiter` and `quoteChar` are simply names it does not recognize, so they are absorbed and ignored with no error. See [SQL export → Serializer parameters](../features/sql-export.md#22-serializer-parameters).
+
+#### What a Value Prints
+
+A field holds the member's value as the JSON of the same request prints it, laid out as CSV. A date is its ISO text. A decimal is its number, without the quotes JSON puts around it. An object and a list are one quoted field each.
+
+| Member value | Field, at the defaults |
+|---|---|
+| A date | `2028-12-21T19:52:08.670Z` |
+| A decimal (`"12.5"` in JSON) | `12.5` |
+| An object | `"@type=wallet balance,available=500,currency=SEK,validThru=2028-12-21T19:52:08.670Z,status=active"`: `key=value` pairs joined by the delimiter, in one quoted field |
+| An object inside an object | a quoted field inside the field, its quotes doubled: `"@type=wallet provider,identifiers=""@type=wallet provider identifiers,key=56961453415866638a0db6a10392b15e,providerId=com.heads.gift-card"",providerId=com.heads.gift-card"` |
+| A list of scalars | `"7312345678901[+]7312345678902"`: joined by `arrayDelimiter`, always quoted |
+| A list of objects | `"@type=label,title=Sale,appliedToCount=1[+]@type=label,title=""New, in"",appliedToCount=1"`: each object as its pairs, inside the list's one pair of quotes |
+| An empty list | `""` |
+| `null` | an empty field |
+
+`GET /v1/wallets~just(walletId,initialAmount,validThru)` with `Accept: text/csv`:
+
+```
+@type,walletId,initialAmount,validThru
+wallet,10000001,500,2028-12-21T19:52:08.670Z
+wallet,10000002,125.5,2028-12-21T19:52:08.704Z
+```
+
+The pairs of an object are joined by the `delimiter` of the request, and the elements of a list by its `arrayDelimiter`. With `Accept: text/csv;delimiter=|;arrayDelimiter=/` the fields above read `"@type=label|title=Sale|appliedToCount=1/@type=label|title=New, in|appliedToCount=1"` and `"7312345678901/7312345678902"`.
+
+An object is not printed as JSON here. A loader that needs JSON in the field asks for `application/vnd.ms-sqlserver.csv`, which prints an object or a list as its JSON text, or narrows the request to scalar members with `~just(...)`.
 
 #### What Gets Quoted
 
@@ -968,7 +1000,22 @@ This is framing, not a new error type: no new `@type`, no new members. A client 
 
 **Every error response carries a `Content-Type`.** There is no need to sniff the body to find out what an error response contains.
 
-**`Error-Info` is unaffected by framing.** Every error response also carries the same document as compact, single-line JSON in the `Error-Info` response header, identically on every content type.
+**`Error-Info` is unaffected by framing.** Every error response also carries the same document as compact, single-line JSON in the `Error-Info` response header, identically on every content type. A character outside ASCII is written as `\uXXXX` there. For `failed assertion` and `refused paths` the header carries the document without `failures`; the body has them.
+
+**`Error-Info` can be large, and a large one costs a Node client the whole answer.** The header has no length limit. An error that quotes the refused value holds the value whole, in the body and in the header: a `PUT` of `{"text": "<20,000 characters>"}` to a text value of a config panel answers `400` `failed coercion` with an `Error-Info` of 20,462 characters.
+
+| Client | What it does with that answer |
+|--------|-------------------------------|
+| `curl` | Reads it: status `400`, header and body. It reads a header line of 100 kB; past that it stops with `A value or data field grew larger than allowed` |
+| Node `fetch` | Throws `TypeError: fetch failed`, whose `cause.code` is `UND_ERR_HEADERS_OVERFLOW`. No status, no body |
+| Node `node:http` | An `error` event with code `HPE_HEADER_OVERFLOW`. No status, no body |
+| Node started with `--max-http-header-size=1000000` | Reads it, through `fetch` and through `node:http` |
+
+Node gives up when the headers of a response pass 16 kB. So:
+
+- Read an error from the body, not from the header.
+- Treat a header overflow as a refused request. Nothing was written. To read why, send the request again with a client that takes large headers.
+- Keep a large value out of a write that carries other values, where you can: a refusal of one member quotes what was sent for it.
 
 > **Not the same thing as a mid-stream error.** Everything above is the ordinary HTTP error response — the status code is real and the body is the whole response. A `"@type": "mid-stream error"` element instead appears *inside* an otherwise successful `200` body, when a failure strikes after the headers are already on the wire. Both are line-framed for NDJSON, so one line-oriented reader handles both; only the status code distinguishes them. See [Streaming → Error handling](../features/streaming.md#4-error-handling).
 
@@ -1140,7 +1187,7 @@ Without `stream=true`, all items are read from the database within a single tran
 
 **Key point:** the win is time-to-first-byte, and the reason it matters is connection liveness — a long-running query behind a proxy or client with a first-byte timeout stays alive because the first chunk ships early. It is *not* a way to parse a JSON array incrementally (a JSON array is only parseable once you hold all of it — use NDJSON for that), and it does *not* bound server memory.
 
-**The first chunk follows a batch, not an item.** Results are read 200 chunks at a time, so on a collection smaller than that there is no observable difference. For `application/sql` a chunk is a whole `batchSize` group (default 1000), so lower `batchSize` if you want bytes sooner.
+**On a small collection that reads without a failure there is no observable difference.** For `application/sql` what is sent is a whole `batchSize` group (default 1000), so lower `batchSize` if you want bytes sooner. See [When the first bytes leave](../features/streaming.md#when-the-first-bytes-leave).
 
 Streaming trades the guarantees above for that latency: items are read in batches across separate read transactions (so no single-point-in-time snapshot), and a failure after the first byte cannot change the status code. It arrives as a `mid-stream error` object inside the body — appended as one more line on the line-delimited formats, or as the **last element of the array** on `application/json`.
 

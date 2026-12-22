@@ -18,6 +18,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `~distinctBy(field)` - Deduplicate object streams by field
 - `~take(n)` / `~skip(n)` - Pagination
 - `~first` / `~last` / `~count` - Single element or count
+- `~any` / `~any(predicates)` - `true` or `false`: whether there is an element
 - `~flat` - Flatten nested arrays
 - `~join(separator)` - Join array to string
 
@@ -36,6 +37,8 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `field!~value` - Not contains
 - `field` - Truthy check
 - `!field` - Falsy check
+- `list~count>0` - The elements whose list holds something; also written `list~any`. Every `~where(<list>~count>0)` below can be written `~where(<list>~any)`, and `~where(<list>~count=0)` as `~where(!<list>~any)`
+- `list~any(predicate)` - The elements whose list holds an element that meets the predicate: `~where(labels~any(title=Sale))`, `~where(prices~any(amount>500))`
 - `@type` cannot be filtered on: `~where(@type=person)` and `~where(customer/@type=person)` answer `200` `[]` whatever the data holds. Read the typed collection instead (`/people`, `/companies`, `/stores`, `/product-families`). The queries 39, 44, F19, F20, F26 to F28, 201 to 204 and 215 filtered on `@type` and are left out, and so are 93 and F12 (`gtin=~123`) and 140 (sorting on `createdAt`, which reads `null` on every product); the numbers of the others are unchanged
 - Multiple: `cond1,cond2` or `cond1&cond2`. Write no space after the separator: in `~where(status=Active, hidden=false)` the space becomes part of the key and the answer is a `400` (`Invalid where key ' hidden': field not found`). A space after a comma in `~just(...)` and `~with(...)` is ignored
 - `<` and `>` may be percent-encoded: `~where(name%3E=N)` is `name>=N`. Encode the comparator only, never the `=`
@@ -718,5 +721,6 @@ Note: `/stock-transactions` is available as a top-level endpoint. `/stock-places
 - Paths use camelCase for nested members
 - Multiple predicates in `~where()` are AND-combined using `,` or `&`
 - The `~first` operator returns single element instead of array
-- The `~count` operator returns numeric count
+- The `~count` operator returns numeric count: a bare number at the end of a path, a number under the alias in `~just(alias:list~count)`. Without an alias it prints under the member's own name (`~just(name, assortment~count)` gives `"assortment": 181`)
+- A `~where` with `~count` or `~any` in its predicate adds one member named after the predicate to each element (`"labels~count": 1`) unless a `~just(...)` follows
 - Aliases use `alias:path` syntax (e.g., `supplierName:supplierAgent/name`)

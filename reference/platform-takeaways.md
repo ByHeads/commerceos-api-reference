@@ -59,8 +59,8 @@ To aggregate multiple source items into a single result, use an array-body mappe
   "body": [
     {
       "receipts": "$prior",
-      "items": "$prior/items",
-      "payments": "$prior/payments"
+      "items": "$prior/*items~flat",
+      "payments": "$prior/*payments~flat"
     },
     "~first"
   ]

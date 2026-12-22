@@ -277,11 +277,43 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 
 ## Filtering and Querying by Labels
 
+`~where(labels~any(…))` filters on the server: it selects the entities that carry a label which meets the predicate. It works on every entity that takes labels.
+
 ```bash
-# Get orders with labels expanded, then filter client-side
+# The orders that carry the label "urgent"
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.myapp.labelId=urgent))~with(labels)~take(50)"
+
+# The same on products, people and companies
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.myapp.labelId=seasonal))~just(name)"
+# → [{"@type": "product", "name": "Winter Jacket"}]
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/people~where(labels~any(identifiers/com.myapp.labelId=urgent))~just(fullName)"
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/companies~where(labels~any(identifiers/com.myapp.labelId=urgent))~just(name)"
+
+# By any member of the label, here its title
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/products~where(labels~any(title=Seasonal))~just(name)"
+
+# Everything that carries a label at all, and everything that carries none
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(labels~any)~just(name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(!labels~any)~just(name)"
+
+# Whether one product carries the label: true or false
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels~any(identifiers/com.myapp.labelId=seasonal)"
+```
+
+A label nobody carries answers `[]`. Without a `~just(…)` after the filter, each entity in the answer has one member more, named after the predicate (`"labels~any(identifiers/com.myapp.labelId=seasonal)": true`). `~where(labels~any)` selects what `~where(labels~count>0)` selects. See [`~any`](../../reference/operators.md#any-whether-there-is-an-element).
+
+To read the labels of many entities without filtering, expand them:
+
+```bash
+# Get orders with labels expanded
 curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/trade-orders~with(labels)~take(50)"
-# → Client-side: filter results where labels[].identifiers contains your target
 
 # Get products with labels expanded
 curl -X GET -u ":banana" \
@@ -407,10 +439,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myap
 Assign labels based on business rules, then let downstream systems poll for orders with specific labels:
 
 ```bash
-# Downstream: poll for orders with labels, then filter client-side for "high-value"
+# Downstream: poll for the orders that carry "high-value"
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders~with(labels)~take(100)"
-# → Client-side: filter for orders where labels contain "high-value"
+  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.myapp.labelId=high-value))~with(labels)~take(100)"
 ```
 
 ### Sync status tracking
@@ -431,10 +462,9 @@ curl -X PATCH -u ":banana" \
 curl -X DELETE -u ":banana" \
   "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels/com.myapp.sync=pending"
 
-# Query orders with labels, then filter client-side for sync state
+# The orders whose sync failed
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders~with(labels)~take(100)"
-# → Client-side: filter for orders where labels contain "sync-failed"
+  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.myapp.sync=sync-failed))~with(labels)~take(100)"
 ```
 
 ### Data segmentation for exports
@@ -442,10 +472,9 @@ curl -X GET -u ":banana" \
 Label entities for targeted exports, then combine with `~map()` for custom formats:
 
 ```bash
-# Export products with labels, then filter client-side for "export-ready"
+# Export the products that carry "export-ready": filter first, then map
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/products~with(labels)~map(com.myapp.product-export)~take(100)"
-# → Client-side: filter for products with the "export-ready" label
+  "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.myapp.labelId=export-ready))~with(labels)~map(com.myapp.product-export)~take(100)"
 ```
 
 ### Webhook-based workflows

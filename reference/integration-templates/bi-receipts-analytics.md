@@ -226,7 +226,7 @@ For initial data warehouse load, export all historical receipts:
 # Get receipt count to estimate export scope
 GET /v1/receipts~count
 
-# Response: {"count": 125000}
+# Response: 125000   (the bare number, not an object)
 ```
 
 ### Paginated Full Export
@@ -611,7 +611,7 @@ GET /v1/receipts/{receipt-key}~with(items~just(product,quantity,unitAmount,total
 
 ### Return Receipts
 
-Returns create separate receipts with negative amounts:
+Returns create separate receipts with negative amounts. The body below is what a return receipt of a till reads, not a body to post: `POST /v1/receipts` refuses a line with a negative `quantity` or a negative `unitAmount` with `400` (see [Receipts → What an Import Refuses on a Line](../receipts.md#what-an-import-refuses-on-a-line)).
 
 ```json
 {
@@ -933,24 +933,30 @@ WHERE COALESCE(s.source_count, 0) != COALESCE(d.dw_count, 0)
 
 ### Before the Webhooks
 
-The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. Create it on the integration's user, here `com.acme.user-id=U-1`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `retail:read` reads the receipts and `customers:read` reaches the agents a receipt names as `seller` and `buyer`.
+The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `retail:read` reads the receipts and `customers:read` reaches the agents a receipt names as `seller` and `buyer`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 [{
   "identifiers": {"clientID": "bi-receipt-export"},
-  "secret": "generate-a-long-random-value-here",
-  "grants": ["client_credentials"],
   "scopes": ["retail:read", "customers:read"],
-  "isConfidential": true,
   "node": {"identifiers": {"com.heads.id": "ourcompany"}}
 }]
 ```
 
-`200`, with the client: the `secret` reads `"********"` and the `scopes` are sorted. `GET /v1/users/com.acme.user-id=U-1/oauth2Clients` reads it back.
+`200`, with the client: the `scopes` are sorted, the `node` is the company, `grants` reads `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=U-1/oauth2Clients` reads it back.
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/companies~just(identifiers,name)` and use one of them.
+
+A webhook takes four things from its client:
+
+- **`identifiers.clientID`**, the name the webhook's `oauth2Client` gives.
+- **`scopes`**, which are all the webhook may read and write.
+- **`node`**, the company or store the webhook acts within. Without it no run starts: the webhook stops with `when` `"never"` and the `error` `Webhook's oauth2Client has no node (tenant) set.`
+- **The user that holds it.** A client that no user holds, because it was written at `/v1/oauth2-clients` or deleted under its user, stops the webhook the same way, with `Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user.`
+
+`secret`, `grants` and `isConfidential` are for the token endpoint, and a webhook uses none of them, so this client has none. A client that also asks for tokens of its own gets all three, with a secret that is kept: [OAuth2](../oauth2.md) says how such a client is made.
 
 ### Webhook: Receipt Created
 
@@ -992,7 +998,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=receipt-to-bi
 
 `200`. Each receipt of the selection is mapped and sent as one `POST` of its own, with the flat object of [Mapped Type for Transformation](#mapped-type-for-transformation) as its body. Before you rely on it:
 
-- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read` and `customers:read`: without `customers:read` the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null` (`org:read` in its place does not change this). The client belongs to a user and has a `node`. The key that writes the webhook holds `admin` or `admin:read`: under a key without either the write answers `200` and the webhook reads back with `oauth2Client` `null`. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read` and `customers:read`: without `customers:read` the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null` (`org:read` in its place does not change this). The client belongs to a user and has a `node`. The key that writes the webhook holds `admin` or `admin:read` beside `advanced`: under a key without either the write answers `200` and the webhook reads back with `oauth2Client` `null`, so read `oauth2Client` back after the write. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
 - **The target is written inside `out.http`.** A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, its runs succeed, and nothing is sent.
 - **`in.url` and `when` start with `api/v1/`.**
 - **This selection is the latest hundred receipts on every run.** For a webhook that sends what is new after its last run, select on `/after/{api/v1/context/webhook/lastStart}`, with a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook). Keep the receiver an upsert on `receipt_key` either way.

@@ -114,7 +114,7 @@ Unknown 500 errors return a simpler body without `@type`:
 ```
 
 **Response headers:**
-- `Error-Info`: Contains machine-readable error info (present for both known and unknown errors), as compact single-line JSON, identical on every content type
+- `Error-Info`: Contains machine-readable error info (present for both known and unknown errors), as compact single-line JSON, identical on every content type. It has no length limit: an error that quotes a refused value of 20,000 characters has a header that long. Node drops an answer whose headers pass 16 kB (`fetch` throws with `cause.code` `UND_ERR_HEADERS_OVERFLOW`, `node:http` gives `HPE_HEADER_OVERFLOW`), with no status and no body. Read errors from the body, and treat a header overflow as a refused request — see [Error response framing](../reference/overview.md#error-response-framing)
 - `Content-Type`: always present on an error response — `application/x-ndjson` if you asked for NDJSON, `application/json` otherwise
 
 **The body is the same document whatever you asked for; only its framing follows `Accept`.** Request `application/x-ndjson` and the error arrives as a single newline-terminated line, so it parses as one more record of the stream you were already reading — which also means a client that `jq`s every line will happily parse an error as data. Check the status code. Every other content type, `text/csv` and `application/sql` included, gets the indented JSON form: errors are never rendered as CSV or SQL rows. See [Error response framing](../reference/overview.md#error-response-framing).
@@ -710,7 +710,7 @@ The operator's full entry is in the [Operators Catalog](../reference/operators-c
 | `~flat` | Flatten arrays | `/orders~with(items)/items~flat` | NO parentheses |
 | `~distinct` | Unique values | `/people/{key}/languages~distinct` | NO parentheses; needs a collection that already holds scalars |
 
-> **Important:** `~map` only accepts registered mapped type names (e.g., `com.heads.receipt-csv`). It does NOT accept field names as inline selectors — and there is no other operator that projects a member out of a collection either. `products/status` is a `404` (a member path applies to one object, not across a collection), and `~just(status)` keeps the objects rather than yielding their values. To collapse a collection of resources by one of their members, use `~distinctBy(status)`.
+> **Important:** `~map` only accepts registered mapped type names (e.g., `com.heads.receipt-csv`). It does NOT accept field names as inline selectors. `products/status` is a `404` (a member path applies to one object, not across a collection), and `~just(status)` keeps the objects rather than yielding their values. A [star segment](../reference/operators.md#star-segments) reads a member from every element: `products/*status` answers the list of values, and `products/*status~distinct` the distinct ones. To collapse a collection of resources by one of their members, use `~distinctBy(status)`.
 
 ### 5.2 Parameterless Operators (NO Parentheses!)
 
@@ -718,12 +718,13 @@ These operators take no arguments - don't add `()`:
 
 | Correct | WRONG |
 |---------|-------|
-| `~first` | `~first()` |
-| `~last` | `~last()` |
-| `~count` | `~count()` |
-| `~flat` | `~flat()` |
-| `~distinct` | `~distinct()` |
-| `~typeless` | `~typeless()` |
+| `~flat` | `~flat()` (`404`) |
+| `~distinct` | `~distinct()` (`200 null` over a collection) |
+| `~typeless` | `~typeless()` (`200 null` over a collection) |
+
+`~first`, `~last`, `~count` and `~any` are written bare too; with empty parentheses they answer as the bare operator
+(`products~count()` is the count), and with a predicate in them they filter first (`~count(status=Active)`,
+`~any(status=Active)`).
 
 `~array` is not on this list — it takes arguments, so `~array`, `~array()` and `~array('a','b')` are all valid; see
 [`~array`](../reference/operators-catalog.md#array). For the operators that *do* take an argument, leaving it off is
@@ -739,6 +740,11 @@ rest answer `200` having done nothing.
 | `~filter()` | `~where()` |
 | `~limit()` | `~take()` |
 | `~offset()` | `~skip()` |
+
+`~any` exists. `~any(cond)` answers `true` or `false`, and inside `~where` it filters on a list member on the server:
+`/products~where(labels~any(identifiers/com.example.labelId=sale))` answers the products that carry the label, with
+no need to expand `labels` and filter on the client. See
+[`~any`](../reference/operators.md#any-whether-there-is-an-element).
 
 ### 5.4 Indexed Properties (Performance)
 
@@ -901,7 +907,7 @@ All items are read from the database within a single transaction and the whole b
 
 **With `stream=true`:**
 
-Every collection format — JSON, NDJSON, CSV, SQL — serializes and sends each item as the collection advances. The first byte follows the first batch of 200, so on a collection smaller than that you will see no difference at all; on `application/sql` a chunk is a whole `batchSize` group (default 1000), so lower `batchSize` for an earlier first byte.
+Every collection format — JSON, NDJSON, CSV, SQL — serializes and sends each item as the collection advances. On a small collection that reads without a failure you will see no difference at all; on `application/sql` what is sent is a whole `batchSize` group (default 1000), so lower `batchSize` for an earlier first byte.
 
 The point is time-to-first-byte, and the reason it matters is that a long query behind a 60-second first-byte timeout gets killed having sent nothing. It does **not** let you parse a JSON array incrementally (use NDJSON for that), and it does **not** reduce server memory.
 
@@ -986,7 +992,7 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 |---------|---------|-----|
 | Wrong path casing | 404 | `/customerRelations` not `/customer-relations` (nested) |
 | Missing `identifiers` wrapper | 400 | `{"identifiers": {"id": "..."}}` not `{"id": "..."}` |
-| Empty parentheses on a parameterless operator | `404` — or, for `~distinct()` / `~typeless()` / `~withAll()` over a collection, a silent `200 null`, and for `~entries()` a silent `200 null` whatever the target | `~first` not `~first()`. `~array()` is not on this list — `~array` takes arguments |
+| Empty parentheses on a parameterless operator | `404` for `~flat()` — or, for `~distinct()` / `~typeless()` / `~withAll()` over a collection, a silent `200 null`, and for `~entries()` a silent `200 null` whatever the target. `~first()`, `~last()`, `~count()` and `~any()` answer as the bare operator | `~flat` not `~flat()`. `~array()` is not on this list — `~array` takes arguments |
 | Argument left off an argument-taking operator | `400` for `~take` / `~orderBy` / `~distinctBy` / `~map`; otherwise a silent `200` running the operator with no argument — `~where` filters nothing, `~just` keeps nothing | Supply the argument: `~take(2)`, `~where(status=Active)`, `~just(name)` |
 | Currency as string | 400 | `{"identifiers": {"currencyCode": "SEK"}}` |
 | Wrong reference field | 400 | Stores use `owner` not `parent` |

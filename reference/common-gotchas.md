@@ -19,7 +19,7 @@ GET /products~where(gtin~where(=7312345678901))~first
 GET /products~where(plu~where(=4011))~first
 ```
 
-`gtin` and `plu` are lists. `~where(gtin=7312345678901)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
+`gtin` and `plu` are lists. Without a `~just(…)` after the lookup, the product in the answer prints the list cut down to the matching code and carries one member more, named after the predicate (`"gtin~where(=7312345678901)": ["7312345678901"]`). `~where(gtin=7312345678901)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
 
 ---
 
@@ -129,13 +129,12 @@ operator that takes no arguments can change what it answers. Leaving the argumen
 usually does *not* break it — it quietly runs the operator with nothing to work on.
 
 **Empty parentheses on a parameterless operator do not mean one thing.** What they do depends on the operator and on
-what you applied it to. `~flat()` fails loudly whatever you applied it to; `~first()` and `~last()` answer as the bare
-operator, on a collection, on one object and on a text:
+what you applied it to. `~flat()` fails loudly whatever you applied it to; `~first()`, `~last()`, `~count()` and
+`~any()` answer as the bare operator, on a collection, on one object and on a text:
 
 ```bash
 # WRONG - a failure you will see
 GET /products~flat()    # 404
-GET /products~count()   # 404
 
 # RIGHT - No parentheses
 GET /products~first
@@ -354,8 +353,8 @@ To aggregate collection data into a single result (e.g., bundling all receipts w
 [
   {
     "receipts": "$prior",
-    "items": "$prior~flatMap(items)",
-    "payments": "$prior~flatMap(payments)"
+    "items": "$prior/*items~flat",
+    "payments": "$prior/*payments~flat"
   },
   "~first"
 ]
@@ -363,15 +362,16 @@ To aggregate collection data into a single result (e.g., bundling all receipts w
 
 ```bash
 # Returns a single object (not an array)
-GET /receipts~take(100)~map(com.example.receipt-bundle)
+GET /receipts~map(com.example.receipt-bundle)
 # → {"receipts": [...], "items": [...], "payments": [...]}
 ```
 
 **Key points:**
 - `$prior` references the entire source collection within the mapped type body
+- `$prior` is the collection before a `~where` or a `~take` in the path: `GET /receipts~take(2)~map(com.example.receipt-bundle)` bundles every receipt. Write `$root` in the template (`"receipts": "$root"`, `"items": "$root/*items~flat"`) for the receipts that reached the `~map`
 - `"~first"` as the last step answers the first entry: one object where the answer would be a list
 - Without `"~first"`, `~map` returns one result per source item (array output)
-- Over an empty collection the map answers an empty list, not an object
+- Over an empty collection a body that ends in `"~first"` answers `404` `not found`, not an empty object
 
 The step is `"~first"`, not `"$first"`: see [gotcha 146](#146-first-in-an-array-body-is-not-read-the-step-is-first).
 
@@ -542,7 +542,7 @@ There are also **no operator aliases**: every operator must be spelled in full. 
 
 This is a frequent cause of "the sync webhook reports success but no records were written" — the delivery succeeded, it just delivered nothing. When a mapped type or a webhook side-effect write produces an unexpectedly empty result, check the operator spelling against [`operators-catalog.md`](operators-catalog.md) before looking anywhere else.
 
-Related: [gotcha 9](#9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error) — a parameterless operator written with empty parentheses is a different mistake that lands on both sides of this line. `~first()` and `~count()` misbehave visibly; `~distinct()` and `~typeless()` answer `200 null` over a collection, which is the same silence as a misspelling.
+Related: [gotcha 9](#9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error) — a parameterless operator written with empty parentheses is a different mistake that lands on both sides of this line. `~flat()` is a `404` you will see; `~distinct()` and `~typeless()` answer `200 null` over a collection, which is the same silence as a misspelling.
 
 ---
 
@@ -766,8 +766,8 @@ The failure is quiet — `200`, and a stored value that came from the half you w
 
 Two related points about the same envelope:
 
-- **`identifiers` inside `@value` are written, not matched.** That is the feature, not a trap: `{"identifiers": {"com.example.labelId": "old"}, "@value": {"identifiers": {"com.example.campaignId": "new"}}}` finds the object by the old identifier and **adds** the new one. It adds — it never removes the outer one.
-- **`"@value": null` is a write, not a delete.** It sets the identified element to null so it stops resolving by its identifiers, and returns `200`. To remove a resource, use `DELETE /v1/{collection}/{key}`.
+- **`identifiers` inside `@value` are written, not matched.** That is the feature, not a trap: `{"identifiers": {"com.example.labelId": "old"}, "@value": {"identifiers": {"com.example.campaignId": "new"}}}` finds the object by the old identifier and **adds** the new one. It adds — it never removes the outer one. An element with no `identifiers` beside `@value` is matched on the ones inside: see [Identifiers inside `@value` only](resource-patterns.md#identifiers-inside-value-only).
+- **`"@value": null` removes the identified element.** `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "obsolete"}, "@value": null}]` answers `200` with the label emptied, and the label is gone, as after a `DELETE`. Only the `DELETE` says whether something was removed (`deletedCount`).
 
 Full rules: [Resource Patterns → The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
 
@@ -2212,7 +2212,7 @@ POST /oauth2/v1/token   grant_type=client_credentials&scope=me%20kv
 → 400  {"error": "invalid_scope", "error_details": "Check the `kv` scope(s)"}
 ```
 
-Read `scope` in the token response before using the token; a scope cut from the client disappears from its next token too.
+Read `scope` in the token response before using the token. A scope cut from the client is cut from the tokens it has issued, at their next request, and from its next token. A client that itself holds a name outside the catalogue gets `400 invalid_scope` for a request with no `scope`.
 
 Related: [Credentials → OAuth2 clients](credentials.md#oauth2-clients), [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes).
 
@@ -2282,7 +2282,7 @@ Related: [A Stock Count from Queue to Approval → Settle the Lines Nobody Count
 
 ## 96. `checkoutId` Is Left Out of Imported Receipts and of Receipts From Before the Member Existed
 
-Every document of one POS finalize shares a `checkoutId`, and a receipt's `checkoutSiblings` lists the other receipts of that checkout. Two kinds of receipt have none: a receipt imported with `POST /v1/receipts` (the import stores no `checkoutId`, and `PATCH`/`PUT` cannot set one — the member is read-only) and a receipt created before the member existed. On both, the `checkoutId` key is left out of the default body — a path read (`…/checkoutId`) or a projection (`~just(identifiers,checkoutId)`) answers `null` — `checkoutSiblings` is `[]`, and `…/checkoutSiblings~where(type=Return)~first/payments` is `200 null`. Treat the key as optional, not only nullable, in a feed that mixes till receipts with imported history, and do not read an empty `checkoutSiblings` as "a lone sale" — it is also what an imported return answers.
+Every document of one POS finalize shares a `checkoutId`, and a receipt's `checkoutSiblings` lists the other receipts of that checkout. Two kinds of receipt have none: a receipt imported with `POST /v1/receipts` (the import stores no `checkoutId`, and `PATCH`/`PUT` cannot set one — the member is read-only) and a receipt created before the member existed. On both, the `checkoutId` key is left out of the default body — a path read (`…/checkoutId`) or a projection (`~just(identifiers,checkoutId)`) answers `null` — `checkoutSiblings` is `[]`, and `…/checkoutSiblings~where(type=Return)~first/payments` is `200 null`. Treat the key as optional, not only nullable, in a feed that mixes till receipts with imported history, and do not read an empty `checkoutSiblings` as "a lone sale" — it is also what every imported receipt answers.
 
 Related: [Receipts → Receipts of One Checkout](receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
 
@@ -2993,9 +2993,9 @@ GET /v1/oauth2-clients/clientID=erp-integration~just(identifiers,scopes)
 → 200  {"@type": "oauth2 client", "identifiers": {"@type": "oauth2 client identifiers", "key": "…", "clientID": "erp-integration"}, "scopes": ["me", "products:read"]}
 ```
 
-The client is taken off the user and is not removed. Delete it at `/v1/oauth2-clients/clientID=…`, and read that address afterwards: `200` `null` says it is gone.
+The client is taken off the user and is not removed. It is not stopped either: the token endpoint still answers `200` to it, and the API answers `401` to its tokens, those issued before the `DELETE` included. A sync webhook that names it stops with `Webhook's oauth2Client is not bound to a user. …`. Delete it at `/v1/oauth2-clients/clientID=…`, and read that address afterwards: `200` `null` says it is gone. To keep it, name it in a `POST` under a user (`[{"identifiers": {"clientID": "erp-integration"}}]`): its tokens work again.
 
-Related: [Credentials → Removing a credential](credentials.md#removing-a-credential).
+Related: [Credentials → Removing a credential](credentials.md#removing-a-credential), [OAuth2 → The Client Record](oauth2.md#the-client-record).
 
 ---
 
@@ -3065,9 +3065,9 @@ Related: [Organization Examples → The Root Organization](../guide/examples/org
 
 ---
 
-## 141. An API Key of a User Without an `agent` Answers `401`
+## 141. An API Key or a Token of a User Without an `agent` Answers `401`
 
-The credential is made and reads back, and every request made with it is refused as if the key were wrong:
+The credential is made and reads back, and every request made with it is refused as if the key were wrong. The same holds for an OAuth2 client of such a user: the token endpoint answers `200` with a token, the API answers `401` to it, introspection reads `{"active": false}` and `/userinfo` answers `401`. With an `agent` on the user the same token works.
 
 ```bash
 POST /v1/users/com.example.userId=U-1/apikeyCredentials       # U-1 has no agent
@@ -3085,9 +3085,9 @@ GET /v1/scopes                                                # with the same ke
 → 200  ["products:read"]
 ```
 
-Create the person first and the user with its `agent`. When a new key answers `401`, read the user's `agent` before the key.
+Create the person first and the user with its `agent`. When a new key or a new token answers `401`, read the user's `agent` before the key.
 
-Related: [Provisioning Users and Access](../guide/provisioning-users.md), [Users → Creating a user](users.md#creating-a-user).
+Related: [Provisioning Users and Access](../guide/provisioning-users.md), [Users → Creating a user](users.md#creating-a-user), [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 
 ---
 
@@ -3169,8 +3169,14 @@ GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000031)~ju
 `~where(gtin=<code>)` finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the filter answers as for a code nobody has. Filter the list inside the predicate instead, which is the lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) and matches a product that has the code among its GTINs:
 
 ```bash
+# PHONE has gtin ["7312345000024", "7312345000031"]
+GET /v1/products~where(gtin~where(=7312345000031))~first~just(name,gtin)
+→ 200  {"@type": "product", "name": "Phone", "gtin": ["7312345000024", "7312345000031"]}
 GET /v1/products~where(gtin~where(=7312345000031))~first
+→ 200  {"@type": "product", "identifiers": {…}, "name": "Phone", "gtin": ["7312345000031"], "status": "Active", "gtin~where(=7312345000031)": ["7312345000031"]}
 ```
+
+Without a projection the answer prints `gtin` cut down to the matching code and carries one member more, named after the predicate. Read `gtin` with `~just(…)` after the lookup. `~where(gtin~any(=7312345000031))~first` finds the same product, prints `gtin` whole and carries `"gtin~any(=7312345000031)": true`. `~where(gtin~any=7312345000031)`, with the predicate outside the parentheses, answers `[]`.
 
 See [Products → GTIN Lookup Patterns](working-with/products.md#gtin-lookup-patterns).
 

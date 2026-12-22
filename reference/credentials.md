@@ -28,6 +28,8 @@ GET /v1/local-credentials/email=ada@example.com
 
 This is the standard write-only-field contract, and it applies to five members: `password` (local), `pin` (PIN), `token` (scan token), `apiKey` (API key) and `secret` (OAuth2 client).
 
+**One member is write-only in another way.** `passwordHash` of local credentials takes a password in its stored form and is in no answer at all: no read holds the name, under any scope, and its own path reads `null`. It writes a stored password; no request hands one out. See [A stored password: `passwordHash`](#a-stored-password-passwordhash).
+
 **The placeholder written back changes nothing.** `"********"` is not a value: sent where a secret is expected, it leaves the secret as it is. That holds beside other members, for a whole record read and written back, and at the member's own path. Where the secret holds nothing, nothing is stored, and a record created with the placeholder has no secret.
 
 ```bash
@@ -68,7 +70,7 @@ GET /v1/apikey-credentials/com.example.keyId=erp-integration/apiKey~metadata
 
 The member's own path reads `"********"` where the secret is set and `null` where it is not. A failed assertion of [`PUT /v1/assert`](assert.md#asserting-a-secret) names the type too, so a tool can tell which member of a failed comparison was a secret.
 
-**Where a secret reads in clear.** No read returns a credential's secret. Two kinds of configuration secret do read in clear, to the integration they are kept for: the values of a config panel at `/v1/context/<panel>` under the panel's own scope or `admin`, and the values of an EPI configuration at `/v1/context/<contextConfigId>` for the integration that owns it or `admin`. `admin:read` reads the mask there. See [Working with the Configuration Store → Secrets](working-with/configuration-store.md#secrets).
+**Where a secret reads in clear.** No read returns a credential's secret. Two kinds of configuration secret do read in clear, to the integration they are kept for: the values of a config panel at `/v1/context/<panel>` under the panel's own scope or `admin`, and the values of an EPI configuration at `/v1/context/<contextConfigId>` for the integration that owns it or `admin`. `admin:read` reads the mask there. See [Working with the Configuration Store → Secrets](working-with/configuration-store.md#secrets), and [What reads in clear, and what does not](working-with/configuration-store.md#what-reads-in-clear-and-what-does-not) for what can be carried from one installation to another.
 
 See [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
@@ -117,7 +119,7 @@ The same refusal answers at `/v1/retail-credentials`, `/v1/pin-credentials`, `/v
 
 | Sub-collection on a user | Root collection | Identified by | Other writable members |
 |---|---|---|---|
-| `localCredentials` | `/v1/local-credentials` | `email` and/or `username` | `password`, `passwordResetRequired` |
+| `localCredentials` | `/v1/local-credentials` | `email` and/or `username` | `password`, `passwordHash`, `passwordResetRequired` |
 | `retailCredentials` | `/v1/retail-credentials` | `username` | *none* |
 | `pinCredentials` | `/v1/pin-credentials` | *your own identifiers only* | `pin`, `userPrefix` |
 | `scanTokenCredentials` | `/v1/scan-token-credentials` | *your own identifiers only* | `token` |
@@ -162,6 +164,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 |---|---|---|
 | `identifiers` | ✓ | `key`, `email`, `username`, plus your own namespaced identifiers |
 | `password` | ✓ where one is set | The password. Reads `********` |
+| `passwordHash` | — | Write-only. A password in its stored form. In no read. See [A stored password: `passwordHash`](#a-stored-password-passwordhash) |
 | `passwordResetRequired` | ✓ | `true` makes the user choose a new password at the next login. See [A new password at the next login](#a-new-password-at-the-next-login) |
 | `actions` | ✓ under `admin` | `sendInvitationEmail`, `sendResetEmail`, `revokeLinksAndCodes`. A read shows the member empty: `{"@type": "local credentials actions"}` |
 | `issueInvitationCode`, `issueResetCode` | — | Two methods, each called at its own address. See [A code instead of a link](#a-code-instead-of-a-link) |
@@ -238,6 +241,38 @@ PATCH /v1/local-credentials/email=ada@example.com
 → 200 { "@type": "local credentials", "identifiers": { … }, "passwordResetRequired": true, "password": "********", "actions": { "@type": "local credentials actions" } }
 ```
 
+#### A stored password: `passwordHash`
+
+`passwordHash` gives credentials a password without the password being sent. Its value is the password as an installation stores it: one text of three parts with a colon between each, the word `scrypt-16384-8-1-64`, a salt of 32 lower-case hex digits and a hash of 128 lower-case hex digits. Nothing stands before or after it. The operator of an installation can supply the text for a user's password; the API does not read it out.
+
+The text below is the stored form of the password `correct horse battery staple`. The answer is `200` with the user, and the user signs in with that password:
+
+```bash
+PUT /v1/users/com.example.userId=U-1
+{
+  "agent": { "@type": "person", "identifiers": { "com.example.personId": "P-1" }, "givenName": "Ada", "familyName": "Berg" },
+  "localCredentials": [{
+    "identifiers": { "username": "ada" },
+    "passwordHash": "scrypt-16384-8-1-64:000102030405060708090a0b0c0d0e0f:d7590aca2c9801cf06eeba772a69dc31ce3862591d96522ac4e6bba6ad1f31a52d6f736f2b85adaa6262335eb112e56f014f417a37d74be0def7669b2c51c29e"
+  }]
+}
+→ 200 { "@type": "user", …, "localCredentials": [{ "@type": "local credentials", "identifiers": { "key": "7c1d09ab…", "username": "ada" }, "passwordResetRequired": false, "password": "********", "actions": { "@type": "local credentials actions" } }], … }
+```
+
+- **It is written under `admin`**, which `write:api` holds, as every write here. Under `users:read`, `admin:read` and `read:api` a `PATCH` with it answers `200`, a `PUT` at its own path answers `204`, and nothing is stored: the earlier password still signs in.
+- **Where it is written.** In the body that creates the credentials (inside a new user, or `POST` or `PUT` under `/v1/users/{user}/localCredentials`), in a `PATCH` or `PUT` of credentials that exist, in a list, one text for each element, and at its own path, where `PUT /v1/local-credentials/username=ada/passwordHash` with the text answers `200` `null`. A path in [`PUT /v1/write`](write-and-read.md) writes it too.
+- **No read answers the text.** A plain read, `~withAll` and `~with(passwordHash)` leave the name out, `~just(passwordHash)` answers `{"@type": "local credentials"}`, and `GET …/passwordHash` answers `200` `null`, under every scope. The answer to the write holds neither the salt nor the hash. What a read shows is `"password": "********"`: the credentials have a password.
+- **A text other than the one stored acts as a written password.** Every link and code of the credentials that was not used is revoked (`active: false` with `revokedAt`), and the user is signed out. Beside `"actions": {"revokeLinksAndCodes": true}` in the same body, the revoked links and codes read the caller in `revokedBy`; without it they read no `revokedBy`.
+- **The stored text written again changes nothing.** The answer is `200`, the user stays signed in and a code not yet used stays active.
+- **`null` is no write.** `{"passwordHash": null}` answers `200` and the password is kept. To remove a password, write `"password": null`.
+- **`passwordResetRequired` is taken beside it**, also when the credentials are made. A write of `passwordHash` alone leaves a `passwordResetRequired` that reads `true` as it is.
+- **Credentials given a password this way have a password**: an invitation is refused with `409`, and `issueResetCode` answers a code.
+- **It is not written beside `password`.** A body with both is `400`. `"password": "********"` beside it is not a password, and the write is taken.
+
+`GET /v1/local-credentials/username=ada/passwordHash~metadata` answers the type `string?` and a description that begins "Write-only". The OpenAPI document types the member as a nullable string and says the same in its description; it carries no `writeOnly` mark.
+
+The refusals are in [the table below](#refusals-on-local-credentials).
+
 #### The links and codes
 
 Every link and code is readable: as `bindingGrants` on the credentials (`~with(bindingGrants)`, or `GET …/bindingGrants`), and for the whole tenant at `/v1/local-credentials-binding-grants`. The collection is read under `admin` and `admin:read`, answers `404` under `users:read`, and is not in the OpenAPI document. Nothing in it can be written: a `PATCH` answers `200` and changes nothing, and a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
@@ -305,7 +340,11 @@ Nothing of a refused request is stored.
 | `409` | `These credentials have no password. A reset link is for credentials that have one.` | `sendResetEmail` on credentials without a password |
 | `409` | `These credentials have no password. A reset code is for credentials that have one.` | `issueResetCode` on credentials without a password |
 | `409` | `These credentials have no email address to send the reset link to.` | `sendResetEmail` on credentials with a `username` only |
-| `409` | `A password and a reset link cannot be written in the same request.` | `password` beside `sendResetEmail` |
+| `409` | `A password and a reset link cannot be written in the same request.` | `password` beside `sendResetEmail`. Also a `passwordHash` other than the stored text beside it |
+| `409` | `These credentials already have a password. An invitation is for credentials without one.` | `passwordHash` beside `sendInvitationEmail` |
+| `400` | `password and passwordHash cannot be written in the same request.` | A body with `passwordHash` and a `password` that is not `********`. In a list, one such element refuses the whole request |
+| `400` | `passwordHash takes scrypt-16384-8-1-64, a salt of 32 hex digits and a hash of 128, with a colon between each.` | A `passwordHash` that is no such text: `x`, an empty text, `********`, upper-case hex digits. In a body that creates the credentials, or their user, neither is made |
+| `400` | `failed coercion`, with `"path": "/passwordHash"` and `"message": "The input value was not a valid string"` | A `passwordHash` that is no text |
 | `409` | `A password reset can only be required for credentials that have a password.` | `passwordResetRequired: true` on credentials without a password |
 | `409` | `The user of these credentials has no agent.` | An e-mail action or a code issuer, where the user has no `agent` |
 | `409` | `These credentials are not held by exactly one user.` | An e-mail action or a code issuer on credentials no user holds, or several hold |
@@ -313,7 +352,7 @@ Nothing of a refused request is stored.
 | `400` | `issueInvitationCode is called at its own address: <credentials>/issueInvitationCode.` | A body of the credentials that names a code issuer. The same text with `issueResetCode` |
 | `404` | | An action or a code issuer of credentials that do not exist |
 
-Under `admin:read` and `users:read` a read of the credentials carries no `actions`, and a write there is the silent answer of every read scope ([What a request under a read twin answers](#what-a-request-under-a-read-twin-answers)): a `PATCH` with an action answers `200` and sends nothing, and a code issuer answers `204` and issues nothing.
+Under `admin:read` and `users:read` a read of the credentials carries no `actions`, and a write there is the silent answer of every read scope ([What a request under a read twin answers](#what-a-request-under-a-read-twin-answers)): a `PATCH` with an action answers `200` and sends nothing, a code issuer answers `204` and issues nothing, and a `PATCH` with `passwordHash` answers `200` and stores no password.
 
 ---
 
@@ -728,7 +767,7 @@ From then on the subject addresses neither record: `GET /v1/oidc-generic-credent
 
 ### OAuth2 clients
 
-An OAuth2 client is how an integration obtains a token instead of presenting a static key. It is attached to a user like any other credential, and the token it obtains acts as that user.
+An OAuth2 client is how an integration obtains a token instead of presenting a static key. It is attached to a user like any other credential. A client-credentials token acts as that user; a token of the authorization code flow acts as the user who signed in. What a client does with the record (the grants, the token endpoint, what the API checks) is in [OAuth2](oauth2.md).
 
 ```bash
 POST /v1/users/com.example.userId=U-1/oauth2Clients
@@ -745,53 +784,21 @@ POST /v1/users/com.example.userId=U-1/oauth2Clients
 | Member | Notes |
 |---|---|
 | `clientID` (identifier) | The `client_id` used in OAuth2 exchanges |
-| `secret` | The client secret. Write-only — reads return `********` |
-| `grants` | The grant types the client may use, e.g. `client_credentials` |
-| `scopes` | The scopes the client may request — same names as [API-key scopes](#scope-names). **A token is capped to them**: the token endpoint narrows the request to the scopes the client holds and the response's `scope` says what was granted; see [Tokens, scopes and introspection](#tokens-scopes-and-introspection) |
-| `redirectURIs` | Whitelisted redirect URIs, for flows that redirect |
-| `isConfidential` | Whether the client is confidential |
+| `secret` | The client secret. Write-only — reads return `********`. It is used only when `isConfidential` is `true` |
+| `grants` | The grant types the client may use: `client_credentials`, `authorization_code`, `refresh_token` |
+| `scopes` | The scopes the client may request — same names as [API-key scopes](#scope-names). **A token is capped to them**: the token endpoint narrows the request to the scopes the client holds and the response's `scope` says what was granted; see [OAuth2 → Client Credentials](oauth2.md#client-credentials) |
+| `redirectURIs` | The addresses `/authorize` may send a browser back to, for the authorization code flow. The list is written whole and reads back sorted; see [OAuth2 → The Authorization Code Flow](oauth2.md#the-authorization-code-flow) |
+| `isConfidential` | `true`: the client authenticates with its `secret`. **Required for client credentials and for introspection.** Left out or `false`, the client is public: it authenticates with its id alone, gets no client-credentials token (`401 invalid_client`) and is refused when it sends a secret |
 | `accessTokenLifetimeSeconds` / `refreshTokenLifetimeSeconds` | Token lifetimes. A client created without them mints access tokens of 3600 s and refresh tokens of 2592000 s; the members read back `0` until set |
-| `node` | The organizational node the client acts within. It decides where new products land, as for an [API key](#api-key-credentials); see [The default owner on create](working-with/assortments.md#the-default-owner-on-create) |
+| `node` | The organizational node the client acts within. It decides where new products land, as for an [API key](#api-key-credentials); see [The default owner on create](working-with/assortments.md#the-default-owner-on-create). Under a key that holds `admin` alone the write answers `200` and stores no `node`: read it in the answer |
 
-Using the resulting token is covered in [Overview → Authentication](overview.md#authentication). External Payment Integrations have their own client requirements — see [EPI Integrations & Configurations](../guide/examples/configuration.md#epi-integrations--configurations).
+Using the resulting token is covered in [OAuth2](oauth2.md) and, in short, in [Overview → Authentication](overview.md#authentication). External Payment Integrations have their own client requirements — see [EPI Integrations & Configurations](../guide/examples/configuration.md#epi-integrations--configurations).
 
 #### Tokens, scopes and introspection
 
-```bash
-# A client-credentials token
-curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "grant_type=client_credentials&client_id=erp-integration&client_secret=<secret>&scope=products:read"
-# → { "access_token": "…", "token_type": "Bearer", "expires_in": 3599, "scope": "products:read" }
-```
+The token endpoint, the table of `scope` against the answer, `expires_in` and introspection are in [OAuth2](oauth2.md): [Client Credentials](oauth2.md#client-credentials) for the token request and its scopes, [Introspection](oauth2.md#introspection) for who may ask and what reads `{"active": false}`, [Access Tokens](oauth2.md#access-tokens) for what the API checks at each request.
 
-`expires_in` is the seconds left of the lifetime when the answer is built — `3599` as a rule, not `3600`; cache by it, do not compare it.
-
-**A client-credentials token carries only the scopes its client holds.** The token endpoint narrows the request to them (RFC 6749 § 3.3) and the response's `scope` says what was granted, so read it:
-
-| `scope` in the token request | Answer |
-|---|---|
-| `me products:read`, both held | `200`, `"scope": "me products:read"` |
-| `me products:write` — `products:write` not held | `200`, `"scope": "me"`: the unheld scope is dropped silently, and its collections are `404` for the token |
-| `products:write` only, not held | `200`, `"scope": ""` — and the API answers `401` to that token on every request |
-| none | `200` with every scope the client holds |
-| `me kv` | `400 invalid_scope`, `"error_details": "Check the \`kv\` scope(s)"` — there is no `kv` scope |
-| a name outside the catalogue | `400 invalid_scope` naming it; the whole request is refused |
-
-A scope cut from the client disappears from the tokens it mints next. A client under a deactivated user mints nothing — `401 invalid_client`, `"Client has been revoked or is invalid."` — and a token it issued before answers `401`; see [Users → Deactivating a user](users.md#deactivating-a-user).
-
-```bash
-# Introspect a token (RFC 7662): client authentication plus the token
-curl -X POST "https://example.app.heads.com/oauth2/v1/introspect" \
-  -u "erp-integration:<secret>" \
-  -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "token=<access token>"
-# → { "active": true, "scope": "products:read", "client_id": "erp-integration", "token_type": "access_token",
-#     "exp": 1792109041, "nbf": 1792105441, "iat": 1792105441, "jti": "…" }
-# → { "active": false }   an expired token, or one this server did not issue
-```
-
-The client authenticates with HTTP Basic or with `client_id` and `client_secret` in the form; without either the answer is `400 invalid_request` (`"Check the \`client_id\` parameter"`), and a wrong secret or a deactivated user's client is `401 invalid_client`. Any client of the server can introspect any of its tokens. Send only what the token endpoint gave you: a value that is not a token at all is `500 server_error`, `"Invalid JWT"`, not `active: false`. Introspection reads the token's own claims and expiry — a token whose user has since been deactivated still introspects `active: true` while the API answers `401` to it, so the API's answer is the authority. The discovery document at `/oauth2/v1/.well-known/openid-configuration` names `token_endpoint` and `introspection_endpoint`.
+Three things of it decide how a client is written. A client-credentials token carries only the scopes its client holds, and a scope cut from the client is cut from the tokens it has issued at the next request. Only a confidential client that holds `client_credentials` may introspect, and it may ask about any token of the server. A client under a deactivated user gets no token — `401 invalid_client`, `"Client has been revoked or is invalid."` — and a token it issued before answers `401` and introspects `{"active": false}`; see [Users → Deactivating a user](users.md#deactivating-a-user).
 
 ---
 
@@ -805,9 +812,9 @@ DELETE /v1/local-credentials/email=ada@example.com
 
 That is the way to stop one specific login working while leaving the account and its other credentials intact — revoking an API key, retiring a lost QR card, removing an ex-employee's PIN.
 
-Under the user, a `DELETE` takes the record off the user and leaves it in the root collection. An OAuth2 client deleted at `/v1/users/{id}/oauth2Clients/clientID=…` answers `deletedCount: 1`, the user's list reads `[]`, and `/v1/oauth2-clients/clientID=…` still reads the client; `DELETE /v1/oauth2-clients/clientID=…` removes it. An API key deleted under its user answers `401` from then on, and its record still reads at `/v1/apikey-credentials` until it is deleted there.
+Under the user, a `DELETE` takes the record off the user and leaves it in the root collection. An OAuth2 client deleted at `/v1/users/{id}/oauth2Clients/clientID=…` answers `deletedCount: 1`, the user's list reads `[]`, and `/v1/oauth2-clients/clientID=…` still reads the client; `DELETE /v1/oauth2-clients/clientID=…` removes it. A client taken off its user this way still gets tokens from the token endpoint, and the API answers `401` to every one of them: see [OAuth2 → The Client Record](oauth2.md#the-client-record). An API key deleted under its user answers `401` from then on, and its record still reads at `/v1/apikey-credentials` until it is deleted there.
 
-A record that was removed is made again under its user, not at the root collection: a new record written there is refused with `400`. See [Addressing a credential](#addressing-a-credential).
+A record that was removed is made again under its user, not at the root collection: a new record written there is refused with `400`. OAuth2 clients are the exception: a new client written at `/v1/oauth2-clients` is stored, with `200`, and no user holds it, so the API takes none of its tokens. Make a client under its user. See [Addressing a credential](#addressing-a-credential).
 
 To swap a user's whole set of one type in a single call, use `replace` on the sub-collection:
 

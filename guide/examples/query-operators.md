@@ -18,20 +18,30 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~take(10)
 # ~skip(n) - Skip first n results
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~skip(20)~take(10)"
 
-# ~first - Get first element (NO parentheses!)
+# ~first - Get first element
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~first"
 
-# ~last - Get last element (NO parentheses!)
+# ~last - Get last element
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~last"
 
-# ~count - Count elements (NO parentheses!)
+# ~count - Count elements. The answer is the bare number: 156
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~count"
+
+# ~any - Whether there is an element: true or false
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~any"
+
+# ~any(...) - Whether an element meets the predicates (false when no product has the name)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~any(name=nope)"
+
+# On a list member of one product: whether it has a price above 500
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/prices~any(amount>500)"
 
 # ~distinct - Unique values in a collection of scalars (NO parentheses!)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/{key}/languages~distinct"
 
 # A plain member step does not project a member of a collection into a stream of scalars:
-# products/status and products~map(status) are both a 404. Use ~distinctBy for objects.
+# products/status and products~map(status) are both a 404. Use ~distinctBy for objects,
+# or a star segment for the values: products/*status~distinct answers ["Active"].
 
 # ~distinctBy(field) - Unique objects by field
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~distinctBy(status)~take(10)"
@@ -126,7 +136,30 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/*givenName
 
 # How many of them are "Jean"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/*givenName~count(=Jean)"
+
+# Whether one of them is "Martin": true
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/*givenName~any(=Martin)"
+
+# Filter on a list member, on the server: the products that carry a label
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.example.labelId=sale))~just(name)"
+# Response: [{"@type": "product", "name": "Phone Pro"}]
+
+# The products that have a price above 500, and those that have no price at all
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(prices~any(amount>500))~just(name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(!prices~any)~just(name)"
+
+# ~where(prices~any) selects what ~where(prices~count>0) selects
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(prices~any)~count"
+
+# WRONG - the predicate outside the parentheses compares true or false with the code: []
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any=7312345000031)"
+# RIGHT
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any(=7312345000031))~just(name,gtin)"
 ```
+
+> Without a `~just(…)` after it, a filter with `~any` or `~count` in its predicate adds one member to each element of
+> the answer, named after the predicate: `"labels~any(identifiers/com.example.labelId=sale)": true`,
+> `"prices~count": 1`. See [`~any`](../../reference/operators.md#any-whether-there-is-an-element).
 
 > The long form `~where($this=Martin)` is an equivalent spelling.
 >
@@ -135,6 +168,43 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/*givenName
 > `!=`, `>`, `<`, `>=`, `<=`, `=~`, `!~` — wherever predicates are accepted. Two edges: `~where(=)` means "equals the
 > empty string", and a bare `!` is a `400` because negation needs a path (`~where(!done)`).
 > See [Predicates](../../reference/operators.md#a-predicate-may-open-with-its-operator).
+
+---
+
+## Star Segments
+
+A segment that begins with `*` reads the rest of the segment on each part of what is before it.
+
+```bash
+# On a list: the member of every element, as a list
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people~take(2)/*fullName"
+# Response: ["Carl Shade", "Jean Globe"]
+
+# On an object: the segment on every member the object shows, as an object without @type
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=anna/*length"
+# Response: {"identifiers": null, "fullName": 9, "givenName": 4, "familyName": 4}
+
+# Choose the members before the star
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=anna~just(givenName,fullName)/*length"
+# Response: {"givenName": 4, "fullName": 9}
+
+# A segment that reads nothing is not a 404: every member is null
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=anna/*nosuch"
+# Response: {"identifiers": null, "fullName": null, "givenName": null, "familyName": null}
+
+# Add the answer to the object under an alias (~just(x:*length) answers "x": {})
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=anna~with(lengths:*length)"
+
+# On an object it is read only: 400
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=anna/*length" \
+  -H "Content-Type: application/json" -d '5'
+# "details": "A path that reads '*<segment>' on the members of an object is read only: '/v1/people/com.example.personId=anna/*length'"
+
+# On a scalar it is not there: 404
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=anna/fullName/*length"
+```
+
+See [Star Segments](../../reference/operators.md#star-segments).
 
 ---
 
@@ -211,16 +281,18 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
 | `~first` | First element |
 | `~last` | Last element |
 | `~count` | Count elements |
+| `~any` | Whether there is an element |
 | `~distinct` | Unique values in a collection of scalars (`languages~distinct`); for objects use `~distinctBy(member)` |
 | `~flat` | Flatten arrays |
 | `~typeless` | Remove @type |
 
-Empty parentheses on these are a mistake, but not always one you will see: `~first()`, `~last()`, `~count()` and
-`~flat()` are a `404`, while `~distinct()` and `~typeless()` answer `200 null` over a collection and leave you
-hunting for an error that never arrives.
+Empty parentheses do not mean one thing on these. `~first()`, `~last()`, `~count()` and `~any()` answer as the bare
+operator: `products~count()` is the count, and `products~first()~just(name)` the first product. `~flat()` is a `404`,
+while `~distinct()` and `~typeless()` answer `200 null` over a collection and leave you
+hunting for an error that never arrives. Write them all bare.
 
-`~first` and `~count` do take one thing between parentheses — a *predicate*, filtering before the reduce
-(`~count(=Jean)`). It is only the empty pair that is the mistake.
+`~first`, `~count` and `~any` do take one thing between parentheses — a *predicate*, filtering before the reduce
+(`~count(=Jean)`).
 
 For an operator that *takes* an argument the rule is different: parentheses are not what matters, the argument is. A
 bare `~where` and a `~where()` are the same request, and only four operators refuse to run without an argument —

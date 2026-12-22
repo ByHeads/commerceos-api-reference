@@ -518,6 +518,7 @@ When generating client code:
 4. **Field expansion:** Use `x-cos-essential` to understand default vs. expanded field sets, but treat an **absent** one as unknown rather than as `false` — most properties do not carry it, and no property with an `enum` ever does (see [Properties with a fixed set of values](#properties-with-a-fixed-set-of-values-carry-none-of-these))
 5. **Tag grouping:** Use `x-tagGroups` to organize generated client modules by domain
 6. **Map types:** Use `x-additionalPropertiesName` for meaningful dictionary type names
+7. **References:** Every `$ref` of `/openapi/spec.json` and of `/openapi/spec-annotated.json` names a schema under `components.schemas` of the same document. A list of a type is an array whose `items` is the `$ref` of the type's component; a `/` in a type's name is a `-` in the component's name, and the component's `title` keeps the type's name
 
 ### For Documentation Tools
 

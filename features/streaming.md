@@ -29,7 +29,7 @@ curl -fsSL https://example.app.heads.com/api/v1/products \
   -u ":banana"
 ```
 
-Each line is built and sent as the underlying collection advances, so time-to-first-byte stops growing with the size of the collection — a hundred products and a hundred thousand products both start arriving at about the same moment. (Almost: the first chunk follows a batch of 200 rather than a single item — see [The first chunk follows a batch](#the-first-chunk-follows-a-batch-not-an-item).) Requesting the same format without the parameter returns the same bytes, but the whole body is assembled before any of it is sent:
+Each line is built and sent as the underlying collection advances, so time-to-first-byte stops growing with the size of the collection — a hundred products and a hundred thousand products both start arriving at about the same moment (see [When the first bytes leave](#when-the-first-bytes-leave)). Requesting the same format without the parameter returns the same bytes, but the whole body is assembled before any of it is sent:
 
 ```bash
 # Same lines, same order — just no incremental delivery
@@ -58,15 +58,13 @@ Two things it is **not**:
 | `application/vnd.ms-sqlserver.csv;stream=true` | `application/vnd.ms-sqlserver.csv` | **Incrementally** — header row, then one row at a time |
 | *any of the above without `;stream=true`* | unchanged | Whole body first |
 
-`text/csv` needs objects: a value that is not an object (one text, a list of texts, a number) answers `406`, streamed or not — see [Response Formats](../reference/overview.md#response-formats-accept-header).
+`text/csv` needs objects: a value that is not an object (one text, a list of texts, a number) answers `406`, streamed or not — see [Response Formats](../reference/overview.md#response-formats-accept-header). `application/sql` needs SQL statements, which a mapped type makes: a collection of ordinary resources answers `400`, streamed or not — see [SQL export](sql-export.md).
 
 Without the parameter the response is buffered, whatever the format: the body is assembled in full before any of it is written. (`application/x-ndjson` is the one format whose lines are built on demand either way, but the buffered path drains them into a single body before sending, so there is nothing observable to it — the parameter is what changes delivery.)
 
 `text/plain` and `text/html` have no collection path at all — they serialize a single string value — so `;stream=true` on those does nothing.
 
 > **`application/json;stream=true` does not produce NDJSON.** The response stays `application/json` — a normal JSON array, delivered in pieces. Only an `x-ndjson` Accept header returns line-delimited output.
-
-> **Fixed: `application/sql;stream=true` used to return an empty body.** The combination previously answered `200` with nothing in it. It now streams the statements. No client can have been depending on an empty body, so there is nothing to migrate — if you avoided the combination for that reason, it works now.
 
 ### Getting the Parameter Wrong Fails Two Different Ways
 
@@ -80,18 +78,19 @@ Accept: application/x-ndjson;strem=true
 Accept: application/x-ndjson;stream=truex
 ```
 
-Only the value case reports itself, which makes the diagnosis one-sided: **a request that should be streaming and is arriving all at once has a typo in the parameter name**, because a bad value would have stopped the request instead of buffering it. `stream` takes `true` or `false` and nothing else — not `1`, not `yes`. Full rules, including which parameters each format recognizes: [Accept parameter tolerance](../reference/overview.md#accept-parameter-tolerance).
+Only the value case reports itself, which makes the diagnosis one-sided: **a request that should be streaming and is arriving all at once has a typo in the parameter name**, because a bad value would have stopped the request instead of buffering it. `stream` takes `true` or `false` in any letter case and nothing else — not `1`, not `yes`. Full rules, including which parameters each format recognizes: [Accept parameter tolerance](../reference/overview.md#accept-parameter-tolerance).
 
-### The First Chunk Follows a Batch, Not an Item
+### When the First Bytes Leave
 
-Results are pulled through the collection **200 chunks at a time**, so the first byte waits for a whole batch rather than a single item. Two consequences worth planning around:
+A streamed body and a buffered body of the same request hold the same bytes (but for the last newline of JSON, [below](#two-response-differences-when-you-switch-to-streamtrue)). What differs is when they leave, and that shows in one place a client can see: what a failure part-way does to the response.
 
-- **Below about 200 items, streamed and buffered are indistinguishable.** Someone testing the feature against twenty records will conclude it does nothing. Test on a collection large enough to matter.
-- **For `application/sql`, a chunk is a whole `batchSize` group** (default 1000 statements), not one row — so the first byte needs roughly 200 × `batchSize` rows behind it. Lower `batchSize` if you want bytes sooner, or when 200 × `batchSize` rows in one read transaction is more than the export should be holding open: `Accept: application/sql;stream=true;batchSize=100`.
+- **For `application/x-ndjson`, `application/json`, `text/csv` and `application/vnd.ms-sqlserver.csv`, a record is sent when it is built.** A request whose 101st record cannot be built answers `200` with 100 records and the [marker](#with-streaming) when streamed, and `400` with no record when buffered. A request whose first record cannot be built answers `400` either way.
+- **For `application/sql`, what is sent is a whole `batchSize` group** (default 1000 statements), not one statement. With 201 statements of which the last cannot be written, `Accept: application/sql;stream=true` answers `400`: all of them are in the first group. `;stream=true;batchSize=100` answers `200` with 200 statements and the marker, and `;stream=true;batchSize=150` answers `200` with 150 statements and the marker. Lower `batchSize` if you want bytes sooner.
+- **On a small collection that reads without a failure, streamed and buffered look alike.** Someone testing the feature against twenty records will conclude it does nothing. Test on a collection large enough to matter.
 
 ### How It Works
 
-Each batch of 200 is read within its own read transaction. The batch commits before its chunks are yielded, then the next batch begins.
+The collection is read in batches of 200, each within its own read transaction. The batch commits, then the next batch begins. The size of a batch and what it means for a write that lands between two batches ([below](#a-streamed-response-is-not-a-point-in-time-snapshot)) were not measured for this page: no request shows where one batch ends and the next begins.
 
 ```
 [Batch 1: 200 chunks] → commit → stream → [Batch 2: 200 chunks] → commit → stream → ...
@@ -144,7 +143,7 @@ curl -isS -H "Accept: application/x-ndjson;stream=true" -u ":banana" \
 
 A client that treats `204` as its "no results" signal will read the streamed `200` as a success carrying data and try to parse an empty body. Test for an empty body, not for a status code.
 
-This applies to formats whose empty body is genuinely empty — NDJSON, CSV and SQL. JSON is the exception: an empty collection serializes to `[]`, which is not an empty body, so JSON answers `200` either way and never `204`.
+This applies to formats whose empty body is genuinely empty — NDJSON, both CSV formats and SQL. JSON is the exception: an empty collection serializes to `[]`, which is not an empty body, so JSON answers `200` either way and never `204`.
 
 **2. A buffered JSON body ends with a newline; a streamed one does not.** The buffered path terminates the body it sends with a newline unless it already ends in one. A JSON array ends `]`, so the buffered form gains a character the streamed form does not have:
 
@@ -216,7 +215,7 @@ Transaction 3: items 401–500 → rollback ✗
 
 The request answers with an ordinary HTTP error status — a mutation finishes all of its writing before the response body starts, so the failure is reported the usual way, with a real status code and an error body ([Error handling](#4-error-handling)). But items 1–400 are committed and stay committed. Only the failing chunk is rolled back.
 
-So a `4xx` on an array write is not evidence that the write did not happen, and the error body will not tell you how far it got: there is no index and no per-item counter in it. What you know is a chunk boundary, not an item. Two ways to handle that:
+So a `4xx` on an array write is not evidence that the write did not happen, and the error body will not tell you how far it got: there is no per-item counter in it. Where an error names an item, it counts from the start of the failing chunk, not of the array: with `X-Transaction-Count: 2`, a fourth item whose `status` is no status answers `400` `failed coercion` with the path `:1/status`, and items 1 and 2 are stored. What you know is a chunk boundary, not an item. Two ways to handle that:
 
 - **Make the write idempotent and replay the whole array.** `PUT` upserts by identifier, so re-sending the full array after fixing the bad item re-applies the already-committed items harmlessly and lands the rest. This is the simpler option and the one to reach for by default.
 - **Put the whole array in one transaction**, below, when a partial write would be worse than no write.
@@ -244,6 +243,8 @@ curl -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
 | `all` | All items in one transaction |
 | `-1` | All items in one transaction |
 | `*` | All items in one transaction |
+
+Any other value on a write (`0`, `2.5`, `abc`, `ALL`) answers `400` and writes nothing: `X-Transaction-Count must be a positive integer, or one of: all, *, -1.`
 
 **`all` is the setting for when a partial write is worse than no write** — a price list that must not go live half-updated, a set of records that only makes sense together. It is not free: one transaction stays open for the whole request, so the cost grows with the size of the array. Reach for it on the arrays where atomicity is the requirement, not as a default for every import.
 
@@ -275,34 +276,44 @@ The API buffers all results, so if an error occurs at any point, a proper HTTP e
 {
   "@type": "bad request",
   "error": "The request was invalid and could not be processed.",
-  "details": "Invalid value for field 'name'."
+  "details": "Invalid where key 'nosuchmember': field not found"
 }
 ```
 
-`error` is the general category of the failure and `details` the occurrence-specific message. The HTTP status code (e.g., 400) is set correctly because headers hadn't been sent yet.
+This is the `400` of `GET /v1/products~where(nosuchmember=1)`. `error` is the general category of the failure and `details` the occurrence-specific message. The HTTP status code is set correctly because headers hadn't been sent yet.
 
 A buffered error body carries **no per-item counters** — neither `processedCount` nor `failedAtIndex`. If what you need is how far a batch write got before it failed, the answer is the chunk boundary rather than an index: the failing chunk rolls back and every chunk before it stays committed ([Transaction chunking](#3-transaction-chunking)).
 
 ### With Streaming
 
-**Streaming does not change how a request fails.** Everything decided before the first byte of the body — authentication, scopes, an unknown resource or key, a malformed query or cursor token, an unsupported content type, and **every mutation** — still produces an ordinary HTTP error response with the correct status code and the usual error body, exactly as it would without `stream=true`. A `GET` for a product that does not exist is a `404` whether or not you asked for streaming, and a batch mutation that fails on its 200th item still answers with a normal `4xx`: a mutation does all of its writing before the response body starts, so the status line is still free to carry the failure.
+**Streaming does not change how a request fails.** Everything decided before the first byte of the body — authentication, an unknown collection, a malformed query or cursor token, a bad parameter value, a first record that cannot be built, and **every mutation** — still produces an ordinary HTTP error response with the correct status code and the usual error body, exactly as it would without `stream=true`. A `GET` of a collection that does not exist is a `404` whether or not you asked for streaming, and a batch mutation that fails on an item still answers with a normal `4xx`: a mutation does all of its writing before the response body starts, so the status line is still free to carry the failure.
 
-The one exception is a failure that strikes *while the collection is being read out*, after the `200` status line and headers have already gone on the wire. There is no status code left to change at that point, so the failure is appended to the body instead. That is an internal fault — a record that cannot be built, a read that fails part-way through a collection — rather than something a client can provoke with a bad request, and it is correspondingly rare. Handle it because it is the one failure a `200` will not tell you about, not because you should expect to see it. The response is **truncated, not corrupted**: everything delivered before the marker is valid.
+The one exception is a failure that strikes *while the collection is being read out*, after the `200` status line and headers have already gone on the wire. There is no status code left to change at that point, so the failure is appended to the body instead. It is a record that cannot be built: a mapped type whose selector fails on one record of the collection, a SQL statement with a value that cannot be written. Handle it because it is the one failure a `200` will not tell you about. The response is **truncated, not corrupted**: everything delivered before the marker is valid.
 
 **The marker covers the read machinery too, not just the data.** A streamed collection is read one 200-item batch at a time, each in its own read transaction ([How it works](#how-it-works)), and a failure of one of *those* transactions between batches produces exactly the same marker — array closed for `application/json`, one more line for everything else. There is nothing extra for a client to do: "check the last line" already covers it. It is worth knowing only because it means the marker is the complete account of how a streamed `GET` can go wrong after the `200`.
 
-*Where* the marker lands depends on the content type. **Line-delimited formats** (`application/x-ndjson`, `text/csv`, `application/sql`) get one more line appended:
+*Where* the marker lands depends on the content type. **Line-delimited formats** (`application/x-ndjson`, `text/csv`, `application/vnd.ms-sqlserver.csv`, `application/sql`) get one more line appended. It is one line, printed here on several:
 
 ```json
 {
   "@type": "mid-stream error",
   "error": "An error occured while streaming the response body. The status code and headers might still indicate success.",
   "innerError": {
-    "@type": "internal error",
-    "error": "Internal server error.",
-    "details": "A description of what went wrong while reading the collection."
+    "@type": "bad request",
+    "error": "The request was invalid and could not be processed.",
+    "details": "Placeholder {com.example.vendor/tenantCode} resolved to nothing (strict)"
   }
 }
+```
+
+This marker ended `GET /v1/products~map(com.example.product-export)` with `Accept: application/x-ndjson;stream=true`, where the mapped type reads a [strict placeholder](../reference/mapped-types.md#6-context-references) for one product of the collection. The line ends with a newline like every other line.
+
+In `application/sql` the line is a SQL comment: it starts with `-- `, then the same JSON.
+
+```sql
+INSERT INTO [dbo].[Products] ([SKU], [ProductName])
+            VALUES (N'PROD-200', N'Gizmo')
+-- {"@type":"mid-stream error","error":"An error occured while streaming the response body. The status code and headers might still indicate success.","innerError":{"@type":"bad request","error":"The request was invalid and could not be processed.","details":"SQL serialization error: …"}}
 ```
 
 Note what is **not** there: `processedCount` is carried only by the `application/json` form below, and `failedAtIndex` is carried by nothing at all — see [Which fields each form carries](#which-fields-each-form-carries).
@@ -311,22 +322,22 @@ Note what is **not** there: `processedCount` is carried only by the `application
 
 ```json
 [
-  { "@type": "product", "...": "..." },
-  { "@type": "product", "...": "..." },
+  { "name": "Widget", "…": "…" },
+  { "name": "Gadget", "…": "…" },
   {
     "@type": "mid-stream error",
     "error": "An error occured while streaming the response body. The status code and headers might still indicate success.",
     "innerError": {
-      "@type": "internal error",
-      "error": "Internal server error.",
-      "details": "A description of what went wrong while reading the collection."
+      "@type": "bad request",
+      "error": "The request was invalid and could not be processed.",
+      "details": "Placeholder {com.example.vendor/tenantCode} resolved to nothing (strict)"
     },
     "processedCount": 2
   }
 ]
 ```
 
-The body stays valid JSON, so you can parse it in one go and then inspect the last element. Apart from the JSON-only `processedCount`, the two markers are the same object — the NDJSON response for the same failure is byte-identical with that one field removed.
+The body stays valid JSON, so you can parse it in one go and then inspect the last element. `processedCount` is the number of elements before the marker. Apart from the JSON-only `processedCount`, the two markers are the same object — the NDJSON marker for the same failure is the same text with that one field removed.
 
 All data preceding the error object is valid and committed.
 
@@ -336,12 +347,14 @@ All data preceding the error object is valid and committed.
 
 | Member | Meaning |
 |--------|---------|
-| `@type` | The error's discriminator — `"internal error"`, `"bad request"`, `"conflict"`, … Exactly what the same failure would carry as a top-level error body. |
-| `error` | The general category of the failure — `"Internal server error."` |
-| `details` | The occurrence-specific message — `"A description of what went wrong while reading the collection."` |
+| `@type` | The error's discriminator — `"bad request"`, `"internal error"`, `"conflict"`, … Exactly what the same failure would carry as a top-level error body. |
+| `error` | The general category of the failure — `"The request was invalid and could not be processed."` |
+| `details` | The occurrence-specific message — `"Placeholder {com.example.vendor/tenantCode} resolved to nothing (strict)"` |
 | `suggestion` | Present on errors that carry one; absent otherwise. |
 
 The specific type may add its own members on top of those (a `"conflict"` carries `conflictingResource`, for example) — again, the same ones it would carry as a top-level error body.
+
+The two paragraphs below were not measured: the markers produced for this page carried a `bad request`, the same body the buffered request answered with `400`.
 
 `innerError` is sanitized rather than raw. An unexpected server-side failure surfaces as `{"@type": "internal error", "error": "Internal server error.", "details": "<message>"}` — never a stack trace or an internal frame.
 
@@ -377,20 +390,12 @@ The rows above describe the **outer** marker. `innerError` itself always carries
 This is the practical cost of streaming a `GET`. Once the first line is on the wire the status is already `200`, so a fault that strikes while the rest of the collection is being read out cannot change it. It arrives as a final line instead:
 
 ```json
-{
-  "@type": "mid-stream error",
-  "error": "An error occured while streaming the response body. The status code and headers might still indicate success.",
-  "innerError": {
-    "@type": "internal error",
-    "error": "Internal server error.",
-    "details": "A description of what went wrong while reading the collection."
-  }
-}
+{"@type":"mid-stream error","error":"An error occured while streaming the response body. The status code and headers might still indicate success.","innerError":{"@type":"bad request","error":"The request was invalid and could not be processed.","details":"Placeholder {com.example.vendor/tenantCode} resolved to nothing (strict)"}}
 ```
 
-The appended wrapper carries `innerError` but neither `processedCount` (which only the streamed `application/json` form carries) nor `failedAtIndex` (which nothing carries) — see the [field matrix](#which-fields-each-form-carries). The lines already delivered are valid; the collection is simply incomplete. Note that this is the *only* failure mode streaming introduces: a mutation, or anything rejected before the read starts, still fails with a real HTTP status. It covers a failure of the read transaction between batches as well as a failure to build a record, so the one check below is the whole of what a streaming client owes this.
+The appended wrapper carries `innerError` but neither `processedCount` (which only the streamed `application/json` form carries) nor `failedAtIndex` (which nothing carries) — see the [field matrix](#which-fields-each-form-carries). The lines already delivered are valid; the collection is simply incomplete. Note that this is the *only* failure mode streaming introduces: a mutation, or anything rejected before the read starts, still fails with a real HTTP status.
 
-A streaming client must check for that line. Reject the export rather than treating a truncated collection as complete — a partial export that looks successful is how stale rows end up in a warehouse:
+A streaming client must check for that line. The marker is printed without spaces, so the text below matches it, in `application/sql` too. Reject the export rather than treating a truncated collection as complete — a partial export that looks successful is how stale rows end up in a warehouse:
 
 ```bash
 curl -fsSL -H "Accept: application/x-ndjson;stream=true" -u ":banana" \
@@ -433,7 +438,7 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 
 ### When to Avoid Streaming
 
-- **Small requests:** For collections under a few hundred items, buffered mode is simpler with proper error handling — and below the 200-item batch there is no measurable difference anyway.
+- **Small requests:** For collections under a few hundred items, buffered mode is simpler with proper error handling.
 - **Atomic error handling:** When you need a clean HTTP status code on failure, use buffered mode. Or use `X-Transaction-Count: all` to ensure all-or-nothing semantics.
 - **Clients keyed on `204`:** an empty streamed collection is `200` with an empty body (see [Two response differences](#two-response-differences-when-you-switch-to-streamtrue)).
 - **Snapshot consistency:** streaming reads use batched transactions, so one response can mix two states of the data. For a consistent point-in-time view — a reconciliation extract, a period close — use the default buffered mode (see [A streamed response is not a point-in-time snapshot](#a-streamed-response-is-not-a-point-in-time-snapshot)).
@@ -521,7 +526,7 @@ curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
 | Header | Direction | Values | Default |
 |--------|-----------|--------|---------|
 | `Accept` | Response format | `application/json`, `application/x-ndjson`, `text/csv`, `application/sql`, `application/vnd.ms-sqlserver.csv` — each with an optional `;stream=true` | `application/json` |
-| `Content-Type` | Request format | `application/json`, `application/json;stream=true`, `application/x-ndjson` | `application/json` |
+| `Content-Type` | Request format | `application/json`, `application/json;stream=true`, `application/x-ndjson`, `text/csv` | `application/json` |
 | `X-Transaction-Count` | Chunk size | number, `all`, `-1`, `*` | `200` |
 
 Not emitted on streamed responses: `Link`, `X-Cursor-Next`, `X-Has-More`. These are

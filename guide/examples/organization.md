@@ -70,7 +70,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/people/com.myap
   -H "Content-Type: application/json" \
   -d '{"familyName": "Doe-Smith"}'
 
-# Delete person
+# A person is not deleted: the DELETE answers 200 {"deletedCount": 0, "info": "Nothing happened"} and the person reads as before
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001"
 ```
 

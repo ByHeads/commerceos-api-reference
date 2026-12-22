@@ -80,6 +80,17 @@ Content-Type: application/json
 ]
 ```
 
+### What an Import Refuses on a Line
+
+An imported receipt is a sale: every line has a `quantity` above zero and a `unitAmount` of zero or more. A line with a negative value refuses the whole import with `400`, and no receipt is stored.
+
+| Line | Answer |
+|------|--------|
+| `"quantity": "-1"` | `400` with `details` `Cannot observe a negative instance.` |
+| `"unitAmount": "-100.00"` | `400` with `details` `Amount cannot be negative.` |
+
+The values are refused as strings and as JSON numbers alike. A return receipt as a till writes it, with negative quantities on its lines, is therefore not a body to import. A negative `payments[].amount` is not refused: the payment reads `"paymentType": "REFUND"`, and the receipt is still a sale, with `"type": "Sale"` and a positive `totalAmount`.
+
 ---
 
 ## Fetching Receipts

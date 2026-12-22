@@ -25,14 +25,15 @@ This guide is the definitive playbook for catalog management in CommerceOS. It c
 17. [Cross-References](#cross-references)
 18. [Notes and Picking Instructions](#notes-and-picking-instructions)
 19. [Copy Templates](#copy-templates)
-20. [Dangerous Goods](#dangerous-goods)
-21. [Endpoint Matrix](#endpoint-matrix)
-22. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-23. [Error Handling and Validation](#error-handling-and-validation)
-24. [Integration Playbook: Catalog Sync](#integration-playbook-catalog-sync)
-25. [Case Study: Full Product Lifecycle](#case-study-full-product-lifecycle)
-26. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-27. [Related Guides](#related-guides)
+20. [Age Restrictions](#age-restrictions)
+21. [Dangerous Goods](#dangerous-goods)
+22. [Endpoint Matrix](#endpoint-matrix)
+23. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
+24. [Error Handling and Validation](#error-handling-and-validation)
+25. [Integration Playbook: Catalog Sync](#integration-playbook-catalog-sync)
+26. [Case Study: Full Product Lifecycle](#case-study-full-product-lifecycle)
+27. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+28. [Related Guides](#related-guides)
 
 ---
 
@@ -167,6 +168,7 @@ GET /v1/products~where(status=Pending)~orderBy(name)~take(100)
 | `notesForPicking` | string | Warehouse picking notes |
 | `pickingInstructions` | string | On products and families: "Instructions for picking this product, the picking instructions the back office shows: read, the text in effect (its own, else its family's); written, the node's own text, cleared with null". Stored apart from `notesForPicking` — see [Notes and Picking Instructions](#notes-and-picking-instructions) |
 | `globalNotes` | string | On every product node: "Free-text notes on this product node, the global notes of the back office" |
+| `warning` | string | "A warning message associated with this product." Not in a plain `GET`. A product without one reads `"warning": null` where the member is named (`~with(warning)`, `~just(warning)`, `…/warning`) and has no `warning` in `~withAll`, under `products:read` as under `products:write`. `null` clears it |
 | `optionGroups` | array | The choices offered when the product is sold, such as the side and the drink of a meal. Written as a whole list — see [Option Groups](#option-groups) |
 | `xrefs` | object | Six lists of related product nodes: `compatibles`, `alternatives`, `upsales`, `accessories`, `spareParts`, `replacements` — see [Cross-References](#cross-references) |
 | `imageRelations` | array | The rank and the sales channels of each of the product's images — see [Images: Rank and Sales Channels](#images-rank-and-sales-channels) |
@@ -362,6 +364,35 @@ GET /v1/products/com.example.sku=PROD-004/gtin/count
 ```
 
 `gtin` is a list. The inner `~where(=7312345678901)` keeps the elements of the list equal to the code, and the product matches when one is left, however many GTINs it has. The lookup answers `200` `null` when no product has the code. Write the code without quotes. `gtin=7312345678901`, in a `~where` or as a query parameter, compares the whole list instead: it matches only a product whose one GTIN is that code, and a product with a unit code and a pack code is found by neither. `plu` is a list too and is looked up the same way.
+
+**Read the answer's `gtin` with a projection.** Without one, the product in the answer prints `gtin` cut down to the codes the inner filter kept, and carries one member more, named after the predicate. For a product `com.example.sku=PHONE` with the GTINs `7312345000024` and `7312345000031`:
+
+```bash
+GET /v1/products~where(gtin~where(=7312345000031))~first
+```
+
+```json
+{
+  "@type": "product",
+  "identifiers": {"@type": "common identifiers", "key": "…", "com.example.sku": "PHONE"},
+  "name": "Phone",
+  "gtin": ["7312345000031"],
+  "status": "Active",
+  "gtin~where(=7312345000031)": ["7312345000031"]
+}
+```
+
+```bash
+GET /v1/products~where(gtin~where(=7312345000031))~first~just(name,gtin)
+```
+
+```json
+{"@type": "product", "name": "Phone", "gtin": ["7312345000024", "7312345000031"]}
+```
+
+Nothing is stored by the lookup: `GET /v1/products/com.example.sku=PHONE/gtin` answers both codes afterwards. The PLU lookup prints `"plu": ["4011"]` and `"plu~where(=4011)": ["4011"]` the same way.
+
+The lookup can also be written with [`~any`](../operators.md#any-whether-there-is-an-element): `GET /v1/products~where(gtin~any(=7312345000031))~first` finds the same product. Its answer prints `gtin` whole and carries the member `"gtin~any(=7312345000031)": true`; with `~just(name,gtin)` after it the two forms answer alike. The predicate goes inside the parentheses: `~where(gtin~any=7312345000031)` answers `[]`.
 
 ### PLU (Price Look-Up Codes)
 
@@ -1319,8 +1350,11 @@ POST /v1/products/com.example.sku=PROD-001/labels
 # Get product's labels
 GET /v1/products/com.example.sku=PROD-001/labels
 
-# Get products with labels expanded (filter client-side)
+# Get products with labels expanded
 GET /v1/products~with(labels)~take(20)
+
+# The products that carry the label: the filter runs on the server
+GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))~with(labels)~take(20)
 
 # Remove label
 DELETE /v1/products/com.example.sku=PROD-001/labels/com.example.labelId=sale
@@ -1440,8 +1474,16 @@ A file is a document — a datasheet, a certificate — attached to a product no
 POST /v1/products/com.example.sku=PROD-001/files
 [{ "identifiers": { "com.example.fileId": "prod-001-datasheet" }, "name": "datasheet.pdf",
    "data": "data:application/pdf;base64,JVBERi0xLjQK…", "accessControl": "Signed" }]
-# -> [{"@type": "file", "identifiers": {…}, "name": "datasheet.pdf", "mediaType": "application/pdf",
-#      "contentUrl": "…"}]
+# -> 200
+#    [{"@type": "file", "identifiers": {"@type": "file identifiers", "key": "4b7e1f0c9a2d48e6b3c5d7f8a1e09b62", "com.example.fileId": "prod-001-datasheet"},
+#      "name": "datasheet.pdf", "mediaType": "application/pdf",
+#      "contentUrl": "https://example.app.heads.com/files/4b7e1f0c9a2d48e6b3c5d7f8a1e09b62?exp=1798055830&sig=EaF0q2BX…"}]
+# The link is the file's address, /files/{key} of the host and outside /api/v1, with two query
+# parameters. exp is when it expires, in seconds since 1970, a day after the answer; sig is the
+# signature. A file with accessControl Public has the same address without them, and a Private file
+# has no contentUrl. A GET of the link needs no credential and
+# answers the content with its media type. Without exp and sig, or with another sig, it answers 403.
+# Each read of the file answers a link signed for a day from that read.
 
 # The rest of the members
 GET /v1/products/com.example.sku=PROD-001/files~withAll
@@ -1726,6 +1768,72 @@ A plain `GET` holds every member that has a value. `null` clears a mode. `DELETE
 
 ---
 
+## Age Restrictions
+
+An age restriction is "Age restriction category for purchasing products (e.g., Alcohol, Tobacco). Defines default minimum/maximum ages that apply unless overridden for a specific jurisdiction." A product group node names one in `ageRestriction` ([Product Group Nodes](#product-group-nodes)); what a lane does with a restricted line is in [POS Carts → Age control](pos-carts.md#age-control). The restrictions are at `/v1/age-restrictions`, read under `products:read` and written under `products:write`.
+
+| Member | Type | Description |
+|---|---|---|
+| `name` | string | "Name of the restriction category (e.g., 'Alcohol', 'Tobacco')" |
+| `defaultMinimum` | decimal | "Default minimum age in years, used when no jurisdiction override exists." |
+| `defaultMaximum` | decimal | "Default maximum age in years, used when no jurisdiction override exists." A restriction written without one reads `"0"` |
+| `overrides` | age restriction override[] | "Jurisdiction-specific overrides for this restriction." In a plain `GET` |
+
+An age restriction override is "Jurisdiction-specific override for an age restriction. When a product with an age restriction is sold, the system checks for an override matching the store's jurisdiction."
+
+| Member | Type | Description |
+|---|---|---|
+| `jurisdiction` | country reference | "The country/jurisdiction where this override applies." Read and written only by a key that reads countries, such as one with `geo:read` |
+| `minimum` | decimal | "Minimum age in years for this jurisdiction." |
+| `maximum` | decimal | "Maximum age in years for this jurisdiction." An override written without one reads `"0"` |
+
+```bash
+# A restriction with one override
+PUT /v1/age-restrictions/com.example.restrictionId=alcohol
+{"name": "Alcohol", "defaultMinimum": "18",
+ "overrides": [{"identifiers": {"com.example.overrideId": "alcohol-dk"},
+                "jurisdiction": {"identifiers": {"countryCode": "DK"}}, "minimum": "16"}]}
+# -> 200
+# {"@type": "age restriction", "identifiers": {"@type": "common identifiers", "key": "…", "com.example.restrictionId": "alcohol"},
+#  "name": "Alcohol", "defaultMinimum": "18", "defaultMaximum": "0",
+#  "overrides": [{"@type": "age restriction override",
+#                 "identifiers": {"@type": "common identifiers", "key": "…", "com.example.overrideId": "alcohol-dk"},
+#                 "jurisdiction": {"@type": "country", "identifiers": {"@type": "country identifiers", "key": "…", "countryCode": "DK"}, "name": "Denmark"},
+#                 "minimum": "16", "maximum": "0"}]}
+
+GET /v1/age-restrictions/com.example.restrictionId=alcohol/overrides~count
+# -> 200  1
+```
+
+The same `PUT` sent again answers `200` and the restriction still has one override; so does the body with `"@if": "$this"` in it.
+
+**The overrides of a restriction** are in `overrides` of its read and listed at `/v1/age-restrictions/{id}/overrides`. One more is added with a `POST` to that list, or with `{"overrides": {"add": [ … ]}}` in a `PATCH` of the restriction.
+
+**One override** is addressed by its key or by an identifier of yours, below its restriction or at `/v1/age-restriction-overrides`:
+
+```bash
+GET /v1/age-restrictions/com.example.restrictionId=alcohol/overrides/com.example.overrideId=alcohol-dk
+GET /v1/age-restriction-overrides/com.example.overrideId=alcohol-dk
+# -> 200, both
+# {"@type": "age restriction override", "identifiers": {"@type": "common identifiers", "key": "…", "com.example.overrideId": "alcohol-dk"},
+#  "jurisdiction": {"@type": "country", "identifiers": {"@type": "country identifiers", "key": "…", "countryCode": "DK"}, "name": "Denmark"},
+#  "minimum": "16", "maximum": "0"}
+
+PATCH /v1/age-restrictions/com.example.restrictionId=alcohol/overrides/com.example.overrideId=alcohol-dk
+{"minimum": "17"}
+# -> 200, the override with "minimum": "17"
+
+DELETE /v1/age-restrictions/com.example.restrictionId=alcohol/overrides/com.example.overrideId=alcohol-dk
+# -> 200 {"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+- **A `DELETE` below the restriction takes the override out of its list.** The restriction's `overrides` and the count are one shorter. The override still reads at `/v1/age-restriction-overrides/{id}`.
+- **A `DELETE` at `/v1/age-restriction-overrides/{id}` removes nothing.** It answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the override stays in its restriction's list.
+- **`jurisdiction` needs a key that reads countries.** Under `products:read` alone an override reads without `jurisdiction`: `{"@type": "age restriction override", "identifiers": {…}, "minimum": "16", "maximum": "0"}`. Under `products:write` alone a `PATCH` with `minimum` and `jurisdiction` answers `200` and stores `minimum` only.
+- **A write under `products:read` alone answers `200` and stores nothing**, as on every read-only scope ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)).
+
+---
+
 ## Dangerous Goods
 
 A product's dangerous good, its net content (`netVolume`, `netMass`), its `fireCategory`, the hazard classes with their order limit and the fire permit of a site are described in [Working with Dangerous Goods](dangerous-goods.md).
@@ -1859,7 +1967,7 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 
 4. **VAT class reference:**
    ```bash
-   # Reference by seed ID; the class must exist (the pack ships twelve)
+   # Reference by the pack's id, under com.heads.cid; the class must exist (the pack ships thirteen)
    {"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}
    ```
 

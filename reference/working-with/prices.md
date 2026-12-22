@@ -975,8 +975,11 @@ GET /v1/prices~just(identifiers,amount,currency)
 ### Filtering
 
 ```bash
-# Prices with sellers expanded (filter client-side for specific seller)
+# Prices with sellers expanded
 GET /v1/prices~with(sellers)~take(50)
+
+# The prices of one seller: the filter runs on the server
+GET /v1/prices~where(sellers~any(identifiers/com.example.storeId=STORE-001))~with(sellers)~take(50)
 
 # Prices in a specific currency
 GET /v1/prices~with(currency)~where(currency/identifiers/currencyCode=SEK)~take(50)

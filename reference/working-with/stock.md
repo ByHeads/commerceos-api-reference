@@ -247,7 +247,8 @@ Company Stock Roots
 | `reason` | ReasonRef | Yes | Why inventory changed |
 | `quantity` | decimal (string) | No | Amount to adjust; defaults to `"1"`. May be signed. The applied magnitude is always `\|quantity\|`, moved in the resolved direction — see [Direction and Sign Rules](#direction-and-sign-rules) |
 | `direction` | string | No | `Increase` or `Decrease`. Overrides the reason's own `direction` for this item. Read-only on read-back — request it with `~with(direction)`. On an existing item of a draft it can be changed only while the reason has no direction of its own |
-| `instance` | Instance | No | Specific serialized instance |
+| `instance` | Instance | No | Specific serialized instance. The legacy single-unit form: it takes no write envelope (`400` `'instance' takes no directive.`) and writes text members only |
+| `productInstances` | Instance[] | No | The units of the row: `quantity`, `serialNumber`, `batch`, `domain`. On a draft, a `replace` sets the row to the units given. `domain` and its members take a write envelope. See [Replacing a Row's Units](../../guide/examples/product-instances-tracking.md#48-replacing-a-rows-units) and [Directives in domain](../../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes) |
 | `manualNotes` | string | No | "A note on this stock adjustment item. It can be changed until the adjustment is posted." |
 
 > **Note:** If `owner` is omitted from the adjustment, it is inferred from the stock place's nearest stock root. Errors occur when the owner cannot be inferred (for example, the place is unowned and not under a stock root).
@@ -933,6 +934,8 @@ PATCH /v1/stock-adjustments/com.example.adjustmentId=ADJ-7
 | Request | Answer |
 |---------|--------|
 | `actions.post` on a draft without rows | `400` `A stock adjustment without rows cannot be posted.` |
+| `actions.post` on a draft with a row whose units were emptied (`{"productInstances": {"replace": []}}`, or `PUT …/productInstances []`) | `400` `Row 1: enter a quantity.`, with the row's number, and `info.problems` `[{"row": 1, "missing": "quantity"}]`. The draft stays a draft |
+| A `replace` of `productInstances` on a row of a posted adjustment, empty or not | `409` `Cannot change a posted stock adjustment.` |
 | A draft, or a `PATCH` of one, with a `stock` of another owner | `400` `The stock of a stock adjustment must be one of the stocks of its owner.` |
 | `PATCH {"stock": null}` on a draft | `400` `A stock adjustment needs a stock.` |
 | A draft without `owner`, from a key bound to no organization | `400` `A stock adjustment needs an owner: name one in "owner", or call with a credential bound to an organization.` |
@@ -1026,6 +1029,28 @@ State exactly one of `totalDeltaValue`, `unitDeltaValue`, `totalAfterValue` and 
 | `productInstances` | Instance[] | No | "The units that are revalued, for a product that is tracked by serial number or batch" |
 
 A revaluation also gives a first value to stock that is carried at nothing, such as stock brought in by a stock adjustment: 10 units at `0` with `"unitAfterValue": "20"` read `"totalBeforeValue": "0"`, `"totalDeltaValue": "200"`, `"totalAfterValue": "200"`.
+
+**A row that names units of a batch revalues the stock of that batch.** A stock of 4 units of batch `B1` bought at 20 and 8 of batch `B2` bought at 30 is carried at 320. A row for 4 units of `B2`:
+
+```bash
+POST /v1/stock-revaluations
+[{"identifiers": {"com.example.revaluationId": "RV-2"},
+  "owner": {"identifiers": {"com.example.storeId": "STORE-NORTH"}},
+  "items": [{"product": {"identifiers": {"com.example.sku": "MILK-1L"}},
+             "productInstances": [{"quantity": "4", "batch": {"identifiers": {"com.example.batchId": "B2"}}}],
+             "unitAfterValue": "25"}]}]
+
+# 200, the row:
+{"@type": "stock revaluation item", "product": {...}, "quantity": "4",
+ "productInstances": [{"@type": "product instance", "quantity": "4", "batch": {"@type": "batch", "identifiers": {"key": "<key>", "com.example.batchId": "B2"}, "batchNumber": "B2", ...}, "domain": {}}],
+ "totalBeforeValue": "120", "unitBeforeValue": "30",
+ "totalDeltaValue": "-20", "unitDeltaValue": "-5",
+ "totalAfterValue": "100", "unitAfterValue": "25"}
+```
+
+The row takes its quantity from the units it names, and the values before are those of batch `B2`: 30 a unit. The product's row for the stock then reads `"totalStockValue": "300"`. The same row for 4 units of `B1` reads `"totalBeforeValue": "80"`, `"unitBeforeValue": "20"`.
+
+**A part of a purchase is carried at its share of the cost.** Of 6 units bought for 180, a row with `"quantity": "4"` reads `"totalBeforeValue": "120"`, `"unitBeforeValue": "30"`, and when 4 of the 6 leave the stock, the product's row for the stock reads `"totalStockValue": "60"`.
 
 A `PATCH` of a posted revaluation answers `200` and changes nothing. `GET /v1/stock-revaluations/after/{timestamp}` lists the revaluations made after a time.
 

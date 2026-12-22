@@ -405,6 +405,27 @@ PATCH /v1/products
 
 To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. The response says which happened: `{"deletedCount": 1, …}` when the record went, `{"deletedCount": 0, "info": "Nothing happened"}` when it did not (a product, for instance, is not deletable). See [What a `DELETE` reports](overview.md#what-a-delete-reports).
 
+### Several roots in one body: `PATCH /v1`
+
+`PATCH /v1` takes an object keyed by the names of root collections and writes every collection the body names, in one transaction. Each value is the body that the collection takes in a `PATCH` of its own.
+
+```bash
+PATCH /v1/@/config-panels/com.example.kiosk/configuration
+{"people": [{"identifiers": {"com.example.personId": "anna"}, "givenName": "Anna", "familyName": "Lind"},
+            {"identifiers": {"com.example.personId": "bo"}, "givenName": "Bo", "familyName": "Lind"}],
+ "config-panels": [{"identifiers": {"name": "com.example.kiosk"}, "configuration": {"mode": "self-service"}}]}
+
+# 200  {"storeName": "Kiosk North", "mode": "self-service", "apiKey": "********", "contact": "Bo Ek", "language": "sv-SE"}
+```
+
+- **The answer is the whole directory**, as `GET /v1` prints it, unless a return path narrows it. The request above answers the panel's values.
+- **A refused value refuses the whole body.** With `"mode": "drive-in"`, a value outside the member's type, the request answers the `400` `failed coercion` of that value, and the people of the same body are not stored.
+- **A key that is no root is ignored.** `{"peple": [{…}]}` answers `200` and creates nobody.
+
+**A map of paths stores nothing here.** `PATCH /v1` with `{"api/v1/config-panels/com.example.kiosk/configuration/storeName": "Kiosk East"}` answers `200` with the directory, and `storeName` reads as before. The same holds with a leading `/` and without `api/v1/`: such a key is no root, and it is ignored as a mistyped root is. A map of paths goes to [`PUT /v1/write`](write-and-read.md), which writes the values and refuses a mistyped path by name.
+
+Whole elements of several roots go in `PATCH /v1`. Values at paths (one member, one panel value, a method) go in `PUT /v1/write`.
+
 ### What a Write Below a Parent Creates
 
 **A `PUT` by an identifier that nothing holds creates the element with that identifier**, in a list below a parent as in a root collection:
@@ -484,9 +505,18 @@ PUT /v1/labels
 [{"identifiers": {"key": null}}, {"identifiers": {"com.example.labelId": "L1"}, "title": "One"}]
 ```
 
-The answer is `200` `[null, {…the label L1…}]`. One such object `POST`ed alone answers `201` `null` and creates nothing. Under `add` nothing is added, and a `replace` of only such elements leaves the list as it was.
+The answer is `200` `[null, {…the label L1…}]`. The same holds for an element whose every identifier is `null` (`{"identifiers": {"com.example.labelId": null}}`, with or without `"key": null` beside it) and for an element that is `null` itself: `PUT /v1/people` with three such elements answers `200` `[null, null, null]` and creates nobody.
 
-A list that is `[null]` is different: it is an empty list. `PUT /v1/products/com.example.sku=W-2/labels` with `[null]` answers `200` `[null]`, and the product has no labels afterwards.
+Two forms look alike and are read otherwise:
+
+- A `null` key beside an identifier of your own is ignored, and the identifier decides: `{"identifiers": {"key": null, "com.example.personId": "P1"}, "givenName": "Ada"}` writes the person `P1`, and creates it where it is not there.
+- An element without `identifiers`, with `"identifiers": null` or with `"identifiers": {}` is an element with no identifiers: it is created, with a new `key` on every send.
+
+One such object `POST`ed alone answers `201` `null` and creates nothing; in an array body the answer is `200` `[null]`. Under `add` nothing is added, and a `replace` of only such elements leaves the list as it was. So does a `PUT` of the list with only such elements: `PUT /v1/products/com.example.sku=W-2/labels` with `[{"identifiers": {"key": null}}]` answers `200` `[]`, and the product keeps its labels.
+
+A list that is `[null]` is different: where the write replaces the list, it is an empty list. `PUT /v1/products/com.example.sku=W-2/labels` with `[null]` answers `200` `[null]`, and the product has no labels afterwards. `PATCH /v1/products/com.example.sku=W-2` with `{"labels": {"replace": [null]}}` answers `200` with `"labels": []`. The labels themselves stay. The same holds for a product's `categories`.
+
+Where the write does not replace, `[null]` changes nothing. `POST` and `PATCH` of the list (`…/com.example.sku=W-2/labels`) with `[null]` answer `200` `[null]`, and the product keeps its labels. So does `PATCH` of the product with `{"labels": [null]}`, with `{"labels": {"add": [null]}}` or with `{"labels": {"remove": [null]}}`.
 
 ### An Array Inside an Array Body
 
@@ -549,7 +579,7 @@ This catches people out — the envelope looks like the more specific of the two
 
 ### Rewriting identifiers
 
-This is what the envelope exists for. Inside `@value`, `identifiers` are **written**, not matched on — so a single request can say "find the object carrying this identifier, and give it that one":
+This is what the envelope exists for. With `identifiers` beside `@value`, the `identifiers` inside `@value` are **written**, not matched on — so a single request can say "find the object carrying this identifier, and give it that one":
 
 ```bash
 PUT /v1/labels
@@ -568,16 +598,58 @@ Two things to be clear about:
 
 The typical use is an integration adopting a second external ID — a new PIM namespace, a migration from a legacy key — that needs to stamp it onto objects it can currently only find by the old one, without a read-then-write round trip per object and without risking a collision with the other members.
 
+### Identifiers inside `@value` only
+
+An element with no `identifiers` beside `@value` is matched on the `identifiers` inside `@value`. With a label `L1` stored:
+
+```bash
+PATCH /v1/people/com.example.personId=P-1
+{"labels": [{"@value": {"identifiers": {"com.example.labelId": "L1"}}}]}
+  → 200   the person's labels hold the stored label L1
+
+GET /v1/labels~where(identifiers/com.example.labelId=L1)~count
+  → 200 1
+```
+
+`"@type": "label"` or `"@if": "true"` beside `@value` changes nothing of that, and the element is matched the same way under `add`: `{"labels": {"add": [{"@value": {"identifiers": {…}}}]}}`.
+
+In the list of a root collection the stored object is changed, and no second one is made:
+
+```bash
+PUT /v1/labels
+[{"@value": {"identifiers": {"com.example.labelId": "L1"}, "title": "Renamed"}}]
+  → 200 [{"@type":"label","identifiers":{"key":"5d2e…","com.example.labelId":"L1"},"title":"Renamed",…}]
+
+GET /v1/labels~where(identifiers/com.example.labelId=L1)~count
+  → 200 1
+```
+
+A `PATCH` of the same list answers the same. When no label has the identifier, the element makes one, and the same body sent again changes that one. A `POST` of the one object, `POST /v1/labels {"@value": {"identifiers": {"com.example.labelId": "L1"}, "title": "Posted"}}`, answers `409` `This resource, or a resource with these identifiers, already exists.` and leaves the label as it was.
+
+With `identifiers` beside `@value` the rules above stand: the outer ones name the element, the inner ones are written, and an outer member wins over the same member inside `@value`.
+
+A directive key directly inside the `identifiers` of `@value` is refused as it is without the envelope: `{"@value": {"identifiers": {"@if": "true", "com.example.labelId": "L1"}, "title": "x"}}` answers `400` `'@if' is not allowed inside the identifying member 'identifiers': identification must be unconditional.` Write each identifier as a plain value. An envelope as the value of one identifier, `{"identifiers": {"com.example.labelId": {"@if": "true", "@value": "L1"}}}`, is not a form to send, with or without `@value` around it: the element is not matched on that identifier.
+
 ### Setting an element to `null`
 
-An envelope of `null` sets the identified element to null, after which it no longer resolves by its identifiers:
+An envelope of `null` removes the identified element:
 
 ```bash
 PUT /v1/labels
 [{"identifiers": {"com.example.labelId": "obsolete"}, "@value": null}]
 ```
 
-The response is `200`, like any other write. To remove a resource, use `DELETE /v1/{collection}/{key}`.
+The answer is `200` with the label emptied, a `key` and no title and no identifier of your own:
+
+```json
+[{"@type": "label", "identifiers": {"@type": "common identifiers", "key": "7c1d04e9a2b65f3880d1e6c4b9a7f520"}, "appliedToCount": 0, "requiredProperties": [], "applicableOnlyTo": []}]
+```
+
+The label is gone: `GET /v1/labels/com.example.labelId=obsolete` answers `200` `null`, so does a `GET` at the `key` of the answer, `GET /v1/labels~count` is one lower, and a product that carried the label has it no more. A `PUT` of `null` at the label's address (`PUT /v1/labels/com.example.labelId=obsolete` with `null`) does the same and answers the one emptied label. `DELETE /v1/labels/com.example.labelId=obsolete` removes it too, and answers `{"deletedCount": 1, "info": "Deleted 1 items"}`.
+
+The three differ when no label has the identifier. The envelope and the `PUT` of `null` answer `200` with an emptied label again, under a `key` that names nothing; the `DELETE` answers `200` with no body. To learn whether something was removed, use `DELETE` and read `deletedCount`.
+
+At a member's address `null` clears the member: `PUT /v1/labels/com.example.labelId=L2/title` with `null` answers `200` `null`, and the label reads without a title.
 
 ### On a direct `PATCH`
 
@@ -774,13 +846,13 @@ Create only, update only and a condition on another object, each sent twice with
 ### Not envelope positions
 
 - **Index objects.** A directive inside `identifiers` is the refusal above; identification is never conditional.
-- **Dynamic targets.** In a key-value store document or a `dynamic` member the object is *data*, not an envelope: `PUT /v1/context/kv/com.example.x/doc {"@value": 1, "@if": "anything"}` stores and reads back exactly `{"@value": 1, "@if": "anything"}`. The three directive keys and `@type` are stored as written, at the top of the document and below it. Any other key that begins with `@` is refused there as everywhere: `{"a": 1, "@z": 7}` answers `400` `unknown directive` with `"keys": ["@z"]`. A key of the store itself cannot begin with `@` either: `PUT /v1/context/kv/com.example.x/%40z` answers `400` `bad request` with the details `A key of a key-value store cannot begin with '@': '@z'`. The body of the store itself is another matter: on `/v1/key-value-stores`, `PUT` or `PATCH` of a store, or a list of stores, is an envelope position as any element's body is, so `{"identifiers": {"name": "com.example.once"}, "@if": "!$this", "@value": {"k": 1}}` makes the store and its key once ([Working with the Configuration Store](working-with/configuration-store.md#the-administrators-route-v1key-value-stores)).
+- **Dynamic targets.** In a key-value store document or a `dynamic` member the object is *data*, not an envelope: `PUT /v1/context/kv/com.example.x/doc {"@value": 1, "@if": "anything"}` stores and reads back exactly `{"@value": 1, "@if": "anything"}`. The three directive keys and `@type` are stored as written, at the top of the document and below it. Any other key that begins with `@` is refused there as everywhere: `{"a": 1, "@z": 7}` answers `400` `unknown directive` with `"keys": ["@z"]`. A key of the store itself cannot begin with `@` either: `PUT /v1/context/kv/com.example.x/%40z` answers `400` `bad request` with the details `A key of a key-value store cannot begin with '@': '@z'`. The body of the store itself is another matter: on `/v1/key-value-stores`, `PUT` or `PATCH` of a store, or a list of stores, is an envelope position as any element's body is, so `{"identifiers": {"name": "com.example.once"}, "@if": "!$this", "@value": {"k": 1}}` makes the store and its key once ([Working with the Configuration Store](working-with/configuration-store.md#the-administrators-route-v1key-value-stores)). The `domain` of a product instance on an order line, a delivery row, a stock adjustment row, a stock transfer row and a stock entry is an envelope position too, and so is each member of it; the legacy `instance` of a stock row is not, and answers `400` `'instance' takes no directive.` See [Product Instances → Directives in domain](../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
 - **A body of configuration values.** In a config panel and an EPI configuration the path of one value is an envelope position: `PUT /v1/config-panels/com.example.carrier/configuration/retries {"@value": 6}` writes `6`. A body of values is not. A panel refuses the keys (`400` `Unknown config panel member '@if'`), and an EPI configuration stores `@if`, `@value` and `@resolveValue` as keys beside the others, so do not send them there. See [Working with the Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
 - **Config panel placeholders are substituted first.** `{<panel>/<member>}` in a request path or a body is replaced by the member's value before the body is parsed — `PUT /v1/new {"a": "{com.example.carrier/defaultService}"}` answers `{"a": "standard"}` — so it is text substitution, not a directive. See [Working with the Configuration Store → Placeholders](working-with/configuration-store.md#placeholders).
 
 ### Worth stating
 
-- The `{"identifiers": {…}, "@value": {…}}` element envelope keeps every semantic described above: the outer key wins over the same key inside `@value`, identifiers *inside* `@value` are written rather than matched on, and `"@value": null` nulls the identified element.
+- The `{"identifiers": {…}, "@value": {…}}` element envelope keeps every semantic described above: the outer key wins over the same key inside `@value`, identifiers *inside* `@value` are written rather than matched on (an element with no `identifiers` beside `@value` is [matched on those inside](#identifiers-inside-value-only)), and `"@value": null` removes the identified element.
 - **Members of one object are written in the type's declared order**, and `$prior/<member>` sees an earlier member's write from the same request. On `person`, `givenName` is declared before `familyName`, so `{"givenName": "John", "familyName": {"@if": "$prior/givenName", "@value": "Doe"}}` sets both — while conditioning `givenName` on `$prior/familyName` skips it.
 - **An element under `add` reads a directive.** On an object that exists, `{"add": [{"@if": "false", "identifiers": {…}}]}` adds nothing, and `{"add": [{"@if": "true", "identifiers": {…}, "title": "One, added"}]}` adds the element and writes the member. A true condition with identifiers alone is the `Nothing to write at 'add'` refusal above. Directives inside `replace` and `remove` lists are unspecified: for those the supported form is an envelope *around* the list operation, as in the `labels` example above.
 - **A mapped type cannot name an output key that begins with `@`.** A mapped type whose `body` holds such a key, at its top or below it, is refused when it is written: `400` `unknown directive`, with the key in `keys`. So a mapping cannot emit a directive into a write body.
@@ -1715,7 +1787,7 @@ The stored window is left untouched. This covers the single-bound case: patching
 
 ### Resource-specific notes
 
-**Project references** are a keyed map on the trade relationship (`/v1/trade-relationships/{key}/projectReferences`). The `validFrom` / `validTo` of a reference are updated this way. A reference is given a new number with the relationship's action `renameProjectReference` (`{"number": "…", "newNumber": "…"}`), and an order names one of its relationship's references in `projectReference`. See [Working with Customers → Project References](working-with/customers.md#project-references).
+**Project references** are a keyed map on the trade relationship (`/v1/trade-relationships/{key}/projectReferences`). The `validFrom` / `validTo` of a reference are updated this way. The map also adds and removes: a number the relationship lacks is added when it is written with both bounds, and `null` for a number removes it. A reference is given a new number with the relationship's action `renameProjectReference` (`{"number": "…", "newNumber": "…"}`), and an order names one of its relationship's references in `projectReference`. See [Working with Customers → Project References](working-with/customers.md#project-references).
 
 **Period windows** are the two windows on a trade period — `purchaseWindow` (when buying happens) and `salesWindow` (when selling happens). Seasons and campaigns are both periods and carry both windows:
 

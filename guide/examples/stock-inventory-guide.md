@@ -937,6 +937,7 @@ What to know about drafts:
 | Request | Answer |
 |---|---|
 | `actions.post` on a draft without rows | `400` `A stock adjustment without rows cannot be posted.` |
+| `actions.post` on a draft with a row whose units were emptied by `{ "productInstances": { "replace": [] } }` | `400` `Row 1: enter a quantity.`, with the row's number. See [Replacing a Row's Units](./product-instances-tracking.md#48-replacing-a-rows-units) |
 | a draft, or a `PATCH` of one, with a `stock` of another owner | `400` `The stock of a stock adjustment must be one of the stocks of its owner.` |
 | `PATCH { "stock": null }` on a draft | `400` `A stock adjustment needs a stock.` |
 | a draft without `owner`, from a key bound to no organization | `400` `A stock adjustment needs an owner: name one in "owner", or call with a credential bound to an organization.` |
@@ -1173,10 +1174,14 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-count-ite
   -d '{ "actions": { "reset": true } }'
 ```
 
+A line's `countedInstances` can be written in place of posting observations: `PATCH /v1/stock-count-items/{id}` with `{ "countedInstances": { "replace": [ { "quantity": "4" } ] } }` removes the line's observations and records one observation of the units listed. The line then reads `"countedQuantity": "4"`. An empty list counts the line as none found: `"counted": true`, `"countedQuantity": "0"`, and one observation of `"0"`. `reset` takes the count of the line back.
+
 | Request | Answer |
 |---|---|
 | an observation with neither `quantity` nor `instances` | `400` `A stock count observation must have a quantity or instances specified.` |
 | an observation on an excluded line | `400` `Observations cannot be added to an excluded stock count item.` |
+| an observation once the count is `Approved` or `Cancelled` | `409` `Observations cannot be added in this state.` The line and its observations stay as they were |
+| a `replace` of `countedInstances` once the count is `Approved` or `Cancelled` | `409` `Observations cannot be removed in this state.` The line stays as it was |
 | `POST /v1/stock-count-observations` without a parent | `400` `A stock count observation must be created under a stock count item (POST /v1/stock-count-items/{id}/observations) or reference its parent.` |
 | `DELETE` of an observation once the count is not `New` or `Ongoing` | `409` `Observations cannot be removed in this state.` |
 | `reset` once the count is not `New` or `Ongoing` | `409` `A row can only be reset while the stock count is New or Ongoing.` |
@@ -1752,6 +1757,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
 
 A revaluation also gives a first value to stock that is carried at nothing, such as stock brought in by a stock adjustment: 10 units at `0` with `"unitAfterValue": "20"` read `"totalBeforeValue": "0"`, `"totalDeltaValue": "200"`, `"totalAfterValue": "200"`.
 
+**A row that names units of a batch revalues the stock of that batch.** On a stock of 4 units of one batch bought at 20 and 8 of another bought at 30, a row with `"productInstances": [{ "quantity": "4", "batch": {…the second batch…} }]` and `"unitAfterValue": "25"` reads `"quantity": "4"`, `"totalBeforeValue": "120"`, `"unitBeforeValue": "30"`, `"totalDeltaValue": "-20"`, `"totalAfterValue": "100"`, and the stock's value goes from 320 to 300. The same row for the first batch reads `"totalBeforeValue": "80"`, `"unitBeforeValue": "20"`. The example is in [Working with Stock → Stock Revaluations](../../reference/working-with/stock.md#stock-revaluations).
+
+**A part of a purchase is carried at its share of the cost.** Of 6 units bought for 180, a row with `"quantity": "4"` reads `"totalBeforeValue": "120"`, and when 4 of the 6 leave the stock the rest is carried at `"totalStockValue": "60"`.
+
 **A posted revaluation is not changed or deleted.** A `PATCH` answers `200` and changes nothing; a mistake is corrected with another revaluation. The revaluations are listed by time as other records are: `GET /v1/stock-revaluations/after/2026-03-01T00:00:00Z`.
 
 | Request | Answer |
@@ -2193,7 +2202,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-> **Note:** `instance` is the simpler, legacy field for a single tracked instance. `productInstances` is the newer, more structured field that supports multiple instances with full metadata. Both work.
+> **Note:** `instance` is the simpler, legacy field for a single tracked instance. `productInstances` is the newer, more structured field that supports multiple instances with full metadata. Both work. `instance` takes no write envelope (`400` `'instance' takes no directive.`) and writes text members only; the `domain` of a unit in `productInstances` takes both an envelope and a number: see [Directives in domain, and What a Member Takes](./product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
 
 ### 6.3 Stock Adjustments with Batches
 
@@ -2692,7 +2701,7 @@ Inherits from `stock transaction` (has `timestamp`, `owner`).
 | `overageQuantity` | decimal | — | Yes | Positive variance (computed) |
 | `shortageQuantity` | decimal | — | Yes | Negative variance (computed) |
 | `expectedInstances` | product instance[] | — | Yes | Expected tracked instances (computed) |
-| `countedInstances` | product instance[] | — | No | Counted tracked instances |
+| `countedInstances` | product instance[] | — | No | "The specific product instances counted. A `replace` counts the item as the units listed, and an empty list as none found; `actions.reset` takes the count back" |
 | `overageInstances` | product instance[] | — | Yes | Unexpected instances found (computed) |
 | `shortageInstances` | product instance[] | — | Yes | Expected instances not found (computed) |
 | `observations` | stock count observation[] | No | No | Individual counts by staff |

@@ -886,7 +886,65 @@ GET /v1/trade-relationships/com.example.relId=REL-001/projectReferences
 | `validTo` | datetime | End of the validity period |
 | `contactPerson` | reference | Optional contact person for the project |
 
-**Updating a reference's validity window.** The bounds are merged over what is stored, and the resulting window is validated as a whole — so sending both in one call moves the window atomically, even to a period starting after the stored `validTo`:
+A reference read in the map or by its number comes without `contactPerson`: read it at `…/projectReferences/{number}/contactPerson` or with `~with(contactPerson)` on the reference.
+
+**Adding a reference.** A number the relationship lacks is added when it is written with `validFrom` and `validTo`, the end after the start. `contactPerson` may come with it. The write is a `PUT` or a `PATCH` of the map, a `PUT` at the number's own address, or the member `projectReferences` in a `PATCH` of the relationship or in the body that creates it:
+
+```bash
+PUT /v1/trade-relationships/com.example.relId=REL-001/projectReferences
+{"REQ-1": {"validFrom": "2026-01-01T00:00:00Z", "validTo": "2027-12-31T00:00:00Z"}}
+```
+
+Response `200`, the map:
+
+```json
+{"@type": "assigned project references", "REQ-1": {"@type": "project reference", "identifiers": {"@type": "common identifiers", "key": "ee92dd948c9ced76090ab9fa830159af"}, "number": "REQ-1", "validFrom": "2026-01-01T00:00:00.000Z", "validTo": "2027-12-31T00:00:00.000Z"}}
+```
+
+```bash
+# The same at the number's own address; the answer is the reference
+PUT /v1/trade-relationships/com.example.relId=REL-001/projectReferences/REQ-1
+{"validFrom": "2026-01-01T00:00:00Z", "validTo": "2027-12-31T00:00:00Z"}
+
+# In a write of the relationship
+PATCH /v1/trade-relationships/com.example.relId=REL-001
+{"projectReferences": {"REQ-1": {"validFrom": "2026-01-01T00:00:00Z", "validTo": "2027-12-31T00:00:00Z"}}}
+```
+
+A write of the map touches the numbers it names, with `PUT` as with `PATCH`: the numbers a body leaves out stay, and the same body sent again changes nothing.
+
+**Removing a reference.** `null` for a number removes it, and so does a `DELETE` at the number's address. A removed number reads `null` and can be written again.
+
+```bash
+PATCH /v1/trade-relationships/com.example.relId=REL-001/projectReferences
+{"REQ-1": null}
+```
+
+| Request | Answer |
+|---|---|
+| `PUT` or `PATCH` of the map with `{"REQ-1": null}` | `200`, the map without `REQ-1` |
+| `PATCH /v1/trade-relationships/{id} {"projectReferences": {"REQ-1": null}}` | `200`, the relationship |
+| `PUT …/projectReferences/REQ-1` with the body `null` | `200` `null` |
+| `DELETE …/projectReferences/REQ-1` | `200` `{"deletedCount": 1, "info": "Deleted 1 items"}` |
+| `null`, or a `DELETE`, for a number the relationship lacks | `200`, and nothing changes |
+| `PUT …/projectReferences` with the body `null` | `204`, and no reference is removed |
+| `DELETE …/projectReferences` | `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and no reference is removed |
+
+Remove number by number: no request empties the map at once. One body can add, change and remove: `{"REQ-1": null, "REQ-3": {"validFrom": "…", "validTo": "…"}}` removes the first and adds the second.
+
+What a write of a new number is refused for:
+
+| Request | Answer |
+|---|---|
+| A new number with one bound, or with none | `400` `State the window of the project reference in validFrom and validTo.` |
+| A new number whose `validTo` is not after its `validFrom` | `400` `The validTo of a project reference must be after its validFrom.` |
+| `PATCH …/projectReferences/{number}` for a number the relationship lacks | `404`, and nothing is added. Add with `PUT` |
+
+A refused request stores none of its numbers: a complete number beside one without its end is not added, and a removal beside it is not made.
+
+`addProjectReference` and `removeProjectReference` are not actions of a trade relationship. `POST …/actions/addProjectReference` and `POST …/actions/removeProjectReference` answer `404`. Named inside `actions` in a `PATCH` of the relationship they are ignored: the answer is `200` and the map is as it was. Write the map.
+
+**Updating a reference's validity window.** For a number the relationship has, the bounds are merged over what is stored, and the resulting window is validated as a whole — so sending both in one call moves the window atomically, even to a period starting after the stored `validTo`:
 
 ```bash
 # Reference valid 2026-02-01 → 2026-02-28; move the whole window into June
@@ -899,7 +957,7 @@ PATCH /v1/trade-relationships/com.example.relId=REL-001/projectReferences
 }
 ```
 
-A bound you omit keeps its stored value; a bound sent as `null` is cleared, leaving the reference open-ended in that direction. A resulting window whose `validTo` is not later than its `validFrom` — including a single-bound patch that inverts against the stored counterpart — is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the reference unchanged.
+A bound you omit keeps its stored value; a bound sent as `null` is cleared, leaving the reference open-ended in that direction: an open start reads `1970-01-01T00:00:00.000Z` and an open end `+275760-09-13T00:00:00.000Z`. The same members are written with `PATCH` at the number's own address. A resulting window whose `validTo` is not later than its `validFrom` — including a single-bound patch that inverts against the stored counterpart — is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the reference unchanged.
 
 **One reference** is read by its number: `GET /v1/trade-relationships/com.example.relId=REL-001/projectReferences/REQ-1` answers `200`:
 
@@ -953,7 +1011,8 @@ What an order requires of a reference:
 - **A relationship that has references valid today requires one of them on a new order.** A new order without `projectReference` is refused with `400` and is not created.
 - **A new order that names a reference whose window has passed, while a valid one exists, is refused with `400`** and is not created.
 - **A number the relationship lacks is a `400`** `The trade relationship has no project reference "NOPE".`, when the order is created and in a `PATCH`.
-- **A relationship whose only reference has passed requires none.**
+- **A relationship whose only reference has passed requires none**, and neither does one whose references were removed: once the valid number is removed, a new order is made without `projectReference`. An order that named the removed number keeps it.
+- **The relationship is the one the order trades under.** For a store that buys on its company's account that is the company's relationship with the supplier: a reference on a relationship of the store's own is not asked of the order, and naming it is the `400` above.
 - The member reads under `orders.sales:read` and is written under `orders.sales:write` alone.
 
 **At the till.** A payment method's `requiresProjectReference` makes the till ask for one of the customer's valid references before it takes the payment; a customer without any pays without one. The flag is the till's rule and is not checked by `createPayment`: see [Working with Orders → Payment Methods](orders.md#payment-methods).
@@ -1322,8 +1381,11 @@ PATCH /v1/trade-relationships/com.example.relId=TR-EMP-001/groups
 # Get groups a customer belongs to (via their trade relationship)
 GET /v1/trade-relationships/com.example.relId=TR-EMP-001/groups
 
-# Get all trade relationships with groups expanded (filter client-side for specific group)
+# Get all trade relationships with groups expanded
 GET /v1/trade-relationships~with(groups)~take(50)
+
+# The trade relationships that are in one group: the filter runs on the server
+GET /v1/trade-relationships~where(groups~any(identifiers/com.example.groupId=EMPLOYEE-GROUP))~with(groups)~take(50)
 
 # Get group with members expanded
 GET /v1/customer-groups/com.example.groupId=EMPLOYEE-GROUP~with(members)
@@ -1462,8 +1524,11 @@ POST /v1/people/com.example.customerId=CUST-001/labels
 # Get person's labels
 GET /v1/people/com.example.customerId=CUST-001/labels
 
-# Get people with labels expanded (filter client-side)
+# Get people with labels expanded
 GET /v1/people~with(labels)~take(20)
+
+# The people that carry the label: the filter runs on the server
+GET /v1/people~where(labels~any(identifiers/com.example.labelId=vip))~with(labels)~take(20)
 ```
 
 **Supplier/Company Labels:**
@@ -1485,8 +1550,11 @@ POST /v1/companies/com.example.companyId=SUP-001/labels
 # Get supplier's labels
 GET /v1/companies/com.example.companyId=SUP-001/labels
 
-# Get companies with labels expanded (filter client-side)
+# Get companies with labels expanded
 GET /v1/companies~with(labels)~take(20)
+
+# The companies that carry the label: the filter runs on the server
+GET /v1/companies~where(labels~any(identifiers/com.example.labelId=preferred-supplier))~with(labels)~take(20)
 ```
 
 > See the [Labels guide](../../guide/examples/labels.md) for the complete reference covering all entity types, type restrictions, filtering, and integration patterns.
@@ -1882,8 +1950,11 @@ GET /v1/companies/com.example.companyId=WHOLESALE-001~with(addresses,contactMeth
 # Check relationship with group membership
 GET /v1/trade-relationships/com.example.relId=REL-WS001~with(supplierAgent,customerAgent,groups)
 
-# Get prices with buyers expanded (filter client-side for specific buyer)
+# Get prices with buyers expanded
 GET /v1/prices~with(buyers)~take(10)
+
+# The prices that have one buyer: the filter runs on the server
+GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001))~with(buyers)~take(10)
 ```
 
 ---

@@ -72,6 +72,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | `~first` | First element |
 | `~last` | Last element |
 | `~count` | Count elements |
+| `~any` | Whether there is an element; `~where(labels~any(…))` filters on a list member |
 | `~distinct` | Unique values in a collection of scalars (`languages~distinct`); for objects use `~distinctBy(member)` |
 | `~flat` | Flatten arrays |
 | `~typeless` | Remove @type |

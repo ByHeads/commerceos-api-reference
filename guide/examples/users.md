@@ -429,13 +429,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.i
 # see reference/credentials.md#scope-names. "secret" is write-only. A token
 # never carries a scope the client lacks. Lifetimes left out default to
 # 3600 s (access) and 2592000 s (refresh) and read back 0 until set.
+# "isConfidential": true and a "secret" are what client credentials need.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"clientID": "my-integration-client"},
     "secret": "generate-a-long-random-value-here",
     "grants": ["client_credentials"],
-    "redirectURIs": ["https://myapp.example.com/callback"],
     "scopes": ["products:read", "trade-records:read"],
     "isConfidential": true,
     "accessTokenLifetimeSeconds": 3600
@@ -445,7 +445,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients/clientID=my-integration-client"
 
 # The same DELETE under the user answers {"deletedCount": 1, ...} and only takes
-# the client off the user: it stays in /v1/oauth2-clients.
+# the client off the user: it stays in /v1/oauth2-clients, still gets tokens from the
+# token endpoint, and the API answers 401 to them.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients/clientID=my-integration-client"
 
 # A client-credentials token. Read "scope" in the answer: a requested scope the
@@ -454,16 +455,26 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.head
 curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "grant_type=client_credentials&client_id=my-integration-client&client_secret=generate-a-long-random-value-here&scope=products:read"
-# → {"access_token": "...", "token_type": "Bearer", "expires_in": 3599, "scope": "products:read"}
-# expires_in is the seconds left when the answer is built (3599 as a rule): cache by it, do not compare it
+# → {"token_type": "Bearer", "expires_in": 3599, "access_token": "...", "scope": "products:read"}
+# expires_in is the seconds left when the answer is built (3599 or 3600): cache by it, do not compare it
 
-# Introspect a token (RFC 7662): client authentication plus the token.
-# {"active": true, ...claims} for a live token, {"active": false} for an expired one.
+# Introspect a token (RFC 7662): client authentication plus the token. The client that asks
+# is confidential and holds client_credentials; it may ask about any token of the server.
+# {"active": true, ...claims} for a token the API would take; {"active": false} for every
+# other value: expired, revoked, no token at all, or one whose client or user is gone or inactive.
 curl -X POST "https://example.app.heads.com/oauth2/v1/introspect" \
   -u "my-integration-client:generate-a-long-random-value-here" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "token=<access token>"
+
+# Revoke a token (RFC 7009): the client it was issued to, plus the token. 200 with an empty
+# body, also when nothing was revoked; the token then answers 401 on the API.
+curl -X POST "https://example.app.heads.com/oauth2/v1/revoke" \
+  -u "my-integration-client:generate-a-long-random-value-here" \
+  -d "token=<access token>"
 ```
+
+The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md).
 
 A `DELETE` of a client under its user takes the client off the user and does not remove it: it stays in `/v1/oauth2-clients`. Delete it at `/v1/oauth2-clients/clientID=…`. See [gotcha 137](../../reference/common-gotchas.md#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients).
 

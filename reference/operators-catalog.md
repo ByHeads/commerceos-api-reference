@@ -181,7 +181,7 @@ An expression starting with a comparison operator compares the value piped into 
 shorthand for `~where($this=Martin)`, the long form. It is the form for a
 pipeline that has already narrowed to scalars, where no member is left to name: `/v1/people/*givenName` reads the
 member from every element and yields strings. On a collection of objects, keep naming the member. Every comparison
-operator takes the form, wherever predicates are accepted — `~where`, `~either`, `~count`, `~first` and a sync
+operator takes the form, wherever predicates are accepted — `~where`, `~either`, `~count`, `~any`, `~first` and a sync
 webhook's `while` clause. `~where(=)` compares against the empty string; a bare `!` is a `400`, because negation
 needs a path. See
 [A predicate may open with its operator](operators.md#a-predicate-may-open-with-its-operator).
@@ -193,6 +193,7 @@ GET /v1/products~where(status!=Discontinued)
 GET /v1/products~where(name=~Phone)
 GET /v1/people~where(languages=~sv)
 GET /v1/products~where(gtin~where(=7312345000017))
+GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))
 GET /v1/products~where(hidden)
 GET /v1/products~where(!hidden)
 GET /v1/people~where(addresses/main/countryCode=SE)
@@ -494,7 +495,7 @@ GET /v1/products~map(com.example.export)
 - For single-result aggregation (collapsing multiple inputs to one), use an array-body mapped type with `$prior` and `"~first"` as its last step:
   ```json
   {
-    "body": [{ "total": "$prior/totalAmount", "items": "$prior/items" }, "~first"]
+    "body": [{ "count": "$prior~count", "items": "$prior/*items~flat" }, "~first"]
   }
   ```
 
@@ -862,10 +863,38 @@ GET /v1/products~where(status=Active)~count
 **Notes:**
 - Returns `0` for empty collections
 - Returns a number, not an array
-- **Consumes the whole collection** — unlike `~take`/`~first` there is nothing to short-circuit, since every matching item has to be seen to be counted. Use `~where(...)~take(1)~count` when all you need to know is whether *any* item matches: the limiter stops the scan at the first one, so the answer is `1` or `0` and costs at most one match.
-- **A predicate may be given in parentheses**, filtering before the count: `~count(=Jean)` over a collection of strings counts only the items equal to `Jean` ([predicate syntax](#wherepredicates)). *Empty* parentheses stay a `404`
+- **Consumes the whole collection** — unlike `~take`/`~first` there is nothing to short-circuit, since every matching item has to be seen to be counted. Use [`~any(...)`](#any) when all you need to know is whether an item matches; `~where(...)~take(1)~count` answers the same as `1` or `0`, and its limiter stops the scan at the first match.
+- **A predicate may be given in parentheses**, filtering before the count: `~count(=Jean)` over a collection of strings counts only the items equal to `Jean` ([predicate syntax](#wherepredicates)). On one element it answers `1` or `0`: `<product>~count(status=Inactive)` is `0` for an active product. *Empty* parentheses answer as the bare operator: `~count()` is `~count`, on a collection, on one object and on a text
+- **The answer is the bare number** (`156`), not an object. Under an alias in `~just` or `~with` it prints under the alias (`itemCount:items~count` gives `"itemCount": 9`); without an alias, under the member's own name (`~just(name,assortment~count)` gives `"assortment": 181`)
 - Use `~count~toString` for `text/plain` output
 - **Only a collection gets counted. Everything else answers `1`** — a single object, a scalar, and a `null` alike, since one value is one thing. So a count cannot tell you whether a lookup found anything: `products/com.example.sku=REAL~count` and `products/com.example.sku=NOPE~count` are both `1`, where the second request without the `~count` is the `200 null` that says the record is not there ([gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). Only an *empty collection* counts `0`, so `/gtin~count` is `0` on a product with no barcodes while `/parentGroup~count` is `1` on one with no parent group. **Count a collection; read anything else back and look at it**
+
+---
+
+#### ~any
+
+Tell whether there is an element.
+
+**Signature:** `~any` or `~any(predicates)`
+
+**Example:**
+```
+GET /v1/products~any                                  → true
+GET /v1/products~any(name=nope)                       → false
+GET /v1/products/com.example.sku=PHONE/prices~any(amount>500)
+GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))
+GET /v1/products~where(!prices~any)
+```
+
+**Notes:**
+- Answers a boolean: `true` where `~count` answers a number above zero, `false` where it answers `0`. A collection that is not there is a `404`, as with `~count`
+- **Takes the predicates `~count` takes**, with the same syntax as [`~where`](#wherepredicates), the no-path form included (`gtin~any(=7312345000031)`). Several predicates must all hold. `~any()` answers as `~any`
+- **Inside `~where` it filters on a list member**: `~where(prices~any)` is `~where(prices~count>0)`, `~where(!prices~any)` is `~where(prices~count=0)`, and `~where(labels~any(identifiers/com.example.labelId=sale))` selects the elements that carry the label. Without a projection after the filter each element carries one member more, named after the predicate, with the value `true`
+- **The predicate goes inside the parentheses.** `~where(gtin~any=7312345000031)` compares the boolean with the value and answers `[]`
+- **On one value it is `true`**, a `null` included: `products/com.example.sku=NOPE~any` is `true` for a product nobody has. Ask the collection: `products~any(identifiers/com.example.sku=NOPE)` is `false`
+- After [`~entries`](#entries) it tells whether an object holds a key
+- The answer goes on as a boolean: `~any/str` is `"true"`
+- Full description: [`~any`](operators.md#any-whether-there-is-an-element)
 
 ---
 

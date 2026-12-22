@@ -672,6 +672,8 @@ Compare with the store's row of step 3. `salesAmount` is without VAT, the row's 
 
 A row of `userSales` names its `user` to a key that reads users; this key does not, so the row holds the figures only.
 
+**Name the store.** A report without a store sums nothing. A body with no `store`, sent by a key bound to no store, makes a report with no `store` member: every figure of its `salesSummary` reads `0` and `userSales` is empty, whatever was sold on those days.
+
 **The summary is a stored sum.** A receipt that arrives later for those days is not in it: the report reads the old figures until `actions.recalculate` is sent:
 
 ```bash

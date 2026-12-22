@@ -156,6 +156,7 @@ Inside a body of values no envelope is applied: the keys are refused as keys the
 - `DELETE /v1/context/<panel>` is `403 Panel scopes cannot create or delete panels`: the panel is the administrator's, whatever the caller's scope.
 - A name no panel has is `404 No config panel is named <name>`. A store's name at the root answers the same: stores are under `kv` ([below](#key-value-stores)).
 - A panel whose values have never been written answers `{}`.
+- `com.heads.i18n` is the name of the panel that says which countries a tenant is used in and which languages in each; on a tenant that has no such panel, `GET /v1/context/com.heads.i18n` answers `404` `No config panel is named com.heads.i18n` like any other name no panel has, and `GET /v1/config-panels/com.heads.i18n` answers `200` `null`.
 
 ---
 
@@ -371,6 +372,65 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/conte
 So an integration that declares no types names its secrets so that the name says so, and does not name a public value `…Token…`, `…Secret…` or `…Password…`: it would read `********` on every route but the integration's own. A config panel is not affected: every member of a panel is declared by its schema.
 
 A sync webhook that names a panel member as a credential must read the panel **in clear**: under `admin:read` alone the run stops with a configuration error instead of sending `********` — see [Sync Webhooks → Configuration for a webhook](../sync-webhooks.md#configuration-for-a-webhook-config-panels).
+
+### What reads in clear, and what does not
+
+A panel's secrets and an EPI configuration's secrets are the two kinds the API reads in clear. Every other secret reads `********` on every route and under every scope, `admin` included.
+
+One panel, `com.example.freight`, with a text `accountId` and a secret `apiKey`, on its two routes:
+
+```bash
+# A key with admin, or with com.example.freight:read or com.example.freight:write
+curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.example.freight"
+# → { "accountId": "A-1", "apiKey": "k-123" }
+
+# A key with admin:read
+curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.example.freight"
+# → { "accountId": "A-1", "apiKey": "********" }
+
+# A key with config, on the administrator's route
+curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.freight/configuration"
+# → { "accountId": "A-1", "apiKey": "********" }
+```
+
+`config` alone does not reach `/v1/context` (`404`), and `admin` alone does not reach `/v1/config-panels` (`404`). `read:api` reaches neither.
+
+So a secret is carried from one installation to another as follows:
+
+| Secret | Read on the first installation | Written on the second |
+|---|---|---|
+| A panel's secret member | In clear: `GET /v1/context/<panel>` under `admin`, `<panel>:read` or `<panel>:write` | As any value, at `/v1/context/<panel>` or at `/v1/config-panels/<panel>/configuration` |
+| An EPI configuration's secret | In clear: `GET /v1/context/<contextConfigId>` under `admin`, in `configuration` of the answer | At `/v1/epi-configurations/<identifier>/configuration` under `integrations` ([Writing an EPI configuration's values](#writing-an-epi-configurations-values)) |
+| A user's password | Not by the API | The stored form the operator of the installation supplies, as [`passwordHash`](../credentials.md#a-stored-password-passwordhash); or the user chooses a new one from an invitation or a reset |
+| An API key (`apiKey`), an OAuth2 client's `secret` | Not by the API | The value itself, from where it was first written. Both are stored as written. A key that another record of the installation holds is `409` `Another API key already holds this value.` |
+| A `pin`, a scan `token` | Not by the API | The value itself. A PIN that another record holds is `409` `Another PIN already holds this value.` |
+| A secret of a `/v1/config` document | Not by the API | The value itself, at its member's path or in the document |
+| A secret of a sync webhook ([What a read shows of a secret](../sync-webhooks.md#what-a-read-shows-of-a-secret)) | Not by the API | The value itself; or name a panel member in its place, which is carried as the first row |
+
+**The mask carries nothing.** A body read from one installation holds `********` where a secret is. Written to an installation that holds no such secret, it stores nothing, and the answer does not say so:
+
+```bash
+# /v1/config/retail was never written here. The body is a read from another installation
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/retail" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "cos-integration", "password": "********", "importKey": "********"}'
+# → 200  { "@type": "retail config", "username": "cos-integration" }
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/config/retail/password"
+# → null
+```
+
+A panel made from such a body has no secret either, and where the secret is `requiredOnCreate` the panel is refused with `400 Missing required config panel member '<member>'`. Write the value read in clear instead:
+
+```bash
+# The values read at /v1/context/com.example.freight under admin, written to the second installation
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.freight/configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"accountId": "A-1", "apiKey": "k-123"}'
+# → { "accountId": "A-1", "apiKey": "********" }
+```
+
+A secret reads `********` where it is set and `null` at its own path where it is not, so `{"is not": null}` in [an assertion](../assert.md#asserting-a-secret) says whether a secret arrived. Its value can be asserted only where it reads in clear: `"api/v1/context/com.example.freight/apiKey": {"is": "k-123"}` under `admin`.
 
 ---
 

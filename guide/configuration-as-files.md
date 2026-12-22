@@ -538,7 +538,7 @@ The answer is `200` `"all"`. The assert of step 8, sent again, answers `200` `nu
 
 **Not every failure is mended by its `suggestion`.**
 
-- An entry for a failed `"is not": null` has no `suggestion`: a secret that is missing is written from the secret store (step 4) or made again (step 5).
+- An entry for a failed `"is not": null` has no `suggestion`: a secret that is missing is written from the secret store (step 4) or made again (step 5). For a value that is not a secret and that the repository can name, the assertion can carry a `default`, which the entry hands back to write ([Assert → A Default](../reference/assert.md#a-default)).
 - The list at `…/keys` is read-only. A write to it answers `200` and changes nothing, so a missing key is mended by writing the key.
 - A `suggestion` for the values of a panel that is not there cannot be written: `PUT …/config-panels/<name>/configuration` answers `400` `A config panel needs a schema`. Apply the panel file first.
 

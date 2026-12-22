@@ -273,7 +273,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.exampl
   }]'
 ```
 
-`200`; the client reads back with `"secret": "********"` and `"scopes": ["me", "orders.sales:read"]`.
+`200`; the client reads back with `"secret": "********"` and `"scopes": ["me", "orders.sales:read"]`. The webhook takes the `scopes`, the `node` and the user that holds the client; without a `node` no run starts. It asks the token endpoint for nothing: `secret`, `grants` and `isConfidential` are there for a client that also asks for tokens, and can be left out of one that only runs a webhook ([Sync Webhooks → Authorized Scopes](../reference/sync-webhooks.md#authorized-scopes)).
 
 Then the webhook:
 
