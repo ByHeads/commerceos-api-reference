@@ -2399,6 +2399,8 @@ Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-an
 | a supplier instruction | `deletedCount` 1 | Kept, with `"active": false` |
 | a denomination | `deletedCount` 1 | Kept and listed. `actions.remove` removes it |
 | a user | `deletedCount` 1 | Deactivated |
+| a discount rule | `deletedCount` 1 | Kept, with `"status": "Inactive"`. `actions.remove` removes it ([Removing a Rule](../guide/examples/discount-rules.md#removing-a-rule)) |
+| a `/v1/config` document | `deletedCount` 1 | Unchanged: the document reads as before ([gotcha 117](#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put)) |
 | a count queue entry that is on a count | `deletedCount` 1 | Kept, reads `["Counted"]`, and its line stays on the count |
 | a product, a person, a supply route, a time zone, a relation in `imageRelations` | `deletedCount` 0 | Unchanged |
 | any record under a read scope alone, or one that is not there | `deletedCount` 0, or no body | Unchanged |
