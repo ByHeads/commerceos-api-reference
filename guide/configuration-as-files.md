@@ -239,7 +239,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.exampl
 { "@type": "config panel", "configurationHash": "ASHqrri2V5b68dsxNRRx9u0zST4zsSwMKAe6LMJuFZk" }
 ```
 
-**`null` removes a secret; an empty text does not.** `""` written to `apiKey` answers `200` `"********"` and stores an empty text: the integration reads `""`, and the secret counts as set. A pipeline whose secret variable is empty must stop before this request, not send it. The rules of the mask are in [Common Gotchas → 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
+**`null` removes a panel's secret; an empty text does not.** `""` written to `apiKey` answers `200` `"********"` and stores an empty text: the integration reads `""`, and the secret counts as set. A pipeline whose secret variable is empty must stop before this request, not send it. The rules of the mask are in [Common Gotchas → 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 
@@ -534,7 +534,7 @@ The answer is `200` `"all"`. The assert of step 8, sent again, answers `200` `nu
 | `400` | `Unknown member '@if' of 'secret'` | A write envelope stands inside a body of values. Write the one value at its own path (step 5) |
 | `409` | `A config panel is named com.example.carrier` | A key-value store was given the name of a panel. One name is a panel or a store |
 | `404` | `The requested resource was not found.` | A `PATCH` of a `/v1/config` document that reads `null`. The first write is a `PUT` |
-| `200` | `"********"` for `""` written to a secret | An empty text was stored as the secret, and `"is not": null` holds for it. Only `null` removes a secret |
+| `200` | `"********"` for `""` written to a panel's secret | An empty text was stored as the secret, and `"is not": null` holds for it. Only `null` removes a secret |
 | `200` | `{"deletedCount": 1, "info": "Deleted 1 items"}` for a `DELETE` of a `/v1/config` document | Nothing changed: the document reads as before. Clear a member with `null` |
 | `409` | `failed assertion`, `One or more assertions failed.` | The answer of an assert whose paths do not all hold. Read `failures` |
 | `409` | In an entry: `"message": "The path could not be read."`, with the error of a `GET` in `error` | The key's scopes do not reach the path, or the path names a key the schema does not declare. A `config` key does not read `api/v1/context/…`: assert the panel at `api/v1/config-panels/<name>/configuration` |

@@ -53,7 +53,8 @@ The ways to write a secret:
 | The text | The secret is set. The answer shows `"********"` |
 | `"********"` | Nothing. A secret that is set is kept; one that is not stays empty |
 | Nothing (the member left out) | The secret is kept |
-| `null`, or an empty text | The secret is cleared, and the member is left out of the next read |
+| `null` | The secret is cleared, and the member is left out of the next read |
+| An empty text | On a credential's secret: cleared, as `null`. Not measured for a panel here: on a config panel's secret an empty text is stored ([gotcha 120](common-gotchas.md#120--written-to-a-secret-stores-an-empty-text-and-only-null-removes-it)) |
 | `PUT` of `null`, or `DELETE`, at the member's own path | The secret is cleared |
 
 A value that is no text is `400` `failed coercion`, with `"targetType": "secret"` and `"message": "The input value was not a valid secret"` in its `failedCoercions` entry.
@@ -217,7 +218,7 @@ true
 
 #### Revoking links and codes
 
-`actions.revokeLinksAndCodes` set to `true` revokes every link and code of the credentials that has not been used. Each one then reads `active: false`, `revokedAt` and `revokedBy`, the agent of the calling key's user. With nothing outstanding the answer is `200` and nothing changes.
+`actions.revokeLinksAndCodes` set to `true` revokes every link and code of the credentials that has not been used. Each one then reads `active: false`, `revokedAt` and `revokedBy`, the agent of the calling key's user when the key belongs to a user. With nothing outstanding the answer is `200` and nothing changes.
 
 ```bash
 PATCH /v1/local-credentials/email=ada@example.com

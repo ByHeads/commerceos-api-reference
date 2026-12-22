@@ -2677,6 +2677,8 @@ Related: [Working with the Configuration Store → Secrets](working-with/configu
 
 An empty text is a value. `""` written to a secret member of a config panel answers `200` `"********"`, the integration then reads `""`, and the secret counts as set: an assertion `"is not": null` holds for it. A deployment pipeline whose secret variable is empty therefore replaces a working credential with an empty one and reports success. Stop the pipeline before the request when the variable is empty, and send `null` when the secret is to be removed.
 
+This is the secret of a config panel. The secret of a credential (an API key, a PIN, a password) is not covered by this entry: see [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
+
 Related: [Configuration as Files → A secret written once, and the mask after](../guide/configuration-as-files.md#4-a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
@@ -2802,6 +2804,29 @@ GET /v1/trade-orders/after/<a time before the PATCH>~just(identifiers)
 A system that follows purchase orders by time never learns that the supplier confirmed or moved a date. This is a limit of this release, not a rule to build on: a pull that needs these members reads the open orders in full at an interval, paged on `identifiers/key`, and compares them with its copy.
 
 Related: [Pulling Changes Without Losing Any → Pick the route and its mode](../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode), [Operators → Mode parameter](operators.md#mode-parameter), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
+
+---
+
+## 129. A Rule Written at `/v1/config/audit-log-rules` Answers `200` and Makes No Rule
+
+`/v1/config/audit-log-rules` is a read-only list of the audit log rules of both kinds. A `PUT` or a `POST` there answers `200` with the rule's members, and the rule is in no list afterwards and audits nothing:
+
+```bash
+# WRONG - 200, and GET /v1/config/audit-log-rules still answers what it did before
+POST /v1/config/audit-log-rules
+{"targetType": "TradeOrder"}
+
+# RIGHT - a rule is made in the collection of its kind (these two were not run)
+POST /v1/config/lifecycle-audit-log-rules
+{"identifiers": {"com.example.ruleId": "orders-lifecycle"}, "targetType": "TradeOrder"}
+
+POST /v1/config/mutation-audit-log-rules
+{"identifiers": {"com.example.ruleId": "orders-labels"}, "targetType": "TradeOrder", "path": "appliedLabels"}
+```
+
+Read the list after a write of a rule, and do not take the `200` for it.
+
+Related: [Sign-In Attempts and the Audit Log → Audit log rules](sign-in-and-audit.md#audit-log-rules).
 
 ---
 

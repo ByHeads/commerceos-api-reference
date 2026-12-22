@@ -27,7 +27,7 @@ A task is deleted when it has run, so the collection holds the tasks that wait, 
 | `kind` | `string?` | ✓ | The name of the task's type, such as `SendEmailTask` or `SyncWebHookTask` |
 | `next` | `date-time?` | ✓ | When the task is due. Absent for a task that is off the schedule |
 | `attempts` | `number` | ✓ | The number of attempts that have failed after the task was made or last retried by hand |
-| `lastError` | `string?` | ✓ | The error of the last failed attempt, with its stack where it has one |
+| `lastError` | `string?` | ✓ | The text of the error of the last failed attempt |
 | `locked` | `boolean` | ✓ | Whether an attempt holds the task at the time of the read |
 | `description` | `string?` | — | What the task does, in English |
 | `details` | object | — | The task's own values by property name: the webhook of a `SyncWebHookTask`, the message delivery of a `SendEmailTask`. A related object reads as its `key` and a caption |

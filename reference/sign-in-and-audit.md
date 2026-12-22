@@ -140,17 +140,18 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts/
   -d '{"actions": {"lift": true}}'
 ```
 
+This example was not run: it shows the shape of the answer, cut to the members the lift changes.
+
 ```json
 {
   "@type": "authentication lockout",
   "identifiers": { "@type": "common identifiers", "key": "e90e…" },
   "principal": "jane.smith@example.com",
   "source": "203.0.113.24",
-  "provider": { "…": "…" },
   "from": "2026-12-06T05:21:14.538Z",
   "until": "2026-12-06T05:21:14.912Z",
-  "user": { "…": "…" },
-  "active": false
+  "active": false,
+  "…": "…"
 }
 ```
 
@@ -184,7 +185,7 @@ The policy is one document at `/v1/config/authn-lockout`, read and written under
 | `sourceFailureWindowSeconds` | number | How long a failed attempt counts toward `maxFailedAttemptsPerSource`, in seconds |
 | `sourceLockoutSeconds` | number | The duration of a source lockout in seconds. A source lockout does not escalate and is never permanent |
 
-A policy of five failures in fifteen minutes, a first lockout of one minute that doubles up to one hour, and no source lockouts:
+A policy of five failures in fifteen minutes, a first lockout of one minute that doubles up to one hour, and no source lockouts. This example was not run:
 
 ```json
 {
@@ -209,7 +210,9 @@ A policy of five failures in fifteen minutes, a first lockout of one minute that
 
 `/v1/audit-log-entries` holds one entry for each audited change of one object: its creation, an update with its property changes, or its deletion.
 
-**What is logged.** An entry is written when a signed-in user or a background job changes an object that an audit log rule covers. **A change made through the API or at the till writes no entry**: the audit log shows what users did in the back office and what background jobs did, not what an integration did. The rules that say which types are audited are the document `/v1/config/audit-log-rules`, under `config`.
+**What is logged.** An entry is written when a signed-in user or a background job changes an object that an audit log rule covers. **A change made through the API or at the till writes no entry**: the audit log shows what users did in the back office and what background jobs did, not what an integration did. The rules that say which types are audited are under `/v1/config`: see [Audit log rules](#audit-log-rules).
+
+No entry can be produced through the API, so the member tables below are those of the types and were not read from an entry.
 
 | Member | Type | In a plain GET | What it is |
 |---|---|---|---|
@@ -246,6 +249,39 @@ Ask for the last three with `~with(device,context,changes)` or `~withAll`. A cha
 A period reads in a `caption` as `<start>/<end>`, with `..` for an open end.
 
 **Secrets are masked.** A `caption` reads `********` for every value of a credentials or configuration object, of a token, and for a stored secret of another object, such as a wallet's PIN or a one-time code. The mask stays after the object is removed. A plain value that a rule's `context` path ends in reads `********` too.
+
+### Audit log rules
+
+A rule names a type whose changes are audited. There are two kinds, each in a collection of its own under `config`, and one list that shows both:
+
+| Path | What it is |
+|---|---|
+| `/v1/config/lifecycle-audit-log-rules` | The rules that audit the creation and the deletion of objects of a type. A rule is made with `POST` and removed with `DELETE` |
+| `/v1/config/mutation-audit-log-rules` | The rules that audit the changes of one property of a type. A rule is made with `POST` and removed with `DELETE` |
+| `/v1/config/audit-log-rules` | A read-only list of the rules of both kinds |
+
+The two bodies. These examples were not run:
+
+```bash
+# Audit the creation and deletion of trade orders
+POST /v1/config/lifecycle-audit-log-rules
+{"identifiers": {"com.example.ruleId": "orders-lifecycle"}, "targetType": "TradeOrder"}
+
+# Audit the changes of one property of trade orders
+POST /v1/config/mutation-audit-log-rules
+{"identifiers": {"com.example.ruleId": "orders-labels"}, "targetType": "TradeOrder", "path": "appliedLabels"}
+
+# Remove a rule
+DELETE /v1/config/mutation-audit-log-rules/com.example.ruleId=orders-labels
+```
+
+| Member | In | What it is |
+|---|---|---|
+| `targetType` | both | The name of the type the rule audits |
+| `path` | a mutation rule | The property whose changes are audited |
+| `context` | both, optional | Paths to the objects whose history also shows the entry |
+
+**A write at `/v1/config/audit-log-rules` makes no rule.** A `PUT` or a `POST` there answers `200` with the rule's members, and no list shows it afterwards: not `/v1/config/audit-log-rules`, and neither of the two collections. Nothing is audited by it. Write a rule at the collection of its kind.
 
 ### Finding entries
 
@@ -286,6 +322,7 @@ Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing
 
 - **The audit log does not show what an integration did.** A change made through the API writes no entry. Keep your own record of the requests you send.
 - **An object without a rule has no history.** No entry is written for a type that no audit log rule covers.
+- **A rule written at `/v1/config/audit-log-rules` is a `200` and no rule.** The list is read-only: make a rule at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules` ([Audit log rules](#audit-log-rules)).
 - **A lockout can outlive its cause.** With `permanentAtCap` a lockout has no `until`: it ends when someone lifts it.
 - **`lift` under `admin:read` answers `200` and lifts nothing.** Read `active` afterwards, or use a key that holds `admin`.
 - **A filter sent as `null` is not "no filter".** A finder body whose filters are all `null` answers nothing. Leave a member out when it has no value.

@@ -761,10 +761,12 @@ The tenant's settings are documents under `/v1/config`. Every one of them takes 
 | `/v1/config/analytics-jobs` | [The batch worker's jobs](#analytics-jobs-v1configanalytics-jobs) | a list, empty |
 | `/v1/config/tax-reference` | [The state of the VAT reference pack](#the-vat-reference-pack-v1configtax-reference); read-only | an object |
 | `/v1/config/desktop-client` | The desktop client release the server offers for download and serves to its tills | an object |
-| `/v1/config/authn-lockout`, `/v1/config/audit-log-rules`, `/v1/config/lifecycle-audit-log-rules`, `/v1/config/mutation-audit-log-rules` | The lockout policy and the audit log rules: [Sign-in and Audit](../../reference/sign-in-and-audit.md) | `authn-lockout` reads `null`; the others are lists |
+| `/v1/config/authn-lockout`, `/v1/config/audit-log-rules`, `/v1/config/lifecycle-audit-log-rules`, `/v1/config/mutation-audit-log-rules` | The lockout policy and the audit log rules: [Sign-in and Audit](../../reference/sign-in-and-audit.md). `audit-log-rules` is a read-only list of both kinds of rule; a rule is made and removed in the collection of its kind, and a write at the list answers `200` and makes nothing ([Audit log rules](../../reference/sign-in-and-audit.md#audit-log-rules)) | `authn-lockout` reads `null`; the others are lists |
 | `/v1/config/gateway-api`, `/v1/config/infrasec`, `/v1/config/spar` | The SMS provider, the fiscal control unit and the population register lookup | reads `null` |
 
-`/v1/config/order` and `/v1/config/kivra` act at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the value in effect there (the node's own, else the nearest ancestor's), a write is stored at that node, and `null` removes the node's own value. Every other document is one for the tenant, whoever calls.
+`/v1/config/order` and `/v1/config/kivra` act at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the value in effect there (the node's own, else the nearest ancestor's), a write is stored at that node, and `null` removes the node's own value.
+
+The table lists the documents described so far. `GET /v1/config` answers more names than it holds.
 
 **Reading and writing a document.** The rules are the same on every path that reads `null` before its first write:
 

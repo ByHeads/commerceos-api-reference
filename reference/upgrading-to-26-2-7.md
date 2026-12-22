@@ -34,8 +34,6 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 
 - **`com.heads.id` in an example is an example identifier.** The examples of the OpenAPI documents and of this reference write `com.heads.id=ourcompany`, `com.heads.id=store1` and the like where they wrote `com.heads.seedID=…`. These name example data, not rows of a tenant: a tenant holds none of them unless it created them. Use identifiers of your own (`com.example.storeId=…`), as [External Identifiers](overview.md#external-identifiers) describes.
 
-This part is completed when the rest of release 26.2.7 is documented.
-
 ---
 
 ## Part F: new in 26.2.6
@@ -73,14 +71,14 @@ This part is completed when the rest of release 26.2.7 is documented.
 - **Values written to a config panel or an EPI configuration are merged** into the values held. A client that sent a short body to drop the other members sends `null` for each member to drop, or `{"configuration": null}` first. A client that always sent every value sees no change. See [Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
 - **In an EPI configuration `null` removes a member** (`{"limit": null}`; the `null` was stored), and values that are no object are `400` `Expected a configuration object` (they were stored).
 - **A panel's `schema` written without a member that holds a value is `400`** until the same body sends `null` for that value. See [Configuration Examples → Config Panels](../guide/examples/configuration.md#config-panels).
-- **More secrets of `/v1/config` documents read `********`**: `privateKey` of `/v1/config/spar`, `enrollmentKey`, `ccuKey`, `enrollmentCert` and `ccuCert` of `/v1/config/infrasec`, and `totpEncryptionSecret` of `/v1/config/root-price-checking-terminal`. A client that read them to copy or back up a configuration gets the mask, and the mask written to the target changes nothing: carry the values from where they were issued. See [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
+- **More secrets of `/v1/config` documents read `********`**: `privateKey` of `/v1/config/spar`, `enrollmentKey`, `ccuKey`, `enrollmentCert` and `ccuCert` of `/v1/config/infrasec`, `totpEncryptionSecret` of `/v1/config/root-price-checking-terminal`, `magicLinkSecret` of `/v1/config/booking` and `signinTokenSigningKey` of `/v1/config/consumer-signin`. A client that read them to copy or back up a configuration gets the mask, and the mask written to the target changes nothing: carry the values from where they were issued. See [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 - **`/v1/key-value-stores/<name>/keys` is the list of the store's keys.** An entry that is itself named `keys` is reached at `/v1/context/kv/<name>/keys` only. See [Configuration Store → The administrator's route](working-with/configuration-store.md#the-administrators-route-v1key-value-stores).
 - **A key-value document that carries `@type` is stored as sent**: no `400` for a member of the wrong type, and no member dropped. A client that relied on the type check validates the document itself. See [Configuration Store → Key-Value Stores](working-with/configuration-store.md#key-value-stores).
 - **The body of a store written at `/v1/key-value-stores` applies `@if`, `@value` and `@resolveValue`.** They were stored as keys of the store.
 - **A single value written over a list under a key is stored as sent** (it became a list of one), and a `PATCH` of a list stores the list (it became a list in a list). A client that unwrapped either stops.
 - **At the path of a list in a panel, an EPI configuration or a document, `DELETE` and `null` remove the list** (they did nothing), and a `PUT` answers the list written (it answered the old one).
 - **`/v1/config/mobile-pick` is one set of values for the tenant.** Every node's address answers the same values, and a write under one node changes them for all; each node had its own. Write the values once, and do not write per store. See [Configuration Examples → Mobile pick](../guide/examples/configuration.md#mobile-pick-v1configmobile-pick).
-- **`/v1/config/mobile-pick` and `/v1/config/root-price-checking-terminal` hold the values the mobile app and the price checker use.** A tenant that wrote these settings through the API before the upgrade holds a second copy of them that nothing reads: after the upgrade write them once more and read them back.
+- **`/v1/config/mobile-pick` and `/v1/config/root-price-checking-terminal` hold the values the mobile app and the price checker use.** A tenant that wrote these settings through the API before the upgrade writes them once more after the upgrade and reads them back.
 
 ### F4. Orders
 

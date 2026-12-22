@@ -267,7 +267,7 @@ curl -u ":CONFIG-KEY" "https://example.app.heads.com/api/v1/config/authn-lockout
 null
 ```
 
-`null` is a policy that was never set. This tenant records every failed attempt and imposes no lockout: twelve failed sign-ins in a row under one name left `/v1/authn-lockouts` empty. That settles step 4 for Jane, and it is worth a line to whoever owns the tenant's security.
+`null` is a policy that was never set. This tenant records every failed attempt and imposes no lockout: failed sign-ins leave `/v1/authn-lockouts` empty while there is no policy. That settles step 4 for Jane, and it is worth a line to whoever owns the tenant's security.
 
 Where the document is set, it reads as an object: `enabled`, `maxFailedAttempts` within `failureResetSeconds`, `baseLockoutSeconds` doubling up to `maxLockoutSeconds`, and `permanentAtCap`, which makes the longest lockout one without an end. Compare the failures of step 3 with `maxFailedAttempts` and `failureResetSeconds` to see whether a lockout was due. The members are in [The Lockout Policy](../reference/sign-in-and-audit.md#the-lockout-policy).
 
@@ -418,7 +418,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/audit-log-entries
 Nothing, and that is no proof that nothing changed. Know what the log holds before you rely on it:
 
 - **A change made through the API writes no entry.** The reset code of step 6, its revocation and every request of this guide left the log as it was. The log shows what signed-in users did in the back office and what background jobs did.
-- **Only objects that an audit log rule covers have a history.** The rules are the document `/v1/config/audit-log-rules`, under `config`.
+- **Only objects that an audit log rule covers have a history.** `/v1/config/audit-log-rules`, under `config`, is the read-only list of the rules. A rule is made and removed at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules`: see [Audit log rules](../reference/sign-in-and-audit.md#audit-log-rules).
 - **A sign-in is not an audited change.** It is an attempt, and the attempts are steps 2 and 3.
 
 `subject` narrows the search to the entries that changed the object itself, and `timestampFrom` and `timestampTo` to a period: `{"subject": "49c533af…", "timestampFrom": "2026-12-01T00:00:00Z"}` answered `200` `[]` here as well. Where entries exist, ask for the changes with `~with(changes)`; what an entry and a change read is in [The Audit Log](../reference/sign-in-and-audit.md#the-audit-log). Values of credentials read `********` there.
