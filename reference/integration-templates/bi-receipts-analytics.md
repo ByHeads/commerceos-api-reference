@@ -365,43 +365,53 @@ The finder answers `{"@type": "receipt finder results", "results": [...]}`. Leav
 
 ### Cursor-Based Pagination
 
-For large incremental pulls, use cursor-style pagination:
+For large incremental pulls, page the window with `limit` and `orderby`, sorted on `identifiers/key`, and follow the cursor the server hands back:
 
 ```bash
-# First batch
-GET /v1/receipts/after/2024-12-15T10:00:00.000Z~take(500)
+# First page of the window
+GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500
 
-# Next batch: use last timestamp from previous response
-GET /v1/receipts/after/2024-12-15T10:05:32.123Z~take(500)
+# 200, with the headers
+#   X-Cursor-Next: <token>
+#   X-Has-More: true
 
-# Continue until response has fewer than 500 items
+# Next page: the same request with the token as the `after` query parameter
+GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500&after=<token>
+
+# Continue until a page answers X-Has-More: false
 ```
+
+The pages come in key order, not time order, so load the whole window before you move the saved time.
+
+**Do not page by moving the time in the path to the last `timestamp` you read.** `/v1/receipts/after/<time>` answers the receipts whose `timestamp` is later than `<time>`, so the receipts that share the last timestamp of a page and did not fit in it are in neither page. Two receipts of `14:30:00.000Z`: `/after/…T14:29:59Z~take(1)` answers the first, and `/after/…T14:30:00.000Z~take(1)` answers the next receipt after both. A walk sorted on `timestamp` has the same weakness in another form: its page answers `X-Has-More: true` without an `X-Cursor-Next` when the page ends inside a run of equal timestamps. See [Pulling Changes Without Losing Any → Page the window to its end](../../guide/pulling-changes.md#step-3--page-the-window-to-its-end) and [Pagination → Walking a collection](../pagination.md#walking-a-collection).
 
 ### Incremental Sync Algorithm
 
 ```python
 # Pseudocode for incremental sync
 def sync_receipts():
-    last_sync = get_last_sync_timestamp()  # From state store
+    last_start = get_last_sync_timestamp()  # From state store
+    this_start = api.get("/now")            # Noted before the first page
+
+    window = f"/receipts/after/{last_start}?orderby=identifiers/key&limit=500&fields=all"
+    cursor = None
 
     while True:
-        receipts = api.get(f"/receipts/after/{last_sync}~orderBy(timestamp)~take(500)~withAll")
+        page = api.get(window + (f"&after={cursor}" if cursor else ""))
 
-        if len(receipts) == 0:
-            break
+        for receipt in page.body:
+            transform_and_load(receipt)     # Upsert on identifiers.key
 
-        for receipt in receipts:
-            transform_and_load(receipt)
+        if page.headers["X-Has-More"] != "true":
+            break                           # End of the window
+        cursor = page.headers["X-Cursor-Next"]
 
-        # Update last sync to timestamp of most recent receipt
-        last_sync = receipts[-1]['timestamp']
-        save_last_sync_timestamp(last_sync)
-
-        if len(receipts) < 500:
-            break  # No more data
-
-    return last_sync
+    # Saved only when the whole window is loaded
+    save_last_sync_timestamp(this_start)
+    return this_start
 ```
+
+The saved value is the time the pull started, not the timestamp of the last receipt it read. A pull that fails half way saves nothing, and the next pull reads the same window again.
 
 ### Handling Gaps and Retries
 
@@ -434,8 +444,8 @@ Every pull above is a `/after/{timestamp}` window with a `~take(N)` limiter on t
 That makes the cursor timestamp in your state store the thing to get right:
 
 ```bash
-# Good: resume from the last receipt the previous run committed
-GET /v1/receipts/after/2024-12-15T10:05:32.124Z~take(500)~withAll
+# Good: resume from the start of the previous run, less the safety margin
+GET /v1/receipts/after/2024-12-15T10:04:32.123Z~take(500)~withAll
 
 # Wasteful: a fixed lookback re-reads the same history on every poll and
 # discards nearly all of it. -= is in HOURS, so this is ~83 days.
@@ -470,32 +480,34 @@ Transform nested receipt JSON into flat fact tables:
 ```json
 {
   "identifiers": {"key": "abc123", "receiptID": "MPK00000001"},
-  "timestamp": "2024-12-15T14:30:00Z",
+  "timestamp": "2024-12-15T14:30:00.000Z",
   "seller": {"identifiers": {"key": "store1"}},
   "buyer": {"identifiers": {"com.acme.customer-id": "CUST-001"}},
   "currencyCode": "SEK",
-  "totalAmount": "1250.00",
+  "totalAmount": "1250",
+  "totalTaxAmount": "250",
+  "totalDiscountAmount": "0",
   "items": [
     {
       "product": {"identifiers": {"com.acme.sku": "PROD-001"}},
       "description": "Widget",
       "quantity": "2",
-      "unitAmount": "400.00",
-      "salesAmount": "800.00",
-      "taxAmount": "200.00",
-      "totalAmount": "1000.00",
-      "discountAmount": "0.00",
+      "unitAmount": "400",
+      "salesAmount": "800",
+      "taxAmount": "200",
+      "totalAmount": "1000",
+      "discountAmount": "0",
       "vatPercentage": "25"
     },
     {
       "product": {"identifiers": {"com.acme.sku": "PROD-002"}},
       "description": "Gadget",
       "quantity": "1",
-      "unitAmount": "200.00",
-      "salesAmount": "200.00",
-      "taxAmount": "50.00",
-      "totalAmount": "250.00",
-      "discountAmount": "0.00",
+      "unitAmount": "200",
+      "salesAmount": "200",
+      "taxAmount": "50",
+      "totalAmount": "250",
+      "discountAmount": "0",
       "vatPercentage": "25"
     }
   ],
@@ -503,7 +515,7 @@ Transform nested receipt JSON into flat fact tables:
     {
       "paymentType": "PAYMENT",
       "method": "com.heads.card",
-      "amount": "1250.00",
+      "amount": "1250",
       "currencyCode": "SEK",
       "consumerPrintout": "Card Payment\nAmount: 1250.00 SEK",
       "merchantPrintout": "VISA ****1234\nApproved"
@@ -511,6 +523,8 @@ Transform nested receipt JSON into flat fact tables:
   ]
 }
 ```
+
+The receipt is trimmed to the members the tables below use. Amounts and quantities are decimal strings without trailing zeros (`"1250"`, not `"1250.00"`): parse them as decimals and let the warehouse column set the scale. `currencyCode`, `totalTaxAmount` and `totalDiscountAmount` are not in a plain read of a receipt: ask for them with `~with(currencyCode,totalTaxAmount,totalDiscountAmount)` or `~withAll`.
 
 **Target: fact_receipt_header:**
 | receipt_key | receipt_id | timestamp | store_key | customer_key | currency | total_amount | total_tax | total_discount |
@@ -534,9 +548,9 @@ Use CommerceOS mapped types for server-side transformation:
 
 ```bash
 # Create mapped type for BI export (must be active for webhook use)
-PUT /v1/mapped-types/receipt-bi-export
+PUT /v1/mapped-types/mappedTypeName=com.acme.receipt-bi-export
 {
-  "identifiers": {"mappedTypeName": "receipt-bi-export"},
+  "identifiers": {"mappedTypeName": "com.acme.receipt-bi-export"},
   "active": true,
   "body": {
     "receipt_key": "identifiers/key",
@@ -552,8 +566,28 @@ PUT /v1/mapped-types/receipt-bi-export
 }
 
 # Use mapped type in query
-GET /v1/receipts/after/2024-12-15T00:00:00Z~map(receipt-bi-export)~take(500)
+GET /v1/receipts/after/2024-12-15T00:00:00Z~map(com.acme.receipt-bi-export)~take(500)
 ```
+
+The `PUT` answers `200` with the mapped type. The query answers `200`, one flat object per receipt:
+
+```json
+[
+  {
+    "receipt_key": "abc123",
+    "receipt_id": "MPK00000001",
+    "timestamp": "2024-12-15T14:30:00.000Z",
+    "store_key": "store1",
+    "customer_key": "CUST-001",
+    "currency": "SEK",
+    "total_amount": "1250",
+    "total_tax": "250",
+    "total_discount": "0"
+  }
+]
+```
+
+The mapped type is addressed by its name as an identifier: `PUT /v1/mapped-types/mappedTypeName=<name>`; a `PUT` to `/v1/mapped-types/<name>` answers `404`. Give the name a reverse-domain prefix of your own, as the identifiers you add have. `store_key` and `customer_key` are `null` under a key whose scopes do not reach agents: the receipt is then read without `seller` and `buyer`.
 
 ### Extracting Item-Level Data
 
@@ -753,9 +787,11 @@ LEFT JOIN fact_exchange_rate fx
 ### Fetch Exchange Rates from CommerceOS
 
 ```bash
-# Get spot exchange rates
-GET /v1/spot-exchange-rates~where(baseCurrency/identifiers/currencyCode=EUR)~where(quoteCurrency/identifiers/currencyCode=SEK)~take(100)
+# The rates of one currency pair, oldest first
+GET /v1/fx-rates~where(pair/identifiers/com.acme.fx-id=EUR-SEK)~orderBy(effectiveFrom)~just(identifiers,rate,effectiveFrom)
 ```
+
+`200`, the rates of the pair; `[]` when no rate names it. A rate is quote-currency units per one base-currency unit and applies from its `effectiveFrom` until a later rate of the same pair. The rates are the ones your organization maintains under `/v1/fx-rates`, read under `geo:write`; `/v1/spot-exchange-rates` answers `404`. See [Exchange Rates](../working-with/exchange-rates.md).
 
 ### VAT Normalization
 
@@ -808,6 +844,9 @@ Late-arriving data occurs when:
 - Offline POS syncs after reconnecting
 - Time zone differences in processing
 - System delays or retries
+- Receipts are imported with the time of the sale (`POST /v1/receipts`)
+
+`/v1/receipts/after/<time>` compares the receipt's own `timestamp`, the time of the sale, and `create` is its only mode. A receipt that reaches the server today with a `timestamp` of two days ago is therefore in no window that starts after that timestamp, however soon you pull. The overlap of [Handling Gaps and Retries](#handling-gaps-and-retries) covers seconds; receipts that arrive hours or days late are found by the reconciliation below, read over a window as wide as the delay you must cover.
 
 ### Detection Strategy
 
@@ -903,31 +942,33 @@ PUT /v1/sync-webhooks/com.acme.sync-id=receipt-to-bi
     "url": "api/v1/receipts~orderBy(timestamp:desc)~take(100)~withAll"
   },
   "map": {
-    "identifiers": {"mappedTypeName": "receipt-bi-export"}
+    "identifiers": {"mappedTypeName": "com.acme.receipt-bi-export"}
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-bi-system.example.com/api/receipts",
-    "auth": {
-      "clientCredentials": {
-        "tokenUrl": "https://your-bi-system.example.com/oauth/token",
-        "client_id": "YOUR_CLIENT_ID",
-        "client_secret": "YOUR_CLIENT_SECRET",
-        "scope": "receipts.write"
+    "http": {
+      "method": "POST",
+      "url": "https://your-bi-system.example.com/api/receipts",
+      "auth": {
+        "clientCredentials": {
+          "tokenUrl": "https://your-bi-system.example.com/oauth/token",
+          "client_id": "YOUR_CLIENT_ID",
+          "client_secret": "YOUR_CLIENT_SECRET",
+          "scope": "receipts.write"
+        }
       }
     }
   },
-  "then": {
-    "set": {
-      "identifiers": {
-        "com.acme.bi-synced": "true"
-      }
-    }
-  },
-  "authorizedScopes": ["read:receipts", "write:receipts"],
+  "oauth2Client": {"identifiers": {"clientID": "bi-receipt-export"}},
   "verboseLogging": false
 }
 ```
+
+`200`. Each receipt of the selection is mapped and sent as one `POST` of its own, with the flat object of [Mapped Type for Transformation](#mapped-type-for-transformation) as its body. Before you rely on it:
+
+- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read`, and a scope that reaches agents (`org:read`, `customers:read`): without one the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null`. The client belongs to a user and has a `node`. A webhook without a client sends nothing: a run of it ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **The target is written inside `out.http`.** A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, its runs succeed, and nothing is sent.
+- **`in.url` and `when` start with `api/v1/`.**
+- **This selection is the latest hundred receipts on every run.** For a webhook that sends what is new since its last run, select on `/after/{api/v1/context/webhook/lastStart}`: see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook). Keep the receiver an upsert on `receipt_key` either way.
 
 ### Streaming: NDJSON
 
@@ -1186,7 +1227,7 @@ CREATE TABLE dim_payment_method (
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain scope: `read:receipts`
+- [ ] **Scopes** — `retail:read` for receipts, and a scope that reaches agents (`org:read`, `customers:read`) for `seller` and `buyer`; `geo:write` to read exchange rates. `GET /v1/scopes` lists what a key holds
 - [ ] **Test environment** — Validate extraction in staging
 - [ ] **Error handling** — Implement retry and dead letter logic
 - [ ] **Late data handling** — Define policy for late arrivals
@@ -1304,13 +1345,15 @@ PUT /v1/sync-webhooks/com.acme.sync-id=bi-receipt-sync
     "url": "api/v1/receipts~orderBy(timestamp:desc)~take(100)~withAll"
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-bi-system.example.com/api/receipts/ingest",
-    "auth": {
-      "authorizationHeader": "Bearer YOUR_API_KEY"
+    "http": {
+      "method": "POST",
+      "url": "https://your-bi-system.example.com/api/receipts/ingest",
+      "auth": {
+        "authorizationHeader": "Bearer YOUR_API_KEY"
+      }
     }
   },
-  "authorizedScopes": ["read:receipts"],
+  "oauth2Client": {"identifiers": {"clientID": "bi-receipt-export"}},
   "verboseLogging": true
 }
 
@@ -1349,6 +1392,11 @@ GET /v1/payment-methods~take(100)
 ## Related Documentation
 
 - [Receipts Data Guide](../receipts.md) — Receipt field reference
+- [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) — The incremental pull, step by step, and the same pull as a sync webhook
+- [Sales Reports](../sales-reports.md) and [Sales Figures for a Dashboard](../../guide/examples/sales-statistics.md) — Totals the server computes, for a dashboard that does not need every receipt
+- [POS Audit](../pos-audit.md) and [Cash](../cash.md) — What a till records beside its receipts
+- [Working with VAT](../working-with/vat.md) — VAT classes, areas and the groups on a receipt
+- [Exchange Rates](../working-with/exchange-rates.md) — Currency pairs and maintained rates
 - [Pagination](../pagination.md) — Large result set handling
 - [Sync Webhooks](../sync-webhooks.md) — Webhook configuration
 - [Mapped Types](../mapped-types.md) — Data transformation

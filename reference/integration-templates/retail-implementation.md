@@ -65,7 +65,7 @@ Follow these phases for a structured rollout:
 
 **Direction:** BC → Heads
 
-**Cadence:** Initial full load, then incremental updates (by ID or updatedAt filter if available).
+**Cadence:** Initial full load, then an upsert by external ID for each product that changes in BC.
 
 **Example:**
 
@@ -116,6 +116,20 @@ PUT /v1/products/com.northwind-retail.bc-id=SKU-001
 }
 ```
 
+All three answer `200` with the products.
+
+A product needs a VAT class before it can be sold: a sale or a receipt of a product without a VAT rate is refused. Send `vatClass` with the product, or set it afterwards:
+
+```bash
+# Give a product the standard rate of the installed VAT reference pack
+PATCH /v1/products/com.northwind-retail.bc-id=SKU-001
+{
+  "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } }
+}
+```
+
+`vatClass` is not in a plain read of a product: ask for it with `~with(vatClass)`. See [Working with VAT](../working-with/vat.md).
+
 ---
 
 ### Stores
@@ -129,6 +143,13 @@ PUT /v1/products/com.northwind-retail.bc-id=SKU-001
 **Example:**
 
 ```bash
+# The company that owns the stores comes first
+PUT /v1/companies/com.northwind-retail.org-id=ORG-001
+{
+  "identifiers": { "com.northwind-retail.org-id": "ORG-001" },
+  "name": "Northwind Retail AB"
+}
+
 # Upsert stores in bulk
 PUT /v1/stores
 [
@@ -148,6 +169,8 @@ PUT /v1/stores
 ]
 ```
 
+Both answer `200`. A store is placed under its company with `owner`; `owner` and `addresses` are not in a plain read of a store, so read them with `~with(owner,addresses)`. The `countryCode` of the address is what gives the store's sales their VAT area.
+
 ---
 
 ### POS Terminals
@@ -166,12 +189,15 @@ PUT /v1/pos-terminals
 [
   {
     "identifiers": { "posTerminalName": "Register 1" },
-    "name": "Register 1",
     "profile": { "identifiers": { "posProfileId": "default" } },
     "associatedNode": { "identifiers": { "com.northwind-retail.store-id": "STORE-001" } }
   }
 ]
 ```
+
+`200`, the terminal with its `status` (`Active`), a `posPrefix` the server assigns (the prefix of the terminal's receipt IDs), its `profile` and its `associatedNode`.
+
+> **Note:** A POS terminal has no `name` member: its name is `identifiers.posTerminalName`, and a `name` sent in the body is not stored. Create the POS profile before the terminal that names it. A `posProfileId` that no profile has does not refuse the write: it creates an empty profile with that ID. See [POS Examples → POS Profiles](../../guide/examples/pos.md#pos-profiles) and [POS Terminals](../../guide/examples/pos.md#pos-terminals).
 
 ---
 
@@ -196,10 +222,12 @@ PUT /v1/payment-terminals
 ]
 ```
 
-If your integration supports direct terminal communication, include the optional fields:
-`method` (payment method reference) and `directUrl` (terminal API endpoint).
+`200`. A plain read of a payment terminal is `identifiers`, `name` and `methods`.
 
-> **Note:** The schema marks `method` and `directUrl` as required, but current behavior allows creating a payment terminal with just `identifiers` and `name`. The field `associatedNode` is not supported on payment terminals.
+If your integration supports direct terminal communication, include the optional fields:
+`method` (payment method reference) and `directUrl` (terminal API endpoint, an absolute URL). `store` assigns the terminal to a store, and `connectedDevice` to the device that drives it.
+
+> **Note:** A payment terminal is created with just `identifiers` and `name`. Payment terminals have no `associatedNode`: the store is `store`. An `associatedNode` sent in the body is answered `200` and not stored. See [POS Examples → Payment Terminals](../../guide/examples/pos.md#payment-terminals) and [Connect a Till's Hardware](../../guide/examples/till-hardware.md).
 
 ---
 
@@ -230,6 +258,8 @@ PUT /v1/stock-places
 ]
 ```
 
+`200`. The zone reads the `owner` of its parent (`~with(owner)`), so only the root place needs one.
+
 ---
 
 ### Stock Adjustments (Deliveries In)
@@ -251,7 +281,7 @@ POST /v1/stock-adjustments
   "items": [
     {
       "product": { "identifiers": { "com.northwind-retail.bc-id": "SKU-001" } },
-      "place": { "identifiers": { "com.northwind-retail.stock-place-id": "STORE-1" } },
+      "place": { "identifiers": { "com.northwind-retail.stock-place-id": "WH-001" } },
       "reason": { "identifiers": { "com.northwind-retail.reason-id": "DELIVERY" } },
       "quantity": 50
     }
@@ -259,7 +289,20 @@ POST /v1/stock-adjustments
 }
 ```
 
-> **Note:** `quantity` defaults to 1 if omitted. The `owner` can be inferred from the place if not specified.
+`201`, the adjustment with `"posted": true`, its `owner` (the company that owns the place), the `stock` it was booked on, and the line with `"direction": "Increase"` and `"quantity": "50"`.
+
+> **Note:** `quantity` defaults to 1 if omitted. The `owner` is taken from the place if not specified.
+>
+> The place and the reason are loaded first ([Stock Places](#stock-places), [Stock Adjustment Reasons](#stock-adjustment-reasons)):
+>
+> | Body | Answer |
+> |------|--------|
+> | A `place` whose identifier names no stock place, and no `owner` | `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.` |
+> | A line without `reason` | `400` `Missing or invalid member 'reason' of the input object. Expected object of type stock adjustment reason` |
+> | No `timestamp` | `400` `Timestamp is required` |
+> | A `reason` whose identifier names no reason | `201`, and a reason with that identifier and no name is created |
+>
+> See [Working with Stock → Stock Adjustments](../working-with/stock.md#stock-adjustments).
 
 ---
 
@@ -290,13 +333,15 @@ PUT /v1/prices
 ]
 ```
 
-> **Note:** Essential fields are `identifiers`, `sellers`, `buyers`, `amount`, `currency`, `from`, `to`. An empty `buyers` array means "applies to all buyers". Use a far-future `to` date for prices without expiration.
+`200`. The answer also holds `"includesTax": false`: the amount is excluding VAT unless the price says otherwise.
+
+> **Note:** Essential fields are `identifiers`, `sellers`, `buyers`, `amount`, `currency`, `from`, `to`. An empty `buyers` array means "applies to all buyers". Use a far-future `to` date for prices without expiration. See [Working with Prices](../working-with/prices.md) for which price applies when several match.
 
 ---
 
-### Discount Rules (Trade Rules)
+### Discount Rules
 
-**Business purpose:** Centralized discount behavior in POS. Rules define automatic discounts and promotions using the `trade-rule` schema with item conditions and effects.
+**Business purpose:** Centralized discount behavior in POS. Rules define automatic discounts and promotions with item conditions and effects. The collection is `/v1/discount-rules`; `/v1/trade-rules` answers `404`.
 
 **Direction:** BC → Heads
 
@@ -305,12 +350,14 @@ PUT /v1/prices
 **Example:**
 
 ```bash
-# Upsert trade rules (discount rules)
-PUT /v1/trade-rules
+# Upsert discount rules
+PUT /v1/discount-rules
 [
   {
     "identifiers": { "com.northwind-retail.rule-id": "DISC-2024-SUMMER" },
     "name": "Summer Sale 20%",
+    "currency": { "include": [{ "identifiers": { "currencyCode": "SEK" } }] },
+    "reason": { "identifiers": { "com.northwind-retail.reason-id": "CAMPAIGN" } },
     "items": {
       "apparel": {
         "@type": "product condition",
@@ -333,9 +380,11 @@ PUT /v1/trade-rules
 ]
 ```
 
-> **Note:** Discount rules use the trade-rule schema with `items` (product conditions), `effects` (discount rule effects), and `time` (validity window). The fields `discountPercentage`, `validFrom`, and `validTo` do not exist on trade-rules.
+`200`, the rule with `"status": "Active"`, the phase it was placed in, and two lists to read: `errors` and `warnings`. Both are `[]` for the body above. Without `currency` the rule is stored and warns `No currency selected — without one, the rule applies to no transactions.`; without `reason` it warns `No reason selected — set one so the discount is attributed correctly in reports.` Load the [discount reasons](#discount-reasons) before the rules that name them.
+
+> **Note:** A discount rule has `items` (product conditions), `effects` (discount rule effects), and `time` (validity window). `discountPercentage`, `validFrom`, and `validTo` are not members of a rule: a body that sends them is answered `200` and they are not stored.
 >
-> When rescheduling a campaign later, send `time.start` and `time.end` together — the window is merged with what is stored and then validated as a whole, so a single-bound patch that pushes `start` past the stored `end` is rejected with `400`. See [Resource Patterns → Validity Window (`time`)](../resource-patterns.md#validity-window-time).
+> When rescheduling a campaign later, send `time.start` and `time.end` together — the window is merged with what is stored and then validated as a whole, so a single-bound patch that pushes `start` past the stored `end` is rejected with `400` `The end date, if specified, must be greater than the start date.` See [Resource Patterns → Validity Window (`time`)](../resource-patterns.md#validity-window-time) and [Discount Rules](../../guide/examples/discount-rules.md).
 
 ---
 
@@ -357,9 +406,16 @@ PUT /v1/discount-reasons
     "identifiers": { "com.northwind-retail.reason-id": "EMPLOYEE" },
     "name": "Employee Discount",
     "description": "Discount for staff purchases"
+  },
+  {
+    "identifiers": { "com.northwind-retail.reason-id": "CAMPAIGN" },
+    "name": "Campaign",
+    "description": "Seasonal campaign"
   }
 ]
 ```
+
+`200`, each reason with `"active": true`.
 
 ---
 
@@ -405,9 +461,16 @@ PUT /v1/stock-adjustment-reasons
     "identifiers": { "com.northwind-retail.reason-id": "DAMAGED" },
     "name": "Damaged Goods",
     "description": "Product damaged and cannot be sold"
+  },
+  {
+    "identifiers": { "com.northwind-retail.reason-id": "DELIVERY" },
+    "name": "Delivery",
+    "description": "Goods received"
   }
 ]
 ```
+
+`200`. Load the reasons before the first adjustment that names one: an adjustment line whose `reason` names no reason creates a nameless one.
 
 ---
 
@@ -435,21 +498,33 @@ GET /v1/receipts~orderBy(timestamp:desc)~take(100)
   "identifiers": { "com.northwind-retail.sync-id": "receipt-export" },
   "name": "Receipt Export to BC",
   "description": "Push receipts to back-office for accounting",
-  "when": "/v1/now/+=0:5:0",
+  "when": "api/v1/now/+=0:5:0",
   "repeat": true,
   "in": {
-    "url": "/v1/receipts~orderBy(timestamp:desc)~take(50)"
+    "url": "api/v1/receipts~orderBy(timestamp:desc)~take(50)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://bc.example.com/webhooks/receipts",
-    "auth": {
-      "authorizationHeader": "Bearer REPLACE_WITH_TOKEN"
+    "http": {
+      "method": "POST",
+      "url": "https://bc.example.com/webhooks/receipts",
+      "auth": {
+        "authorizationHeader": "Bearer REPLACE_WITH_TOKEN"
+      }
     }
   },
-  "authorizedScopes": ["retail:read"]
+  "oauth2Client": { "identifiers": { "clientID": "bc-receipt-export" } }
 }
 ```
+
+Send it with `PUT /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export`; it answers `200`. Each receipt is sent as one `POST` of its own. Three things in this body decide whether the webhook runs at all:
+
+- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and a scope that reaches agents (`org:read`, `customers:read`) if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without one. The client belongs to a user and has a `node`. A webhook without a client is saved and sends nothing: a run of it ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`out.http`.** The target is written inside `http`. A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, runs, and sends nothing.
+- **`in.url` starts with `api/v1/`**, without a leading slash.
+
+Check a webhook after its first run with `GET /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export~just(error,lastSuccess,lastFailed)`.
+
+This selection sends the latest fifty receipts on every run. For a selection of what is new since the last run, see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook).
 
 ---
 
@@ -475,21 +550,25 @@ GET /v1/stock-adjustments~orderBy(timestamp:desc)~take(100)
   "identifiers": { "com.northwind-retail.sync-id": "stock-sync" },
   "name": "Stock Adjustment Sync",
   "description": "Push stock adjustments to back-office",
-  "when": "/v1/now/+=0:10:0",
+  "when": "api/v1/now/+=0:10:0",
   "repeat": true,
   "in": {
-    "url": "/v1/stock-adjustments~orderBy(timestamp:desc)~take(50)"
+    "url": "api/v1/stock-adjustments~orderBy(timestamp:desc)~take(50)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://bc.example.com/webhooks/stock/adjustments",
-    "auth": {
-      "basic": { "username": "api", "password": "REPLACE_WITH_PASSWORD" }
+    "http": {
+      "method": "POST",
+      "url": "https://bc.example.com/webhooks/stock/adjustments",
+      "auth": {
+        "basic": { "username": "api", "password": "REPLACE_WITH_PASSWORD" }
+      }
     }
   },
-  "authorizedScopes": ["stock:read"]
+  "oauth2Client": { "identifiers": { "clientID": "bc-stock-sync" } }
 }
 ```
+
+The client holds `stock:read`. The rules of the [receipt webhook](#receipt-data) apply.
 
 ---
 
@@ -561,9 +640,10 @@ GET /v1/products/com.test-integrator.bc-id=SKU-001
 ### Required Fields
 
 Be aware of required fields for key resources:
-- **Prices:** `identifiers`, `amount`, `currency`, `sellers`, `buyers`, `from`, `to` (note: currency defaults to USD, amount defaults to 0, buyers defaults to [], and from/to default to Time.always)
+- **Prices:** `identifiers`, `amount`, `currency`, `sellers`, `buyers`, `from`, `to` (note: a price written without them is stored: currency defaults to USD, amount to 0, buyers to [], and without `from`/`to` the price has no start and no end)
 - **Trade orders:** `identifiers`, `items`, `sellers`, `supplier`, `customer`, `currency`
 - **Stock adjustments:** `identifiers`, `timestamp`, `items` (each item needs `product`, `place`, `reason`; `quantity` defaults to 1)
+- **Products:** a `vatClass` before the first sale
 
 ### Common Pitfalls
 
@@ -573,6 +653,8 @@ Be aware of required fields for key resources:
 | Invalid scope | A `404`, or a silent `200` that persists nothing — never a `403` | Check the key with `GET /v1/scopes`, and read back after a write ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
 | Missing `instanceType` | IMEI/instance tracking fails | Set `instanceType: "MobileDevice"` or `"MobilePlan"` on products |
 | Missing required fields | 400 Bad Request | Check required fields for each resource type |
+| A reference by an identifier that names nothing | The write answers `200` or `201` and creates an empty object with that identifier (a POS profile, an adjustment reason) | Load what is referenced first; see [Writes That Are Safe to Send Twice → What a write creates](../../guide/idempotent-writes.md#what-a-write-creates) |
+| Filtering on `updatedAt` | `400` `Invalid where key 'updatedAt': field not found` | No type declares it; read changes by time with the `/after/<time>` routes |
 
 ### Query Layer: Canonical Normalization Order
 
@@ -601,7 +683,7 @@ GET /v1/products~orderBy(name)?limit=10
 ### Data Load Strategy
 
 1. **Initial load:** Full catalog, stores, stock places, prices, configuration
-2. **Incremental:** Filter by `updatedAt` or external ID for changed records
+2. **Incremental:** BC → Heads, upsert each changed record by external ID. Heads → BC, read by time: `/v1/receipts/after/<time>` and `/v1/stock-adjustments/after/<time>`, walked as in [Pulling Changes Without Losing Any](../../guide/pulling-changes.md). There is no `updatedAt` to filter on, and `/v1/products` has no `after` route
 3. **Reconciliation:** Periodic full comparison to catch drift
 
 ### Retry Strategy
@@ -658,6 +740,13 @@ For more detail on specific topics:
 - [Sync Webhooks](../sync-webhooks.md) — Configure push-based data flows
 - [Primitives Guide](../primitives.md) — URL path operations for strings, numbers, dates
 - [Common Gotchas](../common-gotchas.md) — Avoid common integration mistakes
+- [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md) — Upserts by identifier, and what a write creates
+- [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) — The pull and the webhook for the Heads → BC flows
+- [Configuration as Files](../../guide/configuration-as-files.md) — A tenant's configuration kept in a repository and applied with requests that are safe to repeat
+- [Provisioning Users](../../guide/provisioning-users.md) — Users, credentials and roles for store staff
+- [Working with VAT](../working-with/vat.md), [Prices](../working-with/prices.md), [Stock](../working-with/stock.md) — The domains behind the catalog, pricing and inventory phases
+- [POS Examples](../../guide/examples/pos.md) and [Connect a Till's Hardware](../../guide/examples/till-hardware.md) — Terminals, profiles, printers and payment terminals
+- [Receipts](../receipts.md), [Sales Reports](../sales-reports.md), [Cash](../cash.md) — What the tills produce
 
 ---
 

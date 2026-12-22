@@ -67,7 +67,7 @@ The investment in proper order integration pays off through:
 Trade Order
   ├── supplier (Agent) ─────────── Company providing goods
   ├── customer (Agent) ─────────── Company/person receiving goods
-  ├── sellers (Agent[]) ────────── Stores fulfilling the order
+  ├── sellers (Agent[]) ────────── The store fulfilling the order (exactly one)
   ├── currency (Currency) ──────── Transaction currency
   ├── items (OrderItem[]) ──────── Line items
   │     ├── product (Product) ──── Product reference
@@ -99,18 +99,20 @@ Trade order status is a read-only string array that reflects the current state o
                                          └───────────┘
 ```
 
-**Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own status (`New` → `Released` → `Transiting` → `Acquired`, plus `Partially*` variants) and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
+**Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own status (`New` → `Released` → `Transiting` → `Acquired`, plus `Partially*` variants) and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
 
 ### Status Reference
 
 | Status | Description | Actions Available |
 |--------|-------------|-------------------|
-| `New` | Just created, awaiting approval | `tryApprove`, `tryFulfill`, `createPayment`, `createWalletPayment`, `changeDeliveryAddress`, `changeInvoiceAddress` |
+| `New` | Just created, awaiting approval | `tryApprove`, `tryFulfill`, `createWalletPayment`, `changeDeliveryAddress`, `changeInvoiceAddress` |
 | `Reserved` | Stock reserved (via `reservedUntil`) | `tryApprove`, `tryFulfill`, `createPayment`, `createWalletPayment`, `changeDeliveryAddress`, `changeInvoiceAddress` |
 | `Committed` | Approved, ready for fulfillment | `tryFulfill`, `createPayment`, `createWalletPayment`, `tryCancel`, `cancelRemainder`, `cancelItems`, `reversePayment` |
 | `Cancelled` | Order cancelled | (terminal state) |
 
-> **Note:** `tryCancel` only works on an order that is wholly `Committed`; a partly fulfilled order takes `cancelRemainder` (the open rest of every line) or `cancelItems` (a target per line). A cancel action that cannot cancel answers `400`: `tryCancel` on any order that is not wholly `Committed`, `cancelRemainder` when nothing is approved and not yet delivered, `cancelItems` when the target asks for more and no unit is left. Read `status` before a retry. See [What the Cancel Actions Answer](../working-with/orders.md#what-the-cancel-actions-answer). Address changes are only allowed on `New` or `Reserved` orders.
+> **Note:** `tryCancel` only works on an order that is wholly `Committed`; a partly fulfilled order takes `cancelRemainder` (the open rest of every line) or `cancelItems` (a target per line). A cancel action that cannot cancel answers `400`: `tryCancel` on any order that is not wholly `Committed`, `cancelRemainder` when nothing is approved and not yet delivered, `cancelItems` when the target asks for more and no unit is left. Read `status` before a retry. See [What the Cancel Actions Answer](../working-with/orders.md#what-the-cancel-actions-answer). Address changes are only allowed on `New` or `Reserved` orders: on a `Committed` order the action answers `200` and the address stays as it was, so read it back.
+>
+> **Record payments on an approved order.** `createPayment` on a `New` order answers `200` and records a payment order, but that payment is not settled against the order: the order's `payments` stays `[]`, and after approval `balanceAmount` reads the full amount as owed. Approve first, then pay. See [Phase 2: Payment Handling](#phase-2-payment-handling).
 
 **Item-Level Status:**
 Each item has `statusDetails`, one row per phase the line is split across, each carrying the quantity in that phase — so a line of 3 with 2 delivered reads `[{"quantity":"2","status":"Fulfilled"},{"quantity":"1","status":"Committed"}]`. This is what makes partial fulfilment measurable rather than just visible: the order-level `status` array tells you *which* phases are in play, and only `statusDetails` tells you how much is in each. See [Per-Line Status Breakdown](../working-with/orders.md#per-line-status-breakdown-statusdetails).
@@ -140,7 +142,7 @@ Each item has `statusDetails`, one row per phase the line is split across, each 
 | `identifiers` | object | Yes | Namespaced external IDs |
 | `supplier` | AgentRef | Yes | Company selling the goods |
 | `customer` | AgentRef | Yes | Customer receiving the goods |
-| `sellers` | AgentRef[] | Yes | Stores fulfilling (non-empty) |
+| `sellers` | AgentRef[] | Yes | The store fulfilling the order (exactly one) |
 | `currency` | CurrencyRef | Yes | Transaction currency |
 | `items` | OrderItem[] | Yes | Line items (non-empty) |
 
@@ -183,6 +185,8 @@ PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 { ... order payload ... }
 ```
+
+Both answer `200` with the order under the same `key`, and the retry adds no line. See [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md) for the pattern on every kind of write.
 
 ---
 
@@ -230,18 +234,18 @@ External System                    CommerceOS
       │ ◄───────────────────────────────
       │                                │
       │  3. PATCH /actions             │
-      │     {createPayment: {...}}     │
-      │ ───────────────────────────────►
-      │                                │ Record payment
-      │  4. Response: payment recorded │
-      │ ◄───────────────────────────────
-      │                                │
-      │  5. PATCH /actions             │
       │     {tryApprove: true}         │
       │ ───────────────────────────────►
       │                                │ Approve → Committed
       │                                │ Reserve stock
-      │  6. Response: approved         │
+      │  4. Response: approved         │
+      │ ◄───────────────────────────────
+      │                                │
+      │  5. PATCH /actions             │
+      │     {createPayment: {...}}     │
+      │ ───────────────────────────────►
+      │                                │ Record payment
+      │  6. Response: payment recorded │
       │ ◄───────────────────────────────
       │                                │
       │                                │ (Warehouse picks & ships)
@@ -278,12 +282,14 @@ Content-Type: application/json
 }
 ```
 
+The answer is `200` with the order, `status` `["New"]`. The examples of this guide assume what a tenant needs before its first order: the supplier company, the seller store with that company as its `owner`, the customer, and products with a VAT class and a price (see [Working with Products](../working-with/products.md), [Working with Prices](../working-with/prices.md) and [Working with VAT](../working-with/vat.md)). Their amounts assume `WIDGET-001` at 199.00 and `GADGET-002` at 99.50 including VAT, so this order totals 398.00 and the next one 497.50. `currency` is required: an order without it is refused with `400`.
+
 ### Order with Full Details
 
-> **Note:** `deliveryAddresses` and `invoiceAddresses` are read-only on create. Set them via `changeDeliveryAddress` / `changeInvoiceAddress` actions after creating the order (only allowed when status is `New` or `Reserved`).
+> **Note:** Set `deliveryAddresses` and `invoiceAddresses` via the `changeDeliveryAddress` / `changeInvoiceAddress` actions after creating the order (only allowed when status is `New` or `Reserved`). An order created without them reads the customer's main address as its delivery address when the customer has one, and no invoice address.
 
 ```bash
-# Step 1: Create the order (addresses cannot be set on create)
+# Step 1: Create the order
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123457
 Content-Type: application/json
 
@@ -319,8 +325,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
     "line2": "Apt 4B",
     "postalCode": "11122",
     "cityName": "Stockholm",
-    "countryCode": "SE",
-    "attention": "John Doe"
+    "countryCode": "SE"
   }
 }
 ```
@@ -338,9 +343,11 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 }
 ```
 
+Each action answers `200` with `{"@type": "trade order actions"}`; read the addresses back with `~just(deliveryAddresses,invoiceAddresses)`.
+
 ### Order with Instance Tracking (Mobile Devices)
 
-For serialized products, use `instances` instead of `quantity`:
+For serialized products, use `instances` instead of `quantity`. The products carry an `instanceType` (`MobileDevice`, `MobilePlan`); see [Working with Orders → Instance Tracking Rules](../working-with/orders.md#instance-tracking-rules):
 
 ```bash
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-MOBILE-001
@@ -374,33 +381,40 @@ MobileDevice items must appear **before** MobilePlan items that reference them v
 
 ### Multi-Seller Order
 
-When items ship from different locations:
+An order has exactly one seller. When items ship from different locations, create one order per store:
 
 ```bash
-PUT /v1/trade-orders/com.acme.order-id=WEB-2024-MULTI-001
+PUT /v1/trade-orders/com.acme.order-id=WEB-2024-MULTI-001-NORTH
 Content-Type: application/json
 
 {
-  "identifiers": {"com.acme.order-id": "WEB-2024-MULTI-001"},
+  "identifiers": {"com.acme.order-id": "WEB-2024-MULTI-001-NORTH"},
   "supplier": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}},
   "customer": {"identifiers": {"com.acme.customer-id": "CUST-004"}},
   "sellers": [
-    {"identifiers": {"com.acme.store-id": "WAREHOUSE-NORTH"}},
-    {"identifiers": {"com.acme.store-id": "WAREHOUSE-SOUTH"}}
+    {"identifiers": {"com.acme.store-id": "WAREHOUSE-NORTH"}}
   ],
   "currency": {"identifiers": {"currencyCode": "SEK"}},
   "items": [
     {
       "product": {"identifiers": {"com.acme.sku": "BULKY-ITEM"}},
       "quantity": 1
-    },
-    {
-      "product": {"identifiers": {"com.acme.sku": "SMALL-ITEM"}},
-      "quantity": 5
     }
   ]
 }
 ```
+
+Send the second order (`WEB-2024-MULTI-001-SOUTH`, seller `WAREHOUSE-SOUTH`, the `SMALL-ITEM` line) the same way. One order naming both stores in `sellers` is refused with `400` and nothing is created:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Could not create order: Several parties given; a trade needs exactly one."
+}
+```
+
+See [Working with Orders → Order with Multiple Sellers](../working-with/orders.md#order-with-multiple-sellers).
 
 ### B2B Order (Purchase Order)
 
@@ -458,7 +472,7 @@ The 980 units land in the store's stock; the order reads `["Committed", "Fulfill
 
 ### Payment via Order Action
 
-Record payments using the order actions endpoint:
+Record payments using the order actions endpoint, on an order that is approved ([Approve Order](#approve-order-commit-stock)): a payment recorded while the order is `New` is not settled against it.
 
 ```bash
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
@@ -470,16 +484,18 @@ Content-Type: application/json
     "timestamp": "2024-12-15T14:32:00Z",
     "method": {"identifiers": {"methodId": "com.heads.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 497.50
+    "amount": 398.00
   }
 }
 ```
+
+The answer is `200` with `{"@type": "trade order actions"}`; the order then reads the payment in `payments` and `balanceAmount` `"0"`. An `amount` beyond what is owed is refused with `400` `Amount exceeds the unpaid amount (398).`, and nothing is recorded. Without `amount` the payment is what is still owed. See [Working with Orders → Create Payment](../working-with/orders.md#create-payment).
 
 ### Split Payment (Multiple Methods)
 
 ```bash
 # First payment: Gift card
-PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
+PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 {
   "createPayment": {
     "transactionId": "GIFTCARD-GC-001",
@@ -491,7 +507,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 }
 
 # Second payment: Credit card (remaining balance)
-PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
+PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 {
   "createPayment": {
     "transactionId": "STRIPE-PI-def456",
@@ -505,7 +521,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 
 ### Payment Methods
 
-Payment method identifiers are namespaced. Query `/v1/payment-methods` to get the valid method IDs for your installation. Common examples:
+Payment method identifiers are namespaced. Query `/v1/payment-methods` to get the valid method IDs for your installation: a tenant holds the methods that were created on it, and a method is created with `POST /v1/payment-methods` (see [Configuration Examples → Payment Methods](../../guide/examples/configuration.md#payment-methods)). Name a method that exists in every `createPayment`. Examples of method IDs:
 
 | Method ID | Description |
 |-----------|-------------|
@@ -519,23 +535,7 @@ Payment method identifiers are namespaced. Query `/v1/payment-methods` to get th
 
 ### Payment Orders
 
-Payment orders can be created directly via `POST /v1/payment-orders` **or** via the trade order `createPayment` action.
-
-**Option 1: Direct creation**
-
-```bash
-POST /v1/payment-orders
-{
-  "identifiers": {"com.acme.paymentOrderId": "PO-001"},
-  "amount": "500.00",
-  "currency": {"identifiers": {"currencyCode": "SEK"}},
-  "method": {"identifiers": {"methodId": "com.heads.card"}},
-  "payer": {"identifiers": {"com.acme.customer-id": "CUST-001"}},
-  "payee": {"identifiers": {"com.acme.store-id": "STORE-001"}}
-}
-```
-
-**Option 2: Via trade order action (recommended for order-linked payments)**
+A payment order is what the trade order `createPayment` action records: one payment order per payment, with the order's customer as `payer`, the seller as `payee`, the amount as `limitAmount` and `status` `["Debited"]`.
 
 ```bash
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
@@ -545,10 +545,12 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
     "timestamp": "2024-12-15T14:32:00Z",
     "method": {"identifiers": {"methodId": "com.heads.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 497.50
+    "amount": 398.00
   }
 }
 ```
+
+A payment is recorded with the `createPayment` action. `POST /v1/payment-orders` does not record one against an order.
 
 To query payment orders associated with an order:
 
@@ -560,14 +562,14 @@ GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456~with(payments)
 
 ```bash
 # Get order with payments
-GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456~with(payments,totalAmount)
+GET /v1/trade-orders/com.acme.order-id=WEB-2024-123457~with(payments,totalAmount)
 
-# Response includes payment status
+# Response includes each payment order (trimmed)
 {
-  "totalAmount": "497.50",
+  "totalAmount": "497.5",
   "payments": [
-    {"amount": "100.00", "method": {"identifiers": {"methodId": "com.heads.store-credit"}}},
-    {"amount": "397.50", "method": {"identifiers": {"methodId": "com.heads.card"}}}
+    {"limitAmount": "100", "method": {"identifiers": {"methodId": "com.heads.store-credit"}}, "status": ["Debited"]},
+    {"limitAmount": "397.5", "method": {"identifiers": {"methodId": "com.heads.card"}}, "status": ["Debited"]}
   ]
 }
 ```
@@ -594,6 +596,9 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 **Preconditions:**
 - Order must be in `New` or `Reserved` status
 - All items must have valid prices
+- Every line needs a VAT rate: the product carries a VAT class, and the addresses a `countryCode` whose VAT area has a rule for that class (see [Working with VAT](../working-with/vat.md))
+
+The answer is `200` with `{"@type": "trade order actions"}`, and the order reads `status` `["Committed"]` and a negative `balanceAmount`, the amount owed, until it is paid. Approval does not wait for stock: an order for a product with none on hand is approved and fulfilled, and the store's stock level goes below zero. Read `stockLevels` before you promise a delivery.
 
 **Note:** Stock reservation is controlled via `reservedUntil`. Setting `reservedUntil` reserves stock **and** moves status to `Reserved`. You can approve directly from either `New` or `Reserved` status.
 
@@ -646,7 +651,7 @@ PATCH /v1/shipment-orders/{shipment-key}/actions
 
 ### Partial Fulfillment
 
-For partial shipments, the system creates multiple shipment orders as items are fulfilled. Track item-level status via the trade order's item status details:
+An order whose lines are in different phases, for example a purchase order received in part, reads every phase in `status` (`["Committed", "Fulfilled"]`). Track item-level status via the trade order's item status details:
 
 ```bash
 # Get order with item-level fulfillment status
@@ -731,31 +736,42 @@ PUT /v1/sync-webhooks/com.acme.sync-id=order-status-push
   "repeat": true,
   "maxAttempts": 3,
   "in": {
-    "url": "api/v1/trade-orders~where(status=Committed)~with(status,identifiers)~take(50)"
+    "url": "api/v1/trade-orders~where(status=Committed,identifiers/com.acme.status-synced=null)~with(status,identifiers)~take(50)"
   },
   "map": {
     "identifiers": {"key": "<mapped-type-db-key>"}
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-webshop.example.com/api/orders/status",
-    "auth": {
-      "authorizationHeader": "Bearer YOUR_WEBHOOK_SECRET"
+    "http": {
+      "method": "POST",
+      "url": "https://your-webshop.example.com/api/orders/status",
+      "auth": {
+        "authorizationHeader": "Bearer YOUR_WEBHOOK_SECRET"
+      }
     }
   },
   "then": {
     "set": {
       "identifiers": {
-        "com.acme.status-synced": "true"
+        "com.acme.status-synced": "'true'"
       }
     }
   },
-  "authorizedScopes": ["read:orders", "write:orders"],
+  "oauth2Client": {"identifiers": {"clientID": "order-status-push"}},
   "verboseLogging": false
 }
 ```
 
-> **Important:** Sync webhooks require referencing an existing **active** mapped type by its **database key** (`identifiers.key`). The setter uses `MappedType.fromKey(value.identifiers.key)` internally, so namespaced identifiers won't work. Inline `map.body` payloads are ignored.
+Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-2024-123457", "status": ["Committed"], "timestamp": "…"}`, and after the `2xx` the order carries the identifier `com.acme.status-synced`, so the next run does not select it again.
+
+> **Important:** Sync webhooks require referencing an existing **active** mapped type. The reference may name it by its database key (`identifiers.key`) or by an identifier of your own (`{"identifiers": {"com.acme.mapped-type": "order-status-map"}}`); the webhook reads back with the mapped type in `map`. Inline `map.body` payloads are ignored.
+>
+> Four things decide whether this webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
+>
+> - **`out` is written as `{"http": {…}}`.** A request written flat, `"out": {"method": …, "url": …}`, is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target.
+> - **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write. `authorizedScopes` is not kept. [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) creates one.
+> - **A value in `then.set` is a selector, read from the receiver's answer.** A fixed text is written in single quotes inside the string, `"'true'"`. Written `"true"`, the run sends the order and then fails with `Error while executing: Type mismatch`; a bare word such as `"yes"` resolves to nothing, the identifier is not written, and every run sends the same orders again.
+> - **The selection leaves out what was sent**, with `identifiers/com.acme.status-synced=null`. This webhook sends an order once, when it is wholly `Committed`. For a feed of every change of an order, select by time instead: [Pulling Changes Without Losing Any](../../guide/pulling-changes.md).
 
 ### Status Mapping to External System
 
@@ -795,14 +811,16 @@ Use PUT with the order identifier for safe retries:
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 { ... order payload ... }
 
-# Response: 201 Created
+# Response: 200 OK, the order with status ["New"]
 
 # Request 2 (retry after network timeout): Updates existing order
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 { ... same payload ... }
 
-# Response: 200 OK (order unchanged if payload identical)
+# Response: 200 OK (same key, same lines: order unchanged if payload identical)
 ```
+
+The status does not tell a create from a retry: both are `200`. See [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md).
 
 ### Check Before Create Pattern
 
@@ -812,9 +830,11 @@ For POST operations or when you need to verify:
 # Check if order exists
 GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 
-# If 404: Create order
-# If 200: Order already exists, check status
+# If 200 with the body null: no order has the identifier, create it
+# If 200 with an order: it already exists, check status
 ```
+
+An identifier that names no order is not a `404`: the answer is `200` and the body is `null`.
 
 ### Payment Idempotency
 
@@ -829,18 +849,20 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
     "timestamp": "2024-12-15T14:32:00Z",
     "method": {"identifiers": {"methodId": "com.heads.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 497.50
+    "amount": 398.00
   }
 }
 
 # Retry after network blip — same transactionId + same method = no-op
 # Other args (amount, items, currency, timestamp, ...) are NOT compared.
 # If you need to detect a clash, look up the existing payment yourself:
-#   GET /v1/payment-orders~where(transactionId=STRIPE-PI-abc123xyz)
+#   GET /v1/payment-orders~where(identifiers/processorsId/id=STRIPE-PI-abc123xyz)
 ```
 
 **Notes:**
 - The idempotency key is the pair (`method`, `transactionId`). The same `transactionId` under two different methods produces two distinct payments.
+- A payment sent while the order was still `New` uses up its `transactionId`: the same `transactionId` sent again after approval is the no-op, and the order stays unpaid. Send the payment on the approved order under a `transactionId` that is not used yet.
+- The transaction ID is read on the payment order as `identifiers.processorsId.id`; `~where(transactionId=…)` on `/v1/payment-orders` is `400` `Invalid where key 'transactionId': field not found`.
 - A request without `transactionId` is still rejected (`"Payment transaction ID is required."`) and cannot benefit from idempotent retry.
 - Integration-backed payment methods are still rejected even on retry — the integration check runs before the idempotency check.
 - The sibling `createWalletPayment` action has its own semantics and is not covered by this contract.
@@ -854,7 +876,8 @@ See [Retry and idempotency](../working-with/orders.md#create-payment) on the can
 | Network timeout on order create | No response | Retry PUT (idempotent) |
 | Network timeout on payment | No response | Retry with same transactionId |
 | Order rejected (400) | Error response | Fix payload, retry |
-| Item out of stock | 409 Conflict | Cancel order, notify customer |
+| Item out of stock | Not refused: read the product's `stockLevels` | Cancel order, notify customer |
+| Cancel action refused (400) | `details` says why | Read `status`, then `cancelRemainder` or `cancelItems` |
 | Payment failed | Payment provider error | Retry or request new payment |
 
 ### Retry Strategy
@@ -897,21 +920,25 @@ PUT /v1/sync-webhooks/com.acme.sync-id=order-created-webhook
     "url": "api/v1/trade-orders~where(status=New)~with(items,customer,deliveryAddresses)~take(50)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-system.example.com/webhooks/orders/new",
-    "auth": {
-      "clientCredentials": {
-        "tokenUrl": "https://your-system.example.com/oauth/token",
-        "client_id": "YOUR_CLIENT_ID",
-        "client_secret": "YOUR_CLIENT_SECRET",
-        "scope": "orders.write"
+    "http": {
+      "method": "POST",
+      "url": "https://your-system.example.com/webhooks/orders/new",
+      "auth": {
+        "clientCredentials": {
+          "tokenUrl": "https://your-system.example.com/oauth/token",
+          "client_id": "YOUR_CLIENT_ID",
+          "client_secret": "YOUR_CLIENT_SECRET",
+          "scope": "orders.write"
+        }
       }
     }
   },
-  "authorizedScopes": ["read:orders"],
+  "oauth2Client": {"identifiers": {"clientID": "order-created-webhook"}},
   "verboseLogging": false
 }
 ```
+
+`out` is written as `{"http": {…}}` and the webhook runs as its `oauth2Client`, as in [Status Webhook (Push Model)](#status-webhook-push-model). This selection carries no marker, so every run sends the first 50 `New` orders again, open till carts among them: add a `then.set` marker and its filter as the status webhook does, or select by time ([Pulling Changes Without Losing Any](../../guide/pulling-changes.md)).
 
 ### Shipment Completed → Update External System
 
@@ -958,23 +985,27 @@ PUT /v1/sync-webhooks/com.acme.sync-id=shipment-completed-webhook
     "identifiers": {"key": "<mapped-type-db-key>"}
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-webshop.example.com/webhooks/shipments/completed",
-    "auth": {
-      "authorizationHeader": "Bearer WEBHOOK_SECRET"
+    "http": {
+      "method": "POST",
+      "url": "https://your-webshop.example.com/webhooks/shipments/completed",
+      "auth": {
+        "authorizationHeader": "Bearer WEBHOOK_SECRET"
+      }
     }
   },
   "then": {
     "set": {
       "identifiers": {
-        "com.acme.shipped-notified": "true"
+        "com.acme.shipped-notified": "'true'"
       }
     }
   },
-  "authorizedScopes": ["read:shipments", "write:shipments"],
+  "oauth2Client": {"identifiers": {"clientID": "shipment-completed-webhook"}},
   "verboseLogging": false
 }
 ```
+
+The selection takes every shipment order that does not carry the marker, whatever its status: the receiver reads `status` in the body. After the `2xx` the shipment order carries `com.acme.shipped-notified` and the next run leaves it out.
 
 ### Webhook Security Best Practices
 
@@ -1044,7 +1075,7 @@ For high-traffic events (flash sales, Black Friday):
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain scopes: `read:orders`, `write:orders`, `read:payments`, `write:payments`
+- [ ] **OAuth scopes** — Obtain scopes: `orders.sales:read`, `orders.sales:write`, `orders.payments:read`, `orders.payments:write`, and `deliveries:write` when you book receipts. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Idempotency** — Verify retry logic works correctly
 - [ ] **Error handling** — Implement retry and dead letter logic
@@ -1120,8 +1151,7 @@ PATCH /v1/trade-orders/com.acme.order-id=COMPLETE-ORDER-001/actions
     "postalCode": "11456",
     "cityName": "Stockholm",
     "regionName": "Stockholm",
-    "countryCode": "SE",
-    "attention": "John Doe"
+    "countryCode": "SE"
   }
 }
 ```
@@ -1155,7 +1185,13 @@ PUT /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001
   ]
 }
 
-# Step 2: Record payment
+# Step 2: Approve order
+PATCH /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001/actions
+{
+  "tryApprove": true
+}
+
+# Step 3: Record payment (ITEM-001 at 299.00 including VAT; an amount beyond what is owed is a 400)
 PATCH /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001/actions
 {
   "createPayment": {
@@ -1166,13 +1202,9 @@ PATCH /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001/actions
     "amount": 299.00
   }
 }
-
-# Step 3: Approve order
-PATCH /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001/actions
-{
-  "tryApprove": true
-}
 ```
+
+After step 3 the order reads `status` `["Committed"]`, one payment in `payments` and `balanceAmount` `"0"`.
 
 ### Complete Fulfillment Flow
 
@@ -1276,5 +1308,8 @@ A bare `reversePayment` after a cancellation that already credited the units is 
 - [Working with Products](../working-with/products.md) — Product setup for orders
 - [Working with Prices](../working-with/prices.md) — Pricing configuration
 - [Working with Stock](../working-with/stock.md) — Inventory management
+- [Working with VAT](../working-with/vat.md) — VAT classes, areas and the rate an approval needs
+- [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md) — Retries on every kind of write
+- [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) — A feed of changed orders, by request or as a sync webhook
 - [Sync Webhooks](../sync-webhooks.md) — Webhook configuration
 - [Pagination](../pagination.md) — Large result set handling

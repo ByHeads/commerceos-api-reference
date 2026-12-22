@@ -97,15 +97,16 @@ Product Node (base type)
 | `status` | string | `Active`, `Inactive`, `Pending` |
 | `gtin` | string[] | Barcode numbers (EAN, UPC) |
 | `plu` | string[] | Price look-up codes |
-| `instanceType` | string | Variant type (MobileDevice, Apparel) |
-| `instanceProperties` | object | Variant attributes (e.g., `Apparel::size`, `Apparel::color`) |
+| `instanceType` | string | The first of the product's instance types (e.g., `MobileDevice`); a product sent without one reads `PhysicalObject` |
+| `instanceProperties` | object | The properties of the product's instance type, written by qualified name (e.g., `MobileDevice::storage`, `MobileDevice::color`) |
+| `attributes` | object | The product's values for the properties defined on products, by qualified name (e.g., `Product::xSize`, `Product::xColour`); `~with(attributes)` |
 | `vatClass` | reference | The product's VAT class, own or inherited; not in the default read (`~with(vatClass)`) |
 | `vatRates` | array (read-only) | Treatment and rate per VAT area, `~with(vatRates)` |
 | `parentGroup` | reference | Parent product group |
 | `promotionTitle` | localized | Customer-facing title |
 | `promotionDescription` | localized | Marketing description |
 | `receiptText` | localized | Receipt line text |
-| `keywords` | string | Search keywords |
+| `keywords` | string | Search keywords. Read back as the distinct words in alphabetical order |
 
 ### Product Status Lifecycle
 
@@ -263,7 +264,7 @@ POST /v1/vat-areas
 
 Pack areas: `vat-area-se`, `vat-area-no`, `vat-area-dk`, `vat-area-fi`, `vat-area-ax`. Install one per country you sell in. You never write VAT rules for a pack area yourself.
 
-A **VAT class** is a country-neutral classification of products (Food, Books, Standard rate); the rules in each area say how a class is taxed there. Products reference a class by its seed ID, so the sync only needs a mapping from your PIM's tax classes:
+A **VAT class** is a country-neutral classification of products (Food, Books, Standard rate); the rules in each area say how a class is taxed there. Products reference a class by its `com.heads.cid` identifier, so the sync only needs a mapping from your PIM's tax classes:
 
 | PIM tax class | CommerceOS VAT class (`com.heads.cid`) |
 |---------------|-------------------------------------------|
@@ -371,6 +372,8 @@ POST /v1/product-categories/com.acme.cat-id=APPAREL/childCategories
 ```
 
 > **Note:** Product categories use `childCategories` for hierarchy, not a `parent` field. Create categories first, then establish parent-child relationships.
+>
+> Each link above answers `201` the first time. The same single-object `POST` sent again answers `409` `This resource, or a resource with these identifiers, already exists.`; a sync that runs again sends the child in an array body (`POST …/childCategories` with `[{"identifiers": {…}}]`), which answers `200` whether the link was there or not.
 
 ### Step 4: Create Product Groups (for VAT Inheritance)
 
@@ -392,6 +395,8 @@ POST /v1/product-groups
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}
 }
 ```
+
+Both answer `201`. A group that exists answers `409` to the same `POST`; the `PUT /v1/product-groups/com.acme.group-id=…` form under [Setting VAT via Product Group](#setting-vat-via-product-group) creates or updates and is the one to use in a step that runs on every deploy.
 
 ### Step 5: Create Labels (Tags)
 
@@ -503,6 +508,19 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00002
 
 ### Step 3: Product Variants (Family + Products)
 
+A variant is a product in a product family. The family names the dimensions its variants differ in, and a dimension is a property of products that takes its values from a list. Define each dimension once, before the first family that uses it:
+
+```bash
+# The dimensions: properties of products with a list of values
+PUT /v1/elements/properties/Product::xSize
+{"objectType": "UserDefinedEnum", "values": ["S", "M", "L"], "title": {"en-US": "Size"}}
+
+PUT /v1/elements/properties/Product::xColour
+{"objectType": "UserDefinedEnum", "values": ["Black", "White"], "title": {"en-US": "Colour"}}
+```
+
+Both answer `200`. The id is `Product::x<Name>`. A property that exists refuses a `PUT` that carries `values` with `400` `The values of a property's list are written on its type, /v1/elements/types/<name>Enum.`, so keep this out of the part of the sync that repeats; see [Working with Products → Defining a property](../working-with/products.md#defining-a-property).
+
 ```bash
 # Create product family
 PUT /v1/product-families/com.acme.family-id=TSHIRT-PREMIUM
@@ -510,7 +528,9 @@ PUT /v1/product-families/com.acme.family-id=TSHIRT-PREMIUM
   "identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"},
   "name": "Premium T-Shirt",
   "promotionTitle": {"en-US": "Premium Cotton T-Shirt"},
-  "promotionDescription": {"en-US": "Soft, breathable cotton tee available in multiple sizes and colors."}
+  "promotionDescription": {"en-US": "Soft, breathable cotton tee available in multiple sizes and colors."},
+  "variantDimensions": "Product::xSize, Product::xColour",
+  "variantValues": {"Product::xSize": ["S", "M", "L"], "Product::xColour": ["Black", "White"]}
 }
 
 # Create variant products
@@ -523,10 +543,9 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-S-BLK
   "name": "Premium T-Shirt - Small - Black",
   "status": "Active",
   "gtin": ["7312345678001"],
-  "instanceType": "Apparel",
-  "instanceProperties": {
-    "Apparel::size": "S",
-    "Apparel::color": "Black"
+  "attributes": {
+    "Product::xSize": "S",
+    "Product::xColour": "Black"
   },
   "parentGroup": {"identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"}},
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
@@ -541,10 +560,9 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-M-BLK
   "name": "Premium T-Shirt - Medium - Black",
   "status": "Active",
   "gtin": ["7312345678002"],
-  "instanceType": "Apparel",
-  "instanceProperties": {
-    "Apparel::size": "M",
-    "Apparel::color": "Black"
+  "attributes": {
+    "Product::xSize": "M",
+    "Product::xColour": "Black"
   },
   "parentGroup": {"identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"}},
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
@@ -559,41 +577,45 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-L-WHT
   "name": "Premium T-Shirt - Large - White",
   "status": "Active",
   "gtin": ["7312345678003"],
-  "instanceType": "Apparel",
-  "instanceProperties": {
-    "Apparel::size": "L",
-    "Apparel::color": "White"
+  "attributes": {
+    "Product::xSize": "L",
+    "Product::xColour": "White"
   },
   "parentGroup": {"identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"}},
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
-> **Note:** `instanceProperties` keys must be resolved property names (e.g., `Apparel::size`). Unknown property names are rejected.
+Each `PUT` answers `200` with the product, its `parentGroup` the family and its `attributes` as sent, and `GET /v1/product-families/com.acme.family-id=TSHIRT-PREMIUM/variants` lists the three.
 
-**Sizes, colours and attributes the PIM owns.** A PIM does not have to register its value lists in CommerceOS before it syncs. Two members take a value key the list does not have yet and add it to the list as a new value:
+> **Note:** A key of `attributes` must name a property defined on products: `400` `Attribute 'Product::xCut' not found.` otherwise. `instanceProperties` is a different member: it holds the properties of the product's instance type (`MobileDevice::storage`), and a name no such property has answers `400` `Property '<name>' not found.`; an `instanceType` that names no type answers `400` `Type '<name>' not found.`
+>
+> This template creates each variant itself, because the PIM owns the SKUs. A family can also make its variants from its dimensions and values, named and numbered; [From a Family to Its Variants](../../guide/examples/product-variants.md) walks through that from the properties to the GTINs.
 
-- `variantValues` on the family (and on a group, for the families under it): which values the variants take in each dimension whose property takes its values from a list, as arrays of value keys — `{"Apparel::size": ["S", "M", "L"], "Apparel::color": ["Black", "White"]}`. Read, the lists in effect (its own, else the nearest group's); `null` or `[]` clears the family's own list for a dimension. A free-text dimension is refused: `400` `Property '<name>' does not take its values from a list.`
-- `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::season": "SS26", "Product::material": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; `Value for <what> must be a numeric string or a number.` for a non-numeric string in a number attribute.
+**Sizes, colours and attributes the PIM owns.** The properties are defined once; their values are not. Two members take a value key the list does not have yet and add it to the list as a new value:
+
+- `variantValues` on the family (and on a group, for the families under it): which values the variants take in each dimension whose property takes its values from a list, as arrays of value keys — `{"Product::xSize": ["S", "M", "L", "XL"], "Product::xColour": ["Black", "White"]}`. Read, the lists in effect (its own, else the nearest group's); `null` or `[]` clears the family's own list for a dimension. A free-text dimension is refused: `400` `Property '<name>' does not take its values from a list.`
+- `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; `Value for <what> must be a numeric string or a number.` for a non-numeric string in a number attribute.
 
 ```bash
-# The family's value lists, from the PIM's own vocabulary
+# The family's value lists, from the PIM's own vocabulary: XL is added to the size list
 PATCH /v1/product-families/com.acme.family-id=TSHIRT-PREMIUM
-{"variantValues": {"Apparel::size": ["S", "M", "L"], "Apparel::color": ["Black", "White"]}}
+{"variantValues": {"Product::xSize": ["S", "M", "L", "XL"], "Product::xColour": ["Black", "White"]}}
 
 # The product's attributes, in the same sync pass as its other fields
+# (Product::xSeason is a list property, Product::xMaterial a free-text one, both defined as the dimensions were)
 PATCH /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-S-BLK
-{"attributes": {"Product::season": "SS26", "Product::material": "cotton"}}
+{"attributes": {"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}}
 ```
 
 Neither is in a product's default body; read them with `~with(variantValues)` and `~with(attributes)`. See [Working with Products → Tenant-Defined Attributes](../working-with/products.md#tenant-defined-attributes).
 
 ### Step 4: Assign Products to Categories
 
-Category assignments accept an optional `weight`, but it is currently not persisted/used for ordering.
+Category assignments accept an optional `weight`; it is not stored and plays no part in ordering.
 
 ```bash
-# Assign phone to categories (weight is optional and currently ignored)
+# Assign phone to categories (weight is optional and not stored)
 POST /v1/products/com.acme.pim-id=PIM-PROD-00002/categories
 {
   "category": {"identifiers": {"com.acme.cat-id": "PHONES"}},
@@ -620,7 +642,7 @@ POST /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-L-WHT/categories
 }
 ```
 
-> **Note:** The `weight` field is optional and currently not persisted/used for ordering. You can still include it for forward compatibility.
+> **Note:** Each assignment answers `201` with the assignment and its `category`; `weight` is not in the answer and is not stored. The same assignment sent again answers `201` too and leaves the product in the category once.
 
 ### Step 5: Apply Labels
 
@@ -631,6 +653,8 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00002/labels
   "identifiers": {"com.acme.label-id": "new-arrival"}
 }
 ```
+
+`201` the first time. A label the product already has answers `409` to this `POST`; `PATCH …/labels` with `[{"identifiers": {"com.acme.label-id": "new-arrival"}}]` answers `200` either way.
 
 ### Bulk Loading with NDJSON
 
@@ -713,16 +737,28 @@ PUT /v1/sync-webhooks/com.acme.sync-id=pim-product-pull
   "description": "Pull product changes from PIM every 15 minutes",
   "when": "api/v1/now/+=0:15:0",
   "repeat": true,
+  "maxAttempts": 3,
   "in": {
     "url": "https://your-pim.example.com/api/products/changes"
   },
   "out": {
-    "method": "PUT",
-    "url": "api/v1/products"
+    "http": {
+      "method": "PUT",
+      "url": "api/v1/products",
+      "wrapBody": "array"
+    }
   },
-  "authorizedScopes": ["write:products"]
+  "oauth2Client": {"identifiers": {"clientID": "pim-product-pull"}}
 }
 ```
+
+The answer is `200` with the webhook, its `out` read back as `{"@type": "webhook output", "http": {…}}`. Three things make it run:
+
+- **`out` is written as `{"http": {…}}`.** Written flat (`"out": {"method": …, "url": …}`), the answer is `200` and `out` reads back empty.
+- **`wrapBody: "array"`.** The PIM answers a JSON array of products, and the webhook sends each element to `out` on its own. `PUT /v1/products` takes an array, so an element sent bare is refused and the run fails with `Internal request to api/v1/products with item 1 failed with status 400`, kept in the webhook's `error`. See [Request Body Wrapping](../sync-webhooks.md#request-body-wrapping).
+- **`oauth2Client`** names the client the webhook writes as, here one holding `products:write`. What the webhook may do is set by that client's scopes; see [Security & Logging](../sync-webhooks.md#security--logging).
+
+`PATCH` the webhook with `{"runOnce": true}` to try it without waiting for the schedule, then read `error` and `lastSuccess`.
 
 ---
 
@@ -813,6 +849,8 @@ POST /v1/prices
 > **Note:** When `sellers` is empty, the price applies to all sellers. When `buyers` is empty, the price applies to all buyers. The `from`/`to` fields define the validity window (use far-future dates for "always valid" prices).
 
 ### Store-Specific Pricing
+
+The stores named as sellers exist before the prices are written; `PUT /v1/stores/com.acme.store-id=STORE-STOCKHOLM` with `identifiers` and a `name` creates one.
 
 ```bash
 # Price for Stockholm store
@@ -948,6 +986,8 @@ Assortment contexts allow different organizations to have their own article numb
 
 ### Create Product with Assortment Contexts
 
+The three companies and the supplier exist before this request (`PUT /v1/companies/com.acme.company-id=COMPANY-STOCKHOLM` with `identifiers` and a `name` creates one). An owner that is not there is created as an agent without a name.
+
 ```bash
 PUT /v1/products/com.acme.pim-id=SHARED-PRODUCT
 {
@@ -994,6 +1034,8 @@ GET /v1/products/com.acme.pim-id=SHARED-PRODUCT/assortmentContexts
 # Get specific owner's context
 GET /v1/products/com.acme.pim-id=SHARED-PRODUCT/assortmentContexts/com.acme.company-id=COMPANY-STOCKHOLM
 ```
+
+A context reads `owner` and `articleNumber` by default. `primarySupplier` and `discontinued` are stored and come with `~with(primarySupplier,discontinued)` on the context.
 
 ### Update Assortment Context
 
@@ -1060,7 +1102,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 }
 ```
 
-> **Note:** Fields like `altText` and `sortOrder` are not persisted. Image order is determined by insertion order. Sending `data` again replaces the content; it is never returned.
+> **Note:** Fields like `altText` and `sortOrder` are not persisted. The list does not read back in the order the images were added: the position of an image is the `rank` of its relation in the product's `imageRelations`, see [Images: Rank and Sales Channels](../working-with/products.md#images-rank-and-sales-channels). Sending `data` again replaces the content; it is never returned. A single-object `POST` of an image the product already has answers `409`.
 
 ### Datasheets and Other Documents
 
@@ -1092,7 +1134,7 @@ GET /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 | **URL stability** | Use CDN URLs that won't change |
 | **Format** | JPEG for photos, PNG for graphics |
 | **Size** | Optimize for web (< 500KB); inline content is capped at 20 MiB per image, and a hosted environment may cap the request body at the proxy — keep each image well under, or send fewer per request |
-| **Ordering** | Add images in desired display order |
+| **Ordering** | Write a `rank` for each image in `imageRelations`; the order of the adds is not kept |
 
 ### Replacing Images
 
@@ -1183,19 +1225,27 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 
 | Error | Cause | Resolution |
 |-------|-------|------------|
-| `InvalidIdentifier` | Non-namespaced identifier | Use `com.acme.pim-id` format |
-| `ProductNotFound` | Referenced product doesn't exist | Create product first |
+| `400` `failed coercion`, `The key 'pim-id' is not a valid namespaced key` | An identifier key that is not three dot-separated segments | Use `com.acme.pim-id` format |
+| `400` `failed coercion`, `The input value was not a valid 'Active'` (and `'Inactive'`, `'Pending'`) | A `status` that is none of the three | Map the PIM's states to `Active`, `Inactive`, `Pending` |
+| `400` `Type '<name>' not found.` / `Property '<name>' not found.` / `Attribute '<name>' not found.` | `instanceType`, a key of `instanceProperties` or a key of `attributes` names nothing | Define the property first, or correct the name |
+| `400` `Value for property 'MobileDevice::storage' must be a numeric string or a number.` | Text in a number property | Send `"256"`, not `"256GB"` |
 | `400 No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` | The product has no VAT class, own or inherited | Set `vatClass` on the product or its group |
-| `CurrencyNotFound` | Currency doesn't exist | Create currency first |
-| `DuplicateGtin` | GTIN already used | Check for existing product |
+| `404` `The requested resource was not found.` | A `PATCH` at an identifier no product has | Create with `PUT` |
+| `409` `This resource, or a resource with these identifiers, already exists.` | A single-object `POST` whose identifiers an object already carries | The first send arrived. Write it again with `PUT` or an array body |
+
+**Three things answer `200` and are not errors, so look for them after a load:**
+
+- **A reference to an identifier nothing holds creates the object it names.** A product whose `parentGroup` names a group that was never loaded gets a group called `Unnamed product group node`; an assortment context whose `owner` names a company that is not there gets an agent with that identifier and no name; a price in a `currencyCode` that does not exist creates the currency. Load in the order of this guide, or search for the unnamed objects afterwards. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
+- **A GTIN that another product already has is accepted.** Both products then carry it. Check with `GET /v1/products~where(gtin=…)` before the write if the PIM does not guarantee uniqueness.
+- **A `GET` at an identifier nothing holds answers `200` with `null`**, not `404`.
 
 ### Retry Strategy
 
 | Error Type | Retry? | Strategy |
 |------------|--------|----------|
 | 400 Bad Request | No | Fix payload |
-| 404 Not Found | No | Create dependencies first |
-| 409 Conflict | Conditional | Use PUT for upsert |
+| 404 Not Found | No | A `PATCH` at an address nothing holds: create with `PUT` |
+| 409 Conflict | No | The object is there: use `PUT`, or an array body, to write it again |
 | 429 Rate Limited | Yes | Exponential backoff |
 | 5xx Server Error | Yes | Retry with backoff |
 
@@ -1213,17 +1263,38 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00001
 }
 ```
 
+A `PUT` at the product's address changes the members it sends and keeps the others: a body without `gtin` or `vatClass` leaves both as they were. [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md) covers the forms that can be repeated and the ones that cannot.
+
 ### Error Response Handling
+
+A refusal names its kind in `@type`. A value that does not fit is a `failed coercion`, `400`, with one entry per value in `failedCoercions`:
 
 ```json
 {
-  "error": "ValidationError",
-  "code": "InvalidIdentifier",
-  "message": "Identifier key 'pim-id' is not namespaced",
-  "path": "identifiers.pim-id",
-  "details": {
-    "suggestion": "Use 'com.yourdomain.pim-id' format"
-  }
+  "@type": "failed coercion",
+  "error": "Invalid data format. A value could not be coerced to the expected target type.",
+  "targetType": "product",
+  "failedCoercions": [
+    {
+      "success": false,
+      "path": "/identifiers/^pim-id",
+      "targetType": "namespaced key",
+      "inputValue": "pim-id",
+      "message": "The key 'pim-id' is not a valid namespaced key",
+      "inputType": "string"
+    }
+  ],
+  "suggestion": "Check 'failedCoercions' above. Somewhere in your input data one or more values could not be converted to their expected target types."
+}
+```
+
+A rule of the catalogue that the request breaks is a `bad request`, `400`, with the reason in `details`:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Attribute 'Product::xCut' not found."
 }
 ```
 
@@ -1311,7 +1382,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 - [ ] **Identifier namespace** — Confirm reverse-domain namespace (e.g., `com.acme.pim-id`), and that every key is **exactly three** dot-separated segments — a malformed key is refused with `400 failed coercion`; nothing is stored, so a retry creates no duplicate ([why](../overview.md#a-malformed-identifier-key-is-refused))
 - [ ] **Field mapping** — Document PIM → CommerceOS field mapping
-- [ ] **VAT mapping** — Map PIM tax classes to CommerceOS VAT classes (seed IDs)
+- [ ] **VAT mapping** — Map PIM tax classes to CommerceOS VAT classes (`com.heads.cid` values)
 - [ ] **Category mapping** — Map PIM categories to CommerceOS categories
 - [ ] **Price basis** — Decide per price list whether amounts are gross (`includesTax: true`) or net
 
@@ -1325,7 +1396,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain scopes: `read:products`, `write:products`, `read:prices`, `write:prices`
+- [ ] **OAuth scopes** — Obtain scopes: `products:read`, `products:write`, `prices:read`, `prices:write`, and `media:write` for images and files; `GET /v1/scopes` lists what a key holds
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Batch sizing** — Determine optimal batch size (100-500 products)
 - [ ] **Error handling** — Implement retry logic and dead letter queue
@@ -1366,11 +1437,11 @@ Content-Type: application/json
   "plu": ["9999"],
   "instanceType": "MobileDevice",
   "instanceProperties": {
-    "MobileDevice::storage": "256GB",
+    "MobileDevice::storage": "256",
     "MobileDevice::color": "Black"
   },
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
-  "parentGroup": {"identifiers": {"com.acme.group-id": "ELECTRONICS"}},
+  "parentGroup": {"identifiers": {"com.acme.group-id": "STANDARD-VAT-PRODUCTS"}},
   "promotionTitle": {
     "en-US": "Amazing Product",
     "sv-SE": "Fantastisk produkt"
@@ -1395,12 +1466,14 @@ Content-Type: application/json
   "notesForPicking": "Handle with care - fragile electronics",
   "assortmentContexts": [
     {
-      "owner": {"identifiers": {"com.acme.company-id": "MAIN-COMPANY"}},
-      "articleNumber": "ART-MAIN-999"
+      "owner": {"identifiers": {"com.acme.company-id": "COMPANY-STOCKHOLM"}},
+      "articleNumber": "ART-STH-999"
     }
   ]
 }
 ```
+
+`200`. `MobileDevice::storage` is a number property (`"256GB"` answers `400` `Value for property 'MobileDevice::storage' must be a numeric string or a number.`), and `instanceProperties` reads back with plain keys: `{"color": "Black", "storage": 256, …}`. The group and the company are the ones of [Phase 1](#step-4-create-product-groups-for-vat-inheritance) and [Phase 5](#create-product-with-assortment-contexts). Without `"assortmentOwners": []` the product is also in the assortment of the owner of the key's node, as described there.
 
 ### Complete Price with All Options
 
@@ -1428,7 +1501,7 @@ Content-Type: application/json
 
 ### Complete Category Hierarchy
 
-Create categories first, then establish parent-child relationships via `childCategories`.
+Create categories first, then establish parent-child relationships via `childCategories`. The links are written with array bodies here, so the whole block can be sent again: a single-object `POST` of a link that is there answers `409`.
 
 ```bash
 # Create all categories
@@ -1455,23 +1528,15 @@ PUT /v1/product-categories/com.acme.cat-id=ACCESSORIES
 
 # Link Level 1 to ROOT
 POST /v1/product-categories/com.acme.cat-id=ROOT/childCategories
-{"identifiers":{"com.acme.cat-id":"ELECTRONICS"}}
-
-POST /v1/product-categories/com.acme.cat-id=ROOT/childCategories
-{"identifiers":{"com.acme.cat-id":"APPAREL"}}
-
-POST /v1/product-categories/com.acme.cat-id=ROOT/childCategories
-{"identifiers":{"com.acme.cat-id":"HOME"}}
+[{"identifiers":{"com.acme.cat-id":"ELECTRONICS"}},
+ {"identifiers":{"com.acme.cat-id":"APPAREL"}},
+ {"identifiers":{"com.acme.cat-id":"HOME"}}]
 
 # Link Level 2 to ELECTRONICS
 POST /v1/product-categories/com.acme.cat-id=ELECTRONICS/childCategories
-{"identifiers":{"com.acme.cat-id":"PHONES"}}
-
-POST /v1/product-categories/com.acme.cat-id=ELECTRONICS/childCategories
-{"identifiers":{"com.acme.cat-id":"TABLETS"}}
-
-POST /v1/product-categories/com.acme.cat-id=ELECTRONICS/childCategories
-{"identifiers":{"com.acme.cat-id":"ACCESSORIES"}}
+[{"identifiers":{"com.acme.cat-id":"PHONES"}},
+ {"identifiers":{"com.acme.cat-id":"TABLETS"}},
+ {"identifiers":{"com.acme.cat-id":"ACCESSORIES"}}]
 ```
 
 ### Verification Queries
@@ -1503,6 +1568,8 @@ GET /v1/prices~with(products,sellers,currency)~take(100)
 - [Working with Products](../working-with/products.md) — Detailed product field reference
 - [Working with Prices](../working-with/prices.md) — Pricing patterns and validation
 - [Working with VAT](../working-with/vat.md) — VAT classes, areas, rules and prices that include VAT
+- [From a Family to Its Variants](../../guide/examples/product-variants.md) — dimensions, value codes, variants a family makes, GTINs
+- [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md) — which writes can be repeated, and what a reference creates
 - [Sync Webhooks](../sync-webhooks.md) — Automated sync configuration
 - [Mapped Types](../mapped-types.md) — Data transformation
 - [Pagination](../pagination.md) — Large dataset handling

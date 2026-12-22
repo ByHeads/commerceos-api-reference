@@ -287,6 +287,8 @@ Content-Type: application/json
 }
 ```
 
+The answer is `200` with the person, on the first write and on every repeat. `languages` reads back sorted (`["en", "sv"]`). A `PUT` at the identifier writes the members it names and keeps the others, so a later `PUT` that leaves out `addresses.delivery` or `nationality` does not clear them. See [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md).
+
 ### Step 2: Create/Update Companies (B2B Accounts)
 
 ```bash
@@ -357,7 +359,7 @@ PUT /v1/companies/com.acme.crm-id=CRM-ACCT-CHILD
 
 ### Step 4: Establish Trade Relationships
 
-Trade relationships define business connections between your company and customers:
+Trade relationships define business connections between your company and customers. The examples assume that your own company exists and carries the identifier `com.acme.company-id=OUR-COMPANY`:
 
 ```bash
 # Create trade relationship for B2B customer
@@ -374,10 +376,13 @@ Content-Type: application/json
   },
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
-  "customerId": "CUST-5678",
-  "intervalStart": "2024-01-01T00:00:00Z"
+  "customerId": "CUST-5678"
 }
 ```
+
+The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`.
+
+> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier, no type and no name. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
 
 > **Name the agent that actually owns the relationship.** `POST /v1/trade-relationships` uses exactly the two agents in the payload — it does not resolve either of them to a parent. In a chain or franchise setup where individual stores trade on the parent company's account, `supplierAgent` must be that parent; a relationship created against a store is not the one a trade order will find, and you end up maintaining a record nobody trades on. See [Resource Patterns → Relationships created implicitly by a trade order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
 
@@ -396,7 +401,7 @@ PUT /v1/customer-groups/com.acme.group-id=VIP-CUSTOMERS
 
 # Assign group via trade relationship
 # The trade relationship's "groups" member links customers to groups
-PATCH /v1/trade-relationships/com.acme.rel-id=REL-CUST-00001234
+PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678
 {
   "groups": [
     {"identifiers": {"com.acme.group-id": "VIP-CUSTOMERS"}}
@@ -406,15 +411,17 @@ PATCH /v1/trade-relationships/com.acme.rel-id=REL-CUST-00001234
 # Or add a group when creating the trade relationship
 POST /v1/trade-relationships
 {
-  "identifiers": {"com.acme.rel-id": "REL-ACCT-00005678"},
+  "identifiers": {"com.acme.rel-id": "REL-CUST-00001234"},
   "supplierAgent": {"identifiers": {"com.acme.company-id": "OUR-COMPANY"}},
-  "customerAgent": {"identifiers": {"com.acme.crm-id": "CRM-ACCT-00005678"}},
+  "customerAgent": {"identifiers": {"com.acme.crm-id": "CRM-CUST-00001234"}},
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "groups": [
-    {"identifiers": {"com.acme.group-id": "WHOLESALE-CUSTOMERS"}}
+    {"identifiers": {"com.acme.group-id": "VIP-CUSTOMERS"}}
   ]
 }
 ```
+
+The `PUT` and the `PATCH` answer `200`, the `POST` `201`, each with `groups` holding the group and its `name`. A `PATCH` of a relationship that does not exist answers `404`. Create the group before a relationship names it: a group identifier that nothing holds creates a customer group with that identifier, no name and no owner.
 
 > **Note**: The `/people/{id}/customerGroups` and `/companies/{id}/customerGroups` endpoints manage group *ownership*, not group *membership*. To add a customer to a group for pricing purposes, use the trade relationship's `groups` member as shown above.
 
@@ -440,9 +447,11 @@ POST /v1/people/com.acme.crm-id=CRM-CUST-00001234/labels
 }
 ```
 
+The `PUT` answers `200` and the `POST` `201`. The same `POST` again answers `409` `This resource, or a resource with these identifiers, already exists.`: the customer already carries the label.
+
 ### Bulk Loading Pattern
 
-For large customer bases, use NDJSON streaming:
+For large customer bases, use NDJSON streaming. The answer is `200` with the list of people written, and the same body sent again answers the same:
 
 ```bash
 PUT /v1/people
@@ -505,21 +514,30 @@ PUT /v1/sync-webhooks/com.acme.sync-id=customer-transactions
     "url": "api/v1/receipts~orderBy(timestamp:desc)~take(100)~with(buyer)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-crm.example.com/api/receipts",
-    "auth": {
-      "clientCredentials": {
-        "tokenUrl": "https://your-crm.example.com/oauth/token",
-        "client_id": "YOUR_CLIENT_ID",
-        "client_secret": "YOUR_CLIENT_SECRET",
-        "scope": "receipts.write"
+    "http": {
+      "method": "POST",
+      "url": "https://your-crm.example.com/api/receipts",
+      "auth": {
+        "clientCredentials": {
+          "tokenUrl": "https://your-crm.example.com/oauth/token",
+          "client_id": "YOUR_CLIENT_ID",
+          "client_secret": "YOUR_CLIENT_SECRET",
+          "scope": "receipts.write"
+        }
       }
     }
   },
-  "authorizedScopes": ["read:receipts"],
+  "oauth2Client": {"identifiers": {"clientID": "crm-receipt-feed"}},
   "verboseLogging": false
 }
 ```
+
+Each receipt is sent as its own `POST`, with its `buyer` in the body. Two things decide whether the webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
+
+- **`out` is written as `{"http": {…}}`.** A request written flat, `"out": {"method": …, "url": …}`, is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target.
+- **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write: `retail:read` for this selection. Without one the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`. `authorizedScopes` is not kept. [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) creates a client.
+
+This selection carries no marker, so every run sends the latest 100 receipts again. Keep the receiver idempotent on `identifiers.receiptID`, or select by time as [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) does.
 
 ### Sync Frequency Recommendations
 
@@ -552,18 +570,21 @@ POST /v1/agents/@find
   "phone": "+46701234567"
 }
 
-# Find by name (phonetic/fuzzy)
-POST /v1/agents/@find
-{
-  "name": "John Doe"
-}
-
 # Find by national ID
 POST /v1/agents/@find
 {
-  "nationalId": "19900101-1234"
+  "nationalId": "19850615-1234"
+}
+
+# Narrow an email match by a name
+POST /v1/agents/@find
+{
+  "email": "john.doe@example.com",
+  "givenName": "John"
 }
 ```
+
+The answer is `200` with an object: `modifiedTag` and `results`, the list of agents found, which is empty when there is no match. `POST /v1/agents/@find/results` answers the list alone. A name only narrows what `email`, `phone` or `nationalId` found: `{"name": "John Doe"}` alone answers no results, so a dedup rule cannot rest on the name. See [Resource Patterns → Finders](../resource-patterns.md#finders).
 
 ### Dedup Decision Flow
 
@@ -651,7 +672,7 @@ function resolveConflict(crmRecord, commerceOsRecord) {
 When a customer asks what is held about them, one request answers it. Write `true` to the person's `gdprExportData`:
 
 ```bash
-PATCH /v1/people/com.acme.crm-id=CRM-CONT-00001234/gdprExportData
+PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234/gdprExportData
 true
 ```
 
@@ -661,7 +682,7 @@ The answer is `200` with one object: `name`, `nationalIds`, `nationalities`, `em
 - A `GET` of the member, and `~just(gdprExportData)`, read `null`: the export is answered to the write only.
 - A person erased with `gdprForgotten` answers `409` `A forgotten person has no data to export.` Run the export before the erasure when a request asks for both.
 
-See [GDPR Considerations](../working-with/customers.md#gdpr-considerations) for the whole answer and the refusals.
+See [GDPR Considerations](../working-with/customers.md#gdpr-considerations) for the whole answer and the refusals, and [Answering a GDPR Access Request](../../guide/gdpr-access-request.md) for the request from finding the customer to the export.
 
 ### GDPR Erasure Flow
 
@@ -697,14 +718,15 @@ PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234
 - It cannot be undone: `{"gdprForgotten": false}` answers `200` and the flag stays `true`
 - It is refused silently while the person takes part in a trade order that is not only `New` or only `Unreserved` — read the flag back, a `200` alone is not confirmation
 - `DELETE /v1/people/{id}` is a `200` with `deletedCount: 0`; erasure is the only removal a person has — see [GDPR Considerations](../working-with/customers.md#gdpr-considerations)
-- Identifiers may be retained for "do not recreate" tracking
+- Every identifier is kept, so the person is still found by `com.acme.crm-id` and a later load does not recreate them. An identifier that holds personal data is kept too: `com.acme.email` still reads `john.doe@example.com` after the erasure. Clear it in the same sync, `PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234` with `{"identifiers": {"com.acme.email": null}}` (`200`)
+- The person's trade relationships, labels and `languages` are kept
 
 ### Consent Fields via Trade Relationship
 
 Track marketing consent through trade relationships:
 
 ```bash
-PATCH /v1/trade-relationships/com.acme.rel-id=REL-CUST-001
+PATCH /v1/trade-relationships/com.acme.rel-id=REL-CUST-00001234
 {
   "acceptedPromotionalMaterial": true,
   "acceptedMembershipTerms": true
@@ -715,7 +737,7 @@ PATCH /v1/trade-relationships/com.acme.rel-id=REL-CUST-001
 
 ```bash
 # Get trade relationship with consent fields
-GET /v1/trade-relationships/com.acme.rel-id=REL-CUST-001~with(acceptedPromotionalMaterial,acceptedMembershipTerms)
+GET /v1/trade-relationships/com.acme.rel-id=REL-CUST-00001234~with(acceptedPromotionalMaterial,acceptedMembershipTerms)
 ```
 
 ### GDPR Sync Pattern
@@ -734,16 +756,20 @@ PUT /v1/sync-webhooks/com.acme.sync-id=gdpr-sync
     "url": "api/v1/people~where(gdprForgotten=true)~take(50)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-crm.example.com/api/gdpr/forgotten",
-    "auth": {
-      "authorizationHeader": "Bearer YOUR_TOKEN"
+    "http": {
+      "method": "POST",
+      "url": "https://your-crm.example.com/api/gdpr/forgotten",
+      "auth": {
+        "authorizationHeader": "Bearer YOUR_TOKEN"
+      }
     }
   },
-  "authorizedScopes": ["read:people"],
+  "oauth2Client": {"identifiers": {"clientID": "crm-gdpr-sync"}},
   "verboseLogging": false
 }
 ```
+
+Each forgotten person is sent as its own `POST`: `identifiers`, `fullName` `"GDPR Forgotten"`, `givenName` and `familyName`. The selection carries no marker, so every run sends the same people again; the receiver matches on `identifiers` and treats a repeat as done. `out` is written as `{"http": {…}}` and the webhook runs as its `oauth2Client`, as in [CommerceOS → CRM: Transaction Events](#commerceos--crm-transaction-events).
 
 ---
 
@@ -777,11 +803,11 @@ PUT /v1/mapped-types/com.acme.mapped-type=crm-customer-export
 }
 ```
 
-> **Note**: Mapped types use `identifiers.mappedTypeName` for naming—there is no top-level `name` field. The response will include `identifiers.key` (the database key), which is needed when referencing this mapped type in webhooks.
+> **Note**: Mapped types use `identifiers.mappedTypeName` for naming—there is no top-level `name` field. The answer is `200` and shows `identifiers.key` (the database key) and `mappedTypeName`; your own identifier is stored and shows in a later `GET`. A webhook may name the mapped type by either.
 
 ### Step 2: Create Webhook Referencing the Mapped Type
 
-First, retrieve the mapped type's database key:
+To reference the mapped type by its database key, retrieve it first:
 
 ```bash
 # Get the mapped type to obtain its database key
@@ -810,36 +836,44 @@ PUT /v1/sync-webhooks/com.acme.sync-id=customer-export
   "repeat": true,
   "maxAttempts": 5,
   "in": {
-    "url": "api/v1/people~with(addresses,contactMethods,labels)~take(100)"
+    "url": "api/v1/people~where(identifiers/com.acme.synced-to-crm=null)~with(addresses,contactMethods,labels)~take(100)"
   },
   "map": {
     "identifiers": {"key": "<mapped-type-db-key>"}
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-crm.example.com/api/customers/sync",
-    "auth": {
-      "clientCredentials": {
-        "tokenUrl": "https://your-crm.example.com/oauth/token",
-        "client_id": "YOUR_CLIENT_ID",
-        "client_secret": "YOUR_CLIENT_SECRET",
-        "scope": "customers.write"
+    "http": {
+      "method": "POST",
+      "url": "https://your-crm.example.com/api/customers/sync",
+      "auth": {
+        "clientCredentials": {
+          "tokenUrl": "https://your-crm.example.com/oauth/token",
+          "client_id": "YOUR_CLIENT_ID",
+          "client_secret": "YOUR_CLIENT_SECRET",
+          "scope": "customers.write"
+        }
       }
     }
   },
   "then": {
     "set": {
       "identifiers": {
-        "com.acme.synced-to-crm": "true"
+        "com.acme.synced-to-crm": "'true'"
       }
     }
   },
-  "authorizedScopes": ["read:people", "write:people"],
+  "oauth2Client": {"identifiers": {"clientID": "crm-customer-export"}},
   "verboseLogging": true
 }
 ```
 
-> **Important**: The `map` field must reference an existing mapped type by its **database key** (from `identifiers.key`), not by a namespaced identifier. Inline `map.body` definitions in webhooks are ignored—always create a separate mapped type first. The mapped type must have `active: true` to be applied.
+Each person is sent as its own `POST` with the mapped body; for the customer as Phase 2 left them, `{"crmId": "CRM-CUST-00001234", "firstName": "John", "lastName": "Doe-Smith", "email": "john.doe@example.com", "phone": "+46709876543", "address": {"street": "New Address 123", "city": "Stockholm", "postalCode": "11144", "country": "SE"}}`. After the `2xx` the person carries the identifier `com.acme.synced-to-crm`, and the next run does not select them again.
+
+> **Important**: The `map` field must reference an existing **active** mapped type. The reference may name it by its database key (`identifiers.key`) or by an identifier of your own (`{"identifiers": {"com.acme.mapped-type": "crm-customer-export"}}`); the webhook reads back with the mapped type in `map`. Inline `map.body` definitions in webhooks are ignored—always create a separate mapped type first.
+>
+> - **A value in `then.set` is a selector.** A fixed text is written in single quotes inside the string, `"'true'"`. Written `"true"`, the run sends the person and then fails with `Error while executing: Type mismatch`.
+> - **The selection leaves out what was sent**, with `identifiers/com.acme.synced-to-crm=null`. A person sent once is not sent again when the CRM-mastered members change: this webhook exports new customers, not every change.
+> - **The client needs a scope that writes people** (`supply-chains:write`) for the `then.set`, and `out` is written as `{"http": {…}}`, as in [CommerceOS → CRM: Transaction Events](#commerceos--crm-transaction-events).
 
 ### Webhook for New Customers from POS
 
@@ -856,19 +890,23 @@ PUT /v1/sync-webhooks/com.acme.sync-id=new-pos-customers
     "url": "api/v1/people~where(identifiers/com.acme.crm-id=null)~with(addresses,contactMethods)~take(50)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://your-crm.example.com/api/customers/new",
-    "auth": {
-      "basic": {
-        "username": "api-user",
-        "password": "YOUR_PASSWORD"
+    "http": {
+      "method": "POST",
+      "url": "https://your-crm.example.com/api/customers/new",
+      "auth": {
+        "basic": {
+          "username": "api-user",
+          "password": "YOUR_PASSWORD"
+        }
       }
     }
   },
-  "authorizedScopes": ["read:people"],
+  "oauth2Client": {"identifiers": {"clientID": "crm-new-pos-customers"}},
   "verboseLogging": false
 }
 ```
+
+The request carries `Authorization: Basic …` and one person in the body. The selection takes every person without a `com.acme.crm-id`, staff and forgotten people among them, and takes them again on every run until the CRM writes its identifier back onto the person.
 
 ---
 
@@ -913,15 +951,17 @@ For very large datasets, use cursor-based pagination with a sortable field:
 GET /v1/people~orderBy(identifiers/key)~take(500)
 
 # Next page: start after the last key from the previous response
-# Replace "<last key>" with the actual value
-GET /v1/people~where(identifiers/key>"<last key>")~orderBy(identifiers/key)~take(500)
+# Replace <last key> with the actual value, written without quotes
+GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(500)
 ```
+
+> **Write the value bare.** `~where(identifiers/key>11f1ac366f501a7cf6e7d935d4d717b3)` answers the people after that key. With the value in double quotes the answer is `200` and the first page again, so a walk written that way never ends.
 
 > **Note**: Path members use `/` separators, not dots. For example, use `identifiers/key` not `identifiers.key`.
 >
 > **Sort on `identifiers/key` for a full walk, not on `fullName`.** The resume idiom above carries its position in the last value it saw, so it inherits the same two requirements as a [cursor walk](../pagination.md#requirements-and-notes): the sort field must be **unique** — two people sharing a `fullName` at a page boundary means one of them is skipped — and **always populated**, or the walk has nothing to resume from. `identifiers/key` satisfies both. Being read-only does not matter here; you are sorting on it, not writing it. Sort on a user-facing field only when the *order itself* is the point, and accept that such a walk can drop records.
 >
-> **The requirements are shared with the `after` token form; the consequence of breaking them is not.** You are writing the `~where(fullName>"<last>")` predicate yourself, so nothing checks it: a run of equal values at a page boundary is skipped and the sync completes normally. The token form refuses to skip — a page whose last item shares its sort value with the next one mints no token and reports `X-Has-More: true`, so the same mistake stops the walk instead of quietly shortening it. That makes uniqueness something you have to establish up front here, rather than something the API will tell you about.
+> **The requirements are shared with the `after` token form; the consequence of breaking them is not.** You are writing the `~where(fullName><last>)` predicate yourself, so nothing checks it: a run of equal values at a page boundary is skipped and the sync completes normally. The token form refuses to skip — a page whose last item shares its sort value with the next one mints no token and reports `X-Has-More: true`, so the same mistake stops the walk instead of quietly shortening it. That makes uniqueness something you have to establish up front here, rather than something the API will tell you about.
 >
 > On `people` the presence half is easy to underestimate, because a person with neither a `givenName` nor a `familyName` has no `fullName` at all. Such a record has nothing for the walk to resume from, so the page it ends on comes back with no continuation and the sync reports success part-way through the collection. Nothing about the earlier pages hints at it, which is why the requirement is worth honouring up front rather than testing for — and why `identifiers/key` is the recommendation even on a dataset where every person happens to be named today.
 >
@@ -941,7 +981,7 @@ GET /v1/people~where(identifiers/key>"<last key>")~orderBy(identifiers/key)~take
 | 401 Unauthorized | Yes | Refresh token, retry once |
 | 403 Forbidden | No | From the API only for a write under `/v1/context` that the key's scopes do not allow; otherwise from a gateway or proxy in front of it |
 | 404 Not Found | No | Create referenced entities first — or check the key reaches this collection |
-| 409 Conflict | Yes | Fetch current, merge, retry |
+| 409 Conflict | No | A `POST` of what already exists (a trade relationship, a label on a customer): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
 | 429 Rate Limited | Yes | Exponential backoff |
 | 5xx Server Error | Yes | Exponential backoff, max 5 retries |
 
@@ -949,7 +989,7 @@ GET /v1/people~where(identifiers/key>"<last key>")~orderBy(identifiers/key)~take
 
 ### Idempotency with PUT
 
-PUT operations are idempotent — safe to retry:
+PUT operations are idempotent — safe to retry. The first write and each repeat answer `200`; a `POST` does not repeat, see [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md):
 
 ```bash
 # This can be safely retried on network failure
@@ -969,9 +1009,17 @@ PUT /v1/people/com.acme.crm-id=CRM-CUST-00001234
   "operation": "PUT /v1/people/com.acme.crm-id=CRM-CUST-00001234",
   "status": 400,
   "error": {
-    "code": "InvalidIdentifier",
-    "message": "Identifier key 'crm-id' is not namespaced",
-    "path": "identifiers"
+    "@type": "failed coercion",
+    "error": "Invalid data format. A value could not be coerced to the expected target type.",
+    "targetType": "person",
+    "failedCoercions": [
+      {
+        "path": "/identifiers/^crm-id",
+        "targetType": "namespaced key",
+        "inputValue": "crm-id",
+        "message": "The key 'crm-id' is not a valid namespaced key"
+      }
+    ]
   },
   "request": {
     "identifiers": {"crm-id": "CRM-CUST-00001234"}
@@ -1004,7 +1052,7 @@ For records that fail after all retries:
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain required scopes: `read:people`, `write:people`, `read:companies`, `write:companies`
+- [ ] **OAuth scopes** — Obtain required scopes: `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `retail:read` for the receipt feed, and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Initial load** — Run full customer export/import
 - [ ] **Webhook endpoints** — Configure and test sync webhooks
@@ -1150,8 +1198,7 @@ Content-Type: application/json
   "acceptedMembershipTerms": true,
   "acceptedPromotionalMaterial": false,
   "customerId": "CUST-5678",
-  "supplierId": "SUPP-001",
-  "intervalStart": "2024-01-01T00:00:00Z"
+  "supplierId": "SUPP-001"
 }
 ```
 
@@ -1162,7 +1209,9 @@ Content-Type: application/json
 GET /v1/people/com.acme.crm-id=CRM-CUST-00001234~with(addresses,contactMethods,customerGroups,labels,supplierRelations)
 
 # Get company with all expansions
-GET /v1/companies/com.acme.crm-id=CRM-ACCT-00005678~with(addresses,contactMethods,customerGroups,labels,customerRelations)
+# supplierRelations holds the relationships in which the company is the customer;
+# customerRelations those in which it is the supplier, [] for a customer account
+GET /v1/companies/com.acme.crm-id=CRM-ACCT-00005678~with(addresses,contactMethods,customerGroups,labels,supplierRelations)
 
 # Get trade relationship with agents
 GET /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678~with(supplierAgent,customerAgent)
@@ -1180,3 +1229,6 @@ GET /v1/people~where(identifiers/com.acme.crm-id!=null)~take(100)
 - [Mapped Types](../mapped-types.md) — Data transformation for sync
 - [Pagination](../pagination.md) — Pagination patterns for large datasets
 - [Common Gotchas](../common-gotchas.md) — Avoid common integration mistakes
+- [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md) — `PUT` by identifier, and what a repeated `POST` answers
+- [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) — Time windows, and the same pull as a sync webhook
+- [Answering a GDPR Access Request](../../guide/gdpr-access-request.md) — The export from the first request to the last
