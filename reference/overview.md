@@ -12,7 +12,7 @@ This reference explains how to integrate with CommerceOS at a practical level. I
 
 **Scope:** This reference covers HTTP usage, authentication, query operators, content negotiation, and common patterns. For endpoint schemas and model definitions specific to your deployment, use your tenant's `/api-docs`.
 
-**Version:** This reference is written for release 26.2.3 and later. If your tenant runs an older release, [Upgrading to 26.2.3](upgrading-to-26-2-3.md) lists what changed.
+**Version:** This reference is written for release 26.2.7 and later. If your tenant runs an older release, [Upgrading to 26.2.7](upgrading-to-26-2-7.md) lists what changed.
 
 **Navigation ladder:**
 1. **Start here** - This overview for API basics and authentication
@@ -146,7 +146,7 @@ Key behaviors:
 - **Top-level collections**: kebab-case (e.g., `/trade-orders`, `/product-categories`)
 - **Nested member paths**: camelCase (e.g., `/customerRelations`, `/childCategories`)
 
-Example: `/agents/com.heads.seedID=store1/customerRelations` (NOT `customer-relations`)
+Example: `/agents/com.heads.id=store1/customerRelations` (NOT `customer-relations`)
 
 ### Utility Endpoints
 

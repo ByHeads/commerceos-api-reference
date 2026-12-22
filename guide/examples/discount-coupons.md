@@ -20,7 +20,7 @@ The link between a coupon and a rule is the rule's `coupon` field:
 {
   "coupon": {
     "include": [
-      { "identifiers": { "com.heads.seedID": "summer-single" } }
+      { "identifiers": { "com.heads.id": "summer-single" } }
     ],
     "exclude": []
   }
@@ -37,7 +37,7 @@ When a cart presents a coupon code, the engine resolves the code to a coupon, ch
 
 | Property | Type | Purpose |
 |----------|------|---------|
-| `identifiers` | object | Common identifiers (e.g., `com.heads.seedID`). Use these to reference the coupon from a rule's `coupon.include`/`exclude`. |
+| `identifiers` | object | Common identifiers (e.g., `com.heads.id`). Use these to reference the coupon from a rule's `coupon.include`/`exclude`. |
 | `issuer` | agent? | The party that minted the coupon — typically the company itself; for franchise/multi-tenant scenarios, a specific store or partner. Determines which sellers can resolve the code (a store can use coupons issued by its parent company, but not by sibling stores). |
 | `name` | string? | Optional human-readable label (see [Code-less Coupons](#code-less-coupons-back-office-only)). |
 | `code` | string? | The literal code customers enter (`SUMMER2026`), or — when `pattern` is `true` — a regular expression that defines a set of matching codes. |
@@ -54,7 +54,7 @@ When a cart presents a coupon code, the engine resolves the code to a coupon, ch
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons"
 
 # Get a coupon by seed identifier
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=summer-single"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=summer-single"
 
 # Look up a coupon by literal code (no dedicated code indexer — use ~where)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons~where(code=SUMMER2026)"
@@ -67,11 +67,11 @@ A coupon does not have to carry a `code`. A coupon with only `identifiers` (and 
 ```bash
 # A code-less coupon for back-office use
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=internal-token" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=internal-token" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "internal-token"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "internal-token"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "name": "Back-office override token"
   }'
 ```
@@ -124,7 +124,7 @@ The derived `exhausted` flag becomes `true` automatically once the cap is reache
 
 ```bash
 # Check current redemption count and exhaustion state
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=summer-single~with(redemptions,exhausted)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=summer-single~with(redemptions,exhausted)"
 ```
 
 > **Drafts in progress do not consume redemptions.** A coupon attached to an unfinalised draft order is "tentatively applied" — it influences the running totals but only increments `redemptions` once the order finalises. The checkout client refuses to attach exhausted coupons to **new** carts, but a coupon already attached to an in-flight draft will keep applying through recalcs even if the cap is reached on another order in the meantime.
@@ -169,10 +169,10 @@ A coupon-driven rule still uses the rule machinery — its `phase`, `priority`, 
 ```bash
 # Create a dedicated phase for coupon-driven discounts
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-phases/com.heads.seedID=dc-phase" \
+  "https://example.app.heads.com/api/v1/discount-phases/com.heads.id=dc-phase" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-phase"},
+    "identifiers": {"com.heads.id": "dc-phase"},
     "name": "Discount Coupon",
     "priority": 500
   }'
@@ -190,11 +190,11 @@ A literal code, redeemable exactly once across all customers. Use case: "free pe
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=dc-single" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=dc-single" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-single"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "dc-single"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "ONESHOT",
     "pattern": false,
     "maxRedemptions": 1
@@ -211,11 +211,11 @@ A literal code redeemable a small number of times — e.g., "first two customers
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=dc-multi" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=dc-multi" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-multi"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "dc-multi"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "MULTI",
     "pattern": false,
     "maxRedemptions": 2
@@ -232,11 +232,11 @@ A literal code with no redemption cap and `stackable: true`. Use case: an employ
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=dc-stackable" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=dc-stackable" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-stackable"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "dc-stackable"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "STACKABLE",
     "pattern": false,
     "stackable": true
@@ -253,11 +253,11 @@ A pattern coupon with no redemption cap. Use case: a verified-student programme 
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=dc-student" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=dc-student" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-student"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "dc-student"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "STUDENT\\d{4}",
     "pattern": true
   }'
@@ -278,11 +278,11 @@ A pattern coupon with a redemption cap shared across **all matching codes**. Use
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=dc-personal" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=dc-personal" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-personal"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "dc-personal"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "PERSONAL-\\d{4}",
     "pattern": true,
     "maxRedemptions": 20
@@ -299,11 +299,11 @@ A pattern coupon that fires on every qualifying line in the cart. Use case: an e
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=dc-employee" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=dc-employee" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-employee"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "dc-employee"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "EMP-\\d{4}",
     "pattern": true,
     "stackable": true
@@ -320,22 +320,22 @@ A single rule binds all five coupons via its `coupon.include` array. Any cart th
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-rules/com.heads.seedID=dc-coupon-rule" \
+  "https://example.app.heads.com/api/v1/discount-rules/com.heads.id=dc-coupon-rule" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "dc-coupon-rule"},
+    "identifiers": {"com.heads.id": "dc-coupon-rule"},
     "name": "Discount Coupon Test Rule (10% off)",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "ourcompany"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "ourcompany"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "dc-phase"}},
+    "phase": {"identifiers": {"com.heads.id": "dc-phase"}},
     "includesTax": true,
     "coupon": {
       "include": [
-        {"identifiers": {"com.heads.seedID": "dc-single"}},
-        {"identifiers": {"com.heads.seedID": "dc-multi"}},
-        {"identifiers": {"com.heads.seedID": "dc-stackable"}},
-        {"identifiers": {"com.heads.seedID": "dc-student"}},
-        {"identifiers": {"com.heads.seedID": "dc-personal"}}
+        {"identifiers": {"com.heads.id": "dc-single"}},
+        {"identifiers": {"com.heads.id": "dc-multi"}},
+        {"identifiers": {"com.heads.id": "dc-stackable"}},
+        {"identifiers": {"com.heads.id": "dc-student"}},
+        {"identifiers": {"com.heads.id": "dc-personal"}}
       ]
     },
     "items": {
@@ -351,7 +351,7 @@ curl -X PUT -u ":banana" \
       "items": ["product"],
       "percentage": "10"
     }],
-    "reason": {"identifiers": {"com.heads.seedID": "dc-reason"}}
+    "reason": {"identifiers": {"com.heads.id": "dc-reason"}}
   }'
 ```
 
@@ -365,11 +365,11 @@ You can equally split this into one rule per coupon — useful when each coupon 
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=spring-launch" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=spring-launch" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "spring-launch"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "spring-launch"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "name": "Spring 2026 launch",
     "code": "SPRING2026",
     "pattern": false,
@@ -385,15 +385,15 @@ Either include the coupon ref at rule-create time:
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-rules/com.heads.seedID=spring-launch-rule" \
+  "https://example.app.heads.com/api/v1/discount-rules/com.heads.id=spring-launch-rule" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "spring-launch-rule"},
+    "identifiers": {"com.heads.id": "spring-launch-rule"},
     "name": "Spring launch -10%",
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "dc-phase"}},
+    "phase": {"identifiers": {"com.heads.id": "dc-phase"}},
     "coupon": {
-      "include": [{"identifiers": {"com.heads.seedID": "spring-launch"}}]
+      "include": [{"identifiers": {"com.heads.id": "spring-launch"}}]
     },
     "items": {"product": {"includeAll": true}},
     "effects": [{
@@ -408,11 +408,11 @@ curl -X PUT -u ":banana" \
 
 ```bash
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-rules/com.heads.seedID=existing-rule" \
+  "https://example.app.heads.com/api/v1/discount-rules/com.heads.id=existing-rule" \
   -H "Content-Type: application/json" \
   -d '{
     "coupon": {
-      "include": [{"identifiers": {"com.heads.seedID": "spring-launch"}}]
+      "include": [{"identifiers": {"com.heads.id": "spring-launch"}}]
     }
   }'
 ```
@@ -428,7 +428,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons~
 # For pattern coupons, the engine itself does the regex matching at activation time.
 # To find candidate pattern coupons (issuer-scoped) for inspection, fetch by issuer:
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons~where(pattern=true,issuer.identifiers.com.heads.seedID=ourcompany)"
+  "https://example.app.heads.com/api/v1/discount-coupons~where(pattern=true,issuer.identifiers.com.heads.id=ourcompany)"
 ```
 
 A customer-supplied code is matched against **every** coupon issued in the seller's organizational scope: the engine returns each literal coupon whose `code` equals the input string and each pattern coupon whose `code` regex matches it. If a single input matches more than one coupon (for example, a literal `EMP-1234` and a pattern `EMP-\d{4}` both issued by the same company), every matching coupon is considered, and any rule whose `coupon.include` lists any of them can fire. To avoid surprises, do not issue overlapping literal-and-pattern coupons in the same issuer scope unless you intend them to fire together.
@@ -442,7 +442,7 @@ A coupon with `maxRedemptions` set will exhaust naturally. To force-disable a st
 ```bash
 # Force-disable: the next attempt will fail with exhausted
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=summer-single" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=summer-single" \
   -H "Content-Type: application/json" \
   -d '{"maxRedemptions": 0}'
 ```
@@ -472,9 +472,9 @@ Excerpt of the response:
     "discounts": [{
       "reason": { "name": "Discount Coupon" },
       "amountInclVat": "5.00",
-      "rule": { "identifiers": { "com.heads.seedID": "dc-coupon-rule" } },
+      "rule": { "identifiers": { "com.heads.id": "dc-coupon-rule" } },
       "couponUses": [{
-        "coupon":      { "identifiers": { "com.heads.seedID": "dc-single" } },
+        "coupon":      { "identifiers": { "com.heads.id": "dc-single" } },
         "enteredCode": "DC2026"
       }]
     }]
@@ -493,7 +493,7 @@ See [Receipts → Coupon Uses on Receipts](../../reference/receipts.md#coupon-us
 ### Deleting a Coupon
 
 ```bash
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=summer-single"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=summer-single"
 ```
 
 Deletion is rejected if the coupon is still referenced by any rule's `coupon.include`/`exclude`. Unlink it first (PATCH each rule) or, more typically, force-disable via `maxRedemptions: 0` and leave it linked for historical reporting.

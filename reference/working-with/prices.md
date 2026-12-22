@@ -953,7 +953,7 @@ PUT /v1/products/com.example.sku=JACKET-001
 {
   "name": "Premium Winter Jacket",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 

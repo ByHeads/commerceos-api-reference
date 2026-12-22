@@ -44,9 +44,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.orderId": "ORD-2024-001"},
-    "supplier": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
-    "sellers": [{"identifiers": {"com.heads.seedID": "store1"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
@@ -64,7 +64,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -d '{
     "identifiers": {"com.myapp.orderId": "PO-2024-001"},
     "supplier": {"identifiers": {"com.myapp.supplierId": "SUPP-001"}},
-    "customer": {"identifiers": {"com.heads.seedID": "store1"}},
+    "customer": {"identifiers": {"com.heads.id": "store1"}},
     "sellers": [{"identifiers": {"com.myapp.supplierId": "SUPP-001"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "requestedArrivalTime": "2026-10-01T08:00:00.000Z",
@@ -85,7 +85,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/cust
 
 # Purchase orders still expecting goods for one store: =~ (includes), not = - a partly
 # received order reads ["Committed","Fulfilled"] and = would miss it
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(customer/identifiers/com.heads.seedID=store1,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,status,deliveryDiscrepancy)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(customer/identifiers/com.heads.id=store1,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,status,deliveryDiscrepancy)"
 
 # Approve first: a receipt is booked against the order's Committed units; on a New order it is a 400
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=PO-2024-001/actions" \
@@ -99,7 +99,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/deliveries" \
   -d '[{
     "identifiers": {"com.myapp.deliveryId": "GR-2024-001", "sendersId": "DN-1"},
     "sender": {"identifiers": {"com.myapp.supplierId": "SUPP-001"}},
-    "receiver": {"identifiers": {"com.heads.seedID": "store1"}},
+    "receiver": {"identifiers": {"com.heads.id": "store1"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {"orderItem": {"identifiers": {"com.myapp.itemId": "PO-2024-001-1"}}, "quantity": "80"}
@@ -315,17 +315,17 @@ curl -X GET -u ":readonly-key" "https://example.app.heads.com/api/v1/products"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships"
 
 # Get trade relationship by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.seedID=rel-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.id=rel-001"
 
 # Get relationship with agents
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.seedID=rel-001~with(supplierAgent,customerAgent)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.id=rel-001~with(supplierAgent,customerAgent)"
 
 # Create a trade relationship (supplier-customer)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.relId": "REL-001"},
-    "supplierAgent": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplierAgent": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customerAgent": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
     "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}}
   }'
@@ -335,7 +335,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.relId": "REL-002"},
-    "supplierAgent": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplierAgent": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customerAgent": {"identifiers": {"com.myapp.companyId": "COMP-001"}},
     "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
     "creditAllowed": true,
@@ -431,7 +431,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-orders" 
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "method": {"identifiers": {"methodId": "com.heads.cash"}},
     "payer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
-    "payee": {"identifiers": {"com.heads.seedID": "store1"}}
+    "payee": {"identifiers": {"com.heads.id": "store1"}}
   }]'
 
 # Get payment order by ID
@@ -561,9 +561,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.orderId": "ORD-MANUAL-001"},
-    "supplier": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
-    "sellers": [{"identifiers": {"com.heads.seedID": "store1"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
@@ -584,9 +584,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.orderId": "ORD-PROMO-001"},
-    "supplier": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
-    "sellers": [{"identifiers": {"com.heads.seedID": "store1"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
@@ -623,21 +623,21 @@ Create an order with a device (tracked by IMEI) and a linked phone plan:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": { "com.heads.seedID": "example-ord-001" },
-    "supplier": { "@type": "company", "identifiers": { "com.heads.seedID": "ourcompany" } },
-    "customer": { "@type": "person", "identifiers": { "com.heads.seedID": "sarah-connor" }, "fullName": "Sarah Connor" },
+    "identifiers": { "com.heads.id": "example-ord-001" },
+    "supplier": { "@type": "company", "identifiers": { "com.heads.id": "ourcompany" } },
+    "customer": { "@type": "person", "identifiers": { "com.heads.id": "sarah-connor" }, "fullName": "Sarah Connor" },
     "currency": { "@type": "currency", "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
-        "product": { "identifiers": { "com.heads.seedID": "iphone15-128-Black-New" } },
+        "product": { "identifiers": { "com.heads.id": "iphone15-128-Black-New" } },
         "instances": [{ "imei": "123456789012345" }]
       },
       {
-        "product": { "identifiers": { "com.heads.seedID": "ubegrensetpluss" } },
+        "product": { "identifiers": { "com.heads.id": "ubegrensetpluss" } },
         "instances": [{ "phoneImei": "123456789012345" }]
       }
     ],
-    "sellers": [{ "@type": "store", "identifiers": { "com.heads.seedID": "shadestockholm" } }],
+    "sellers": [{ "@type": "store", "identifiers": { "com.heads.id": "shadestockholm" } }],
     "actions": { "tryApprove": true }
   }'
 ```
@@ -653,23 +653,23 @@ Trade-in order where the old device's value is applied as a mobilbytte payment. 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": { "com.heads.seedID": "example-ord-002" },
-    "supplier": { "@type": "company", "identifiers": { "com.heads.seedID": "ourcompany" } },
-    "customer": { "@type": "person", "identifiers": { "com.heads.seedID": "john-mcclane" }, "fullName": "John McClane" },
+    "identifiers": { "com.heads.id": "example-ord-002" },
+    "supplier": { "@type": "company", "identifiers": { "com.heads.id": "ourcompany" } },
+    "customer": { "@type": "person", "identifiers": { "com.heads.id": "john-mcclane" }, "fullName": "John McClane" },
     "currency": { "@type": "currency", "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
-        "identifiers": { "com.heads.seedID": "imei-002" },
-        "product": { "identifiers": { "com.heads.seedID": "iphone15-128-Black-New" } },
+        "identifiers": { "com.heads.id": "imei-002" },
+        "product": { "identifiers": { "com.heads.id": "iphone15-128-Black-New" } },
         "instances": [{ "imei": "123456789012346" }],
         "discountable": false
       },
       {
-        "product": { "identifiers": { "com.heads.seedID": "ubegrensetpluss" } },
+        "product": { "identifiers": { "com.heads.id": "ubegrensetpluss" } },
         "instances": [{ "phoneImei": "123456789012346" }]
       }
     ],
-    "sellers": [{ "@type": "store", "identifiers": { "com.heads.seedID": "shadestockholm" } }],
+    "sellers": [{ "@type": "store", "identifiers": { "com.heads.id": "shadestockholm" } }],
     "actions": {
       "tryApprove": true,
       "createPayment": {
@@ -677,7 +677,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
         "timestamp": "2025-01-01T12:00:00Z",
         "method": { "identifiers": { "methodId": "com.heads.mobilbytte" } },
         "currency": { "identifiers": { "currencyCode": "SEK" } },
-        "items": [{ "identifiers": { "com.heads.seedID": "imei-002" } }]
+        "items": [{ "identifiers": { "com.heads.id": "imei-002" } }]
       }
     }
   }'
@@ -694,46 +694,46 @@ Mobilpant uses manual discounts (voucher-style) applied across multiple items. E
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": { "com.heads.seedID": "example-ord-003" },
-    "supplier": { "@type": "company", "identifiers": { "com.heads.seedID": "ourcompany" } },
-    "customer": { "@type": "person", "identifiers": { "com.heads.seedID": "ellen-ripley" }, "fullName": "Ellen Ripley" },
+    "identifiers": { "com.heads.id": "example-ord-003" },
+    "supplier": { "@type": "company", "identifiers": { "com.heads.id": "ourcompany" } },
+    "customer": { "@type": "person", "identifiers": { "com.heads.id": "ellen-ripley" }, "fullName": "Ellen Ripley" },
     "currency": { "@type": "currency", "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
-        "identifiers": { "com.heads.seedID": "imei-003-1" },
-        "product": { "identifiers": { "com.heads.seedID": "iphone15-128-Black-New" } },
+        "identifiers": { "com.heads.id": "imei-003-1" },
+        "product": { "identifiers": { "com.heads.id": "iphone15-128-Black-New" } },
         "instances": [{ "imei": "123456789012347" }]
       },
       {
-        "identifiers": { "com.heads.seedID": "imei-003-2" },
-        "product": { "identifiers": { "com.heads.seedID": "ubegrensetpluss" } },
+        "identifiers": { "com.heads.id": "imei-003-2" },
+        "product": { "identifiers": { "com.heads.id": "ubegrensetpluss" } },
         "instances": [{ "phoneImei": "123456789012347" }]
       },
       {
-        "identifiers": { "com.heads.seedID": "imei-003-3" },
-        "product": { "identifiers": { "com.heads.seedID": "anker-soundcore-p40i" } },
+        "identifiers": { "com.heads.id": "imei-003-3" },
+        "product": { "identifiers": { "com.heads.id": "anker-soundcore-p40i" } },
         "quantity": "1"
       },
       {
-        "identifiers": { "com.heads.seedID": "imei-003-4" },
-        "product": { "identifiers": { "com.heads.seedID": "Holdit-MagSafe-Case-iPhone-15-14-13" } },
+        "identifiers": { "com.heads.id": "imei-003-4" },
+        "product": { "identifiers": { "com.heads.id": "Holdit-MagSafe-Case-iPhone-15-14-13" } },
         "quantity": "1"
       }
     ],
-    "sellers": [{ "@type": "store", "identifiers": { "com.heads.seedID": "shadestockholm" } }],
+    "sellers": [{ "@type": "store", "identifiers": { "com.heads.id": "shadestockholm" } }],
     "manualDiscounts": [
       {
         "@type": "fixed reduction manual discount",
         "amount": "1200",
         "multiplicity": "PerApplication",
         "includesTax": true,
-        "reason": { "identifiers": { "com.heads.seedID": "mobilpant" }, "name": "Mobilpant" },
+        "reason": { "identifiers": { "com.heads.id": "mobilpant" }, "name": "Mobilpant" },
         "notes": "Voucher #123456",
         "discountedItems": [
-          { "identifiers": { "com.heads.seedID": "imei-003-1" } },
-          { "identifiers": { "com.heads.seedID": "imei-003-2" } },
-          { "identifiers": { "com.heads.seedID": "imei-003-3" } },
-          { "identifiers": { "com.heads.seedID": "imei-003-4" } }
+          { "identifiers": { "com.heads.id": "imei-003-1" } },
+          { "identifiers": { "com.heads.id": "imei-003-2" } },
+          { "identifiers": { "com.heads.id": "imei-003-3" } },
+          { "identifiers": { "com.heads.id": "imei-003-4" } }
         ]
       },
       {
@@ -741,13 +741,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
         "amount": "300",
         "multiplicity": "PerApplication",
         "includesTax": true,
-        "reason": { "identifiers": { "com.heads.seedID": "mobilpant" }, "name": "Mobilpant" },
+        "reason": { "identifiers": { "com.heads.id": "mobilpant" }, "name": "Mobilpant" },
         "notes": "VendorVoucher #123456",
         "discountedItems": [
-          { "identifiers": { "com.heads.seedID": "imei-003-1" } },
-          { "identifiers": { "com.heads.seedID": "imei-003-2" } },
-          { "identifiers": { "com.heads.seedID": "imei-003-3" } },
-          { "identifiers": { "com.heads.seedID": "imei-003-4" } }
+          { "identifiers": { "com.heads.id": "imei-003-1" } },
+          { "identifiers": { "com.heads.id": "imei-003-2" } },
+          { "identifiers": { "com.heads.id": "imei-003-3" } },
+          { "identifiers": { "com.heads.id": "imei-003-4" } }
         ]
       }
     ],
@@ -770,22 +770,22 @@ A mobilpant payment with an explicit amount, applied to a specific item:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": { "com.heads.seedID": "example-ord-004" },
-    "supplier": { "@type": "company", "identifiers": { "com.heads.seedID": "ourcompany" } },
-    "customer": { "@type": "person", "identifiers": { "com.heads.seedID": "john-rambo" }, "fullName": "John Rambo" },
+    "identifiers": { "com.heads.id": "example-ord-004" },
+    "supplier": { "@type": "company", "identifiers": { "com.heads.id": "ourcompany" } },
+    "customer": { "@type": "person", "identifiers": { "com.heads.id": "john-rambo" }, "fullName": "John Rambo" },
     "currency": { "@type": "currency", "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
-        "identifiers": { "com.heads.seedID": "imei-004" },
-        "product": { "identifiers": { "com.heads.seedID": "iphone15-128-Black-New" } },
+        "identifiers": { "com.heads.id": "imei-004" },
+        "product": { "identifiers": { "com.heads.id": "iphone15-128-Black-New" } },
         "instances": [{ "imei": "123456789012348" }]
       },
       {
-        "product": { "identifiers": { "com.heads.seedID": "ubegrensetpluss" } },
+        "product": { "identifiers": { "com.heads.id": "ubegrensetpluss" } },
         "instances": [{ "phoneImei": "123456789012348" }]
       }
     ],
-    "sellers": [{ "@type": "store", "identifiers": { "com.heads.seedID": "shadestockholm" } }],
+    "sellers": [{ "@type": "store", "identifiers": { "com.heads.id": "shadestockholm" } }],
     "actions": {
       "tryApprove": true,
       "createPayment": {
@@ -793,7 +793,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
         "timestamp": "2025-01-01T12:00:00Z",
         "method": { "identifiers": { "methodId": "com.heads.mobilpant" } },
         "currency": { "identifiers": { "currencyCode": "SEK" } },
-        "items": [{ "identifiers": { "com.heads.seedID": "imei-004" } }],
+        "items": [{ "identifiers": { "com.heads.id": "imei-004" } }],
         "amount": "3000"
       }
     }
@@ -809,23 +809,23 @@ Split payment across both trade-in (mobilbytte) and installment (mobilpant) meth
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": { "com.heads.seedID": "example-ord-005" },
-    "supplier": { "@type": "company", "identifiers": { "com.heads.seedID": "ourcompany" } },
-    "customer": { "@type": "person", "identifiers": { "com.heads.seedID": "imperator-furiosa" }, "fullName": "Imperator Furiosa" },
+    "identifiers": { "com.heads.id": "example-ord-005" },
+    "supplier": { "@type": "company", "identifiers": { "com.heads.id": "ourcompany" } },
+    "customer": { "@type": "person", "identifiers": { "com.heads.id": "imperator-furiosa" }, "fullName": "Imperator Furiosa" },
     "currency": { "@type": "currency", "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
-        "identifiers": { "com.heads.seedID": "imei-005" },
-        "product": { "identifiers": { "com.heads.seedID": "iphone15-128-Black-New" } },
+        "identifiers": { "com.heads.id": "imei-005" },
+        "product": { "identifiers": { "com.heads.id": "iphone15-128-Black-New" } },
         "instances": [{ "imei": "123456789012349" }],
         "discountable": false
       },
       {
-        "product": { "identifiers": { "com.heads.seedID": "ubegrensetpluss" } },
+        "product": { "identifiers": { "com.heads.id": "ubegrensetpluss" } },
         "instances": [{ "phoneImei": "123456789012349" }]
       }
     ],
-    "sellers": [{ "@type": "store", "identifiers": { "com.heads.seedID": "shadestockholm" } }],
+    "sellers": [{ "@type": "store", "identifiers": { "com.heads.id": "shadestockholm" } }],
     "actions": {
       "tryApprove": true,
       "createPayment": [
@@ -834,7 +834,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
           "timestamp": "2025-01-01T12:00:00Z",
           "method": { "identifiers": { "methodId": "com.heads.mobilbytte" } },
           "currency": { "identifiers": { "currencyCode": "SEK" } },
-          "items": [{ "identifiers": { "com.heads.seedID": "imei-005" } }],
+          "items": [{ "identifiers": { "com.heads.id": "imei-005" } }],
           "amount": "8000"
         },
         {
@@ -842,7 +842,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
           "timestamp": "2025-01-01T12:00:00Z",
           "method": { "identifiers": { "methodId": "com.heads.mobilpant" } },
           "currency": { "identifiers": { "currencyCode": "SEK" } },
-          "items": [{ "identifiers": { "com.heads.seedID": "imei-005" } }],
+          "items": [{ "identifiers": { "com.heads.id": "imei-005" } }],
           "amount": "3000"
         }
       ]
@@ -871,10 +871,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.orderId": "CC-2024-001"},
-    "supplier": {"@type": "company", "identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplier": {"@type": "company", "identifiers": {"com.heads.id": "ourcompany"}},
     "customer": {"@type": "person", "identifiers": {"com.myapp.customerId": "CUST-001"}},
     "currency": {"@type": "currency", "identifiers": {"currencyCode": "SEK"}},
-    "sellers": [{"@type": "store", "identifiers": {"com.heads.seedID": "store-stockholm"}}],
+    "sellers": [{"@type": "store", "identifiers": {"com.heads.id": "store-stockholm"}}],
     "reservedUntil": "2025-06-15T18:00:00Z",
     "items": [
       {
@@ -930,10 +930,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(identifiers/suppliersId)~just(identifiers/suppliersId,status,balanceAmount,items~just(product/name,quantity,statusDetails,seller~just(identifiers/key,name),deliveryAddresses))~take(50)"
 
 # Orders a given store has to hand over or ship - identifier directly under sellers/, not sellers/identifiers/
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(sellers/com.heads.seedID=store-stockholm)~take(50)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(sellers/com.heads.id=store-stockholm)~take(50)"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/find" \
   -H "Content-Type: application/json" \
-  -d '{"seller": {"identifiers": {"com.heads.seedID": "store-stockholm"}}}'
+  -d '{"seller": {"identifiers": {"com.heads.id": "store-stockholm"}}}'
 
 # Awaiting pickup: pay later, not yet handed over
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(status=~Reserved)~take(50)"

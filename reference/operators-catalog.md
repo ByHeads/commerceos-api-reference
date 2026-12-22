@@ -82,12 +82,12 @@ GET /v1/products~without(createdAt,updatedAt,createdBy)
 - **A nested path removes its first segment, not its leaf.** `~without(identifiers/com.example.sku)` drops the entire `identifiers` object — the primary `key` with it — and it does so whether or not that identifier exists. There is no *path* spelling that keeps part of a nested object: the projections all act on the root ([details](#orderbyselectordesc)), so `~just(name,identifiers/key)` does not give you a trimmed object either; it returns the key hoisted under the name `identifiers`
 - **Nesting the operator does keep the rest.** Write `~without` inside the projection instead of writing a path, and it acts on the nested object rather than on its root:
   ```
-  GET /v1/products~just(name,identifiers~without(com.heads.seedID))~take(1)
+  GET /v1/products~just(name,identifiers~without(com.heads.id))~take(1)
   → [{"@type":"product","name":"1 kr",
       "identifiers":{"@type":"common identifiers","key":"5347b808…"}}]
   ```
   One identifier dropped, the rest kept — primary `key` included. The same nesting works under `~with` (leaving the rest of the default representation intact), under an alias (`ids:identifiers~without(...)`), and composed with itself. It is not specific to `identifiers`: a `localized text` member trims the same way, so `~just(name,receiptText~without(sv-SE))` comes back carrying the `en-US` entry and nothing else
-- **Put the nesting inside `fields=`, not alongside it.** A `fields=` list re-projects the member whole, so it undoes a narrowing written as a path operator — `~with(identifiers~without(com.heads.seedID))?fields=name,identifiers` brings `com.heads.seedID` back. That is [`fields=` deciding the response shape](#justselectors) working as documented, and it is silent. Write `?fields=name,identifiers~without(com.heads.seedID)` instead, or send no `fields=` at all
+- **Put the nesting inside `fields=`, not alongside it.** A `fields=` list re-projects the member whole, so it undoes a narrowing written as a path operator — `~with(identifiers~without(com.heads.id))?fields=name,identifiers` brings `com.heads.id` back. That is [`fields=` deciding the response shape](#justselectors) working as documented, and it is silent. Write `?fields=name,identifiers~without(com.heads.id)` instead, or send no `fields=` at all
 - **A nested name is no better validated than a top-level one**, and on the construction above that costs something concrete: `identifiers~without(com.heads.seedId)` — one character of case — is a `200` that ships the internal identifier you were stripping for a partner. An invented namespaced name, and a locale spelled with the wrong case, are the same silent no-op. The keep-only form is the safer one for a partner feed: `identifiers~just(key,com.example.partnerId)` ships nothing you did not name — see the [`~just` notes](#justselectors)
 
 ---
@@ -114,8 +114,8 @@ GET /v1/products~just(name,status)
   ```
   GET /v1/products~with(identifiers~just(key))~take(1)
   → "identifiers":{"@type":"common identifiers","key":"5347b808…"}                                   # external identifiers left out
-  GET /v1/products~with(identifiers~just(com.heads.seedID))~take(1)
-  → "identifiers":{"@type":"common identifiers","com.heads.seedID":"1 SEK"}                           # key left out
+  GET /v1/products~with(identifiers~just(com.heads.id))~take(1)
+  → "identifiers":{"@type":"common identifiers","com.heads.id":"1 SEK"}                           # key left out
   GET /v1/products/{key}/identifiers?fields=none
   → {"@type":"common identifiers"}
   GET /v1/config-panels/com.example.carrier/title~just(en-US)

@@ -80,16 +80,16 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/people/com.mya
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies"
 
 # Get company by external ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany"
 
 # Get company with supplier relations
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany~with(supplierRelations)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany~with(supplierRelations)"
 
 # Get company's assortment (every product node it offers)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/assortment"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/assortment"
 
 # Get company's assortment roots (every product node with its own entry in the assortment, not only categories)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/assortmentRoots"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/assortmentRoots"
 
 # Create a company
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
@@ -157,27 +157,27 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.m
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores"
 
 # Get store by external ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1"
 
 # Get store with opening hours
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1~with(openingHours)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1~with(openingHours)"
 
 # Get the assortment the store uses (products it carries).
 # Most stores use their company's assortment: read it through assortmentOwner.
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1/assortmentOwner/assortment"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1/assortmentOwner/assortment"
 
 # Which assortment does the store use? null = its own; then read /stores/{id}/assortment instead
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1~with(assortmentOwner)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1~with(assortmentOwner)"
 
 # The store's own entries only. [] for a store that uses its company's assortment
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1/assortment"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1/assortment"
 
 # Get store's stock roots (warehouses/stock places)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1/stockRoots"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1/stockRoots"
 
 # The currency the store keeps its books in: its own preferredCurrency, else the nearest one up the
 # organization (the store's owner, then the company's parent), else null. Read-only; change it through preferredCurrency
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.seedID=store1~with(functionalCurrency,preferredCurrency,owner)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.id=store1~with(functionalCurrency,preferredCurrency,owner)"
 # …, "functionalCurrency": {"@type": "currency", "identifiers": {…, "currencyCode": "SEK"}}, …
 
 # Create a store (uses "owner" not "parent" for ownership relationship)
@@ -188,7 +188,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores" \
   -d '{
     "identifiers": {"com.myapp.storeId": "STORE-001"},
     "name": "Downtown Store",
-    "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "addresses": {
       "main": {
         "line1": "Drottninggatan 50",
@@ -205,7 +205,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores" \
   -d '{
     "identifiers": {"com.myapp.storeId": "STORE-002"},
     "name": "Mall Store",
-    "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "organizationNumber": "556789-0123"
   }'
 
@@ -234,20 +234,20 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.myapp.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/key=abc123def456"
 
 # Get agent's addresses
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/addresses"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/addresses/main"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/addresses"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/addresses/main"
 
 # Get agent's contact methods
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/contactMethods"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/contactMethods"
 
 # Get agent's labels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/labels"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/labels"
 
 # Get agent's attachments (contracts, certificates); the same files as under /companies/{id}/attachments
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/attachments"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/attachments"
 
 # The currency any agent keeps its books in (people, companies, stores, systems, /v1/me and /v1/us)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/functionalCurrency"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/functionalCurrency"
 ```
 
 ---
@@ -290,14 +290,14 @@ An agent's `customerRelations` / `supplierRelations` list established trade rela
 
 ```bash
 # Who this company sells to, and who it buys from
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/customerRelations~take(50)"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/supplierRelations~take(50)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/customerRelations~take(50)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/supplierRelations~take(50)"
 
 # Count them
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/customerRelations~count"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/customerRelations~count"
 
 # Expand both parties on each row
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/supplierRelations~with(supplierAgent,customerAgent)~take(20)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/supplierRelations~with(supplierAgent,customerAgent)~take(20)"
 ```
 
 A store configured to buy on its parent company's account has **no** supplier relationships of its own — the relationship belongs to the parent, and a trade order posted for the store uses it. An empty `supplierRelations` on such a store is expected, not a missing record. See [Resource Patterns — Relationships created implicitly by a trade order](../../reference/resource-patterns.md#relationships-created-implicitly-by-a-trade-order).

@@ -258,14 +258,14 @@ A **VAT area** is a territory with one set of VAT rules (Sweden, Norway). Instal
 ```bash
 # Sweden: creates the area "Sverige" with the twelve VAT classes, the Swedish rules and the rate defaults
 POST /v1/vat-areas
-[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]
+[{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 ```
 
 Pack areas: `vat-area-se`, `vat-area-no`, `vat-area-dk`, `vat-area-fi`, `vat-area-ax`. Install one per country you sell in. You never write VAT rules for a pack area yourself.
 
 A **VAT class** is a country-neutral classification of products (Food, Books, Standard rate); the rules in each area say how a class is taxed there. Products reference a class by its seed ID, so the sync only needs a mapping from your PIM's tax classes:
 
-| PIM tax class | CommerceOS VAT class (`com.heads.seedID`) |
+| PIM tax class | CommerceOS VAT class (`com.heads.cid`) |
 |---------------|-------------------------------------------|
 | Standard | `vat-class-standard` |
 | Food | `vat-class-food` |
@@ -382,14 +382,14 @@ POST /v1/product-groups
 {
   "identifiers": {"com.acme.group-id": "STANDARD-VAT-PRODUCTS"},
   "name": "Standard VAT Products",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 POST /v1/product-groups
 {
   "identifiers": {"com.acme.group-id": "FOOD-PRODUCTS"},
   "name": "Food Products",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-food"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}
 }
 ```
 
@@ -460,7 +460,7 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00001
   "name": "Premium Widget",
   "status": "Active",
   "gtin": ["7312345678901"],
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -479,7 +479,7 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00002
   "gtin": ["8806095070568"],
   "plu": ["1001"],
   "instanceType": "MobileDevice",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "parentGroup": {"identifiers": {"com.acme.group-id": "STANDARD-VAT-PRODUCTS"}},
   "promotionTitle": {
     "en-US": "Latest Samsung Flagship",
@@ -529,7 +529,7 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-S-BLK
     "Apparel::color": "Black"
   },
   "parentGroup": {"identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"}},
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-M-BLK
@@ -547,7 +547,7 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-M-BLK
     "Apparel::color": "Black"
   },
   "parentGroup": {"identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"}},
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-L-WHT
@@ -565,7 +565,7 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-L-WHT
     "Apparel::color": "White"
   },
   "parentGroup": {"identifiers": {"com.acme.family-id": "TSHIRT-PREMIUM"}},
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -640,9 +640,9 @@ For large catalogs, stream products as NDJSON:
 PUT /v1/products
 Content-Type: application/x-ndjson
 
-{"identifiers":{"com.acme.pim-id":"PIM-001"},"name":"Product 1","status":"Active","gtin":["7312345670001"],"vatClass":{"identifiers":{"com.heads.seedID":"vat-class-standard"}}}
-{"identifiers":{"com.acme.pim-id":"PIM-002"},"name":"Product 2","status":"Active","gtin":["7312345670002"],"vatClass":{"identifiers":{"com.heads.seedID":"vat-class-standard"}}}
-{"identifiers":{"com.acme.pim-id":"PIM-003"},"name":"Product 3","status":"Active","gtin":["7312345670003"],"vatClass":{"identifiers":{"com.heads.seedID":"vat-class-standard"}}}
+{"identifiers":{"com.acme.pim-id":"PIM-001"},"name":"Product 1","status":"Active","gtin":["7312345670001"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
+{"identifiers":{"com.acme.pim-id":"PIM-002"},"name":"Product 2","status":"Active","gtin":["7312345670002"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
+{"identifiers":{"com.acme.pim-id":"PIM-003"},"name":"Product 3","status":"Active","gtin":["7312345670003"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
 ```
 
 **A bulk load commits in chunks of 200 products, not as one transaction.** If product 401 fails, that chunk rolls back and products 1–400 are already in the catalog — and the response is an ordinary error status that looks like nothing landed. Plan the loader around that:
@@ -670,7 +670,7 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00001
   "status": "Active",
   "gtin": ["7312345678901"],
   "promotionTitle": {"en-US": "Now with 20% more features!"},
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -958,7 +958,7 @@ PUT /v1/products/com.acme.pim-id=SHARED-PRODUCT
   "name": "Shared Catalog Product",
   "status": "Active",
   "gtin": ["7312345670100"],
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "assortmentOwners": [],
   "assortmentContexts": [
     {
@@ -1134,7 +1134,7 @@ PUT /v1/products/com.acme.pim-id=FOOD-PRODUCT
   "identifiers": {"com.acme.pim-id": "FOOD-PRODUCT"},
   "name": "Organic Snack",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-food"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}
 }
 ```
 
@@ -1146,7 +1146,7 @@ PUT /v1/product-groups/com.acme.group-id=FOOD-ITEMS
 {
   "identifiers": {"com.acme.group-id": "FOOD-ITEMS"},
   "name": "Food Items",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-food"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}
 }
 
 # Product inherits the VAT class from its group
@@ -1369,7 +1369,7 @@ Content-Type: application/json
     "MobileDevice::storage": "256GB",
     "MobileDevice::color": "Black"
   },
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "parentGroup": {"identifiers": {"com.acme.group-id": "ELECTRONICS"}},
   "promotionTitle": {
     "en-US": "Amazing Product",

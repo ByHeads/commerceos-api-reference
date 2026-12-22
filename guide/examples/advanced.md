@@ -31,7 +31,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(it
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/customer/addresses/main"
 
 # Get nested count
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.seedID=electronics/members~count"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics/members~count"
 
 # Deep with clause
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~with(items~with(product~just(name)))~take(5)"
@@ -152,8 +152,8 @@ EOF
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/x-ndjson" \
   --data-binary @- << 'EOF'
-{"identifiers":{"com.myapp.priceId":"PRICE-BULK-001"},"products":[{"identifiers":{"com.myapp.sku":"BULK-001"}}],"sellers":[{"identifiers":{"com.heads.seedID":"ourcompany"}}],"amount":99.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
-{"identifiers":{"com.myapp.priceId":"PRICE-BULK-002"},"products":[{"identifiers":{"com.myapp.sku":"BULK-002"}}],"sellers":[{"identifiers":{"com.heads.seedID":"ourcompany"}}],"amount":149.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
+{"identifiers":{"com.myapp.priceId":"PRICE-BULK-001"},"products":[{"identifiers":{"com.myapp.sku":"BULK-001"}}],"sellers":[{"identifiers":{"com.heads.id":"ourcompany"}}],"amount":99.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
+{"identifiers":{"com.myapp.priceId":"PRICE-BULK-002"},"products":[{"identifiers":{"com.myapp.sku":"BULK-002"}}],"sellers":[{"identifiers":{"com.heads.id":"ourcompany"}}],"amount":149.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
 EOF
 ```
 

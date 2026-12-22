@@ -217,7 +217,7 @@ POST /v1/products
   "gtin": ["7312345678901", "7312345678902"],
   "plu": ["1234"],
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -245,7 +245,7 @@ POST /v1/products
   "name": "Smartphone Pro Max",
   "status": "Active",
   "instanceType": "MobileDevice",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -434,7 +434,7 @@ POST /v1/products
   "instanceType": "MobileDevice",
   "gtin": ["0194252123456"],
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 # Create associated plan with MobilePlan type
@@ -444,7 +444,7 @@ POST /v1/products
   "name": "Unlimited Data Plan",
   "instanceType": "MobilePlan",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -686,7 +686,7 @@ GET /v1/product-groups/com.example.groupId=SUMMER-2024~with(members)
 # Set default VAT for entire group
 PATCH /v1/product-groups/com.example.groupId=SUMMER-2024-APPAREL
 {
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -1061,7 +1061,7 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 4. **VAT class reference:**
    ```bash
    # Reference by seed ID; the class must exist (the pack ships twelve)
-   {"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}}
+   {"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}
    ```
 
 ### Preconditions
@@ -1083,7 +1083,7 @@ This section provides a phased approach to building a catalog integration.
 ```bash
 # 1. Install the VAT area (one request, idempotent)
 POST /v1/vat-areas
-[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]
+[{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 # the twelve pack classes come with it; assign them with vatClass on groups or products
 
 # 2. Create category structure
@@ -1109,7 +1109,7 @@ PUT /v1/products/com.example.sku=PROD-001
   "name": "Product Name",
   "status": "Active",
   "gtin": ["7312345678901"],
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 # 4. Assign to categories
@@ -1181,7 +1181,7 @@ POST /v1/products
   "status": "Active",
   "instanceType": "MobileDevice",
   "gtin": ["8806095070568"],
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "promotionTitle": {"en-US": "Latest Galaxy Flagship"},
   "keywords": "samsung galaxy s24 android smartphone"
 }
@@ -1208,7 +1208,7 @@ POST /v1/products
   "name": "5G Unlimited Plan",
   "status": "Active",
   "instanceType": "MobilePlan",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 

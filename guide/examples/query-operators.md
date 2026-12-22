@@ -153,10 +153,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~just(nam
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~first~typeless"
 
 # ~entries - Convert a keyed object to an array of {key, value}
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/addresses~entries"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/addresses~entries"
 
 # ~entries~with(index) - add a 1-based position (a plain ~entries has no index member)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.seedID=ourcompany/addresses~entries~with(index)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.id=ourcompany/addresses~entries~with(index)"
 ```
 
 > **`~entries` needs an object.** Pointed at a *collection* — of scalars or of resources — it returns one wrapper per

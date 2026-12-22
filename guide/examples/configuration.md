@@ -313,7 +313,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/c
 
 # Create a customer group
 # NOTE: owner setter requires a database key. First, get the agent key:
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/identifiers/key"
+#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/identifiers/key"
+#   (`com.heads.id=ourcompany` stands for an identifier of your own company: use the one your tenant has)
 # Then use that key in the owner field:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/customer-groups" \
   -H "Content-Type: application/json" \
@@ -776,7 +777,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
       "refreshTokenLifetimeSeconds": 2592000,
       "grants": ["client_credentials"],
       "isConfidential": true,
-      "node": {"identifiers": {"com.heads.seedID": "ourcompany"}}
+      "node": {"identifiers": {"com.heads.id": "ourcompany"}}
     }]
   }'
 
@@ -800,7 +801,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-integration
 # First, get the integration key:
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/epi-integrations/name=Mock/identifiers/key"
 # Then, get the node (agent) key:
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/identifiers/key"
+#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/identifiers/key"
+#   (`com.heads.id=ourcompany` stands for an identifier of your own company: use the one your tenant has)
 # Then use those keys. The answer carries identifiers.contextConfigId, schema (the integration's
 # types, read-only), configurationType and configuration with every secret member masked as ********.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \

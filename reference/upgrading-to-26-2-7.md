@@ -1,6 +1,6 @@
-# Upgrading to 26.2.3
+# Upgrading to 26.2.7
 
-This reference describes the CommerceOS API as of release **26.2.3**. This page is for an integrator whose client was written against an older release: what changed on the wire, and what to write instead. It is the only page in the reference that names versions.
+This reference describes the CommerceOS API as of release **26.2.7**. This page is for an integrator whose client was written against an older release: what changed on the wire, and what to write instead. It is the only page in the reference that names versions.
 
 Two parts. [Part A](#part-a-new-in-2623) is what changed between 26.2.2 and 26.2.3; a client written against 26.2.2 reads that part only. [Part B](#part-b-changes-in-2622) is what changed in 26.2.2, for a client written against an older release still.
 
@@ -152,7 +152,7 @@ VAT codes are not part of the model any more (26.2.3 and later still answer `/v1
 write
 
 ```json
-"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 ```
 
 The reference pack's classes, by the percentage you used to write in Sweden:
@@ -170,7 +170,7 @@ The full list of twelve is in [Working with VAT → VAT Classes](working-with/va
 
 ```http
 POST /v1/vat-areas
-[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]
+[{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 ```
 
 **Products without a class cannot be sold.** See [B5](#b5-what-a-line-is-taxed-by).

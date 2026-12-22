@@ -37,7 +37,7 @@ Product Node (base type)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products"
 
 # Get product by external ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16"
 
 # Get product by GTIN (use ~where, NOT direct indexer)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin=7311250449246)~first"
@@ -46,22 +46,22 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gt
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(plu=4011)~first"
 
 # Get product with prices
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16~with(prices)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16~with(prices)"
 
 # Get product with categories
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16~with(categories)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16~with(categories)"
 
 # Get product with assortment contexts
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16/assortmentContexts"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16/assortmentContexts"
 
 # Get product's specific assortment context (by owner)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16/assortmentContexts/com.heads.seedID=ourcompany"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16/assortmentContexts/com.heads.id=ourcompany"
 
 # Get product's images
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16/images"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16/images"
 
 # Get product's labels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.seedID=iphone16/labels"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16/labels"
 
 # Create a simple product
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
@@ -95,7 +95,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
     "status": "Active",
     "assortmentContexts": [
       {
-        "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+        "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
         "articleNumber": "ART-12345"
       }
     ]
@@ -137,10 +137,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
 # that uses its company's assortment puts the product on the company.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentOwners" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.heads.seedID": "ourcompany"}}]'
+  -d '[{"identifiers": {"com.heads.id": "ourcompany"}}]'
 
 # Remove product from an assortment owner (nothing on assortmentContexts removes)
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentOwners/com.heads.seedID=ourcompany"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentOwners/com.heads.id=ourcompany"
 
 # Delete product
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001"
@@ -155,13 +155,13 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.m
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories"
 
 # Get category by external ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.seedID=electronics"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics"
 
 # Get category with child categories
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.seedID=electronics~with(childCategories)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics~with(childCategories)"
 
 # Get category members (products)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.seedID=electronics/members"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics/members"
 
 # Create a root category
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-categories" \
@@ -205,7 +205,7 @@ Product families group products that are variants of each other (same base produ
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families"
 
 # Get product family with variants
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.heads.seedID=iphone-family~with(variants)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.heads.id=iphone-family~with(variants)"
 
 # Create a product family with parent group
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families" \
@@ -435,7 +435,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
   -H "Content-Type: application/json" \
   -d '{
-    "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+    "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
   }'
 
 # Read the class in effect and the rates it gives per VAT area

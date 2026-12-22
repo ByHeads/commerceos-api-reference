@@ -40,7 +40,7 @@ A discount rule defines **when** and **how** discounts apply. Key properties:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules"
 
 # Get discount rule by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.heads.seedID=employee-discount"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.heads.id=employee-discount"
 ```
 
 ---
@@ -141,15 +141,15 @@ This rule gives employees 10% off apparel products:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "employee-discount"},
+    "identifiers": {"com.heads.id": "employee-discount"},
     "name": "Employee apparel 10%",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "ourcompany"}}]},
-    "buyer": {"include": [{"identifiers": {"com.heads.seedID": "employee-customers"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "ourcompany"}}]},
+    "buyer": {"include": [{"identifiers": {"com.heads.id": "employee-customers"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "loyalty"}, "name": "Loyalty discounts", "priority": 300},
+    "phase": {"identifiers": {"com.heads.id": "loyalty"}, "name": "Loyalty discounts", "priority": 300},
     "items": {
       "apparel": {
-        "include": [{"identifiers": {"com.heads.seedID": "fashion-clothes"}}],
+        "include": [{"identifiers": {"com.heads.id": "fashion-clothes"}}],
         "exclude": [],
         "atLeast": 1
       }
@@ -161,7 +161,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "multiplicity": "PerUnit",
       "targeting": "All"
     }],
-    "reason": {"identifiers": {"com.heads.seedID": "employee-discount-reason"}, "name": "Employee discount"},
+    "reason": {"identifiers": {"com.heads.id": "employee-discount-reason"}, "name": "Employee discount"},
     "includesTax": false
   }'
 ```
@@ -176,21 +176,21 @@ This rule applies a fixed SEK 2,500 reduction when a phone and matching plan are
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "phone-plan-subsidy"},
+    "identifiers": {"com.heads.id": "phone-plan-subsidy"},
     "name": "Phone with plan subsidy",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "ourcompany"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "ourcompany"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "subsidy"}, "name": "Subsidy", "priority": 200},
+    "phase": {"identifiers": {"com.heads.id": "subsidy"}, "name": "Subsidy", "priority": 200},
     "includesTax": true,
     "time": {"start": "2025-04-11", "end": "2035-12-11"},
     "items": {
       "phone": {
-        "include": [{"identifiers": {"com.heads.seedID": "mobile-telephone-group"}}],
+        "include": [{"identifiers": {"com.heads.id": "mobile-telephone-group"}}],
         "atLeast": 1,
         "atMost": 1
       },
       "plan": {
-        "include": [{"identifiers": {"com.heads.seedID": "mobile-plans-group"}}],
+        "include": [{"identifiers": {"com.heads.id": "mobile-plans-group"}}],
         "atLeast": 1,
         "atMost": 1
       }
@@ -209,7 +209,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "multiplicity": "PerApplication",
       "targeting": "All"
     }],
-    "reason": {"identifiers": {"com.heads.seedID": "phone-plan-subsidy"}, "name": "Phone with plan"}
+    "reason": {"identifiers": {"com.heads.id": "phone-plan-subsidy"}, "name": "Phone with plan"}
   }'
 ```
 
@@ -223,21 +223,21 @@ This rule gives 25% off when two specific AirPods models are purchased together:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "buy-together"},
+    "identifiers": {"com.heads.id": "buy-together"},
     "name": "AirPods pair discount",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "ourcompany"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "ourcompany"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "custom"}, "name": "Custom", "priority": 500},
+    "phase": {"identifiers": {"com.heads.id": "custom"}, "name": "Custom", "priority": 500},
     "time": {"start": "2025-04-11", "end": "2035-12-11"},
     "items": {
       "item1": {
-        "include": [{"identifiers": {"com.heads.seedID": "apple-airpods-3gen"}}],
+        "include": [{"identifiers": {"com.heads.id": "apple-airpods-3gen"}}],
         "exclude": [],
         "atLeast": 1,
         "atMost": 1
       },
       "item2": {
-        "include": [{"identifiers": {"com.heads.seedID": "apple-airpods-2gen"}}],
+        "include": [{"identifiers": {"com.heads.id": "apple-airpods-2gen"}}],
         "exclude": [],
         "atLeast": 1,
         "atMost": 1
@@ -250,7 +250,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "multiplicity": "PerApplication",
       "targeting": "All"
     }],
-    "reason": {"identifiers": {"com.heads.seedID": "pair-discount"}, "name": "Pair discount"}
+    "reason": {"identifiers": {"com.heads.id": "pair-discount"}, "name": "Pair discount"}
   }'
 ```
 
@@ -264,14 +264,14 @@ A simple percentage-off campaign targeting all accessories:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "campaign-accessories-20"},
+    "identifiers": {"com.heads.id": "campaign-accessories-20"},
     "name": "Accessories 20% off",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "stockholm-store"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "stockholm-store"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 400},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "accessory": {
-        "include": [{"identifiers": {"com.heads.seedID": "accessories"}}],
+        "include": [{"identifiers": {"com.heads.id": "accessories"}}],
         "exclude": [],
         "atLeast": 1
       }
@@ -284,7 +284,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "targeting": "All"
     }],
     "includesTax": false,
-    "reason": {"identifiers": {"com.heads.seedID": "campaign"}, "name": "Campaign promo"}
+    "reason": {"identifiers": {"com.heads.id": "campaign"}, "name": "Campaign promo"}
   }'
 ```
 
@@ -308,12 +308,12 @@ Two rules implement tiered pricing: 5% off at 3+ items, 10% off at 5+ items. Bot
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "tier-3plus-5pct"},
+    "identifiers": {"com.heads.id": "tier-3plus-5pct"},
     "name": "Buy 3+, get 5%",
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 410},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 410},
     "items": {
       "cart": {
-        "include": [{"identifiers": {"com.heads.seedID": "all-products"}}],
+        "include": [{"identifiers": {"com.heads.id": "all-products"}}],
         "atLeast": 3
       }
     },
@@ -331,12 +331,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "tier-5plus-10pct"},
+    "identifiers": {"com.heads.id": "tier-5plus-10pct"},
     "name": "Buy 5+, get 10%",
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 410},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 410},
     "items": {
       "cart": {
-        "include": [{"identifiers": {"com.heads.seedID": "all-products"}}],
+        "include": [{"identifiers": {"com.heads.id": "all-products"}}],
         "atLeast": 5
       }
     },
@@ -361,13 +361,13 @@ The cheapest item is free when buying 3 from a category. Use `targeting: "Lowest
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "bundle-3for2"},
+    "identifiers": {"com.heads.id": "bundle-3for2"},
     "name": "3 for 2 on cosmetics",
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 300},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 300},
     "items": {
       "bundle": {
-        "include": [{"identifiers": {"com.heads.seedID": "cosmetics"}}],
+        "include": [{"identifiers": {"com.heads.id": "cosmetics"}}],
         "atLeast": 3,
         "atMost": 3
       }
@@ -380,7 +380,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "targeting": "LowestValue"
     }],
     "includesTax": true,
-    "reason": {"identifiers": {"com.heads.seedID": "bundle"}, "name": "3-for-2 bundle"}
+    "reason": {"identifiers": {"com.heads.id": "bundle"}, "name": "3-for-2 bundle"}
   }'
 ```
 
@@ -394,16 +394,16 @@ Buy 2 coffees, get a mug free. Two item groups with a 100% discount applied only
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "coffee-mug-bogo"},
+    "identifiers": {"com.heads.id": "coffee-mug-bogo"},
     "name": "Buy 2 coffees, get mug free",
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 320},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 320},
     "items": {
       "coffee": {
-        "include": [{"identifiers": {"com.heads.seedID": "coffee-beans"}}],
+        "include": [{"identifiers": {"com.heads.id": "coffee-beans"}}],
         "atLeast": 2
       },
       "mug": {
-        "include": [{"identifiers": {"com.heads.seedID": "ceramic-mug"}}],
+        "include": [{"identifiers": {"com.heads.id": "ceramic-mug"}}],
         "atLeast": 1,
         "atMost": 1
       }
@@ -416,7 +416,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "targeting": "LowestValue"
     }],
     "includesTax": true,
-    "reason": {"identifiers": {"com.heads.seedID": "bogo"}, "name": "Buy X get Y"}
+    "reason": {"identifiers": {"com.heads.id": "bogo"}, "name": "Buy X get Y"}
   }'
 ```
 
@@ -430,13 +430,13 @@ Clearance discount limited to a single store location using the `seller` scope:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "stockholm-clearance"},
+    "identifiers": {"com.heads.id": "stockholm-clearance"},
     "name": "Stockholm clearance -15%",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "store-stockholm"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "store-stockholm"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
     "items": {
       "clearance": {
-        "include": [{"identifiers": {"com.heads.seedID": "clearance"}}],
+        "include": [{"identifiers": {"com.heads.id": "clearance"}}],
         "atLeast": 1
       }
     },
@@ -448,7 +448,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "targeting": "All"
     }],
     "includesTax": true,
-    "reason": {"identifiers": {"com.heads.seedID": "clearance"}, "name": "Store clearance"}
+    "reason": {"identifiers": {"com.heads.id": "clearance"}, "name": "Store clearance"}
   }'
 ```
 
@@ -462,13 +462,13 @@ Employee discount using `buyer` scope. The `minimumResultingPrice` ensures the p
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "staff-apparel-30"},
+    "identifiers": {"com.heads.id": "staff-apparel-30"},
     "name": "Staff apparel 30%",
-    "buyer": {"include": [{"identifiers": {"com.heads.seedID": "employee-customers"}}]},
+    "buyer": {"include": [{"identifiers": {"com.heads.id": "employee-customers"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
     "items": {
       "apparel": {
-        "include": [{"identifiers": {"com.heads.seedID": "fashion-clothes"}}],
+        "include": [{"identifiers": {"com.heads.id": "fashion-clothes"}}],
         "atLeast": 1
       }
     },
@@ -481,7 +481,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "minimumResultingPrice": "99"
     }],
     "includesTax": false,
-    "reason": {"identifiers": {"com.heads.seedID": "staff"}, "name": "Staff discount"}
+    "reason": {"identifiers": {"com.heads.id": "staff"}, "name": "Staff discount"}
   }'
 ```
 
@@ -513,19 +513,19 @@ The `worthAtLeast` field is a **value-based** threshold (decimal), unlike `atLea
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "cart-threshold-accessory-discount"},
+    "identifiers": {"com.heads.id": "cart-threshold-accessory-discount"},
     "name": "10% off accessories when purchasing for 10 000 SEK or more",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "ourcompany"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "ourcompany"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 400},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "allTheThings": {
-        "include": [{"identifiers": {"com.heads.seedID": "all-products"}}],
+        "include": [{"identifiers": {"com.heads.id": "all-products"}}],
         "exclude": [],
         "worthAtLeast": 10000
       },
       "accessory": {
-        "include": [{"identifiers": {"com.heads.seedID": "mobile-accessories-group"}}],
+        "include": [{"identifiers": {"com.heads.id": "mobile-accessories-group"}}],
         "exclude": [],
         "atLeast": 1
       }
@@ -538,7 +538,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "targeting": "All"
     }],
     "includesTax": true,
-    "reason": {"identifiers": {"com.heads.seedID": "cart-threshold-promo"}, "name": "Cart threshold promotion"}
+    "reason": {"identifiers": {"com.heads.id": "cart-threshold-promo"}, "name": "Cart threshold promotion"}
   }'
 ```
 
@@ -558,13 +558,13 @@ For a straightforward "spend X, get Y% off everything" rule, use a single item g
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "cart-discount-1500"},
+    "identifiers": {"com.heads.id": "cart-discount-1500"},
     "name": "10% off when purchasing for 1500 SEK or more",
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "promotions"}, "name": "Promotions", "priority": 400},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "everything": {
-        "include": [{"identifiers": {"com.heads.seedID": "all-products"}}],
+        "include": [{"identifiers": {"com.heads.id": "all-products"}}],
         "exclude": [],
         "worthAtLeast": 1500
       }
@@ -577,7 +577,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "targeting": "All"
     }],
     "includesTax": true,
-    "reason": {"identifiers": {"com.heads.seedID": "value-discount-reason"}, "name": "Cart value discount"}
+    "reason": {"identifiers": {"com.heads.id": "value-discount-reason"}, "name": "Cart value discount"}
   }'
 ```
 
@@ -599,7 +599,7 @@ Key behaviors:
 - **Respects `exclude`** — you can still exempt specific products or categories using the `exclude` array.
 - **Thresholds still apply** — `atLeast`, `atMost`, `worthAtLeast`, and `worthAtMost` still constrain when the rule activates.
 
-> **Tip:** Compare with Example 10's "Simpler Variant" above, which uses `include: [{"identifiers": {"com.heads.seedID": "all-products"}}]` to achieve a similar result. The difference: `include` requires a pre-existing top-level product group that encompasses all products. `includeAll: true` needs no such group — it's a built-in "match everything" flag.
+> **Tip:** Compare with Example 10's "Simpler Variant" above, which uses `include: [{"identifiers": {"com.heads.id": "all-products"}}]` to achieve a similar result. The difference: `include` requires a pre-existing top-level product group that encompasses all products. `includeAll: true` needs no such group — it's a built-in "match everything" flag.
 
 ### Example 11: Cart-Wide Percentage Discount with `includeAll`
 
@@ -936,11 +936,11 @@ Two pieces are needed:
 ```bash
 # The coupon
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.seedID=spring-launch" \
+  "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=spring-launch" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "spring-launch"},
-    "issuer": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "identifiers": {"com.heads.id": "spring-launch"},
+    "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
     "code": "SPRING2026",
     "pattern": false,
     "maxRedemptions": 500
@@ -950,14 +950,14 @@ curl -X PUT -u ":banana" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.heads.seedID": "spring-launch-rule"},
+    "identifiers": {"com.heads.id": "spring-launch-rule"},
     "name": "Spring launch -10%",
-    "seller": {"include": [{"identifiers": {"com.heads.seedID": "ourcompany"}}]},
+    "seller": {"include": [{"identifiers": {"com.heads.id": "ourcompany"}}]},
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.seedID": "dc-phase"}, "name": "Discount Coupon", "priority": 500},
+    "phase": {"identifiers": {"com.heads.id": "dc-phase"}, "name": "Discount Coupon", "priority": 500},
     "includesTax": true,
     "coupon": {
-      "include": [{"identifiers": {"com.heads.seedID": "spring-launch"}}],
+      "include": [{"identifiers": {"com.heads.id": "spring-launch"}}],
       "exclude": []
     },
     "items": {
@@ -968,7 +968,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "items": ["everything"],
       "percentage": "10"
     }],
-    "reason": {"identifiers": {"com.heads.seedID": "spring-launch-reason"}, "name": "Spring launch"}
+    "reason": {"identifiers": {"com.heads.id": "spring-launch-reason"}, "name": "Spring launch"}
   }'
 ```
 
@@ -1234,15 +1234,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.orderId": "ORD-001"},
-    "supplier": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
-    "sellers": [{"identifiers": {"com.heads.seedID": "store1"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
-        "product": {"identifiers": {"com.heads.seedID": "iphone16"}},
+        "product": {"identifiers": {"com.heads.id": "iphone16"}},
         "quantity": 1,
-        "manualDiscount": {"identifiers": {"com.heads.seedID": "loyalty-10pct"}}
+        "manualDiscount": {"identifiers": {"com.heads.id": "loyalty-10pct"}}
       }
     ]
   }'

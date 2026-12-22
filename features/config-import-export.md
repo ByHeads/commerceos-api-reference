@@ -192,7 +192,7 @@ Resources are considered **data** (excluded) if they:
    - Admin/Access: permissions → roles → users → role-assignments → systems
    - Devices: permissions → roles → devices → role-assignments
    - POS: templates → printers (all types) → currency-denominations → pos-functions → pos-profiles → pos-terminals
-   - Retail Config: vat-classes → vat-areas → vat-rules → vat-rate-defaults → discount-phases → discount-reasons → sales-channels. Rows of the VAT reference pack travel by the area's `com.heads.seedID`: a `POST` of the area installs them on the target, so only the tenant's own classes, rules and defaults need to be exported and imported as data. Re-importing an unchanged rule is accepted.
+   - Retail Config: vat-classes → vat-areas → vat-rules → vat-rate-defaults → discount-phases → discount-reasons → sales-channels. Rows of the VAT reference pack travel by the area's `com.heads.cid`: a `POST` of the area installs them on the target, so only the tenant's own classes, rules and defaults need to be exported and imported as data. Re-importing an unchanged rule is accepted.
    - Payments: payment-methods → return-reasons → payment-terminals
    - Integrations: payment-integrations → shipment-integrations → epi-integrations → epi-configurations
 6. For each resource:

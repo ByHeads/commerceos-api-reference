@@ -27,7 +27,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -d '{
     "identifiers": {"com.myapp.priceId": "PRICE-001"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
-    "sellers": [{"identifiers": {"com.heads.seedID": "ourcompany"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": 199.00,
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
@@ -39,7 +39,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -d '{
     "identifiers": {"com.myapp.priceId": "PRICE-010"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-010"}}],
-    "sellers": [{"identifiers": {"com.heads.seedID": "ourcompany"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": "199.00",
     "includesTax": true,
     "currency": {"identifiers": {"currencyCode": "SEK"}}
@@ -51,7 +51,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -d '{
     "identifiers": {"com.myapp.priceId": "PRICE-011"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-011"}}],
-    "sellers": [{"identifiers": {"com.heads.seedID": "ourcompany"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": "159.20",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
@@ -70,7 +70,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -d '{
     "identifiers": {"com.myapp.priceId": "PRICE-002"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
-    "sellers": [{"identifiers": {"com.heads.seedID": "ourcompany"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": 149.00,
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "from": "2024-12-01T00:00:00Z",
@@ -83,7 +83,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -d '{
     "identifiers": {"com.myapp.priceId": "PRICE-003"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
-    "sellers": [{"identifiers": {"com.heads.seedID": "ourcompany"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "buyers": [{"identifiers": {"com.myapp.customerId": "CUST-001"}}],
     "amount": 179.00,
     "currency": {"identifiers": {"currencyCode": "SEK"}}
@@ -95,7 +95,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -d '{
     "identifiers": {"com.myapp.priceId": "PRICE-004"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
-    "sellers": [{"identifiers": {"com.heads.seedID": "ourcompany"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "buyers": [{"identifiers": {"com.myapp.groupId": "wholesale-customers"}}],
     "amount": 150.00,
     "currency": {"identifiers": {"currencyCode": "SEK"}}
@@ -185,7 +185,7 @@ A price carries no VAT rate. The rate comes from the product's **VAT class** (`v
 # Install the Swedish VAT area with its classes, rules and rate defaults (idempotent)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/vat-areas" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]'
+  -d '[{"identifiers": {"com.heads.cid": "vat-area-se"}}]'
 
 # List the classes
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/vat-classes~with(supplyKind)"
@@ -193,7 +193,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/vat-classes~with(
 # Put a product in the standard-rate class
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
   -H "Content-Type: application/json" \
-  -d '{"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}}'
+  -d '{"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}'
 
 # The class in effect and the rate per area (neither is in the default read)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(vatClass,vatRates)"

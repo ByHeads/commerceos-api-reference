@@ -233,7 +233,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
     "items": [{
       "product": {"identifiers": {"com.test.sku": "IPHONE-15"}},
       "place": {"identifiers": {"com.test.placeId": "WAREHOUSE-001"}},
-      "reason": {"identifiers": {"com.heads.seedID": "returned"}},
+      "reason": {"identifiers": {"com.heads.id": "returned"}},
       "quantity": 1,
       "instance": {"imei": "352916109123456"}
     }]
@@ -280,9 +280,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.test.orderId": "ORD-2024-001"},
-    "supplier": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customer": {"identifiers": {"com.test.customerId": "CUST-001"}},
-    "sellers": [{"identifiers": {"com.heads.seedID": "store1"}}],
+    "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
@@ -400,7 +400,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
     "prefix": "RCP",
     "ordinal": 1,
     "timestamp": "2025-12-20T10:00:00Z",
-    "seller": {"identifiers": {"com.heads.seedID": "store1"}},
+    "seller": {"identifiers": {"com.heads.id": "store1"}},
     "buyer": {"identifiers": {"com.test.customerId": "CUST-001"}},
     "posTerminal": {"identifiers": {"posTerminalName": "Kassa 1"}},
     "currencyCode": "SEK",
@@ -502,7 +502,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.u
   -H "Content-Type: application/json" \
   -d '{
     "role": {"identifiers": {"userRoleID": "cashier"}},
-    "node": {"identifiers": {"com.heads.seedID": "store1"}}
+    "node": {"identifiers": {"com.heads.id": "store1"}}
   }'
 ```
 

@@ -26,7 +26,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   }'
 
 # Step 2: Add to agent's stockRoots (preferred approach)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/stockRoots" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
 
@@ -101,12 +101,12 @@ To remove all stock roots from an agent, use `PUT` with an empty array:
 
 ```bash
 # Remove all stock roots from a company
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/stockRoots" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
   -d '[]'
 
 # Or using PATCH replace
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/stockRoots" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
   -d '{"replace": []}'
 ```
@@ -122,16 +122,16 @@ This applies to all `indexedArray` properties (e.g., `stockRoots`, `labels`, `ca
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places"
 
 # Get stock place by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.seedID=warehouse1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.id=warehouse1"
 
 # Get stock place with children (sub-locations)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.seedID=warehouse1~with(children)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.id=warehouse1~with(children)"
 
 # Get stock place entries (current stock levels)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.seedID=warehouse1/entries"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.id=warehouse1/entries"
 
 # Get stock transactions
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.seedID=warehouse1/transactions"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.heads.id=warehouse1/transactions"
 
 # Create a stock place (warehouse) - without owner (preferred)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
@@ -142,7 +142,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   }'
 
 # Then add to agent's stockRoots (establishes ownership)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/stockRoots" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
 
@@ -152,7 +152,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -d '{
     "identifiers": {"com.myapp.stockPlaceId": "WH-002"},
     "name": "Secondary Warehouse",
-    "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}}
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}}
   }'
 
 # Create child stock place (zone within warehouse)
@@ -358,7 +358,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   -d '{
     "identifiers": {"com.myapp.adjustmentId": "ADJ-003"},
     "timestamp": "2024-03-16T09:00:00Z",
-    "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "items": [
       {
         "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
@@ -384,7 +384,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
     "timestamp": "2024-03-17T11:00:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.heads.seedID": "iphone15-128-Black-New"}},
+        "product": {"identifiers": {"com.heads.id": "iphone15-128-Black-New"}},
         "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
         "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
         "quantity": 1,
@@ -471,14 +471,14 @@ Stock reset is a method endpoint (`POST /v1/stock-reset`) that creates a StockRe
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
-    "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}}
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}}
   }'
 
 # Reset stock for a specific product only
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
-    "owner": {"identifiers": {"com.heads.seedID": "ourcompany"}},
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "product": {"identifiers": {"com.myapp.sku": "SKU-001"}}
   }'
 ```

@@ -289,7 +289,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
       "refreshTokenLifetimeSeconds": 2592000,
       "grants": ["client_credentials"],
       "isConfidential": true,
-      "node": {"identifiers": {"com.heads.seedID": "ourcompany"}}
+      "node": {"identifiers": {"com.heads.id": "ourcompany"}}
     }]
   }'
 
@@ -315,7 +315,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integra
 # 4) Create the EPI configuration on an organization node. Both references need database keys:
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/identifiers/key"
 #   (the answer is a JSON string with its quotes: paste the 32 characters between them)
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.seedID=ourcompany/identifiers/key"
+#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/identifiers/key"
+#   (`com.heads.id=ourcompany` stands for an identifier of your own company: use the one your tenant has)
 # The configuration object holds the members of the configuration type that your /config-schema
 # declares. The answer carries identifiers.contextConfigId (a top-level contextConfigId is null or
 # absent), a four-character id that CommerceOS generates: it is the value of

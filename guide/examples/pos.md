@@ -33,7 +33,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals" \
     "posPrefix": "KAS",
     "status": "Active",
     "profile": {"identifiers": {"posProfileId": "default"}},
-    "associatedNode": {"identifiers": {"com.heads.seedID": "store1"}}
+    "associatedNode": {"identifiers": {"com.heads.id": "store1"}}
   }'
 
 # Update POS terminal
@@ -377,15 +377,15 @@ The tile can also be locked to one delivery mode or one payment mode; those two 
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/posFunctionId=order-default" \
   -H "Content-Type: application/json" \
   -d '{
-    "collectInStoreStores": [{"identifiers": {"com.heads.seedID": "store-gothenburg"}}],
-    "shipToCustomerStores": [{"identifiers": {"com.heads.seedID": "store-gothenburg"}}],
+    "collectInStoreStores": [{"identifiers": {"com.heads.id": "store-gothenburg"}}],
+    "shipToCustomerStores": [{"identifiers": {"com.heads.id": "store-gothenburg"}}],
     "collectInStoreCurrentStore": true
   }'
 
 # Remove a store - an empty array is a no-op (200, list unchanged); use remove
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/posFunctionId=order-default" \
   -H "Content-Type: application/json" \
-  -d '{"collectInStoreStores": {"remove": [{"identifiers": {"com.heads.seedID": "store-gothenburg"}}]}}'
+  -d '{"collectInStoreStores": {"remove": [{"identifiers": {"com.heads.id": "store-gothenburg"}}]}}'
 ```
 
 With `collectInStoreStores` = one other store and `collectInStoreCurrentStore: true`, the store picker on a till offers exactly that store and the till's own, the till's own preselected.
@@ -784,7 +784,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
     "ordinal": 2,
     "currencyCode": "SEK",
     "timestamp": "2024-12-20T10:00:00Z",
-    "seller": {"identifiers": {"com.heads.seedID": "store1"}},
+    "seller": {"identifiers": {"com.heads.id": "store1"}},
     "buyer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
     "posTerminal": {"identifiers": {"posTerminalName": "Kassa 1"}},
     "items": [
@@ -952,7 +952,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/enrollment-token
   -d '[{
     "identifiers": {"com.myapp.tokenId": "stockholm-wave-1"},
     "name": "Stockholm rollout wave 1",
-    "orgNode": {"identifiers": {"com.heads.seedID": "store1"}},
+    "orgNode": {"identifiers": {"com.heads.id": "store1"}},
     "expiresAt": "2026-10-22T23:00:00.000Z",
     "secret": "pet_<at least 64 random characters>"
   }]'
@@ -979,7 +979,7 @@ The scope `enrollment:read` is "Read access to device enrollment token metadata.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/printers"
 
 # Get printer by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/printers/com.heads.seedID=receipt-printer-1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/printers/com.heads.id=receipt-printer-1"
 
 # Create Star WebPRNT printer
 # Note: Use lowercase endpoint /v1/star-webprnt-printers
@@ -991,7 +991,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/star-webprnt-pri
     "identifiers": {"com.myapp.printerId": "STAR-001"},
     "name": "Receipt Printer 1",
     "url": "http://192.168.1.100:8080/StarWebPRNT/SendMessage",
-    "associatedNode": {"identifiers": {"com.heads.seedID": "store1"}}
+    "associatedNode": {"identifiers": {"com.heads.id": "store1"}}
   }'
 
 # Create Epson ePOS printer
@@ -1005,7 +1005,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-epos-print
     "name": "Kitchen Printer",
     "url": "http://192.168.1.101:8080",
     "deviceID": "local_printer",
-    "associatedNode": {"identifiers": {"com.heads.seedID": "store1"}}
+    "associatedNode": {"identifiers": {"com.heads.id": "store1"}}
   }'
 
 # Create serial printer

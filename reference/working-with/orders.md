@@ -2104,7 +2104,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001~with(status,items.unitAmountInc
      "name": "Smartphone X",
      "instanceType": "MobileDevice",
      "status": "Active",
-     "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}
+     "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
    }
    ```
 
@@ -2296,7 +2296,7 @@ PUT /v1/products/com.example.sku=IPHONE-15-PRO
   "name": "iPhone 15 Pro 256GB",
   "instanceType": "MobileDevice",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "classification": "Goods"
 }
 
@@ -2306,7 +2306,7 @@ PUT /v1/products/com.example.sku=PLAN-UNLIMITED-24
   "name": "Unlimited 24-Month Plan",
   "instanceType": "MobilePlan",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "classification": "Services"
 }
 
@@ -2315,7 +2315,7 @@ PUT /v1/products/com.example.sku=CASE-IPHONE-15
 {
   "name": "iPhone 15 Protective Case",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "classification": "Goods"
 }
 ```

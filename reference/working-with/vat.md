@@ -2,7 +2,7 @@
 
 This guide is the playbook for VAT (Value Added Tax) in CommerceOS: the VAT classes, areas and rules that decide what a line is taxed by, prices that include VAT, how products get their class, and how VAT is reported on receipts and Z reports.
 
-> **Coming from an older release?** VAT used to be configured as rates on products. [Upgrading to 26.2.3](../upgrading-to-26-2-3.md) lists what changed and what to write instead.
+> **Coming from an older release?** VAT used to be configured as rates on products. [Upgrading to 26.2.7](../upgrading-to-26-2-7.md) lists what changed and what to write instead.
 
 ---
 
@@ -67,7 +67,7 @@ Agents (vatId) ─ VAT registrations
 | **VAT rate default** | Which class a bare percentage stands for in an area (25 → Standard rate in Sweden). |
 | **VAT registration** | An agent's VAT number. The home registration is what `vatId` reads and writes; further registrations each name a country. |
 | **Treatment** | How a line is taxed: `Standard`, `ZeroRated`, `Exempt`, `OutsideScope`, and on sales across a border `ReverseCharge`, `IntraEuSupply`, `Export`. |
-| **Reference pack** | The classes, areas, rules and rate defaults Heads ships for SE, NO, DK, FI and AX. Addressed by `com.heads.seedID`. |
+| **Reference pack** | The classes, areas, rules and rate defaults Heads ships for SE, NO, DK, FI and AX. Addressed by `com.heads.cid`. |
 | **Net amount** | Amount excluding VAT. |
 | **Gross amount** | Amount including VAT. |
 | **`includesTax`** | On a price or a fixed surcharge rule: `true` means `amount` is gross. Default `false`. |
@@ -93,13 +93,13 @@ Treatments a client can **read** on receipts and reports: `Standard`, `ZeroRated
 
 ## Field Reference
 
-All five VAT collections are under `products:read` / `products:write`, with read-only twins for `products:read`. They are indexed by database key or any common identifier (`/v1/vat-classes/com.heads.seedID=vat-class-food`, `/v1/vat-areas/{key}`). POST an array to create, PUT to upsert by identifier, PATCH to change, DELETE to remove.
+All five VAT collections are under `products:read` / `products:write`, with read-only twins for `products:read`. They are indexed by database key or any common identifier (`/v1/vat-classes/com.heads.cid=vat-class-food`, `/v1/vat-areas/{key}`). POST an array to create, PUT to upsert by identifier, PATCH to change, DELETE to remove.
 
 ### VAT Class (`/v1/vat-classes`)
 
 | Field | Type | Essential | Description |
 |-------|------|-----------|-------------|
-| `identifiers` | object | yes | Common identifiers; pack classes carry `com.heads.seedID` |
+| `identifiers` | object | yes | Common identifiers; pack classes carry `com.heads.cid` |
 | `name` | string | yes | Display name |
 | `supplyKind` | `"Goods"` or `"Services"` | no, `~with(supplyKind)` | Absent or `null` means goods |
 
@@ -107,7 +107,7 @@ All five VAT collections are under `products:read` / `products:write`, with read
 
 | Field | Type | Essential | Description |
 |-------|------|-----------|-------------|
-| `identifiers` | object | yes | Pack areas carry `com.heads.seedID` |
+| `identifiers` | object | yes | Pack areas carry `com.heads.cid` |
 | `name` | string | yes | Display name |
 | `taxingCountry` | country reference | yes | The country whose VAT the area charges |
 | `timeZone` | string (IANA) | no, `~with(timeZone)` | The local midnight a rate change takes effect at |
@@ -255,7 +255,7 @@ VAT is summed per area, treatment and rate, then totalled; see [VAT in Receipts 
 
 ### The Twelve Pack Classes
 
-The reference pack ships twelve classes, addressed by `com.heads.seedID`. Names are in Swedish.
+The reference pack ships twelve classes, addressed by `com.heads.cid`. Names are in Swedish.
 
 | Seed ID | Name | `supplyKind` |
 |---------|------|--------------|
@@ -281,13 +281,13 @@ The last two have rules in Sweden only; they are what a bare 12 and 6 stand for 
 GET /v1/vat-classes~with(supplyKind)
 
 # One class by seed ID
-GET /v1/vat-classes/com.heads.seedID=vat-class-food
+GET /v1/vat-classes/com.heads.cid=vat-class-food
 ```
 
 ```json
-[{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"62e6c5b4156e4f1b684d0da7a6382269","com.heads.seedID":"vat-class-standard"},"name":"Normalskattesats","supplyKind":null},
- {"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.seedID":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker","supplyKind":null},
- {"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"dd589674daf2e0f58b3406f6f717fa14","com.heads.seedID":"vat-class-passenger-transport"},"name":"Persontransport","supplyKind":"Services"}]
+[{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"62e6c5b4156e4f1b684d0da7a6382269","com.heads.cid":"vat-class-standard"},"name":"Normalskattesats","supplyKind":null},
+ {"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker","supplyKind":null},
+ {"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"dd589674daf2e0f58b3406f6f717fa14","com.heads.cid":"vat-class-passenger-transport"},"name":"Persontransport","supplyKind":"Services"}]
 ```
 
 `supplyKind` is `null` when unset, which means goods; the pack sets it on its three Services classes only.
@@ -316,7 +316,7 @@ A class of your own has no rate until you give it a [rule](#vat-rules) in each a
 
 ```http
 POST /v1/vat-areas
-[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]
+[{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 ```
 
 This creates the area "Sverige" (`SE`, `Europe/Stockholm`, `["Goods","Services"]`) together with the twelve classes, the 14 Swedish rules and the 4 Swedish rate defaults (25, 12, 6, 0). The request is idempotent: a replay answers `200` with the area and changes nothing.
@@ -358,7 +358,7 @@ GET /v1/vat-areas~with(timeZone,euVatScope)
 ```
 
 ```json
-{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.seedID":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"},"timeZone":"Europe/Stockholm","euVatScope":["Goods","Services"]}
+{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.cid":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"},"timeZone":"Europe/Stockholm","euVatScope":["Goods","Services"]}
 ```
 
 ### Refusals
@@ -378,19 +378,19 @@ GET /v1/vat-areas~with(timeZone,euVatScope)
 
 ```bash
 # A class's rules across areas
-GET /v1/vat-rules~where(vatClass/identifiers/com.heads.seedID=vat-class-food)
+GET /v1/vat-rules~where(vatClass/identifiers/com.heads.cid=vat-class-food)
 
 # One area's rules
-GET /v1/vat-rules~where(vatArea/identifiers/com.heads.seedID=vat-area-se)
+GET /v1/vat-rules~where(vatArea/identifiers/com.heads.cid=vat-area-se)
 
 # The compact view
-GET /v1/vat-rules~where(vatClass/identifiers/com.heads.seedID=vat-class-food)~just(identifiers,treatment,percentage,from,to)
+GET /v1/vat-rules~where(vatClass/identifiers/com.heads.cid=vat-class-food)~just(identifiers,treatment,percentage,from,to)
 ```
 
 A full rule, the Swedish food rate in force today:
 
 ```json
-{"@type":"VAT rule","identifiers":{"@type":"common identifiers","key":"df3bc66f25b8e3dbb0f60c00d1dc43d3","com.heads.seedID":"vat-rule-se-food-2"},"vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.seedID":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.seedID":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"treatment":"Standard","percentage":"6","from":"2026-03-31T22:00:00.000Z","to":"2027-12-31T23:00:00.000Z"}
+{"@type":"VAT rule","identifiers":{"@type":"common identifiers","key":"df3bc66f25b8e3dbb0f60c00d1dc43d3","com.heads.cid":"vat-rule-se-food-2"},"vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.cid":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"treatment":"Standard","percentage":"6","from":"2026-03-31T22:00:00.000Z","to":"2027-12-31T23:00:00.000Z"}
 ```
 
 The instants are the area's local midnights rendered in UTC. The three Swedish food rules in a row show how a rate change is modelled:
@@ -406,7 +406,7 @@ The instants are the area's local midnights rendered in UTC. The three Swedish f
 ```http
 POST /v1/vat-rules
 [{"identifiers": {"com.example.id": "haircuts-se"},
-  "vatArea": {"identifiers": {"com.heads.seedID": "vat-area-se"}},
+  "vatArea": {"identifiers": {"com.heads.cid": "vat-area-se"}},
   "vatClass": {"identifiers": {"com.example.id": "haircuts"}},
   "treatment": "Standard", "percentage": "25"}]
 ```
@@ -418,13 +418,13 @@ Omit `from` and `to` for a rule that is open at both ends. An `Exempt` or `Outsi
 A rule's area, class, treatment, percentage, exemption reason and start are fixed at creation. To change a rate, close the current rule and create the next one on the same instant. "Sweden's standard rate becomes 24 % on 2027-01-01":
 
 ```http
-PATCH /v1/vat-rules/com.heads.seedID=vat-rule-se-standard
+PATCH /v1/vat-rules/com.heads.cid=vat-rule-se-standard
 {"to": "2026-12-31T23:00:00Z"}
 
 POST /v1/vat-rules
 [{"identifiers": {"com.example.id": "se-standard-2027"},
-  "vatArea": {"identifiers": {"com.heads.seedID": "vat-area-se"}},
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}},
+  "vatArea": {"identifiers": {"com.heads.cid": "vat-area-se"}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "treatment": "Standard", "percentage": "24", "from": "2026-12-31T23:00:00Z"}]
 ```
 
@@ -467,7 +467,7 @@ All `400`:
 A rate default says which class a bare percentage stands for in an area. One per area and percentage.
 
 ```bash
-GET /v1/vat-rate-defaults~where(vatArea/identifiers/com.heads.seedID=vat-area-se)
+GET /v1/vat-rate-defaults~where(vatArea/identifiers/com.heads.cid=vat-area-se)
 ```
 
 The Swedish pack defaults:
@@ -484,7 +484,7 @@ Note that a bare 12 maps to `vat-class-reduced-12`, not to food: a percentage do
 ```http
 POST /v1/vat-rate-defaults
 [{"identifiers": {"com.example.id": "se-9"},
-  "vatArea": {"identifiers": {"com.heads.seedID": "vat-area-se"}},
+  "vatArea": {"identifiers": {"com.heads.cid": "vat-area-se"}},
   "percentage": "9",
   "vatClass": {"identifiers": {"com.example.id": "haircuts"}}}]
 ```
@@ -551,13 +551,13 @@ On every product, family and group. **Read:** the class in effect, the node's ow
 ```http
 # A group's class, inherited by everything under it
 PATCH /v1/product-groups/com.example.groupId=FOOD
-{"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-food"}}}
+{"vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}}
 
 # A product with a class of its own, overriding the group's
 POST /v1/products
 [{"identifiers": {"com.example.sku": "GIFTBOX-001"}, "name": "Premium Gift Box", "status": "Active",
   "parentGroup": {"identifiers": {"com.example.groupId": "FOOD"}},
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}}]
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}]
 
 # Back to the group's class
 PATCH /v1/products/com.example.sku=GIFTBOX-001
@@ -570,7 +570,7 @@ A product's own class beats its group's: one rule per line, the nearest class up
 GET /v1/products/com.example.sku=GIFTBOX-001~with(vatClass,vatRates)~just(identifiers,vatClass,vatRates)
 ```
 ```json
-{"@type":"product","identifiers":{"@type":"common identifiers","key":"68fbfdd0f82d4faf2f34ce44b0d55050","com.example.sku":"GIFTBOX-001"},"vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"62e6c5b4156e4f1b684d0da7a6382269","com.heads.seedID":"vat-class-standard"},"name":"Normalskattesats"},"vatRates":[{"@type":"product VAT rate","vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.seedID":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"treatment":"Standard","percentage":"25"}]}
+{"@type":"product","identifiers":{"@type":"common identifiers","key":"68fbfdd0f82d4faf2f34ce44b0d55050","com.example.sku":"GIFTBOX-001"},"vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"62e6c5b4156e4f1b684d0da7a6382269","com.heads.cid":"vat-class-standard"},"name":"Normalskattesats"},"vatRates":[{"@type":"product VAT rate","vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.cid":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"treatment":"Standard","percentage":"25"}]}
 ```
 
 After `{"vatClass": null}` the same read shows the group's `vat-class-food` and `"percentage":"6"` for Sverige.
@@ -699,7 +699,7 @@ On a Z report (`/v1/z-reports`), `vatSummation` is a map by rate and sums everyt
 
 ## Countries, Areas and Terminals
 
-- **`country.vatArea`** is the area the country's places are taxed in. Not in the default read: `GET /v1/countries/countryCode=SE~with(vatArea)` reads `"vatArea": {... "com.heads.seedID": "vat-area-se", "name": "Sverige" ...}`. Written under `geo:write`. Installing a pack area binds its country when the country has no area yet; writing `taxingCountry` on an area does not — write this member.
+- **`country.vatArea`** is the area the country's places are taxed in. Not in the default read: `GET /v1/countries/countryCode=SE~with(vatArea)` reads `"vatArea": {... "com.heads.cid": "vat-area-se", "name": "Sverige" ...}`. Written under `geo:write`. Installing a pack area binds its country when the country has no area yet; writing `taxingCountry` on an area does not — write this member.
 - **A terminal's fiscal jurisdiction** is the taxing country of its store's VAT area.
 - **Moving a terminal with receipts to another jurisdiction is refused.** `PATCH /v1/countries/{code}` with `vatArea`, `PATCH /v1/vat-areas/{key}` with `taxingCountry` and `PATCH /v1/pos-terminals/{key}` with `associatedNode` answer `409 POS terminal '<name>' has issued receipts under its jurisdiction.` when a terminal that has issued receipts would end up under another taxing country. Terminals without receipts move with `200`.
 
@@ -711,10 +711,10 @@ On a Z report (`/v1/z-reports`), `vatSummation` is a map by rate and sums everyt
 |------|--------|----------|-------|
 | List classes | GET | `/v1/vat-classes~with(supplyKind)` | `products:read` |
 | Create a class | POST | `/v1/vat-classes` | `products:write` |
-| Install a pack area | POST | `/v1/vat-areas` with `{"identifiers": {"com.heads.seedID": "vat-area-se"}}` | `products:write` |
+| Install a pack area | POST | `/v1/vat-areas` with `{"identifiers": {"com.heads.cid": "vat-area-se"}}` | `products:write` |
 | List areas | GET | `/v1/vat-areas~with(timeZone,euVatScope)` | `products:read` |
-| A class's rules | GET | `/v1/vat-rules~where(vatClass/identifiers/com.heads.seedID=vat-class-food)` | `products:read` |
-| An area's rules | GET | `/v1/vat-rules~where(vatArea/identifiers/com.heads.seedID=vat-area-se)` | `products:read` |
+| A class's rules | GET | `/v1/vat-rules~where(vatClass/identifiers/com.heads.cid=vat-class-food)` | `products:read` |
+| An area's rules | GET | `/v1/vat-rules~where(vatArea/identifiers/com.heads.cid=vat-area-se)` | `products:read` |
 | Create a rule | POST | `/v1/vat-rules` | `products:write` |
 | Close a rule | PATCH | `/v1/vat-rules/{id}` with `{"to": ...}` | `products:write` |
 | List rate defaults | GET | `/v1/vat-rate-defaults` | `products:read` |
@@ -763,9 +763,9 @@ On a Z report (`/v1/z-reports`), `vatSummation` is a map by rate and sums everyt
 
 ```http
 POST /v1/vat-areas
-[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]
+[{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 
-GET /v1/vat-rules~where(vatArea/identifiers/com.heads.seedID=vat-area-se)~just(identifiers,vatClass,treatment,percentage,from,to)
+GET /v1/vat-rules~where(vatArea/identifiers/com.heads.cid=vat-area-se)~just(identifiers,vatClass,treatment,percentage,from,to)
 ```
 
 Idempotent; put it at the start of every deployment script.
@@ -779,11 +779,11 @@ A tenant with an area of its own binds the area's country in the same phase: `PA
 ```http
 POST /v1/product-groups
 [{"identifiers": {"com.example.groupId": "GOODS"}, "name": "Standard goods",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}},
  {"identifiers": {"com.example.groupId": "FOOD"}, "name": "Food",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-food"}}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}},
  {"identifiers": {"com.example.groupId": "BOOKS"}, "name": "Books",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-books"}}}]
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-books"}}}]
 ```
 
 ### Phase 3: Products Under Groups
@@ -804,7 +804,7 @@ PATCH /v1/products/com.example.sku=LOAF-001
 
 ```http
 PATCH /v1/products/com.example.sku=GIFTBOX-001
-{"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}}
+{"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}
 ```
 
 ### Phase 5: Prices in Their Own Basis
@@ -844,7 +844,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/items~with(unitAmountExclVat,un
 
 ```http
 POST /v1/vat-areas
-[{"identifiers": {"com.heads.seedID": "vat-area-se"}}]
+[{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 ```
 
 ### Step 2: Three Groups, Three Pack Classes
@@ -852,11 +852,11 @@ POST /v1/vat-areas
 ```http
 POST /v1/product-groups
 [{"identifiers": {"com.example.groupId": "FOOD"}, "name": "Food",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-food"}}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}},
  {"identifiers": {"com.example.groupId": "BOOKS"}, "name": "Books",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-books"}}},
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-books"}}},
  {"identifiers": {"com.example.groupId": "GOODS"}, "name": "Standard goods",
-  "vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}}]
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}]
 ```
 
 ### Step 3: Products
@@ -875,7 +875,7 @@ POST /v1/products
 GET /v1/products/com.example.sku=LOAF-001~with(vatClass,vatRates)~just(identifiers,name,vatClass,vatRates)
 ```
 ```json
-{"@type":"product","identifiers":{"@type":"common identifiers","key":"91df83743218153427cb347ec8dd6a0e","com.example.sku":"LOAF-001"},"name":"Sourdough loaf","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.seedID":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"vatRates":[{"@type":"product VAT rate","vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.seedID":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"treatment":"Standard","percentage":"6"}]}
+{"@type":"product","identifiers":{"@type":"common identifiers","key":"91df83743218153427cb347ec8dd6a0e","com.example.sku":"LOAF-001"},"name":"Sourdough loaf","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"vatRates":[{"@type":"product VAT rate","vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.cid":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"treatment":"Standard","percentage":"6"}]}
 ```
 
 ### Step 4: One Gross Price, One Net Price
@@ -958,7 +958,7 @@ The loaf and the novel share one group: same area, treatment and rate. When the 
 
 ## Related Guides
 
-- [Upgrading to 26.2.3](../upgrading-to-26-2-3.md) - What changed for integrations written against an older release
+- [Upgrading to 26.2.7](../upgrading-to-26-2-7.md) - What changed for integrations written against an older release
 - [Products](products.md) - `vatClass` on products, families and groups
 - [Prices](prices.md) - `includesTax`, net and gross prices, price selection
 - [Surcharge Rules](../../guide/examples/surcharge-rules.md) - Deposits and fees, with `includesTax` on a fixed amount

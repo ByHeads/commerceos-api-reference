@@ -18,13 +18,13 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users"
 
 # Get user by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.seedID=admin"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin"
 
 # Get user with role assignments
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.seedID=admin~with(roleAssignments)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin~with(roleAssignments)"
 
 # Get user's OAuth2 clients
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.seedID=admin/oauth2Clients"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients"
 
 # Create a user (linked to an existing person/agent)
 # Note: Users do NOT have a "name" field. The user's display name
@@ -154,7 +154,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
     "identifiers": {"com.myapp.keyId": "erp-integration"},
     "apiKey": "generate-a-long-random-value-here",
     "scopes": ["products:read", "products:write", "stock:read"],
-    "node": {"@type": "store", "identifiers": {"com.heads.seedID": "store1"}}
+    "node": {"@type": "store", "identifiers": {"com.heads.id": "store1"}}
   }]'
 
 # Narrow what an integration may reach, without reissuing the key
@@ -332,7 +332,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
   -H "Content-Type: application/json" \
   -d '{
     "role": {"identifiers": {"userRoleID": "cashier"}},
-    "node": {"identifiers": {"com.heads.seedID": "store1"}}
+    "node": {"identifiers": {"com.heads.id": "store1"}}
   }'
 
 # Assign role without a specific node (applies globally)
@@ -352,14 +352,14 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myap
 
 ```bash
 # Get user's OAuth2 clients
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.seedID=admin/oauth2Clients"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients"
 
 # Create OAuth2 client for user.
 # "scopes" takes the same fine-grained scope names as an API key —
 # see reference/credentials.md#scope-names. "secret" is write-only. A token
 # never carries a scope the client lacks. Lifetimes left out default to
 # 3600 s (access) and 2592000 s (refresh) and read back 0 until set.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.seedID=admin/oauth2Clients" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"clientID": "my-integration-client"},
@@ -372,7 +372,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.
   }'
 
 # Delete OAuth2 client
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.seedID=admin/oauth2Clients/key=client-key"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients/key=client-key"
 
 # A client-credentials token. Read "scope" in the answer: a requested scope the
 # client lacks is dropped silently, a request naming only unheld scopes gets
