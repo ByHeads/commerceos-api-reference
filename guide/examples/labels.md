@@ -21,7 +21,6 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 6. [Type Restrictions with applicableOnlyTo](#type-restrictions-with-applicableonlyto)
 7. [Integration Patterns](#integration-patterns)
 8. [Tips and Best Practices](#tips-and-best-practices)
-9. [Known Limitations](#known-limitations)
 
 ---
 
@@ -36,6 +35,8 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 | `applicableOnlyTo` | string[] (optional) | Restricts which entity types the label can be applied to. Left out: the label applies to every entity type. **Do not send `[]`** — see [Type Restrictions](#type-restrictions-with-applicableonlyto) |
 | `appliedToCount` | number (read-only) | Number of entities currently using this label |
 | `owner` | agent reference (optional) | The owning agent (organization node). Uses `identifiers.key` for the setter |
+
+A label whose `applicableOnlyTo` names a type that does not exist is refused with `400` `Type <name> does not exist`. A label whose `requiredProperties` names a property that does not exist is refused with `400` `Property <name> does not exist`.
 
 ---
 
@@ -176,7 +177,7 @@ GET /v1/{resource}~with(labels)
 DELETE /v1/{resource}/{entityId}/labels/com.myapp.labelId=my-label
 ```
 
-> **Known limitation:** `POST /v1/{resource}/{entityId}/labels` currently returns 200/201 but is a **no-op** — the label is not actually assigned. Including `labels` in creation payloads (e.g., `POST /v1/trade-orders`) also does not work. See [Known Limitations](#known-limitations) for details and workarounds.
+> **Known limitation:** `POST /v1/{resource}/{entityId}/labels` currently returns 200/201 but is a **no-op** — the label is not actually assigned. Including `labels` in creation payloads (e.g., `POST /v1/trade-orders`) also does not work.
 
 ### Reading labels
 
@@ -431,7 +432,7 @@ curl -X GET -u ":banana" \
 # → Client-side: filter for orders where labels contain "sync-failed"
 ```
 
-> **Note:** Sub-resource POST for label assignment is currently a no-op (see [Known Limitations](#known-limitations)). The sync status tracking pattern will work fully once label assignment is fixed.
+> **Note:** Sub-resource POST for label assignment is currently a no-op. The sync status tracking pattern will work fully once label assignment is fixed.
 
 ### Data segmentation for exports
 

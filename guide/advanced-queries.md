@@ -322,6 +322,8 @@ Note: Query 118 uses `identifiers/url` — images only have `identifiers.url`, n
 135. GET /products~with(xrefs~just(compatibles~take(3), alternatives~take(3)))~take(5)
 ```
 
+`xrefs` holds six lists: `compatibles`, `alternatives`, `upsales`, `accessories`, `spareParts` and `replacements`. The forms above work for each, for example `GET /products~just(name, spareParts:xrefs/spareParts~just(name)~take(3))`.
+
 ### Complex Combinations
 ```
 136. GET /products~where(status=Active)~with(categories, prices)~take(10)

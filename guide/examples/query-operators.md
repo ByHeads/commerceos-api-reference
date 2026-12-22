@@ -353,9 +353,25 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/types/Ca
 # its users; a field shows it in a tooltip beside its label"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/AboutPage::greeting~just(identifiers,title,description)"
 
+# The type a property is declared on and the type of its value; for a method, thisType and
+# resultType. Each is the id of an element under /v1/elements/types/. Not in the default body
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/AboutPage::greeting~with(subjectType,objectType)"
+# → {"@type": "property", "identifiers": {"elemId": "AboutPage::greeting"}, "name": "greeting", "title": {}, "published": true,
+#    "subjectType": "AboutPage", "objectType": "Presenter"}
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/methods~take(1)~with(thisType,resultType)"
+# → [{"@type": "method", "identifiers": {"elemId": "ActiveStatusType::getValues()"}, "name": "getValues", "title": {},
+#     "published": false, "thisType": "ActiveStatusType", "resultType": "Enum"}]
+
+# Define a property of products: a PUT at Product::x<Name> with an objectType (String, Numeral,
+# Flag, or UserDefinedEnum with its "values"). Scope: elements. Another Product:: id that names
+# no property answers 400 with the rule for the name. See Working with Products → Defining a property
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xSize" \
+  -H "Content-Type: application/json" \
+  -d '{"objectType": "UserDefinedEnum", "values": ["S", "M", "L"], "title": {"en-US": "Size"}}'
+
 # Title an external identifier before any record carries it, so the back office shows
-# the title instead of the raw key. Only a namespaced key (exactly three dot-separated
-# parts) can be defined this way; a key of another shape is a 200 null no-op.
+# the title instead of the raw key. Under Instance::, only a namespaced key (exactly three
+# dot-separated parts) can be defined this way; a key of another shape answers 404.
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.myapp.promotionCode" \
   -H "Content-Type: application/json" \
   -d '{"title": {"en-US": "Promotion code", "sv-SE": "Kampanjkod"}}'

@@ -11,8 +11,11 @@ identifiers, name, nationality, languages, vatId, addresses, contactMethods,
 confirmationAttempts, customerGroups, customerRelations, supplierRelations,
 manufacturerRelations, labels, timeline, stockRoots, assortmentOwner,
 assortmentRoots, assortment, preferredCurrency,
-functionalCurrency (read-only, non-essential), attachments (non-essential)
+functionalCurrency (read-only, non-essential), attachments (non-essential),
+timeZone (non-essential)
 ```
+
+`timeZone` is a reference to a `time zone` (`{"identifiers": {"tzId": "Europe/Stockholm"}}`): "The time zone in which the agent keeps its business calendar. Reads the nearest owning organization's zone when not set on the agent itself; writes always set the agent's own zone." Ask with `~with(timeZone)`. It reads `null` without `geo:write`. See [Calendars and Supply Routes → Time Zones](working-with/calendars-and-supply-routes.md#time-zones).
 
 `functionalCurrency` is "the currency the agent keeps its books in: its own `preferredCurrency`, else the nearest one up its organization (a store's `owner`, a company's `parent`); null when none is set. Change it through `preferredCurrency`." Ask with `~with(functionalCurrency)`; a write to it answers `200` and changes nothing.
 
@@ -58,24 +61,37 @@ A customer group is a type of agent and reads with `"@type": "customer group"`; 
 identifiers, name, assortmentOwners, assortmentContexts, gtin, plu, hidden,
 createdBy, createdAt, promotionTitle, promotionBanner, promotionDescription,
 notesForPicking, labels, images, files (non-essential), categories, prices, xrefs, application,
-autoGtin (non-essential)
+autoGtin (non-essential), globalNotes (non-essential), optionGroups (non-essential),
+imageRelations (non-essential)
 ```
+
+`xrefs` holds six lists of product nodes: `compatibles`, `alternatives`, `upsales`, `accessories`, `spareParts`, `replacements`. `globalNotes` is free text, the global notes of the back office. `optionGroups` is the choices offered when the node is sold, written as a whole list. `imageRelations` holds the `rank` and the `salesChannels` of each of the node's images. See [Working with Products](working-with/products.md#option-groups).
 
 `files` holds the documents attached to the node, such as datasheets (the `file` type, below). `autoGtin` reads the setting in effect (its own, else the nearest ancestor's) for getting a GTIN from the buyer's own GS1 series when an order is approved; written, the node's own setting, cleared with `null`. See [Working with Products → Getting a GTIN from your own series](working-with/products.md#getting-a-gtin-from-your-own-series).
 
 ## Product/Family/Group Members
 
 ```
-vatClass (non-essential)
+vatClass (non-essential), vatClassSource (read-only, non-essential),
+vatClassInferred (read-only, non-essential), instanceTypes (non-essential),
+stockCountShortageTolerancePercentage, stockCountOverageTolerancePercentage,
+stockCountShortageToleranceQuantity, stockCountOverageToleranceQuantity,
+stockCountShortageToleranceValue, stockCountOverageToleranceValue,
+stockCountHitMissTolerancePercentage, stockCountHitMissToleranceQuantity (all non-essential)
 ```
+
+`vatClassSource` is the group, family or product whose own class is the one in effect; `null` when no class applies. `instanceTypes` lists the node's instance types by type name, in order of name; `instanceType` is the first of them. The eight tolerances read the value in effect (the node's own, else the nearest ancestor's) and are written as the node's own. See [Working with Products → Setting Up a Product Group](working-with/products.md#setting-up-a-product-group).
 
 `vatClass` reads the VAT class in effect, the node's own or the nearest ancestor's; written, it is the node's own class, cleared with `null`. Ask with `~with(vatClass)`. See [Working with VAT → Assigning VAT to Products](working-with/vat.md#assigning-vat-to-products).
 
 ## Product/Family Members
 
 ```
-salesChannels
+salesChannels, salesChannelRelations (non-essential), pickingInstructions (non-essential),
+fireCategory ('FlammableGas', 'Aerosol', 'FlammableLiquid', 'CombustibleLiquid', 'Other') (non-essential)
 ```
+
+`salesChannelRelations` holds one relation for each sales channel the node is assigned to, with its `publishingStatus` (`'Draft'`, `'Ready'`, `'Published'`, `'Unpublished'`). `pickingInstructions` reads the text in effect, the node's own or else its family's. A product **family** also carries `attributes` (non-essential): the values it holds for its variants. See [Working with Products → Publishing to a Sales Channel](working-with/products.md#publishing-to-a-sales-channel).
 
 A product **family** also carries `status ('Active', 'Inactive', 'Pending')`, but **non-essential** —
 unlike the essential `status` on a product below, it is absent from a default representation until
@@ -86,12 +102,17 @@ you ask for it with `~with(status)` or a `fields=` list.
 ```
 status ('Active', 'Inactive', 'Pending'), instanceProperties, keywords,
 designatedStockPlaces, stockLevels, receiptText, signText,
-vatRates (read-only, non-essential), attributes (non-essential)
+vatRates (read-only, non-essential), attributes (non-essential),
+netVolume, volumeUnit, netMass, massUnit (all non-essential)
 ```
+
+`instanceProperties` (non-essential) reads the properties of every instance type the product has, keyed by the plain property name, and is written with qualified keys (`SecurityTagged::armed`). `netVolume` and `netMass` are the net content of one unit, in `volumeUnit` (litres when unset) and `massUnit` (kilograms when unset). See [Working with Dangerous Goods](working-with/dangerous-goods.md#net-content-of-a-product).
 
 `attributes` carries the product's values for the tenant-defined attributes of products, by qualified name (`Product::season`); `null` clears one, attributes left out are untouched. See [Working with Products → Tenant-Defined Attributes](working-with/products.md#tenant-defined-attributes).
 
 `vatRates` lists the treatment and percentage the product's class carries in each VAT area right now, one entry per area whose rules cover it.
+
+`replenishment` (read-only, non-essential) is what the replenishment rules resolve to for the product at each store today, one element for each store: the policy, the forecast method, the safety stock, the stock ceiling and the curves, with the rule each comes from. Ask with `~with(replenishment)`, or read one store at `/v1/products/{id}/replenishment/{site}`. See [Replenishment → What Resolves for a Product at a Store](working-with/replenishment.md#what-resolves-for-a-product-at-a-store).
 
 ## Product Category Members
 
@@ -103,9 +124,11 @@ identifiers, members, childCategories
 
 ```
 identifiers, name, parentGroup, members (computed), variantDimensions,
-variantValues (non-essential), instanceType, ageRestriction
+variantValues (non-essential), instanceType, ageRestriction,
+receiptReturnDefaultReason (non-essential), propertyBindings (non-essential)
 ```
-- Plus `vatClass` (non-essential), above
+- Plus `vatClass`, `vatClassSource`, `instanceTypes` and the stock count tolerances (non-essential), above
+- `receiptReturnDefaultReason` is the return reason preselected when a product of the group is returned against its receipt. `propertyBindings` lists the properties of products the group binds, each with `property`, `optionality` (`'Optional'`, `'Mandatory'`) and `defaultValue`; written as a whole list. Both are the group's own: a group below does not read them
 - `variantValues` is on families too: the values variants (families: the families under the group) take in each dimension that takes its values from a list, as arrays of value keys by qualified name. Read, the lists in effect — its own, else the nearest group's. See [Working with Products → Product Families](working-with/products.md#product-families-variant-containers)
 
 ## Image Members
@@ -133,14 +156,17 @@ Reached only as `files` on a product node and `attachments` on an agent; there i
 ## VAT Class Members
 
 ```
-identifiers, name, supplyKind ('Goods', 'Services') (non-essential)
+identifiers, name, supplyKind ('Goods', 'Services') (non-essential), asService (non-essential)
 ```
+
+`asService` names the VAT class that applies when goods of this class are supplied as a service; `null` clears it.
 
 ## VAT Area Members
 
 ```
 identifiers, name, taxingCountry, timeZone (non-essential), euVatScope (non-essential)
 ```
+- A VAT area's `timeZone` is a plain IANA string (`"Europe/Stockholm"`); an agent's `timeZone` is a reference to a `time zone`
 
 ## VAT Rule Members
 
@@ -183,8 +209,10 @@ time (non-essential)
 ## Trade Order Node Members (inherited by trade order and trade order item)
 
 ```
-status (read-only array), items (required on create)
+status (read-only array), items (required on create),
+supplierInstruction (read-only, non-essential)
 ```
+- `supplierInstruction` is the supplier instruction the order took when it was created, on the order and on each of its rows; a write to it answers `200` and changes nothing. See [Working with Purchasing → Supplier Instructions](working-with/purchasing.md#supplier-instructions)
 
 ## Trade Order Members
 
@@ -237,8 +265,10 @@ identifiers, supplierAgent, supplierContacts, primarySupplierContact,
 customerAgent, customerContacts, primaryCustomerContact, supplierId, customerId,
 defaultDeliveryTerm, defaultPaymentTerm, defaultCurrency, groups, intervalStart,
 intervalEnd, acceptedMembershipTerms, acceptedPromotionalMaterial, creditAllowed, allowsBackOrder,
-supplierIsManufacturer
+supplierIsManufacturer, defaultSupplierInstruction (non-essential)
 ```
+
+`defaultSupplierInstruction` is a reference to a supplier instruction: "The supplier instruction pre-selected on new purchase orders in the trade relationship". `null` clears it. See [Working with Purchasing → Supplier Instructions](working-with/purchasing.md#supplier-instructions).
 
 `supplierIsManufacturer` (boolean): "Indicates if the supplier manufactures for the customer, e.g. a factory that a supplier uses. Such a supplier is listed among the customer's manufacturers (Fabriker), and changes to the link are logged in the activity history of both." See [Working with Assortments → Suppliers and Manufacturers as Owners](working-with/assortments.md#suppliers-and-manufacturers-as-owners).
 
@@ -311,8 +341,11 @@ transactions, transactionItems
 ## Assortment Context Members
 
 ```
-owner (agent), articleNumber, primarySupplier (company, non-essential), discontinued (non-essential)
+owner (agent), articleNumber, primarySupplier (company, non-essential), discontinued (non-essential),
+receiptPaper ('Thermal', 'Plain') (non-essential), primaryManufacturer (company, non-essential)
 ```
+
+`receiptPaper` is the receipt paper that sales of the node are printed on in this assortment; `null` when the context sets none. `primaryManufacturer` is the owner's primary manufacturer of the node, on the context of a product or a family only.
 
 A context with only `owner` puts the node in that owner's assortment. `primarySupplier` is who the owner buys the node from; on a context owned by one of your suppliers it is the factory that supplier makes it at. `~with(assortmentContexts~with(primarySupplier))` on the product includes it. See [Working with Assortments](working-with/assortments.md#editing-a-context).
 

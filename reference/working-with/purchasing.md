@@ -13,9 +13,10 @@ This guide covers the buying side of a trade order end to end: placing a **purch
 5. [The Recipe: Receive a Purchase Order](#the-recipe-receive-a-purchase-order)
 6. [Deliveries](#deliveries)
 7. [Returns](#returns)
-8. [Purchasing Fields on Trade Orders](#purchasing-fields-on-trade-orders)
-9. [Endpoint Matrix](#endpoint-matrix)
-10. [Related Guides](#related-guides)
+8. [Order Rules and Supplier Instructions](#order-rules-and-supplier-instructions)
+9. [Purchasing Fields on Trade Orders](#purchasing-fields-on-trade-orders)
+10. [Endpoint Matrix](#endpoint-matrix)
+11. [Related Guides](#related-guides)
 
 ---
 
@@ -26,6 +27,8 @@ A [purchase order](#purchase-orders) says what you asked a supplier for. A **del
 **Key characteristics:**
 
 - A purchase order is an ordinary trade order with the supplier as `supplier` and your **store** as `customer`; there is no separate resource for it
+- A new order takes values from the [order rules](#order-rules) that match its seller and buyer, and a supplier instruction from its trade relationship; see [What a New Purchase Order Takes, and from Where](#what-a-new-purchase-order-takes-and-from-where)
+- An order placed from order proposals with `POST /v1/order-proposals/placeOrders` is an ordinary purchase order too, in status `["New"]`; see [Replenishment and Order Proposals](replenishment.md#placing-the-orders)
 - A delivery is created *from* an order (or from selected order lines), or bare with an explicit `sender` and `receiver`
 - Every delivery line carries `expectedQuantity` (ordered) and `quantity` (received); the difference is summarised as a `discrepancy`
 - Nothing moves until the delivery is approved; until then lines can be counted, added and removed
@@ -238,6 +241,8 @@ An order created without any of the purchasing members reads, under `~just(…)`
 ```
 
 (`null` under `~just(…)`; absent from a default read, as usual.) The two policies default to `LeaveOpen` and `Accept`. The trade relationship between supplier and customer has its own defaults for them in the back office, but those are **not exposed on `/v1/trade-relationships`**, so through the API the order is the only place a policy is set.
+
+A fresh order is not empty of terms, though. Its payment term, delivery term, delivery address, contacts and `supplierInstruction` come from the order rules that match it and from its trade relationship, unless the request gives them itself: see [What a New Purchase Order Takes, and from Where](#what-a-new-purchase-order-takes-and-from-where).
 
 An unknown policy value is the ordinary coercion `400`:
 
@@ -787,6 +792,161 @@ PATCH /v1/returns/{identifier}/actions
 
 ---
 
+## Order Rules and Supplier Instructions
+
+Two collections give a new order values that the request does not send: **order rules** (`/v1/order-rules`) and **supplier instructions** (`/v1/supplier-instructions`). Both read under `supply-chains:read`, and so under `read:api`, and write under `supply-chains:write`. Both are a `404` under `suppliers:read`. Under `supply-chains:read` a `PATCH` answers `200` and stores nothing.
+
+### What a New Purchase Order Takes, and from Where
+
+An order takes each value from the first of three places that has it:
+
+| From | What |
+|---|---|
+| The request | Whatever the body of `POST /v1/trade-orders` gives. "Values the request gives itself replace what the rules set" |
+| The order rules that match its seller and buyer | The payment term, the delivery term, the delivery address, the contacts and the supplier instruction. "Each value comes from the highest-priority rule that sets it" |
+| The trade relationship between the order's supplier and its customer | What no rule sets, among them the relationship's `defaultSupplierInstruction` |
+
+"Every order consults the rules when it is created, when its supplier or customer changes and when an item is added or its product changes, an order created through the API included". A tenant with no order rule and no supplier instruction gets none of this.
+
+The same order, `POST /v1/trade-orders` with the supplier, the store as `customer`, a `currency` and one line, created five times as the setup grows. Each row adds to the one above:
+
+| Setup | `paymentTerm` | `deliveryAddresses` | `supplierInstruction` |
+|---|---|---|---|
+| The relationship between the supplier and the store's **company** names a default instruction; the store's own relationship with the supplier names none | `null` | `[]` | `null` |
+| The **store's** relationship with the supplier names `Standard delivery instruction` as its default | `null` | `[]` | `Standard delivery instruction` |
+| The store's relationship is changed to name `Pallets only`. An order rule at priority 20, with the company as buyer, sets `Net 60`, an address and `Standard delivery instruction` | `Net 60` | the rule's address | `Standard delivery instruction` |
+| A second rule at priority 30, with the store as buyer, sets `Net 30` and nothing else | `Net 30` | the first rule's address | `Standard delivery instruction` |
+| The request sends `paymentTerm` `Net 60` and a `deliveryAddresses` of its own | `Net 60` | the request's address | `Standard delivery instruction` |
+
+```json
+GET /v1/trade-orders/com.example.orderId=PO-3~just(paymentTerm,supplierInstruction,deliveryAddresses)
+200
+{ "@type": "trade order",
+  "paymentTerm": { "@type": "payment term", "identifiers": { … }, "name": "Net 30", "status": "Active" },
+  "supplierInstruction": { "@type": "supplier instruction", "identifiers": { … }, "name": "Standard delivery instruction",
+                           "instructions": "Mark every parcel with our order number. Deliveries on weekdays 07-15.",
+                           "link": "https://example.com/supplier-manual.pdf", "active": true,
+                           "issuer": { "@type": "company", … }, "isDefaultForNewSuppliers": false },
+  "deliveryAddresses": [{ "@type": "address", "line1": "Danska vägen 13", "postalCode": "41274", "cityName": "Göteborg", "countryCode": "SE" }] }
+```
+
+What the table shows:
+
+- **A store's order takes from the store's own relationship with the supplier.** An order whose `customer` is a store is placed under a trade relationship between the supplier and that store, which the order makes when there is none. It takes `defaultSupplierInstruction` from that relationship and nothing from a relationship between the supplier and the store's company. This is how an order behaves when no supplier owner is set on `/v1/config/root-trade-relationship`; see [Relationships Created Implicitly by a Trade Order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
+- **An order rule with the company as buyer does reach the store.** A `buyer` that includes the company matches the company's stores.
+- **A rule's instruction replaces the relationship's.**
+- **The rules are combined value by value.** The order took the payment term of the rule at priority 30 and the address and the instruction of the rule at priority 20.
+- **The rows read the same.** Each order row reads `supplierInstruction` and `paymentTerm` as the order does.
+- **Send `currency` in the request.** The orders above were created with one.
+
+### Order Rules
+
+"Values an order takes when its seller, buyer and, for an item, product match the rule." "A rule without a product condition sets the order's values; one with a product condition sets the payment and delivery term of the items of those products."
+
+A plain `GET` holds `identifiers`, `name`, `status`, `priority`, `seller`, `buyer`, `product`, `validFrom`, `validTo` and the values that are set. `organisation` and `supplierInstruction` are read with `~with(…)`.
+
+| Member | Type | Description |
+|---|---|---|
+| `name` | string | "The name of the order rule" |
+| `status` | `"Active"` \| `"Inactive"` | "Whether the rule is consulted. Defaults to Active" |
+| `priority` | decimal | "The order in which rules are consulted, highest first: a whole number from 1 to 999999999, unique among all order rules. Left out on create, it is the highest priority plus 10". It reads as a string: `"20"` |
+| `seller` | agent condition | `include` and `exclude`. "The sellers the rule applies to, matched through the organisation tree and groups; no included sellers means every seller, and an excluded seller is never matched" |
+| `buyer` | agent condition | "The buyers the rule applies to, matched like the sellers" |
+| `product` | product condition | `include` and `exclude`. "The products whose items the rule applies to; empty for the order itself" |
+| `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, in the buyer's time zone; empty for no start" |
+| `validTo` | string | "The last day the rule applies, inclusive, YYYY-MM-DD; empty for no end" |
+| `organisation` | agent, read-only | The organisation that owns the rule: that of the caller's key |
+| `currency` | currency | "The currency of the order" |
+| `paymentTerm` | payment term | "The payment term of the order, or of the items of the rule's products" |
+| `deliveryTerm` | delivery term | "The delivery term of the order, or of the items of the rule's products" |
+| `deliveryAddress` | address | "The address the order is delivered to" |
+| `supplierContact` | person | The supplier's contact person on the order; skipped while the person is not a contact person of the seller |
+| `customerContact` | person | "Our contact person on the order; skipped while the person has no active user" |
+| `supplierInstruction` | supplier instruction | "The instruction to the supplier on the order. Set by a rule without a product condition only." |
+
+A rule is for one kind of order by its parties: "a rule for supplier orders has its buyers inside its organisation and excludes the organisation from its sellers. A rule without such conditions applies to orders of every kind." The values are named by reference to records that exist; a rule creates none.
+
+```json
+POST /v1/order-rules
+[{
+  "identifiers": { "com.example.ruleId": "supplier-net-60" }, "name": "Supplier AB, net 60", "priority": 20,
+  "validFrom": "2026-11-01", "validTo": "2027-12-31",
+  "seller": { "include": [{ "identifiers": { "com.example.companyId": "SUPPLIER" } }],
+              "exclude": [{ "identifiers": { "com.heads.id": "ourcompany" } }] },
+  "buyer": { "include": [{ "identifiers": { "com.heads.id": "ourcompany" } }] },
+  "paymentTerm": { "identifiers": { "com.example.termId": "net-60" } },
+  "deliveryAddress": { "line1": "Danska vägen 13", "postalCode": "41274", "cityName": "Göteborg", "countryCode": "SE" },
+  "supplierInstruction": { "identifiers": { "com.example.instructionId": "standard" } }
+}]
+```
+
+Response `200`: the rule with `"status": "Active"`, `"priority": "20"`, an empty `product` condition and each reference embedded.
+
+An `Inactive` rule is not consulted. `DELETE /v1/order-rules/{id}` removes a rule: `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of it then answers `200` `null`.
+
+Refusals, each a `400` with the text in `details` unless said:
+
+| Request | `details` |
+|---|---|
+| A `priority` another rule holds | `Priority 20 is taken by another order rule.` |
+| `"priority": 0` | `Priority 0 is not a whole number from 1 to 999999999.` |
+| A payment term that does not exist, or one sent inline with a name | `The payment term was not found; pass a reference to an existing one, e.g. { "identifiers": { "key": "…" } }.` |
+| A seller or buyer that does not exist | `400` `failed indexing`, `Found no matching 'agent' using this index. Check identifiers.` |
+| `supplierInstruction` on a rule with a product condition | `A rule with a product condition does not set the supplier instruction.` |
+| A supplier instruction that does not exist | `The supplier instruction was not found; pass a reference to an existing one, e.g. { "identifiers": { "key": "…" } }.` |
+| A `status` outside its two values | `400` `failed coercion` |
+
+### Supplier Instructions
+
+"Instructions a customer gives its suppliers: requirements on packaging, labelling, delivery and invoicing, as free text with an optional link to a document. A trade relationship can name one as the default for its purchase orders."
+
+| Member | Type | Description |
+|---|---|---|
+| `name` | string | "The name of the supplier instruction" |
+| `instructions` | string | "The instructions to the supplier, as free text" |
+| `link` | text | "A link to a document with more detailed instructions" |
+| `active` | boolean | "Whether the instruction is in use. Defaults to true on creation; set it to false to retire the instruction without deleting it. An inactive instruction is not offered on supplier cards and cannot be the default for new suppliers." |
+| `issuer` | agent | "The organization that issues the instruction." For a key bound to a company it defaults to the company; a key without an organization names the issuer in the body |
+| `isDefaultForNewSuppliers` | boolean | "Whether this instruction is pre-selected on supplier relationships created in the back office. At most one instruction carries it: setting it on one clears it on the others. Only an active instruction can carry it." |
+
+```json
+POST /v1/supplier-instructions
+[{ "identifiers": { "com.example.instructionId": "standard" }, "name": "Standard delivery instruction",
+   "instructions": "Mark every parcel with our order number. Deliveries on weekdays 07-15.",
+   "link": "https://example.com/supplier-manual.pdf" }]
+```
+
+Response `200`, for a key bound to the company:
+
+```json
+[{ "@type": "supplier instruction", "identifiers": { …, "com.example.instructionId": "standard" },
+   "name": "Standard delivery instruction",
+   "instructions": "Mark every parcel with our order number. Deliveries on weekdays 07-15.",
+   "link": "https://example.com/supplier-manual.pdf",
+   "active": true, "issuer": { "@type": "company", "identifiers": { … } }, "isDefaultForNewSuppliers": false }]
+```
+
+A trade relationship names its default in `defaultSupplierInstruction`: "The supplier instruction pre-selected on new purchase orders in the trade relationship". It is set by reference when the relationship is made or later, `null` clears it, and it is read with `~with(defaultSupplierInstruction)`:
+
+```json
+PATCH /v1/trade-relationships/com.example.relId=STORE-1-SUPPLIER
+{ "defaultSupplierInstruction": { "identifiers": { "com.example.instructionId": "standard" } } }
+```
+
+An order created afterwards for the two parties reads the instruction in `supplierInstruction`, as the example above shows. The member is read-only on the order: a `PATCH` of it answers `200` and changes nothing, and a later change of the relationship's default leaves the order as it is.
+
+- **Inactivating the instruction that carries `isDefaultForNewSuppliers` clears the mark.**
+- **`DELETE` retires an instruction and does not remove it.** `DELETE /v1/supplier-instructions/{id}` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`; the instruction still reads afterwards, with `"active": false`, and a relationship that names it keeps naming it. A second `DELETE` answers the same.
+
+| Request | Answer |
+|---|---|
+| A key without an organization, and no `issuer` in the body | `400` `A supplier instruction needs an issuer: name one in "issuer", or call with a credential bound to an organization.` |
+| `PATCH {"issuer": null}` | `400` `A supplier instruction needs an issuer.` |
+| `"isDefaultForNewSuppliers": true` on an inactive instruction | `400` `An inactive supplier instruction cannot be the default for new suppliers.` |
+| `active` as text | `400` `failed coercion`, path `/active` |
+
+---
+
 ## Purchasing Fields on Trade Orders
 
 A trade order carries a set of purchasing members. All are non-essential — fetch them with `~with(...)` — and the writable ones can be set on create and via `PATCH`, before and after approval:
@@ -802,7 +962,7 @@ A trade order carries a set of purchasing members. All are non-essential — fet
 | `underdeliveryPolicy` | `"LeaveOpen"` \| `"Cancel"` | What approving a short delivery does with the remainder. Reads `"LeaveOpen"` when never set |
 | `overdeliveryPolicy` | `"Accept"` \| `"Warn"` \| `"Reject"` | What approving a surplus delivery does with it. Reads `"Accept"` when never set; `"Warn"` behaves as `"Accept"` through the API |
 
-Read-only: `deliveryDiscrepancy` (`string[]`, the same values as a delivery's `discrepancy`; filterable), `deliveries` and `returns` (the documents raised against the order). An unknown policy value is a coercion `400`. The trade relationship between supplier and customer carries defaults for the two policies in the back office, but they are not exposed on `/v1/trade-relationships`; through the API the order is the only place a policy is set, and an order created without them reads `LeaveOpen` / `Accept`.
+Read-only: `deliveryDiscrepancy` (`string[]`, the same values as a delivery's `discrepancy`; filterable), `deliveries` and `returns` (the documents raised against the order), and `supplierInstruction` (the [supplier instruction](#supplier-instructions) the order took when it was created, on the order and on each of its rows; `~with(supplierInstruction)`). An unknown policy value is a coercion `400`. The trade relationship between supplier and customer carries defaults for the two policies in the back office, but they are not exposed on `/v1/trade-relationships`; through the API the order is the only place a policy is set, and an order created without them reads `LeaveOpen` / `Accept`.
 
 **Manufacturers.** The trade relationship does carry `supplierIsManufacturer` (`boolean`, non-essential — `~with(supplierIsManufacturer)`): "Indicates if the supplier manufactures for the customer, e.g. a factory that a supplier uses. Such a supplier is listed among the customer's manufacturers (Fabriker), and changes to the link are logged in the activity history of both." `PATCH /v1/trade-relationships/{key} { "supplierIsManufacturer": true }` → `200`, and the flag reads `true`. Which factory a supplier makes a given product at is `primarySupplier` on the product's assortment context owned by that supplier: there it is the supplier the owner buys the product from, and when the owner is one of your suppliers it is the factory, proposed as the manufacturer on new purchase order rows to that supplier. Writing it on a supplier-owned context is how an integration sets a supplier's factory for a product; the factory must be a supplier of that supplier (`supplierIsManufacturer`) and among your manufacturer relationships. It is not in the context's default projection — `~with(assortmentContexts~with(primarySupplier))`. The order row's manufacturer itself is not exposed by the API. See [Assortments](assortments.md).
 
@@ -825,6 +985,21 @@ The full order field reference is in [Working with Orders → Field Reference](o
 | Receive everything, no document | PATCH | `/v1/trade-orders/{id}/actions` | `tryFulfill` |
 | Cancel | PATCH | `/v1/trade-orders/{id}/actions` | `tryCancel` — only when nothing has been received |
 | Close a partly received order | PATCH + POST | `underdeliveryPolicy: "Cancel"`, then an uncounted delivery approved | The remainder is cancelled |
+| Place orders from proposals | POST | `/v1/order-proposals/placeOrders` | One order for each store and supplier; see [Replenishment](replenishment.md#placing-the-orders) |
+
+### Order Rules and Supplier Instructions
+
+| Operation | Method | Endpoint | Use Case |
+|---|---|---|---|
+| List order rules | GET | `/v1/order-rules` | `~with(organisation,supplierInstruction)` for the two members a plain read leaves out |
+| Create an order rule | POST | `/v1/order-rules` | Values by reference to records that exist |
+| Switch a rule off | PATCH | `/v1/order-rules/{id}` | `{"status": "Inactive"}` |
+| Delete an order rule | DELETE | `/v1/order-rules/{id}` | Removed |
+| List supplier instructions | GET | `/v1/supplier-instructions` | |
+| Create a supplier instruction | POST | `/v1/supplier-instructions` | |
+| Retire a supplier instruction | DELETE | `/v1/supplier-instructions/{id}` | Reads `"active": false` afterwards; not removed |
+| Set a relationship's default | PATCH | `/v1/trade-relationships/{id}` | `defaultSupplierInstruction`, a reference; `null` clears it |
+| Read an order's instruction | GET | `/v1/trade-orders/{id}~just(supplierInstruction)` | Read-only |
 
 ### Deliveries
 
@@ -860,6 +1035,8 @@ The full order field reference is in [Working with Orders → Field Reference](o
 ## Related Guides
 
 - [Orders](orders.md) — the trade order itself, the purchasing fields, and the record-level return actions
+- [Replenishment and Order Proposals](replenishment.md) — replenishment rules, the order proposals computed from them, and the purchase orders placed from a buyer's decisions
+- [Calendars and Supply Routes](calendars-and-supply-routes.md) — time zones, calendars, and the schedule of a supply route
 - [Stock](stock.md) — where the received units land, and stock levels
 - [Assortments](assortments.md) — suppliers as assortment owners, the supplier's article number and `primarySupplier` on an assortment context
 - [Trade Records](../trade-records.md) — the ledger's log of each move a delivery or return caused on the order; one record per `approve`, and the records do not name the delivery

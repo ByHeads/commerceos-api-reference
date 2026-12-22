@@ -870,7 +870,7 @@ Full rules: [Credentials → Secrets go in, they never come out](credentials.md#
 
 ## 34. `roleAssignments` Is Missing From the Default User Representation
 
-A plain `GET` on a user returns its identifiers, its `agent`, and seven of the nine credential collections. It says **nothing about roles** — so a check for "what access does this user have?" reports none for a user who has several.
+A plain `GET` on a user returns its identifiers, its `agent`, and seven of the ten credential collections. It says **nothing about roles** — so a check for "what access does this user have?" reports none for a user who has several.
 
 ```bash
 # WRONG - roleAssignments is not in the response, whatever the user has

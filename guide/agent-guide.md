@@ -565,7 +565,7 @@ Every resource has two types of identifiers:
 | Companies/Stores | `identifiers`, `name` |
 | Trade Orders | `identifiers`, `status`, `timestamp`, `items` |
 | Receipts | `identifiers`, `seller`, `buyer`, `timestamp`, `items`, `payments` |
-| Users | `identifiers`, `agent`, and seven of the nine credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `pinCredentials` or `scanTokenCredentials` |
+| Users | `identifiers`, `agent`, and seven of the ten credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `pinCredentials`, `scanTokenCredentials` or `oidcGenericCredentials` |
 
 > **Note:** Essential fields are defined per type in the schema. The list above shows common examples. Use `~withAll` to retrieve all fields, or consult the OpenAPI spec for the complete schema.
 
@@ -1013,10 +1013,15 @@ When something doesn't work:
    curl -u ":banana" "https://example.app.heads.com/api/v1/elements/properties"
    curl -u ":banana" "https://example.app.heads.com/api/v1/elements/types/CameraBarcodeScannerDecoder~just(identifiers,enum)"
 
-   # Title an external identifier before any record carries it (namespaced keys only;
-   # GET of a key nobody has defined is 200 null, PATCH on it 404)
+   # Title an external identifier before any record carries it (under Instance::, namespaced
+   # keys only; GET of a key nobody has defined is 200 null, PATCH on it 404)
    curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.myapp.sku" \
      -H "Content-Type: application/json" -d '{"title": {"en-US": "SKU"}}'
+
+   # Define a property of products: PUT at Product::x<Name> with an objectType
+   # (scope elements; see Working with Products → Defining a property)
+   curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xMaterial" \
+     -H "Content-Type: application/json" -d '{"objectType": "String", "title": {"en-US": "Material"}}'
    ```
 
 3. **Referenced objects exist?**

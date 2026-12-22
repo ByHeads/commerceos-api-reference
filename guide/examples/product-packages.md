@@ -40,7 +40,7 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 
 ## Section 1: Package Classes — CRUD and Predefined Classes
 
-Package classes are classifications for packages. They are intentionally minimal — only `identifiers` and `name`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, use custom identifiers and manage the mapping externally.
+Package classes are classifications for packages. They are intentionally minimal — only `identifiers`, `name` and `active`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, use custom identifiers and manage the mapping externally.
 
 ### Predefined package classes
 
@@ -66,6 +66,23 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-
     "identifiers": { "com.example.id": "carton" },
     "name": "Carton"
   }'
+```
+
+A new class is active. `active` is in the default body:
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes/com.example.id=carton"
+# {"@type": "product package class", "identifiers": {"key": "785a…", "com.example.id": "carton"}, "name": "Carton", "active": true}
+
+# The classes that are not in use any more
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes~where(active=false)"
+
+# A class that active product packages use cannot be made inactive
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes/com.example.id=carton" \
+  -H "Content-Type: application/json" \
+  -d '{"active": false}'
+# 409, details: "The package class is used by active product packages."
+# 200 once no active package uses the class
 ```
 
 ### More package class examples
@@ -334,40 +351,51 @@ Packages participate in the supply chain (supply relations); sets participate in
 
 Supply relations specify the terms under which a product is traded between parties. The `package` field specifies which physical packaging unit is used.
 
+A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}`. There is no `/v1/supply-relations` collection: that address answers `404`.
+
 ### Create a supply relation with carton packaging
 
+A `PUT` at the relation's address creates it, or replaces its terms:
+
 ```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supply-relations" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations/com.example.id=supplier-acme" \
   -H "Content-Type: application/json" \
   -d '{
-    "@type": "supply relation",
-    "relationship": { "identifiers": { "com.example.id": "supplier-acme" } },
-    "product": { "identifiers": { "com.example.id": "levis-501-family" } },
     "moq": "100",
+    "orderInterval": "50",
     "package": { "identifiers": { "com.example.id": "levis-501-carton" } }
   }'
 ```
 
-This means: "Levis 501 products are traded with ACME supplier in cartons of 10, minimum order 100 units."
+Response `200`: the relation, with the trade relationship embedded in `relationship` and the package in `package`.
+
+```json
+{ "@type": "supply relation",
+  "relationship": { "@type": "trade relationship", "identifiers": { …, "com.example.id": "supplier-acme" },
+                    "supplierAgent": { … }, "customerAgent": { … } },
+  "moq": "100",
+  "package": { "@type": "product package", "identifiers": { …, "com.example.id": "levis-501-carton" }, …, "size": "10" },
+  "orderInterval": "50" }
+```
+
+This means: "Levis 501 products are traded with ACME supplier in cartons of 10, minimum order 100 units, and above that in steps of 50."
 
 **Field breakdown:**
 
 | Field | Meaning |
 |-------|---------|
-| `relationship` | The trade relationship (supplier agreement) this applies to. |
-| `product` | The product or product family these terms apply to. Can be a family (applies to all variants). |
+| The product in the address | The product or product family these terms apply to. Can be a family (applies to all variants). |
+| `relationship` | The trade relationship (supplier agreement) this applies to: the one named last in the address. |
 | `moq` | Minimum order quantity **in base units** (individual items), not packages. 100 units = 10 cartons. |
+| `orderInterval` | "The step above the MOQ, in the product's base unit: an order above the MOQ is the MOQ plus whole intervals, then whole packages. Absent means any quantity above the MOQ." With `moq` 100 and `orderInterval` 50 an order is 100, 150, 200 and so on. `null` clears it. Not in a plain `GET`: ask with `~with(orderInterval)`. Text for the number is a `400` `failed coercion`, path `/orderInterval`. |
 | `package` | The physical packaging unit used when trading this product. |
 
 ### Create a pallet-level supply relation
 
 ```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supply-relations" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=sparkling-water-family/supplyRelations/com.example.id=supplier-nordic-beverages" \
   -H "Content-Type: application/json" \
   -d '{
-    "@type": "supply relation",
-    "relationship": { "identifiers": { "com.example.id": "supplier-nordic-beverages" } },
-    "product": { "identifiers": { "com.example.id": "sparkling-water-family" } },
     "moq": "576",
     "package": { "identifiers": { "com.example.id": "sparkling-water-pallet" } }
   }'
@@ -375,17 +403,23 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supply-relations
 
 This means: "Sparkling water is supplied by Nordic Beverages on full pallets, minimum order 576 units (e.g., 24 cases × 24 bottles)."
 
-### List all supply relations
+### List a product's supply relations
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-relations"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations"
 ```
 
 ### Query supply relations with specific fields
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-relations?fields=product,package,moq"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations~just(moq,orderInterval,package)"
+
+# One relation
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations/com.example.id=supplier-acme~just(moq,orderInterval)"
+# → { "@type": "supply relation", "moq": "100", "orderInterval": "50" }
 ```
+
+Supply relations read under `products:read`.
 
 ---
 
@@ -610,11 +644,11 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-sets/com.
 ### Supply relations
 
 ```bash
-# List all supply relations
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-relations"
+# List the supply relations of a product or a product family
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations"
 
-# Filter supply relations by specific fields
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-relations?fields=product,package,moq"
+# Read specific fields
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations~just(relationship,package,moq,orderInterval)"
 ```
 
 ---
@@ -658,15 +692,12 @@ The `name` sticks, as it does on any create. Leave it out and the package lists 
 
 ### Step 3: Create a supply relation
 
-Link the package to the supplier agreement:
+Link the package to the supplier agreement, with a `PUT` at the family's relation for that trade relationship:
 
 ```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supply-relations" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=tropical-juice-family/supplyRelations/com.example.id=supplier-tropicana" \
   -H "Content-Type: application/json" \
   -d '{
-    "@type": "supply relation",
-    "relationship": { "identifiers": { "com.example.id": "supplier-tropicana" } },
-    "product": { "identifiers": { "com.example.id": "tropical-juice-family" } },
     "moq": "576",
     "package": { "identifiers": { "com.example.id": "tropical-juice-case" } }
   }'

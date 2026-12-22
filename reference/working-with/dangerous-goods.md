@@ -1,0 +1,281 @@
+# Working with Dangerous Goods
+
+This guide covers what the API holds about dangerous goods: hazard classes and how each enforces a stock ceiling, dangerous goods by UN number, what a product carries (its dangerous good, its net content, its fire category), the fire permit of a site, and the journal of confirmed limit overrides.
+
+---
+
+## Table of Contents
+
+1. [Overview](#overview)
+2. [Hazard Classes](#hazard-classes)
+3. [Dangerous Goods](#dangerous-goods)
+4. [Dangerous Goods on a Product](#dangerous-goods-on-a-product)
+5. [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class)
+6. [Fire Permits](#fire-permits)
+7. [The Journal of Confirmed Limit Overrides](#the-journal-of-confirmed-limit-overrides)
+8. [Endpoint Matrix](#endpoint-matrix)
+9. [Pitfalls](#pitfalls)
+10. [Related Guides](#related-guides)
+
+---
+
+## Overview
+
+| Collection | What it holds | Written |
+|---|---|---|
+| `/v1/hazard-classes` | The classes of dangerous goods, each with its `orderLimitMode` | yes |
+| `/v1/dangerous-goods` | Dangerous goods by UN number | yes |
+| `/v1/products` | A product's `dangerousGood`, `netVolume`, `netMass`, `fireCategory` | yes |
+| `/v1/fire-permits` | One permit per site: the litres the site may hold in each fire category | yes, never deleted |
+| `/v1/dangerous-good-limit-overrides` | A buyer's confirmations of orders past a soft limit | no |
+
+All five are read under `products:read` and written under `products:write`. References to agents and orders need more: a permit's `site` and `responsible` and an override's `confirmedBy` and `site` are read only with a scope that reads agents (`supply-chains:read` or `org:read`), and an override's `order` with one that reads orders.
+
+---
+
+## Hazard Classes
+
+| Member | Type | Description |
+|---|---|---|
+| `identifiers` | object | `key`, `code` and external identifiers |
+| `name` | string | "Human-readable name (e.g., 'Flammable liquids')" |
+| `code` | string | "Division code (e.g., '3', '6.1', '1.1D')" |
+| `flammable`, `corrosive`, `oxidizing`, `toxic`, `explosive` | boolean | Whether the class involves such substances |
+| `adr` | boolean | "Whether this class is in scope for the European ADR road-transport agreement" |
+| `orderLimitMode` | `None`, `Soft` or `Hard` | "How the stock ceiling is enforced when an article of this class is ordered past it: not at all, with a confirmation, or by capping the order" |
+
+```bash
+POST /v1/hazard-classes
+[{"identifiers": {"com.example.hazardId": "class-3"}, "name": "Flammable liquids", "code": "3",
+  "flammable": true, "orderLimitMode": "Hard"}]
+
+# A class is also addressed by its code
+GET /v1/hazard-classes/code=3
+# -> {"@type": "hazard class", "identifiers": {"key": "3988…", "code": "3", "com.example.hazardId": "class-3"},
+#     "name": "Flammable liquids", "code": "3", "flammable": true, "corrosive": false, "oxidizing": false,
+#     "toxic": false, "explosive": false, "adr": false, "orderLimitMode": "Hard"}
+
+GET /v1/hazard-classes~where(orderLimitMode=Hard)~just(name,code)
+# -> [{"@type": "hazard class", "name": "Flammable liquids", "code": "3"}]
+```
+
+`orderLimitMode` reads `null` until it is set, and is in a plain `GET` once it is. A mode that is none of the three is a coercion `400` (`Invalid data format. A value could not be coerced to the expected target type.`).
+
+---
+
+## Dangerous Goods
+
+| Member | Type | Description |
+|---|---|---|
+| `identifiers` | object | `key`, `unNumber` ("The four-digit UN number identifying this dangerous good (e.g., '1090', '1203')") and external identifiers |
+| `properShippingName` | string | "The proper shipping name for this dangerous good" |
+| `hazardClass` | reference | "The hazard class for this dangerous good" |
+| `packingGroup` | `I`, `II` or `III` | "The packing group for this dangerous good (I, II, or III)" |
+| `limitedQuantityThreshold` | decimal | "Maximum quantity per inner packaging for limited quantity exemptions" |
+| `limitedQuantityUnit` | `Liter`, `Milliliter`, `Kilogram` or `Gram` | "Unit for the limited quantity threshold" |
+
+```bash
+POST /v1/dangerous-goods
+[{"identifiers": {"unNumber": "1263", "com.example.dgId": "paint"}, "properShippingName": "PAINT",
+  "packingGroup": "II", "limitedQuantityThreshold": "5", "limitedQuantityUnit": "Liter"}]
+
+# Addressed by its UN number
+GET /v1/dangerous-goods/unNumber=1263
+# -> {"@type": "dangerous good", "identifiers": {"key": "35df…", "unNumber": "1263", "com.example.dgId": "paint"},
+#     "properShippingName": "PAINT", "packingGroup": "II", "limitedQuantityThreshold": "5", "limitedQuantityUnit": "Liter"}
+```
+
+---
+
+## Dangerous Goods on a Product
+
+| Member | On | Description |
+|---|---|---|
+| `dangerousGood` | product, family | "Dangerous goods classification for this product/family" |
+| `netVolume` | product | "The net volume of one unit of the product, the content marked on the container, in volumeUnit. Counted by dangerous-goods stock totals; not the outer volume." |
+| `volumeUnit` | product | `Liter`, `Milliliter`, `CubicCentimeter`, `CubicMeter`, `FluidOunce` or `Gallon`: "The unit netVolume is given in. Litres when unset. Applied before netVolume in the same request." |
+| `netMass` | product | "The net mass of one unit of the product, the content marked on the container, in massUnit. Counted by dangerous-goods stock totals for goods measured by mass; not the packaged mass." |
+| `massUnit` | product | `Kilogram`, `Gram`, `Milligram`, `MetricTon`, `Ounce`, `Pound` or `Stone`: "The unit netMass is given in. Kilograms when unset. Applied before netMass in the same request." |
+| `fireCategory` | product, family | `FlammableGas`, `Aerosol`, `FlammableLiquid`, `CombustibleLiquid` or `Other` |
+
+None of them is in the default body of a product: ask with `~with(…)` or `~just(…)`.
+
+```bash
+PATCH /v1/products/com.example.sku=PAINT-WHITE-1L
+{"dangerousGood": {"identifiers": {"unNumber": "1263"}}, "fireCategory": "FlammableLiquid"}
+
+GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(dangerousGood,fireCategory)
+# -> {"@type": "product",
+#     "dangerousGood": {"@type": "dangerous good", "identifiers": {"key": "35df…", "unNumber": "1263", "com.example.dgId": "paint"},
+#                       "properShippingName": "PAINT", "packingGroup": "II", "limitedQuantityThreshold": "5", "limitedQuantityUnit": "Liter"},
+#     "fireCategory": "FlammableLiquid"}
+
+# Every product of one dangerous good
+GET /v1/products~where(dangerousGood/identifiers/unNumber=1263)~just(name)
+# -> [{"@type": "product", "name": "Wall paint white 1 l"}]
+```
+
+### Net content of a product
+
+The net content is what one unit holds: 750 ml of paint, 1.2 kg of gas. The content is what is stored, so a change of the unit alone converts the number that is read.
+
+```bash
+PATCH /v1/products/com.example.sku=PAINT-WHITE-1L
+{"netVolume": "750", "volumeUnit": "Milliliter"}
+GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(volumeUnit,netVolume)
+# -> {"@type": "product", "volumeUnit": "Milliliter", "netVolume": "750"}
+
+# The unit alone: the same content, read in litres
+PATCH /v1/products/com.example.sku=PAINT-WHITE-1L
+{"volumeUnit": "Liter"}
+GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(volumeUnit,netVolume)
+# -> {"@type": "product", "volumeUnit": "Liter", "netVolume": "0.75"}
+
+# By mass
+PATCH /v1/products/com.example.sku=PAINT-WHITE-1L
+{"netMass": "1200", "massUnit": "Gram"}
+GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
+# -> {"@type": "product", "massUnit": "Gram", "netMass": "1200"}
+```
+
+- `null` clears a member. A number written without a unit is in litres, or kilograms, and the unit then reads `null`
+- A product family has none of the four: a write of them there answers `200` and stores nothing
+- A unit that is none of its values is a coercion `400`
+
+### Fire category
+
+`fireCategory` is "the fire-permit category the article counts in when its dangerous good does not decide it, such as a liquid with a flash point above 60 °C, which carries no UN number; empty means derived from the dangerous good". A product and a family each have their own: a variant does not read its family's. A category that is none of the five is a coercion `400`.
+
+---
+
+## The Order Limit of a Hazard Class
+
+`orderLimitMode` says how a stock ceiling is enforced when an article of the class is ordered past it. The ceiling is that of the replenishment rule in effect for the product at the buying site (`ceilingQty`), and it is held against the site's stock position: what is on hand plus what is on open supplier orders.
+
+| Mode | Through the API |
+|---|---|
+| `None` | No limit |
+| `Soft` | Not enforced: a soft limit asks a buyer to confirm, which is done in the back office. A confirmation is journalled, see [below](#the-journal-of-confirmed-limit-overrides) |
+| `Hard` | The commit of a purchase order whose lines take a product past its ceiling is refused with `400` `Exceeding the allowed maximum order point is not possible: <product names>` |
+
+---
+
+## Fire Permits
+
+A fire permit is "a site's permit for flammable goods: the litres it may hold in each fire category, with the permit's reference, its last day and the person responsible for it. A site has one permit: creating one for a site that has a permit writes that permit. A permit cannot be deleted."
+
+| Member | Type | Description |
+|---|---|---|
+| `identifiers` | object | `key` and external identifiers |
+| `site` | reference | "The site the permit is for. On creation it defaults to the organization the credential is bound to. It cannot be changed afterwards." |
+| `reference` | string | "The permit's number or reference at the issuing authority" |
+| `validUntil` | string | "The last day the permit is valid, as a date (YYYY-MM-DD)" |
+| `responsible` | reference | "The person answering for the permit at the site" |
+| `warningPercentage` | number | "The share of a permitted quantity, in percent, at which a category counts as near its limit". `null` when unset, and 90 is then counted |
+| `flammableGasLitres` | decimal | "Litres of flammable gas the permit allows. Null or a quantity that is not positive sets no limit." |
+| `aerosolLitres` | decimal | Litres of aerosols the permit allows |
+| `flammableLiquidLitres` | decimal | Litres of flammable liquids, flash point up to 60 °C, the permit allows |
+| `combustibleLiquidLitres` | decimal | Litres of combustible liquids, flash point above 60 °C, the permit allows |
+
+```bash
+POST /v1/fire-permits
+[{"identifiers": {"com.example.permitId": "permit-stockholm"},
+  "site": {"identifiers": {"com.example.storeId": "STORE-STOCKHOLM"}},
+  "reference": "BF-2026-014", "validUntil": "2027-06-30",
+  "responsible": {"identifiers": {"com.example.personId": "anna"}},
+  "warningPercentage": 85, "flammableGasLitres": "60", "aerosolLitres": "100",
+  "flammableLiquidLitres": "500", "combustibleLiquidLitres": "1000"}]
+# -> 200
+
+GET /v1/fire-permits/com.example.permitId=permit-stockholm
+# -> {"@type": "fire permit", "identifiers": {"key": "eb8e…", "com.example.permitId": "permit-stockholm"},
+#     "site": {"@type": "store", "identifiers": {…}, "name": "Store Stockholm"},
+#     "reference": "BF-2026-014", "validUntil": "2027-06-30",
+#     "responsible": {"@type": "person", "identifiers": {…}, "fullName": "Anna Berg", "givenName": "Anna", "familyName": "Berg"},
+#     "warningPercentage": 85, "flammableGasLitres": "60", "aerosolLitres": "100",
+#     "flammableLiquidLitres": "500", "combustibleLiquidLitres": "1000"}
+
+# A second create for the same site writes the site's permit
+POST /v1/fire-permits
+[{"identifiers": {"com.example.otherId": "second"},
+  "site": {"identifiers": {"com.example.storeId": "STORE-STOCKHOLM"}}, "validUntil": "2028-01-31"}]
+# -> 200, the same permit:
+#    "identifiers": {"key": "eb8e…", "com.example.permitId": "permit-stockholm", "com.example.otherId": "second"}, …, "validUntil": "2028-01-31"
+
+# The permit of one site
+GET /v1/fire-permits~where(site/identifiers/com.example.storeId=STORE-STOCKHOLM)~just(reference,validUntil)
+# -> [{"@type": "fire permit", "reference": "BF-2026-014", "validUntil": "2028-01-31"}]
+
+DELETE /v1/fire-permits/com.example.permitId=permit-stockholm
+# -> 400 "A fire permit cannot be deleted."
+```
+
+- A plain `GET` holds every member that has a value
+- `site` defaults to the organization the key is bound to, also when it is sent as `null`. It cannot change afterwards; the same site sent again is accepted
+- **A second create for a site writes that site's permit.** An identifier in a new namespace is added to the permit. An identifier in a namespace the permit already has replaces the old value, which then reads `null`: keep one identifier for each site
+- The API holds the permit. The litres on hand in each category, counted against it, are shown in the back office: no route answers them
+
+| Request | Answer |
+|---|---|
+| No `site`, with a key that is bound to no organization | `400` `A fire permit needs a site: name one in "site", or call with a credential bound to an organization.` |
+| Another site, or `null`, on an existing permit | `400` `The site of a fire permit cannot be changed.` |
+| A `DELETE` | `400` `A fire permit cannot be deleted.` |
+| `validUntil` that is no date, or a date with a time | `400` `Invalid date format: '<text>'.` |
+
+---
+
+## The Journal of Confirmed Limit Overrides
+
+`/v1/dangerous-good-limit-overrides` holds "a buyer's confirmation of an order past a soft dangerous goods limit: who confirmed what quantity, at which site, against which ceiling, and why. The system records one when an order proposal is approved into an order and when a supplier order is committed. It cannot be created or changed." It is read under `products:read` and `products:write` alike.
+
+| Member | Type | Description |
+|---|---|---|
+| `timestamp` | datetime | "When the buyer confirmed" |
+| `confirmedBy` | reference | "The person who confirmed" |
+| `site` | reference | "The site whose ceiling was passed" |
+| `product` | reference | "The dangerous goods article" |
+| `order` | reference | "The supplier order the confirmation committed, when it was one" |
+| `quantity` | decimal | "The quantity the buyer confirmed" |
+| `ceilingQty` | decimal | "The ceiling on the site's stock position at the time" |
+| `position` | decimal | "The site's stock position at the time: on hand plus on order" |
+| `reason` | string | "The buyer's reason for going past the limit" |
+| `source` | `Proposal` or `Order` | "Where the confirmation was given: 'Proposal' in the order proposals, 'Order' at the commit of a supplier order" |
+
+```bash
+GET /v1/dangerous-good-limit-overrides
+# -> []        (nothing confirmed yet)
+```
+
+---
+
+## Endpoint Matrix
+
+| Goal | Method | Endpoint |
+|---|---|---|
+| List hazard classes | GET | `/v1/hazard-classes` |
+| Set a class's order limit | PATCH | `/v1/hazard-classes/{id}` with `{"orderLimitMode": "Hard"}` |
+| A dangerous good by UN number | GET | `/v1/dangerous-goods/unNumber={number}` |
+| Classify a product | PATCH | `/v1/products/{id}` with `{"dangerousGood": {…}}` |
+| A product's net content | GET | `/v1/products/{id}~just(netVolume,volumeUnit,netMass,massUnit)` |
+| Create or write a site's permit | POST | `/v1/fire-permits` |
+| Change a permit | PATCH | `/v1/fire-permits/{id}` |
+| A site's permit | GET | `/v1/fire-permits~where(site/identifiers/{namespace}={value})` |
+| The override journal | GET | `/v1/dangerous-good-limit-overrides` |
+
+---
+
+## Pitfalls
+
+1. **A change of `volumeUnit` or `massUnit` alone converts the number read; the content stays.** Send the unit with the number.
+2. **A site has one fire permit.** A second create for the site writes that permit, and an identifier in a namespace the permit already has replaces the old one: keep one identifier for each site.
+3. **A fire permit is never deleted.** `DELETE` answers `400`. Change the permit instead.
+4. **A soft limit is not enforced through the API.** Only `Hard` refuses the commit of a purchase order.
+5. **The net content is on the product, not on the family.** A write of `netVolume` to a family answers `200` and stores nothing.
+
+---
+
+## Related Guides
+
+- [Products](products.md) - The product members around these: groups, families, instance types
+- [Purchasing](purchasing.md) - Purchase orders, whose commit a hard limit can refuse
+- [Stock](stock.md) - Stock on hand at a site

@@ -402,8 +402,89 @@ A POS terminal and a payment terminal meet only through the same device. There i
 from a payment terminal to its integration: the link goes through the payment method. Each record in
 the chain has an API resource, see [POS examples](./pos.md). Create these records on your own
 environment with your administrator key, or ask Heads for a payment terminal when your method
-requires one and you have no environment. CommerceOS reads `GET /terminals/{terminalId}` on your integration when it creates its record. `assignedTerminals`
-on the payment integration does not list terminals: it lists the organization nodes that hold a configuration, and each node carries a `terminals` member that calls your integration.
+requires one and you have no environment. CommerceOS reads `GET /terminals/{terminalId}` on your integration when it creates its record.
+
+### The terminals an integration serves
+
+A payment integration has two members for terminals. `assignedTerminals` lists the payment terminals
+that CommerceOS has stored, and a read of it calls nothing. `fetchTerminals` asks your integration
+for the terminals it knows, and stores nothing.
+
+**`assignedTerminals`: what CommerceOS has stored.** One entry per organization node that holds a
+configuration of the integration. Its `terminals` are the payment terminals stored for the
+integration's methods whose `store` is that node or lies below it, down to the next node with a
+configuration of its own. A terminal is listed once per method it serves, with `terminalId`,
+`methodId`, `name` and `directUrl`. A payment terminal without a `store` is not listed.
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/assignedTerminals"
+```
+
+`200`:
+
+```json
+[{"@type": "payment terminal assignment",
+  "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "691e…"}, "name": "Main street store"},
+  "terminals": [
+    {"terminalId": "PB-T1", "methodId": "com.example.piggy", "name": "Checkout 1", "directUrl": "tcp://192.168.20.93:9600"}
+  ]}]
+```
+
+A node with a configuration and no stored terminal reads `"terminals": []`. The scope
+`integrations:read` reads the member; under that scope alone an entry has its `terminals` and no `node`.
+
+**`fetchTerminals`: what your integration reports.** Invoke it with `true`, by `PATCH`, `POST` or
+`PUT` at its own address. CommerceOS then calls `GET {baseUrl}/terminals` once for each node in
+`assignedTerminals`, in that order, with the context of that node, and answers one result per node.
+A configuration without values is asked with those of the nearest node above that has them.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/fetchTerminals" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+```
+
+`200`:
+
+```json
+[{"contextConfigId": "PK_0",
+  "node": {"identifiers": {"key": "691e…"}, "name": "Main street store"},
+  "terminals": [
+    {"terminalId": "PB-T1", "methodId": "com.example.piggy", "name": "Piggy Bank terminal 1"},
+    {"terminalId": "PB-T2", "methodId": "com.example.piggy", "name": "Piggy Bank terminal 2"}
+  ]}]
+```
+
+| Member of a result | What it is |
+|---|---|
+| `contextConfigId` | The node's configuration. It addresses the same node in `assignedTerminals` and in `configurations` |
+| `node` | The node that holds the configuration, by its `identifiers.key` and `name` |
+| `terminals` | The terminals as the integration reported them, with `terminalId`, `methodId` and what else it tells of a terminal. Absent when the integration gave none |
+| `error` | Why no terminals came back: the integration's own error, an answer that is not a list, a failed connection, or no values in the configuration at the node or above it. Absent when the integration answered |
+
+**The call answers `200` when a node fails: read each result's `error`.** One node's failure does
+not fail the others, and an empty list is not a failure. With nothing listening at the `baseUrl`:
+
+```json
+[{"contextConfigId": "PK_0",
+  "node": {"identifiers": {"key": "691e…"}, "name": "Main street store"},
+  "error": "fetch failed: connect ECONNREFUSED 127.0.0.1:8787"}]
+```
+
+The other texts of `error` are your integration's own errors (several are joined after
+`Multiple errors occurred: `), `Request failed: 404.`, `The integration did not answer a list of terminals.`
+and `EPI configuration not found.` when no node has values.
+
+| Body sent to `fetchTerminals` | Answer |
+|---|---|
+| `true` | `200`, one result per node |
+| `false`, `null` | `200 null`; the integration is not called |
+| `{}`, a number | `400` `failed coercion` |
+| no body | `400` `PATCH requests require a request body.` |
+
+A `GET` of `fetchTerminals` answers `200 null` and calls nothing. The action needs `integrations`:
+under `integrations:read` the request is answered and your integration is not called. Both members
+answer the same on `/v1/epi-integrations`.
 
 ## 6. Test amounts
 

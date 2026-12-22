@@ -1,6 +1,6 @@
 # Point of Sale (POS) Examples
 
-Curl examples for POS terminals, carts, sessions, supervisor control, profiles, tile sets, functions, slips, receipts, devices, device roles, scanners, printers, and payment terminals.
+Curl examples for POS terminals, carts, sessions, supervisor control, profiles, tile sets, functions, slips, receipts, devices, scales, device roles, scanners, printers, and payment terminals.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
@@ -66,6 +66,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/pos
 | `receiptCopySequence` | serial, read-only | The sequence number for receipt copies printed by the POS terminal; copies carry a sequence of their own. `null` on a new terminal until the till prints its first copy; from then on its own serial, with the prefix `COPY_` in front of the receipt prefix. |
 
 A `pos:read` key reads every one of these, printers and templates included, exactly as a `pos:write` key does. A terminal's `receiptSequence` and `receiptCopySequence` are serials, whose root lies outside the `pos:*` scopes: a key holding only `pos:read` or `pos:write` reads both as `null`, which is indistinguishable from a terminal that has none — the admin key, or a key that also holds the scope serving serials, sees them.
+
+A terminal also has an `actions` member with one action, `makeXReport`: `PATCH /v1/pos-terminals/{id}` with `{"actions": {"makeXReport": true}}` makes an X report of the terminal from the start of its report day until the moment of the request, recorded as made by the terminal's assigned device and the caller. It needs `pos:write`, and the report reads at `/v1/x-reports`.
 
 ### The register id, `posPrefix`
 
@@ -238,6 +240,121 @@ A profile holds well over a hundred settings; the ones below are the ones a back
 
 > **`functions` is inert — use `tileSets`.** The `functions` member is retained on `POS profile` for backwards compatibility only. It **always reads as an empty array**, whatever the profile is configured with, and a write to it is accepted and discarded: `POST`ing a profile with `functions`, or `PUT`ting the collection directly, returns `200` and stores nothing. There is no configuration under which it returns anything. What decides the buttons a terminal shows is [`tileSets`](#pos-tile-sets). (`DELETE .../functions` is the one request that says so, reporting `deletedCount: 0`.) See [gotcha 46](../../reference/common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works).
 
+### The create-customer form
+
+Seven settings configure the form a cashier fills in to create a customer at the till: a membership consent checkbox, a lookup in the Swedish population register (SPAR), and a member lookup when a customer search finds nobody. None is in a plain `GET`.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `membershipConsentVisibility` | string | Whether the form offers the membership consent checkbox: `Visible` or `Hidden` (default). Saving `Visible` without a `membershipTermsText` is a `400`. |
+| `membershipConsentMandatory` | boolean | When `true`, the form does not create or update a customer until the checkbox is ticked. Needs `membershipConsentVisibility` `Visible`; saving it `true` while `Hidden` is a `400`. |
+| `membershipTermsText` | localized text | The checkbox's label, e.g. "I accept the terms of the customer club". |
+| `membershipTermsLinkUrl` | string | Absolute `https` URL of the membership terms or information page, linked beside the checkbox. Left empty, no link is shown; any other scheme is a `400`. |
+| `membershipTermsLinkTitle` | localized text | The link's text. Left empty, the link shows the URL's host. |
+| `sparLookupVisibility` | string | Whether the form offers the SPAR lookup that fills the name and address from the Swedish population register: `Visible` or `Hidden` (default). Needs the SPAR configuration at `/v1/config/spar` to work. |
+| `memberLookupOnSearchMiss` | boolean | Whether a customer search on the till that finds nobody asks the loyalty provider for the member and, when there is none, offers to create the customer with the searched value. |
+
+On a new profile the two visibility members read `null` (which means `Hidden`), the two booleans `false`, the two texts `{"@type": "localized text"}` and the link `null`.
+
+**The consent settings are checked together, once the whole request is read.** The order of the members in the body does not matter: a body that sets all of them at once passes, and a body that leaves them inconsistent with what is stored is refused and stores nothing.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=quick-service" \
+  -H "Content-Type: application/json" \
+  -d '{"membershipConsentMandatory": true}'
+```
+
+`400`:
+
+```json
+{"@type": "bad request",
+ "error": "The request was invalid and could not be processed.",
+ "details": "membershipConsentMandatory needs membershipConsentVisibility 'Visible'."}
+```
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=quick-service~just(membershipConsentVisibility,membershipConsentMandatory,membershipTermsText,membershipTermsLinkUrl,membershipTermsLinkTitle)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "membershipConsentMandatory": true,
+    "membershipConsentVisibility": "Visible",
+    "membershipTermsText": {"en-US": "I accept the terms of the customer club", "sv-SE": "Jag godkänner villkoren"},
+    "membershipTermsLinkUrl": "https://example.com/terms",
+    "membershipTermsLinkTitle": {"en-US": "Terms"}
+  }'
+```
+
+`200`:
+
+```json
+{"@type": "POS profile",
+ "membershipConsentVisibility": "Visible",
+ "membershipConsentMandatory": true,
+ "membershipTermsText": {"@type": "localized text", "en-US": "I accept the terms of the customer club", "sv-SE": "Jag godkänner villkoren"},
+ "membershipTermsLinkUrl": "https://example.com/terms",
+ "membershipTermsLinkTitle": {"@type": "localized text", "en-US": "Terms"}}
+```
+
+| Request | Answer |
+|---|---|
+| `membershipConsentMandatory: true` while the checkbox is hidden | `400` `membershipConsentMandatory needs membershipConsentVisibility 'Visible'.` |
+| `membershipConsentVisibility: "Visible"` with no `membershipTermsText` stored or sent | `400` `membershipConsentVisibility 'Visible' needs a membershipTermsText.` |
+| `membershipTermsText: null` while the checkbox is visible | the same `400`. `null` clears the texts, so it is accepted only while the checkbox is hidden |
+| `membershipTermsText: {}` | `200`; the stored texts are kept |
+| `membershipTermsLinkUrl: "http://example.com/terms"`, or any value that is not an absolute `https` URL | `400` `membershipTermsLinkUrl must be an absolute https URL.` |
+| a visibility outside its values | `400` `Invalid value 'Bogus' for enum 'Visibility'. Expected 'Hidden' or 'Visible'.` |
+
+### Receipts, alert keys, self-checkout and the deals panel
+
+Eleven more settings, none of them in a plain `GET`.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `emailReceiptToCustomer` | boolean | Whether a sale's receipts are emailed, without asking, to the customer's email address when the customer has one. Without one, the receipt is delivered as the other settings say. |
+| `printStoreCopyOnNoReceipt` | boolean | Whether a receipt with returns still prints the store's copy, the part the customer signs, when the cashier chooses "No receipt". The customer's receipt goes to the digital trash as usual. The terminal's receipt template must be able to print that copy alone, as the default receipt templates are. |
+| `confirmAlertHotkey` | string | The key that confirms the alert on screen at a manned till, in the format of a tile's hotkey (e.g. `F8`). A modal alert goes before one in the cart's corner. Empty: no key. |
+| `dismissAlertHotkey` | string | The key that dismisses the alert on screen at a manned till, in the format of a tile's hotkey (e.g. `F9`). A modal alert goes before one in the cart's corner. Empty: no key. |
+| `backHotkey` | string | The key that steps back at a manned till (search to its start state, then out of the tile category), in the format of a tile's hotkey (e.g. `F7`). Empty: Esc. |
+| `lightTowerCyclesWhilePaying` | boolean | When `true`, a self-checkout's light tower cycles red, yellow and green while the customer pays. |
+| `logoutAfterUnlock` | boolean | When `true`, staff who unlock a self-checkout on its own screen after anything but an age check (a cancelled purchase, a spot check, a printer error) are logged out. Does not affect the remote supervisor monitoring view. |
+| `scoMemberButtonVisibility` | string | When the self-checkout shows the member button carrying the loyalty invitation or greeting: `Visible` (default), `Hidden`, `Until identified` (only before a member identifies) or `When identified` (only once a member has). |
+| `scoThankYouVisibility` | string | Whether the self-checkout covers the lane with a thank-you while a paid sale's last tasks run, e.g. while the receipt prints: `Hidden` (default) or `Visible`. Hidden, the receipt step or the payment screen stays up for that time. |
+| `dealsRequireCustomer` | boolean | Whether the deals panel shows only once a customer is identified on the cart, such as a loyalty member at a self-checkout: `false` (default) or `true`. |
+| `dealsShowProducts` | boolean | Whether a deal in the deals panel opens the products that complete it: `true` (default) or `false`. With `false`, a deal shows its name and price only. |
+
+On a new profile the booleans read `false`, except `dealsShowProducts`, which reads `true`; the three hotkeys and the two visibilities read `null`. A hotkey is a text: it is stored as sent, so write it in the format of a tile's `hotkey`.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=quick-service~just(confirmAlertHotkey,dismissAlertHotkey,backHotkey)" \
+  -H "Content-Type: application/json" \
+  -d '{"confirmAlertHotkey": "F8", "dismissAlertHotkey": "F9", "backHotkey": "F7"}'
+# → 200 {"@type": "POS profile", "confirmAlertHotkey": "F8", "dismissAlertHotkey": "F9", "backHotkey": "F7"}
+
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=quick-service~just(scoMemberButtonVisibility,scoThankYouVisibility,dealsShowProducts,dealsRequireCustomer)" \
+  -H "Content-Type: application/json" \
+  -d '{"scoMemberButtonVisibility": "Until identified", "scoThankYouVisibility": "Visible", "dealsShowProducts": false, "dealsRequireCustomer": true}'
+# → 200 {"@type": "POS profile", "scoMemberButtonVisibility": "Until identified", "scoThankYouVisibility": "Visible", "dealsShowProducts": false, "dealsRequireCustomer": true}
+```
+
+A `scoMemberButtonVisibility` outside its values is `400` `Invalid value 'Bogus' for enum 'MemberButtonVisibility'. Expected 'Hidden', 'Until identified', 'Visible' or 'When identified'.`
+
+`scanLoginInputMask`, the pattern that opts a self-checkout profile into scan-login with a QR card, is checked before any barcode lookup and a match never falls through, so a mask that fits product codes takes those scans too.
+
+### The dining option
+
+`diningOption` on a profile is the dining option a new cart starts with: `EatIn` or `TakeAway`, or `Ask` for a self-checkout customer to choose on the start screen. Unset leaves carts without one. Like the other settings it is outside a plain `GET`.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=quick-service~just(diningOption)" \
+  -H "Content-Type: application/json" \
+  -d '{"diningOption": "TakeAway"}'
+# → 200 {"@type": "POS profile", "diningOption": "TakeAway"}
+```
+
+Any other value is `400` `Invalid value 'Bogus' for 'diningOption'. Expected 'Ask', 'EatIn' or 'TakeAway'.`
+
+A cart opened on a terminal with this profile reads `diningOption: "TakeAway"`; on a self-checkout profile with `Ask` it reads `null` until the customer has chosen. The cart's own member, and how to change it for one sale, is in [Working with POS Carts → The cart's dining option](../../reference/working-with/pos-carts.md#the-carts-dining-option). A [dining option function](#what-each-subtype-carries) puts the choice on a button.
+
 ---
 
 ## POS Functions
@@ -255,13 +372,15 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/pos
 #   - a function carries behaviour; its presentation lives on the tile that invokes it
 #
 # Subtype-specific fields (require @type):
-#   - "pay function" → paymentMethod
+#   - "pay function" → paymentMethod, promptForAmount
 #   - "manual discount function" → phase, reason
+#   - "preset discount function" → phase, reason, discountValue, discountType, applyToAll
 #   - "add product function" → product
 #   - "park function" / "get parked function" → cartVisibility
-#   - "manual return function" → returnReason
-#   - "order function" → defaultLabels, pickableLabels, allowAllApplicableLabels,
+#   - "manual return function" → returnReason, receiptNoteMode, predefinedReceiptNote
+#   - "order function" → fulfillmentMode, paymentMode, defaultLabels, pickableLabels, allowAllApplicableLabels,
 #       shipToCustomerStores, collectInStoreStores, shipToCustomerCurrentStore, collectInStoreCurrentStore
+#   - the others → see "What each subtype carries" below
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
   -H "Content-Type: application/json" \
   -d '{
@@ -282,7 +401,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
 
 ### A function carries behaviour, not presentation
 
-A function read back carries three members and no more — `identifiers`, `name` and `requiredPermissions` — and `~withAll` adds nothing to that:
+A plain `POS function` read back carries three members and no more — `identifiers`, `name` and `requiredPermissions` — and `~withAll` adds nothing to that. A subtype adds the settings of its behaviour, listed in [What each subtype carries](#what-each-subtype-carries), and nothing about how the button looks:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/posFunctionId=void-sale~withAll"
@@ -369,8 +488,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/pos
 | `defaultLabels` | Applied to every order the tile creates — where an e-commerce integration that syncs only labelled orders gets its label |
 | `pickableLabels` | Offered to the cashier to pick from |
 | `allowAllApplicableLabels` | Offers every label applicable to trade orders instead of only `pickableLabels` |
+| `fulfillmentMode` | Locks the tile to one delivery mode: `ShipToCustomer` or `CollectInStore`. Unset lets the cashier choose |
+| `paymentMode` | Locks the tile to one payment mode: `PayNow` or `PayLater`. Unset lets the cashier choose |
 
-The tile can also be locked to one delivery mode or one payment mode; those two settings are **not** exposed through the API.
+`fulfillmentMode` and `paymentMode` are left out of the body while unset, as in the read above, and read `null` when named with `~just(...)`. A value outside the two is a `400` `failed coercion`.
 
 ```bash
 # Add stores - a plain array ADDS to the list, it does not replace it
@@ -389,6 +510,124 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/p
 ```
 
 With `collectInStoreStores` = one other store and `collectInStoreCurrentStore: true`, the store picker on a till offers exactly that store and the till's own, the till's own preselected.
+
+### What each subtype carries
+
+The settings a back-office editor shows on a function are members of its subtype. Apart from the four references named above (`cartVisibility`, `reason`, `returnReason`, `paymentMethod`), each is served on its subtype only: on a function of another type, a write naming it is a `200` that stores nothing, and its address (`/v1/pos-functions/{id}/url`) is a `404`.
+
+| `@type` | Members | Values |
+|---|---|---|
+| `pay function` | `paymentMethod`, `promptForAmount` | `promptForAmount` is a boolean, `false` until set |
+| `manual return function` | `returnReason`, `receiptNoteMode`, `predefinedReceiptNote` | `receiptNoteMode` is `None`, `Optional`, `Mandatory` or `Fixed`; `predefinedReceiptNote` is the note attached when the mode is `Fixed` |
+| `dining option function` | `option` | `EatIn` or `TakeAway` |
+| `order function` | `fulfillmentMode`, `paymentMode`, the labels and the stores | See [The order function](#the-order-function-collect-in-store-and-ship-to-customer) |
+| `enhanced order function` | `fulfillmentMode`, `paymentMode`, `defaultLabels`, `pickableLabels`, `allowAllApplicableLabels`, `allowCustomerCreation` | As on the order function |
+| `open external link function` | `url` | An absolute `http` or `https` address |
+| `launch local app function` | `macosPath`, `windowsPath`, `webFallback` | The program's path on each system; `webFallback` is an absolute `http` or `https` address, opened when no program is configured |
+| `send sms function` | `message`, `link` | The text, with `%link%` replaced by `link` |
+| `markdown function` | `markdownContent` | Markdown text |
+| `preset receipt note function` | `note` | The receipt's note |
+| `preset row notes function` | `note` | The selected row's note |
+| `browse label products function` | `label` | A label reference |
+| `xref display function` | `xrefType` | `Compatibles`, `Alternatives`, `Upsales`, `Accessories` or `All`; unset lists all |
+| `preset discount function` | `discountValue`, `discountType`, `applyToAll`, `reason`, `phase` | See [The preset discount function](#the-preset-discount-function) |
+
+The table holds the subtypes a deployment with the POS application installs; which of them yours has is read as [The subtype vocabulary is per deployment](#the-subtype-vocabulary-is-per-deployment) describes.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"@type": "manual return function", "identifiers": {"posFunctionId": "return-no-receipt"}, "name": "Return",
+     "receiptNoteMode": "Fixed", "predefinedReceiptNote": "Returned without receipt"},
+    {"@type": "open external link function", "identifiers": {"posFunctionId": "open-help"}, "name": "Help",
+     "url": "https://example.com/help"},
+    {"@type": "send sms function", "identifiers": {"posFunctionId": "sms-ready"}, "name": "Order ready",
+     "message": "Your order is ready: %link%", "link": "https://example.com/orders"}
+  ]'
+```
+
+`200`, each function with the members of its type that the body sent:
+
+```json
+[{"@type": "manual return function",
+  "identifiers": {"@type": "POS function identifiers", "key": "bf29…", "posFunctionId": "return-no-receipt"},
+  "name": "Return", "requiredPermissions": [],
+  "receiptNoteMode": "Fixed", "predefinedReceiptNote": "Returned without receipt"},
+ {"@type": "open external link function",
+  "identifiers": {"@type": "POS function identifiers", "key": "2836…", "posFunctionId": "open-help"},
+  "name": "Help", "requiredPermissions": [],
+  "url": "https://example.com/help"},
+ {"@type": "send sms function",
+  "identifiers": {"@type": "POS function identifiers", "key": "6e69…", "posFunctionId": "sms-ready"},
+  "name": "Order ready", "requiredPermissions": [],
+  "message": "Your order is ready: %link%", "link": "https://example.com/orders"}]
+```
+
+| Request | Answer |
+|---|---|
+| `url` or `webFallback` that is not an absolute `http` or `https` URL (`"example.com"`, `"ftp://example.com/x"`) | `400` `The URL must be an absolute http or https URL.` |
+| `url: ""`, a text of only spaces, or `null` | `200`; the member is cleared |
+| `macosPath` or `windowsPath`, sent by any caller but a user who holds the Heads permission | `409` `Only a user with the Heads permission can change the path of a local app function.` Nothing is stored. A key gets this refusal too |
+| `option: "Ask"`, or any value but the two | `400` `Invalid value 'Ask' for enum 'DiningOption'. Expected 'EatIn' or 'TakeAway'.` |
+| `receiptNoteMode`, `fulfillmentMode`, `paymentMode` or `xrefType` outside its values | `400` `failed coercion`: the values are fixed in the schema, so the refusal lists them under `failedCoercions` and not in a message — see [A Refused Value Names the Values It Would Have Accepted](#a-refused-value-names-the-values-it-would-have-accepted) |
+| a `PATCH` or `PUT` whose `@type` names another type than the function has | `400` `Invalid type annotation 'manual return function'. Type is not assignable to 'pay function'` |
+
+**A `pos:read` key reads every one of these settings, as a `pos:write` key does.** The exception is a reference into a collection outside the `pos:*` scopes: `reason`, `phase`, `returnReason`, `paymentMethod`, `product`, the labels and the stores read only when the key also reaches the collection they live in (`discounts.manual:read` or `discounts.system:read`, `retail:read`, `products:read`, `labels:read`, `org:read`), under `pos:read` and `pos:write` alike. Without that scope the member is left out of the body.
+
+### The preset discount function
+
+A `preset discount function` is a discount button that applies its discount when pressed, without a dialog.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `discountValue` | number, answered as a string | The percentage (`10` is 10 %) or the amount |
+| `discountType` | string | `PercentageDiscount` or `FixedReductionDiscount`. Stored as sent; the till applies any other text as a percentage |
+| `applyToAll` | boolean | `true` takes every line of the cart, `false` the selected lines |
+| `reason` | discount reason | The reason the discount is given for. The button works when the function has a `reason` and a `discountValue` above 0; without a reason the till shows it disabled |
+| `phase` | discount phase | The phase the discount applies in. Reads the default phase when none is set |
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/posFunctionId=student10" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "@type": "preset discount function",
+    "identifiers": {"posFunctionId": "student10"},
+    "name": "Student 10 %",
+    "discountValue": 10,
+    "discountType": "PercentageDiscount",
+    "applyToAll": true,
+    "reason": {"identifiers": {"com.example.reasonId": "campaign"}}
+  }'
+```
+
+`200`:
+
+```json
+{"@type": "preset discount function",
+ "identifiers": {"@type": "POS function identifiers", "key": "9ba0…", "posFunctionId": "student10"},
+ "name": "Student 10 %",
+ "requiredPermissions": [],
+ "reason": {"@type": "discount reason", "identifiers": {"@type": "common identifiers", "key": "9dfd…", "com.example.reasonId": "campaign"}, "name": "Campaign", "active": true, "applicableProductGroups": []},
+ "discountValue": "10",
+ "discountType": "PercentageDiscount",
+ "applyToAll": true}
+```
+
+The answer of the write that creates a function holds the members of its type that the body sent. A `GET` shows the rest: here it adds `phase`, the default phase.
+
+- A `discountValue` that is not a number is a `400` `failed coercion`.
+- **A function keeps the type it was created with.** A `preset discount function` is a type of its own beside `manual discount function`, as `preset row notes function` is beside `manual notes function` and `preset receipt note function` beside `receipt note function`: each reads back under the `@type` it was created with, and a write cannot turn one into the other. To turn a manual discount button into a preset, create the preset under another `posFunctionId` and point the tile's `function` at it.
+
+What a key reads and writes of a preset discount function:
+
+| Scopes | `discountValue`, `discountType`, `applyToAll` | `reason` | `phase` |
+|---|---|---|---|
+| `pos:read` | read | not read | not read |
+| `pos:read` + `discounts.system:read` | read | read | read |
+| `pos:write` | read and written | not read; a write of it answers `200` and stores nothing | not read |
+| `pos:write` + `discounts.manual:read` | read and written | read and written | not read |
+| `pos:write` + `discounts.system:read` | read and written | read and written | read and written |
 
 ### The subtype vocabulary is per deployment
 
@@ -528,6 +767,30 @@ This set has no `layout`, so it is a `List`: its tiles render in `order`, flowin
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=kiosk/tileSets/tileId=drinks/tiles~with(order)"
 ```
 
+### The featured row, external availability and rank
+
+| Member | On | Type | Meaning |
+|---|---|---|---|
+| `showsFeaturedRow` | `POS tile set` | boolean | Whether up to five `featured` tiles show in a row of their own above the others, in `List`. When `false` they take their place by `order` like any other tile. |
+| `featured` | every tile | boolean | Whether the tile shows in its tile set's featured row, when the tile set has one (`showsFeaturedRow`). |
+| `ignoresExternalAvailability` | `product tile` | boolean | Whether the tile shows whatever an external system reports about its product, in a tile set with `followsExternalAvailability`. |
+| `externalRank` | `product tile` | number | The product's place in an external system's ranking, 1 first. Writing it does not move the tile; sorting the tile set by rank in the POS profile editor does. |
+
+`followsExternalAvailability` on a tile set is whether a product tile shows only while an external system reports its product available at the terminal's store, unless the tile has `ignoresExternalAvailability`.
+
+```bash
+# A tile set with a featured row, and one tile in it
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-sets/tileId=drinks~just(showsFeaturedRow)" \
+  -H "Content-Type: application/json" -d '{"showsFeaturedRow": true}'
+# → 200 {"@type": "POS tile set", "showsFeaturedRow": true}
+
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-product-tiles/tileId=tile-cola~just(featured,ignoresExternalAvailability,externalRank)" \
+  -H "Content-Type: application/json" -d '{"featured": true, "ignoresExternalAvailability": true, "externalRank": 3}'
+# → 200 {"@type": "product tile", "featured": true, "ignoresExternalAvailability": true, "externalRank": 3}
+```
+
+`showsFeaturedRow` is not in a tile set's default body and reads `false` until set: name it with `~just(...)` or `~with(...)`. A tile's default body holds `featured` and, on a product tile, `ignoresExternalAvailability` and `externalRank` once it has one. A function tile takes `featured` and reads `externalRank` as `null`. All four are on the standalone collections `/v1/pos-tile-sets`, `/v1/pos-product-tiles` and `/v1/pos-function-tiles` as well as on a profile's nested `tileSets`.
+
 ### Layout, empty cells and a product tile's view
 
 | Member | On | Type | Meaning |
@@ -555,29 +818,147 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-sets/til
 
 The three are on the standalone collections `/v1/pos-tile-sets`, `/v1/pos-product-tiles` and `/v1/pos-function-tiles` as well as on a profile's nested `tileSets`, and a `pos:read` key reads them. `defaultDisplayMode` is declared on every tile "only applicable to product tiles": a function tile takes it without a `400`, and it does nothing there — a `POST` drops it (the tile reads back `null`), a `PATCH` stores it, and the till reads it on product tiles only. A value outside the vocabulary is a `400` that names it: `Invalid value 'Nonsense' for enum 'PosTileSetLayout'. Expected 'Grid' or 'List'.` on a tile set, `… for enum 'ProductDisplayMode'. Expected 'Grid' or 'List'.` on a product tile.
 
-### How the root tile sets are laid out
+### Lay out the till's screens: tile set placements
 
-The tile sets directly on the profile are the top-level panels a terminal shows. Three members on the **profile** — not on the tile set — decide how they are presented:
+The tile sets directly on the profile are its library of top-level panels. Where each of them appears is decided per screen, by the profile's `tileSetPlacements`: a **placement** puts one of the profile's top-level tile sets in one slot of one POS surface. The tile set is referenced, not owned, so the same tile set can be placed on several surfaces.
+
+| `surface` | `slot` | What the slot is |
+|---|---|---|
+| `Manned desktop` | `section` | A section of the manned till's screen. `size` is its relative size among the sections |
+| `Manned mobile` | `home`, `cart` | The Home slot and the Cart slot of the till on a phone. Each holds one tile set |
+| `Self-checkout` | `tab` | A tab of the self-checkout |
+
+A surface with no placements shows every tile set in `order`: as sections, in both mobile slots, or as tabs.
 
 | Member | Type | Meaning |
 |---|---|---|
-| `renderRootTilesetPanel` | boolean, default `false` | Render the root tile sets as one panel with pills, rather than as separate panels |
+| `identifiers` | identifiers | The identifiers used to identify this placement. Give each placement an identifier of your own, so that you can address it later |
+| `surface` | string | The surface the tile set appears on: `Manned desktop`, `Manned mobile` or `Self-checkout` |
+| `slot` | string | The slot of the surface: `section` on the manned desktop, `home` or `cart` on a phone, `tab` on a self-checkout |
+| `tileSet` | POS tile set | The placed tile set, one of the profile's top-level `tileSets` |
+| `order` | number | Position among the placements of the same surface and slot, 0 first |
+| `size` | number | Relative size of a manned desktop section among its siblings; unset gives the section the share its row count gives it |
+
+**Place the tile sets.** The profile's own `PATCH` takes the tile sets and their placements in one request. Here a manned till shows two sections, Products more than twice as large as Functions, and the phone shows Functions in its Cart slot:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=till~just(tileSetPlacements)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tileSets": [
+      {"identifiers": {"tileId": "products"}, "name": "Products", "tiles": []},
+      {"identifiers": {"tileId": "functions"}, "name": "Functions", "tiles": []}
+    ],
+    "tileSetPlacements": [
+      {"identifiers": {"com.myapp.placementId": "D1"}, "surface": "Manned desktop", "slot": "section",
+       "tileSet": {"identifiers": {"tileId": "products"}}, "order": 0, "size": 5},
+      {"identifiers": {"com.myapp.placementId": "D2"}, "surface": "Manned desktop", "slot": "section",
+       "tileSet": {"identifiers": {"tileId": "functions"}}, "order": 1, "size": 2},
+      {"identifiers": {"com.myapp.placementId": "M1"}, "surface": "Manned mobile", "slot": "cart",
+       "tileSet": {"identifiers": {"tileId": "functions"}}, "order": 0}
+    ]
+  }'
+```
+
+`200`:
+
+```json
+{"@type": "POS profile",
+ "tileSetPlacements": [
+   {"@type": "POS tile set placement", "surface": "Manned desktop", "slot": "section",
+    "tileSet": {"@type": "POS tile set", "identifiers": {"@type": "POS tile identifiers", "key": "0a40…", "tileId": "products"}, "name": "Products", "tiles": []}},
+   {"@type": "POS tile set placement", "surface": "Manned desktop", "slot": "section",
+    "tileSet": {"@type": "POS tile set", "identifiers": {"@type": "POS tile identifiers", "key": "c752…", "tileId": "functions"}, "name": "Functions", "tiles": []}},
+   {"@type": "POS tile set placement", "surface": "Manned mobile", "slot": "cart",
+    "tileSet": {"@type": "POS tile set", "identifiers": {"@type": "POS tile identifiers", "key": "c752…", "tileId": "functions"}, "name": "Functions", "tiles": []}}
+ ],
+ "tileSets": [ … ]}
+```
+
+A later `PATCH` of the profile that names `tileSetPlacements` adds the placements it does not hold yet and keeps the others.
+
+**Read them back.** `tileSetPlacements` is not in a profile's default body. A placement's own default body is `surface`, `slot` and `tileSet`; `identifiers`, `order` and `size` are named with `~with(...)`:
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=till/tileSetPlacements~with(identifiers,order,size)"
+```
+
+`200` (the first of the three):
+
+```json
+[{"@type": "POS tile set placement",
+  "surface": "Manned desktop",
+  "slot": "section",
+  "tileSet": {"@type": "POS tile set", "identifiers": {"@type": "POS tile identifiers", "key": "0a40…", "tileId": "products"}, "name": "Products", "tiles": []},
+  "identifiers": {"@type": "common identifiers", "key": "43c2…", "com.myapp.placementId": "D1"},
+  "order": 0,
+  "size": 5},
+ …]
+```
+
+**Move or resize one.** Every placement is also an element of the collection `/v1/pos-tile-set-placements`, addressed by its identifier:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-placements/com.myapp.placementId=D2~just(order,size)" \
+  -H "Content-Type: application/json" -d '{"size": 3}'
+# → 200 {"@type": "POS tile set placement", "order": 1, "size": 3}
+```
+
+**The slot must be one the surface has.** It is checked when the profile is written with its placements and when a placement is created or changed at `/v1/pos-tile-set-placements`. A refused request stores nothing:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-placements/com.myapp.placementId=D2" \
+  -H "Content-Type: application/json" -d '{"slot": "home"}'
+```
+
+`400`:
+
+```json
+{"@type": "bad request",
+ "error": "The request was invalid and could not be processed.",
+ "details": "Slot 'home' is not a slot of surface 'Manned desktop'; expected one of: section."}
+```
+
+A `surface` outside the three is `400` `Invalid value 'Kiosk' for enum 'PosSurface'. Expected 'Manned desktop', 'Manned mobile' or 'Self-checkout'.`
+
+**Remove one.** `DELETE` on the placement, at `/v1/pos-tile-set-placements/{id}` or at `/v1/pos-profiles/{id}/tileSetPlacements/{id}`, takes it off its profile and removes it: `200 {"deletedCount": 1, "info": "Deleted 1 items"}`, and the placement then reads `null` at both addresses.
+
+**A placement follows its tile set off the profile.** When a tile set is removed from the profile's `tileSets`, its placements are dropped at the next write of the profile. Until then they are still listed, and the till ignores them.
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=till/tileSets/tileId=functions"
+# tileSetPlacements still lists D1, D2 and M1
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=till" \
+  -H "Content-Type: application/json" -d '{"name": "Till"}'
+# tileSetPlacements lists D1 alone; /v1/pos-tile-set-placements/com.myapp.placementId=D2 reads null
+```
+
+**A placement created at `/v1/pos-tile-set-placements` belongs to no profile.** A `POST` there answers `200` with the placement, for any tile set, and no till shows it: a placement reaches a till only through a profile's `tileSetPlacements`.
+
+A key holding only `pos:read` reads a profile's `tileSetPlacements` and the collection.
+
+#### Pills and sibling panels
+
+Two more members on the **profile** — not on the tile set — decide how the panels are presented:
+
+| Member | Type | Meaning |
+|---|---|---|
 | `tilesetCategoryPillsVisibility` | `Visible` / `Hidden` (default `Hidden`) | Whether the category pills are shown |
 | `nestedSiblingTilesetsVisibility` | `Visible` (default) / `Hidden` | Whether sibling panels stay visible while a nested set is open |
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=kiosk" \
   -H "Content-Type: application/json" \
-  -d '{ "renderRootTilesetPanel": true, "tilesetCategoryPillsVisibility": "Visible" }'
+  -d '{ "tilesetCategoryPillsVisibility": "Visible" }'
 ```
 
-None of the three is in a profile's default representation, so a plain `GET` does not show them — name them to read them back:
+Neither is in a profile's default representation, so a plain `GET` does not show them — name them to read them back:
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=kiosk~just(renderRootTilesetPanel,tilesetCategoryPillsVisibility,nestedSiblingTilesetsVisibility)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=kiosk~just(tilesetCategoryPillsVisibility,nestedSiblingTilesetsVisibility)"
 ```
 
-The two `Visibility` members read back as `null` until you set one, and `null` there means the default in the table above rather than "hidden". `renderRootTilesetPanel` is a plain boolean and reads back `false`.
+Both read back as `null` until you set one, and `null` there means the default in the table above rather than "hidden".
 
 ### A Refused Value Names the Values It Would Have Accepted
 
@@ -592,7 +973,10 @@ That matters more than it looks, because most of a profile's settings are member
 
 | Member | Values it names |
 |---|---|
-| `tilesetCategoryPillsVisibility`, `nestedSiblingTilesetsVisibility`, `oskVisibility`, `cartItemCountVisibility` | `Hidden`, `Visible` |
+| `tilesetCategoryPillsVisibility`, `nestedSiblingTilesetsVisibility`, `oskVisibility`, `cartItemCountVisibility`, `membershipConsentVisibility`, `sparLookupVisibility`, `scoThankYouVisibility` | `Hidden`, `Visible` |
+| `scoMemberButtonVisibility` | `Hidden`, `Until identified`, `Visible`, `When identified` |
+| `diningOption` | `Ask`, `EatIn`, `TakeAway` |
+| `surface` (tile set placement) | `Manned desktop`, `Manned mobile`, `Self-checkout` |
 | `mode` | `Manned`, `Self-checkout` |
 | `stockDisplay` | `Always`, `Low`, `Never`, `Out` |
 | `oskKeyboardLayout` | `Auto`, `English`, `Norwegian`, `Swedish` |
@@ -609,7 +993,7 @@ That matters more than it looks, because most of a profile's settings are member
 
 The values are comma-separated with `or` before the last, and the whole vocabulary is listed — for a wider member than any of these, see [a wrong unit naming all forty-eight units](./units-of-measure.md#a-wrong-value-is-a-400-that-names-every-unit-there-is).
 
-The members typed as a plain `string` whose description names the values — `showProductFamiliesAs`, `productFamilyInteraction`, `scoStartScreen`, `scoReceiptMode`, `scoUpsellPlacement` and each entry of `receiptOptions` — refuse the same way, with the values in alphabetical order; their message names the member rather than an enum type:
+The members typed as a plain `string` whose description names the values — `showProductFamiliesAs`, `productFamilyInteraction`, `scoStartScreen`, `scoReceiptMode`, `scoUpsellPlacement`, `diningOption` and each entry of `receiptOptions` — refuse the same way, with the values in alphabetical order; their message names the member rather than an enum type:
 
 ```
 "showProductFamiliesAs": "Nonsense"
@@ -621,10 +1005,17 @@ The members typed as a plain `string` whose description names the values — `sh
 
 The refusal is the whole answer: a `PUT` carrying a wrong value creates nothing, and a `PATCH` changes nothing.
 
-**A member whose type is fixed in the schema rather than checked against a vocabulary is refused one step earlier, and its message says nothing at all.** `renderRootTilesetPanel` is a plain boolean; `product.status` and a device's `status` are fixed sets of values. A bad value on any of them never reaches the vocabulary check:
+A tile set placement's `slot` is checked against its `surface`, and that refusal names the slots the surface has:
 
 ```
-"renderRootTilesetPanel": "Nonsense"
+"surface": "Self-checkout", "slot": "home"
+400  details: Slot 'home' is not a slot of surface 'Self-checkout'; expected one of: tab.
+```
+
+**A member whose type is fixed in the schema rather than checked against a vocabulary is refused one step earlier, and its message says nothing at all.** `emailReceiptToCustomer` is a plain boolean; `product.status` and a device's `status` are fixed sets of values. A bad value on any of them never reaches the vocabulary check:
+
+```
+"emailReceiptToCustomer": "Nonsense"
 400  error: Invalid data format. A value could not be coerced to the expected target type.
 ```
 
@@ -868,7 +1259,65 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.mya
     "barcodeScanner": {"identifiers": {"com.myapp.scannerId": "SCAN-001"}},
     "serialPrinter": {"identifiers": {"com.myapp.printerId": "SERIAL-001"}}
   }'
+
+# A till on this device never asks for a PIN code; and the device's scale
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.myapp.deviceId=DEV-001~just(optOutOfPin,scale)" \
+  -H "Content-Type: application/json" \
+  -d '{"optOutOfPin": true, "scale": {"identifiers": {"com.myapp.scaleId": "SCALE-001"}}}'
 ```
+
+`200`:
+
+```json
+{"@type": "device",
+ "optOutOfPin": true,
+ "scale": {"@type": "serial scale",
+           "identifiers": {"@type": "common identifiers", "key": "b15a…", "com.myapp.scaleId": "SCALE-001"},
+           "name": "Counter scale", "port": "COM5", "baudRate": 9600, "dataBits": 8, "stopBits": 1, "parity": "None"}}
+```
+
+| Member | Type | Meaning |
+|---|---|---|
+| `optOutOfPin` | boolean | Whether a till on this device never asks for a PIN code. `false` until set |
+| `scale` | scale | The weighing scale connected to this device |
+
+A device's default body is `identifiers`, `status` and `name`: name `optOutOfPin` and `scale` to read them. A key holding only `pos:read` reads both.
+
+### Scales
+
+A **scale** is a weighing scale connected to a device through that device's `scale` member. There are two kinds, told apart by `@type`: a `serial scale`, connected through a serial interface such as RS-232, USB serial or Bluetooth SPP, and a `dummy scale`, a virtual scale for testing without hardware that is not for production use. `/v1/scales` lists both and creates either by `@type`; each kind also has a collection of its own.
+
+| Collection | `@type` | Members |
+|---|---|---|
+| `/v1/scales` | either | `identifiers`, `name` |
+| `/v1/serial-scales` | `serial scale` | `port` (e.g. `COM1`, `/dev/ttyUSB0`), `baudRate`, `dataBits`, `stopBits`, `parity` (`None`, `Even` or `Odd`) |
+| `/v1/dummy-scales` | `dummy scale` | — |
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/scales" \
+  -H "Content-Type: application/json" \
+  -d '[{"@type": "serial scale", "identifiers": {"com.myapp.scaleId": "SCALE-001"}, "name": "Counter scale", "port": "COM5"},
+       {"@type": "dummy scale", "identifiers": {"com.myapp.scaleId": "SCALE-TEST"}, "name": "Test scale"}]'
+```
+
+`200`:
+
+```json
+[{"@type": "serial scale",
+  "identifiers": {"@type": "common identifiers", "key": "b15a…", "com.myapp.scaleId": "SCALE-001"},
+  "name": "Counter scale", "port": "COM5", "baudRate": 9600, "dataBits": 8, "stopBits": 1, "parity": "None"},
+ {"@type": "dummy scale",
+  "identifiers": {"@type": "common identifiers", "key": "2d9e…", "com.myapp.scaleId": "SCALE-TEST"},
+  "name": "Test scale"}]
+```
+
+A serial scale created without them gets `baudRate` 9600, `dataBits` 8, `stopBits` 1 and `parity` `None`. A plain `GET` holds every member, and a key holding only `pos:read` reads the three collections. `DELETE` removes a scale.
+
+| Request | Answer |
+|---|---|
+| a scale without a concrete `@type` | `400` `A scale needs a concrete @type: 'serial scale', 'dummy scale'.` |
+| a device's `scale` that names no existing scale | the same `400`; the device is unchanged and no scale is created |
+| a `parity` outside `None`, `Even`, `Odd` | `400` `failed coercion` |
 
 ### Device roles
 
@@ -877,7 +1326,7 @@ A **device role** is a named collection of device permissions that defines what 
 | Collection | Identifier | Members |
 |---|---|---|
 | `/v1/device-permissions` | `permissionName` | — |
-| `/v1/device-roles` | `deviceRoleID` | `name`, `permissions` (device permission references) |
+| `/v1/device-roles` | `deviceRoleID` | `name`, `permissions` (device permission references); `DELETE` removes the role and its assignments |
 | `/v1/device-role-assignments` | your own external id | `device`, `role`, `node` (essential); `DELETE` removes one |
 
 ```bash
@@ -903,15 +1352,35 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments~
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments/com.myapp.assignmentId=KIOSK-1-kiosk"
 ```
 
+The `POST` of an assignment answers `200` with the assignment, its `device`, `node` and `role` expanded:
+
+```json
+[{"@type": "device role assignment",
+  "identifiers": {"@type": "common identifiers", "key": "b868…", "com.myapp.assignmentId": "KIOSK-1-kiosk"},
+  "device": {"@type": "device", "identifiers": {"@type": "common identifiers", "key": "69df…", "com.myapp.deviceId": "KIOSK-1"}, "status": "Active", "name": "Kiosk tablet"},
+  "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "691e…", "com.myapp.storeId": "STORE-001"}, "name": "Main street store"},
+  "role": {"@type": "device role", "identifiers": {"@type": "device role identifiers", "key": "d629…", "deviceRoleID": "myapp.kiosk"}, "name": "Kiosk"}}]
+```
+
 An assignment grants the role's permissions to the device at its node, and `DELETE` revokes them. Give assignments your own identifier when you create them, as for user role assignments, so an integration can remove them later.
+
+`DELETE` of a role removes the role and every assignment of it:
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/device-roles/deviceRoleID=myapp.kiosk"
+# → 200 {"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+Afterwards the role reads `null`, and so does each assignment that named it.
 
 ### Scanners and the read-only device collections
 
-Barcode scanners live in collections of their own, and a key holding only `pos:read` reads them, as it reads the printers. `/v1/barcode-scanners` lists every scanner; each of the five concrete kinds is created through it by `@type`, or through its own collection, and a device links any of them through `barcodeScanner`.
+Barcode scanners live in collections of their own, and a key holding only `pos:read` reads them, as it reads the printers. `/v1/barcode-scanners` lists every scanner; each of the six concrete kinds is created through it by `@type`, or through its own collection, and a device links any of them through `barcodeScanner`.
 
 | Collection | `@type` | Members and defaults |
 |---|---|---|
-| `/v1/serial-barcode-scanners` | `serial barcode scanner` | A scanner on a serial port: `port`, `baudRate`, `dataBits`, `stopBits`, `parity`, … |
+| `/v1/serial-barcode-scanners` | `serial barcode scanner` | A scanner on a serial port: `port`, `baudRate`, `dataBits`, `stopBits`, `parity`, `hostProtocol`. Created without them it gets `baudRate` 9600, `dataBits` 8, `stopBits` 1, `parity` `None` and `hostProtocol` `Generic`; a value in the body wins. |
+| `/v1/usb-hid-pos-barcode-scanners` | `USB HID POS barcode scanner` | A scanner in USB HID POS mode (usage page 0x8C), such as a Honeywell Genesis XP set to TRMUSB131. It sends no keystrokes; only the desktop client reads it. `usbVendorId` and `usbProductId`: the scanner's USB ids as hexadecimal strings, e.g. `0c2e` and `1007`; the client then reads only a HID POS scanner with these ids. Without USB ids the client reads the first such scanner it finds. |
 | `/v1/hid-barcode-scanners` | `HID barcode scanner` | A scanner connected as a USB or Bluetooth HID keyboard (a "keyboard wedge"); the till tells a scan from typing by the control characters the scanner wraps each code in. `prefix`: the ASCII code sent before each code, e.g. 2 (STX); created without one it gets 2; `null` means no prefix. `suffix`: likewise, 3 (ETX). |
 | `/v1/camera-barcode-scanners` | `camera barcode scanner` | A software scanner that decodes codes from the device's camera; scanning opens the camera as a modal, so it suits tablets and phones. `decoder` (`Auto` picks the browser's BarcodeDetector where it exists and Zbar elsewhere; `Native` forces BarcodeDetector; `Zxing` and `Zbar` force a WASM decoder), `cameraResolution`, `continuousAutofocus` (default `true`), `showInfoPanel`. A decoder or resolution outside the vocabulary is a `400` naming the values. |
 | `/v1/zebra-barcode-scanners` | `Zebra barcode scanner` | Driven through Zebra's scanner SDK, such as the DS2278; such scanners can usually be configured as a HID or a serial scanner instead. |
@@ -937,7 +1406,54 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/camera-barcode-s
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/esc-pos-usb-printers"
 ```
 
-A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` naming the five. `baudRate`, `dataBits` and `stopBits` of a serial scanner or a serial printer created without them read `null` until set, on the `pos:read` twins too.
+A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: its `baudRate`, `dataBits` and `stopBits` read `null` until set, on the `pos:read` twin too.
+
+#### A prefix to remove from every scan
+
+Every scanner kind has two members for a prefix the scanner puts in front of each code. A scanner's default body holds `prefixes`, and `prefixToRemove` once one is set:
+
+| Member | Type | Meaning |
+|---|---|---|
+| `prefixToRemove` | string | Exact common prefix removed once from every scanned code when `prefixes` is empty. An absent prefix is returned as `null`. Commas, equals signs and spaces are literal characters. |
+| `prefixes` | list of `symbology` and `prefix` | Exact prefix per barcode symbology, used by scanners that report a symbology (USB HID POS or camera). `PATCH` replaces the whole list; omission preserves it and `[]` clears it. Each symbology may appear once. A non-empty list takes precedence over `prefixToRemove`, including for unlisted symbologies. `[]` until set. |
+
+`symbology` is one of `aztec`, `codabar`, `code_128`, `code_39`, `code_93`, `data_matrix`, `ean_13`, `ean_8`, `itf`, `pdf417`, `qr_code`, `upc_a` and `upc_e`. `prefix` is a non-empty exact text, stored without trimming or parsing.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners" \
+  -H "Content-Type: application/json" \
+  -d '[{"@type": "USB HID POS barcode scanner", "identifiers": {"com.myapp.scannerId": "SCAN-HID-POS"},
+        "name": "Genesis", "usbVendorId": "0c2e", "prefixToRemove": "A"}]'
+```
+
+`200`:
+
+```json
+[{"@type": "USB HID POS barcode scanner",
+  "identifiers": {"@type": "common identifiers", "key": "02b9…", "com.myapp.scannerId": "SCAN-HID-POS"},
+  "name": "Genesis", "hideScanTargetChip": false,
+  "prefixToRemove": "A", "prefixes": [], "usbVendorId": "0c2e"}]
+```
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners/com.myapp.scannerId=SCAN-HID-POS~just(prefixes,prefixToRemove)" \
+  -H "Content-Type: application/json" \
+  -d '{"prefixes": [{"symbology": "ean_13", "prefix": "F"}, {"symbology": "qr_code", "prefix": "]Q1"}]}'
+```
+
+`200`:
+
+```json
+{"@type": "USB HID POS barcode scanner",
+ "prefixes": [{"symbology": "ean_13", "prefix": "F"}, {"symbology": "qr_code", "prefix": "]Q1"}],
+ "prefixToRemove": "A"}
+```
+
+| Request | Answer |
+|---|---|
+| the same symbology twice in `prefixes` | `400` `Duplicate prefixes.symbology 'ean_13'` |
+| an entry with `"prefix": ""` | `400` `prefixes.prefix must be a non-empty string` |
+| a `symbology` outside the list | `400` `failed coercion` |
 
 A write under `pos:read` is a silent `200`, as for every read-only twin — see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200). Each read twin declares the members its writable resource declares: the Zebra label USB printer's twin serves `device` (the lsusb hex pair) and `transport`, as the writable resource does.
 
@@ -1033,6 +1549,40 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/verifone-psdk-pr
 
 A serial printer created without `baudRate`, `dataBits` or `stopBits` reads them as `null` until set. A device that drives a printer of its own rather than a shared one links it through `serialPrinter` (see [Devices](#devices)).
 
+### Label printers and Bluetooth printers
+
+Three more printer kinds, each with a collection of its own and each also listed and created by `@type` on `/v1/printers`. A key holding only `pos:read` reads them.
+
+| Collection | `@type` | What it is, and its members |
+|---|---|---|
+| `/v1/epson-label-usb-printers` | `Epson label USB printer` | An Epson label printer driven with ESC/POS (TM-L90), connected via direct USB. It needs the desktop client. Used for product price tags and barcode labels. `device`: the USB identifier as the hexadecimal `VID:PID` pair every USB tool prints (lsusb, Device Manager); Epson's vendor ID is `04b8`. Optional. `transport`: unset auto-derives (the OS device interface first, then libusb); `libusb` and `device` force one of the two. |
+| `/v1/epson-label-serial-printers` | `Epson label serial printer` | An Epson label printer driven with ESC/POS (TM-L90) on a serial port. Used for product price tags and barcode labels. It is a serial printer: it has that type's members (`port`, `baudRate`, `dataBits`, `stopBits`, `parity`, `skipPreflightCheck`) and also reads on `/v1/serial-printers`. |
+| `/v1/star-bluetooth-printers` | `star Bluetooth printer` | A Star receipt printer paired over Bluetooth with the iOS app. Only the native iOS app can print to it. `deviceID`: the printer's identifier, e.g. its Bluetooth address `00:11:62:00:00:00`. Unset prints to the first Star Bluetooth printer paired with the device. |
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-label-usb-printers" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.printerId": "LABEL-USB-1"}, "name": "TM-L90 USB", "device": "04b8:0202"}]'
+# → 200 [{"@type": "Epson label USB printer", "identifiers": {…, "com.myapp.printerId": "LABEL-USB-1"}, "name": "TM-L90 USB", "device": "04b8:0202"}]
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-label-serial-printers" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.printerId": "LABEL-SERIAL-1"}, "name": "TM-L90 serial", "port": "COM3"}]'
+# → 200 [{"@type": "Epson label serial printer", "identifiers": {…, "com.myapp.printerId": "LABEL-SERIAL-1"}, "name": "TM-L90 serial", "port": "COM3", "skipPreflightCheck": false}]
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/star-bluetooth-printers" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]'
+# → 200 [{"@type": "star Bluetooth printer", "identifiers": {…, "com.myapp.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]
+```
+
+An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` reads none of them, as every serial printer does: send the four values. `DELETE` removes a printer of any of the three kinds.
+
+| Request | Answer |
+|---|---|
+| a `device` that is not a `VID:PID` pair (`"usb0"`) | `400` `device must be a hexadecimal VID:PID pair as printed by lsusb, e.g. '04b8:0e2d'` |
+| a `transport` other than `libusb` or `device` | `400` `failed coercion` |
+
 ---
 
 ## Payment Terminals
@@ -1046,9 +1596,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals
 
 # Create a payment terminal
 # Required: identifiers (with external ID)
-# Optional: name, method, directUrl, connectedDevice
-# Note: method and directUrl are in the schema but not strictly enforced on create.
-#       There is NO `associatedNode` field on payment terminals.
+# Optional: name, method, directUrl, connectedDevice, store
+# Note: directUrl must be an absolute URL (tcp://192.168.20.93:9600 is one); "" clears it.
+#       There is NO `associatedNode` field on payment terminals: the store it is assigned to is `store`.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals" \
   -H "Content-Type: application/json" \
   -d '{
@@ -1082,3 +1632,30 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/serial-payment-terminals
 ```
 
 A `pos:read` key reads `/v1/serial-payment-terminals` as it reads the other device collections.
+
+**`directUrl` is checked.** It is the URL that defines how to communicate directly with the terminal, and it must be an absolute URL; `""` clears it. A refused value leaves the stored one as it was:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.myapp.terminalId=TERM-001" \
+  -H "Content-Type: application/json" \
+  -d '{"directUrl": "not a URL"}'
+```
+
+`400`:
+
+```json
+{"@type": "bad request",
+ "error": "The request was invalid and could not be processed.",
+ "details": "Direct URL must be an absolute URL, for example tcp://192.168.20.93:9600."}
+```
+
+**`DELETE` removes a payment terminal**, at `/v1/payment-terminals/{id}` or, for a serial one, at `/v1/serial-payment-terminals/{id}` too:
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.myapp.terminalId=TERM-002"
+# → 200 {"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+Afterwards the terminal reads `null` at both collections. A terminal that a POS terminal is using is kept: the `DELETE` answers `409` `This terminal is currently in use by <POS terminal name>.` Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
+
+Which stored terminals a payment integration serves is read from the integration: see [Build a payment integration → The terminals an integration serves](./payment-epi.md#the-terminals-an-integration-serves).

@@ -11,7 +11,7 @@ How to create an account someone (or something) can sign in with, and give it th
 
 ## Before you start
 
-**You need the `admin` scope.** There is no `users:write`. A `users:read` key can read users and their local, retail and Entra ID credentials; everything else on this page — creating a user, attaching credentials, setting a password, defining a role, assigning it — requires `admin`.
+**You need the `admin` scope.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
 
 That is worth checking first, because the failure is an authorization error rather than a validation error, and it is easy to spend a while debugging a request body that was never the problem. The broad legacy `write:api` scope expands to every fine-grained scope including `admin`, so a key holding it will work too.
 
@@ -28,7 +28,7 @@ person (agent)          who they are in the real world
     ↑
 user                    the account — has no name of its own
     ↑
-credentials             how they sign in (nine types; a user can hold several)
+credentials             how they sign in (ten types; a user can hold several)
 
 user permission         a named capability
     ↑
@@ -91,6 +91,8 @@ curl -X POST -u ":banana" \
   }]'
 ```
 
+**Or no password at all.** Leave `password` out and let the user choose it, through a link sent by e-mail or a code you hand over: see [Invite a user and let them choose a password](#invite-a-user-and-let-them-choose-a-password).
+
 **A PIN**, for someone unlocking a POS terminal:
 
 ```bash
@@ -117,9 +119,11 @@ curl -X POST -u ":banana" \
   }]'
 ```
 
-The value of an API key belongs to one record: a value that another key already holds is refused with `409` and `details` `Another API key already holds this value.`, on the user's sub-collection and on `/v1/apikey-credentials` alike. Generate a fresh value per key.
+The value of an API key belongs to one record: a value that another key already holds is refused with `409` and `details` `Another API key already holds this value.`, on the user's sub-collection and on `/v1/apikey-credentials` alike. Generate a fresh value per key. A PIN is held by one record in the same way: `409` `Another PIN already holds this value.`
 
-The full set of nine types, and what identifies each one, is in the [Credentials reference](../reference/credentials.md#the-nine-types).
+**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists.
+
+The full set of ten types, and what identifies each one, is in the [Credentials reference](../reference/credentials.md#the-ten-types).
 
 ### Two things to get right the first time
 
@@ -222,7 +226,172 @@ curl -X GET -u ":generate-a-long-random-value-here" \
 
 See [Checking what a key can do](../reference/overview.md#checking-what-a-key-can-do-v1scopes). A scope you left off is not an error the integration will ever see — its collections are simply absent, and a write that lands on a read-only twin is a `200` that persists nothing ([gotcha 41](../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)).
 
-**Use `~withAll` or `~with(roleAssignments)` — a plain `GET` will not show you the roles.** The default user representation carries the identifiers, the agent and seven of the nine credential collections, and nothing about roles. Checking a plain `GET` will tell you the user has no roles when it has several. `pinCredentials`, `scanTokenCredentials`, `labels`, `config`, `posMode` and `hidden` are absent from it too.
+**Use `~withAll` or `~with(roleAssignments)` — a plain `GET` will not show you the roles.** The default user representation carries the identifiers, the agent and seven of the ten credential collections, and nothing about roles. Checking a plain `GET` will tell you the user has no roles when it has several. `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `labels`, `config`, `posMode` and `hidden` are absent from it too.
+
+---
+
+## Invite a user and let them choose a password
+
+An account for a person should not start with a password that you chose and had to pass on. Create the local credentials without one and send an invitation: the user gets an e-mail with a link, valid for seven days, and chooses the password on the sign-in page.
+
+### One request
+
+The person, the user, the credentials and the invitation can go in one `POST`. The key needs `supply-chains:write` beside `admin` to create the person in the same request. For a person that exists, `agent` is the reference of [Step 2](#step-2--the-user-account).
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.example.userId": "U-1"},
+    "agent": {
+      "@type": "person",
+      "identifiers": {"com.example.personId": "P-1"},
+      "givenName": "Ada",
+      "familyName": "Lovelace"
+    },
+    "localCredentials": [{
+      "identifiers": {"email": "ada@example.com"},
+      "actions": {"sendInvitationEmail": true}
+    }]
+  }]'
+```
+
+`200`. The credentials have no `password` member yet:
+
+```json
+[{
+  "@type": "user",
+  "identifiers": { "@type": "user identifiers", "key": "f0d5fdab…", "com.example.userId": "U-1" },
+  "agent": { "@type": "person", "identifiers": { "key": "0dbf2c7a…", "com.example.personId": "P-1" }, "fullName": "Ada Lovelace", "givenName": "Ada", "familyName": "Lovelace" },
+  "localCredentials": [{
+    "@type": "local credentials",
+    "identifiers": { "@type": "local credentials identifiers", "key": "dc0de526…", "email": "ada@example.com" },
+    "passwordResetRequired": false,
+    "actions": { "@type": "local credentials actions" }
+  }],
+  "retailCredentials": [], "bankIDCredentials": [], "mobileCredentials": [], "entraIdCredentials": [], "oauth2Clients": [], "apikeyCredentials": []
+}]
+```
+
+For credentials that exist, the invitation is a `PATCH`:
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"sendInvitationEmail": true}}'
+```
+
+An invitation is for credentials that have an e-mail address and no password. With a password in place the answer is `409` `These credentials already have a password. An invitation is for credentials without one.`; that is a [reset](#let-the-user-choose-a-new-password).
+
+### Was it sent?
+
+**`200` means the e-mail was queued, not that it arrived.** The sending is in the message log, `/v1/message-deliveries`, which is under `supply-chains:read` and not under `admin`. Read it with a key that holds both and you get the delivery straight from the link:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com/bindingGrants~just(purpose,active,message)"
+```
+
+`200`:
+
+```json
+[{
+  "@type": "local credentials binding grant",
+  "purpose": "Invitation",
+  "active": true,
+  "message": {
+    "@type": "message delivery",
+    "identifiers": { "@type": "common identifiers", "key": "2b0cf671…" },
+    "timestamp": "2026-12-22T01:28:52.696Z",
+    "messageType": "EmailMessage",
+    "status": "Pending",
+    "subject": "…",
+    "recipients": [{ "@type": "message recipient delivery", "recipient": { "@type": "person", "identifiers": { … }, "fullName": "Ada Lovelace" }, "address": "ada@example.com", "role": "to", "status": "Pending", "statusChangedAt": "2026-12-22T01:28:52.696Z" }]
+  }
+}]
+```
+
+`status` goes from `Pending` to `Delivered` or `Failed`, by way of `Retrying` after a failed attempt. A key with `admin` alone reads `"message": null` here and `404` at `/v1/message-deliveries`. See [Operations → The message log](../reference/operations.md#the-message-log).
+
+### Has the user chosen a password?
+
+Each link is one entry of `bindingGrants` on the credentials. While the link can be used it reads `active: true`; once the user has chosen a password with it, it reads `completedAt` and `active: false`, and the credentials read `"password": "********"`.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com/bindingGrants~just(purpose,proofType,from,until,active,completedAt)"
+# 200 [{"@type":"local credentials binding grant","purpose":"Invitation","proofType":"Token","from":"2026-12-22T01:28:52.696Z","until":"2026-12-29T01:28:52.696Z","active":true,"completedAt":null}]
+```
+
+### Send again, or take it back
+
+**A new invitation does not end the earlier link.** Every `sendInvitationEmail` sends a new e-mail with a new link, and both links work until one is used, revoked or expired. When the first e-mail went to the wrong place, revoke before you send again:
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"revokeLinksAndCodes": true}}'
+```
+
+`200`, and every link and code of the credentials that was not used reads `active: false` with `revokedAt`. Correct the address with a `PATCH` of `identifiers.email`, then send the invitation again.
+
+### A user without e-mail: a code
+
+Staff who sign in with a `username` have no address to send a link to: `sendInvitationEmail` answers `409` `These credentials have no email address to send the invitation to.` Issue a code instead and hand it over yourself. The user types it on the sign-in page under "Activate account".
+
+```bash
+curl -X POST -u ":banana" \
+  "https://example.app.heads.com/api/v1/users/com.example.userId=U-2/localCredentials" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"username": "cashier001"}}]'
+
+curl -X POST -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/username=cashier001/issueInvitationCode" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+# 200 {"code":"6374H33M"}
+```
+
+- **The code is in this answer and nowhere else.** No later request reads it. If it is lost, issue a new one.
+- It is valid for 24 hours.
+- A new code ends the earlier one. A code issuer is called at its own address, as above: named in a body of the credentials it is refused with `400`.
+- A code works for credentials with an e-mail address too, when you would rather not send a link.
+
+---
+
+## Binding an external identity provider before the first sign-in
+
+When staff sign in through your organization's OIDC provider, the first sign-in of a person creates their OIDC credentials. To have that first sign-in land on an account you provisioned (with its roles in place), write the provider's identity on the user beforehand: the provider's `issuer` and the person's `subject` there. A sign-in is matched on the two together.
+
+```bash
+curl -X POST -u ":banana" \
+  "https://example.app.heads.com/api/v1/users/com.example.userId=U-1/oidcGenericCredentials" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"subject": "110169484474386276334"},
+    "issuer": "https://idp.example.com",
+    "email": "ada@example.com"
+  }]'
+```
+
+`200`:
+
+```json
+[{
+  "@type": "oidc generic credentials",
+  "identifiers": { "@type": "oidc generic credentials identifiers", "key": "279f7b4c…", "subject": "110169484474386276334" },
+  "issuer": "https://idp.example.com",
+  "email": "ada@example.com"
+}]
+```
+
+- `issuer` is the provider's issuer URL, the `iss` claim of its tokens, and `subject` the `sub` claim: the provider's own identifier of the person, not their e-mail address. `email` is shown beside the user and plays no part in the match.
+- The provider itself is configured at `/v1/oidc-generic-auth-providers`: see [Credentials → Auth providers](../reference/credentials.md#auth-providers).
+- No two records hold the same `issuer` and `subject`: `409` `Other OIDC credentials already hold this issuer and subject.` A record that another user holds cannot be put on this one: `409` `These OIDC generic credentials belong to another user.`
+- `oidcGenericCredentials` is not in a plain `GET` of the user: ask with `~with(oidcGenericCredentials)`.
+- With two providers, one person can have the same subject under both issuers. That takes two writes, and the subject then addresses neither record: see [Credentials → Generic OIDC credentials](../reference/credentials.md#generic-oidc-credentials).
 
 ---
 
@@ -236,6 +405,37 @@ curl -X PATCH -u ":banana" \
   -H "Content-Type: application/json" \
   -d '{"password": "NewSecret2!"}'
 ```
+
+Setting a password this way also revokes every invitation or reset link and code of those credentials that was not used.
+
+### Let the user choose a new password
+
+Three ways, from the least to the most hands-on. All are for credentials that have a password.
+
+```bash
+# 1. At the next login: the user signs in as usual and must then choose a new password
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"passwordResetRequired": true}'
+
+# 2. A reset link by e-mail, valid for one hour
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"sendResetEmail": true}}'
+
+# 3. A reset code, valid for 8 hours, that the user types under "I forgot my password"
+curl -X POST -u ":banana" \
+  "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com/issueResetCode" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+# 200 {"code":"WQSR5BVJ"}
+```
+
+A temporary password is the first form with a password in the same request: `{"password": "Temp-4711!", "passwordResetRequired": true}` answers `200`, and the user replaces it at the first login. A password and a reset link in one request are refused: `409` `A password and a reset link cannot be written in the same request.`
+
+The reset e-mail is followed as the invitation is ([Was it sent?](#was-it-sent)), and `revokeLinksAndCodes` takes back a reset link or code as well. Every refusal is in [Credentials → Refusals on local credentials](../reference/credentials.md#refusals-on-local-credentials).
 
 **Revoke one API key, leaving the account and its other logins intact.** `DELETE` on a credentials record purges it:
 
@@ -275,7 +475,7 @@ Deactivating refuses every credential of the account at once without removing an
 
 ## Doing it in fewer requests
 
-The person and the user still need separate calls, but a user and its credentials can be created or updated in one `PATCH` against the collection — matched on identifiers, so it works as an upsert and is safe to re-run:
+A user and its credentials can be created or updated in one `PATCH` against the collection — matched on identifiers, so it works as an upsert and is safe to re-run:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users" \
@@ -314,7 +514,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users" \
 ## Related
 
 - [Users](../reference/users.md) — the account object, lifecycle, and the scope story in full
-- [Credentials](../reference/credentials.md) — the nine types, the write-only-secret contract, auth providers
+- [Credentials](../reference/credentials.md) — the ten types, the write-only-secret contract, invitations and resets, auth providers
+- [Operations](../reference/operations.md) — the message log, where an invitation's e-mail is followed
+- [Sign-in and Audit](../reference/sign-in-and-audit.md) — sign-in attempts and lockouts, for the user who cannot get in
 - [Roles, Permissions and Assignments](../reference/user-roles.md) — the authorization objects
 - [Users & Authentication Examples](examples/users.md) — runnable curl for every operation here
 - [Overview → Authentication](../reference/overview.md#authentication) — how a request authenticates in the first place

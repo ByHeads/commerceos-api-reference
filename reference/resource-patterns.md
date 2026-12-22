@@ -940,6 +940,10 @@ Product nodes share common members:
 | `prices` | Price rules for this product | **Replace on set** |
 | `xrefs.compatibles` | Compatible products | Add/remove |
 | `xrefs.alternatives` | Alternative products | Add/remove |
+| `xrefs.upsales` | Products to offer beside this one | Add/remove |
+| `xrefs.accessories` | Accessories of the product | Add/remove |
+| `xrefs.spareParts` | Spare parts of the product | Add/remove |
+| `xrefs.replacements` | Products that replace this one | Add/remove |
 | `application.webshop` | Webshop settings | **Read-only** |
 
 ### assortmentContexts
@@ -1958,7 +1962,7 @@ GET /users/key={userKey}~withAll
 
 ### Credentials Sub-Collections
 
-Each is also a root collection in its own right, addressable directly — `/v1/local-credentials/email=ada@example.com`.
+Each is also a root collection in its own right, addressable directly — `/v1/local-credentials/email=ada@example.com`. The root collection reads, changes and deletes a record that exists; it does not create one. A new record written at a root credential collection is refused with `400` `… are created under their user: PUT /v1/users/<user>/<sub-collection>/<identifier>.` — see [Credentials → Addressing a credential](credentials.md#addressing-a-credential).
 
 | Sub-Collection | Root collection | Identified by | Secret |
 |----------------|-----------------|---------------|--------|
@@ -1970,6 +1974,7 @@ Each is also a root collection in its own right, addressable directly — `/v1/l
 | `bankIDCredentials` | `/v1/bankid-credentials` | `personalNumber` | — |
 | `mobileCredentials` | `/v1/mobile-credentials` | `phoneNumber` | — |
 | `entraIdCredentials` | `/v1/entraid-credentials` | `subject`, `objectId` | — |
+| `oidcGenericCredentials` | `/v1/oidc-generic-credentials` | `subject` | — |
 | `oauth2Clients` | `/v1/oauth2-clients` | `clientID` | `secret` |
 
 > **Secrets are write-only.** Reads return the fixed placeholder `"********"`, and that placeholder written back changes nothing: a secret that is set is kept, and one that is not stays empty. Send the value to set a secret and `null` to clear it — see [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing) and [Credentials](credentials.md#secrets-go-in-they-never-come-out).

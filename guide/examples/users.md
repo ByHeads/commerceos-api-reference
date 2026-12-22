@@ -7,7 +7,7 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 
 > **See also:** [Examples Index](../examples.md) | [Provisioning guide](../provisioning-users.md) | [Users](../../reference/users.md) | [Credentials](../../reference/credentials.md) | [Roles & Permissions](../../reference/user-roles.md)
 
-> **Every write on this page needs the `admin` scope.** `users:read` is read-only and covers users plus local, retail and Entra ID credentials; there is no `users:write`. See [Users → Scopes](../../reference/users.md#scopes).
+> **Every write on this page needs the `admin` scope.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. See [Users → Scopes](../../reference/users.md#scopes).
 
 ---
 
@@ -90,7 +90,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users~where(inact
 
 ## Credentials
 
-Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. All nine types and their members are in the [Credentials reference](../../reference/credentials.md).
+Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. A new record is created under its user: posted to a root collection it is refused with `400`. All ten types and their members are in the [Credentials reference](../../reference/credentials.md).
 
 > **Secrets are write-only.** Reads return `"********"` where a secret is set. That placeholder sent back changes nothing: a secret that is set is kept, and a credential created with the placeholder has no secret. Send the value to set a secret and `null` to clear it.
 
@@ -121,13 +121,57 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"email": "ada@new.example.com"}}'
 
+# Credentials WITHOUT a password, and an invitation: the user gets an e-mail with a
+# link (valid for seven days) and chooses the password. 200 means queued, not delivered.
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-002/localCredentials" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"email": "grace@example.com"}, "actions": {"sendInvitationEmail": true}}]'
+
+# The same for credentials that exist. Every call sends a NEW link, and the earlier
+# link keeps working. 409 when the credentials already have a password.
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=grace@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"sendInvitationEmail": true}}'
+
+# A code instead of a link, for a user without e-mail: eight letters and digits,
+# valid for 24 hours, answered ONCE ({"code":"XKCUG476"}). Called at its own address
+# with the body true; a new code ends the earlier one.
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/username=ada/issueInvitationCode" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+
+# The links and codes of the credentials: purpose, proofType, from, until, active,
+# completedAt, revokedAt. Not in a plain GET.
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=grace@example.com~with(bindingGrants)"
+
+# Revoke every link and code that was not used
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=grace@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"revokeLinksAndCodes": true}}'
+
+# For credentials that HAVE a password: a reset link by e-mail (valid for one hour),
+# a reset code (valid for 8 hours), or a new password required at the next login
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"sendResetEmail": true}}'
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com/issueResetCode" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+  -H "Content-Type: application/json" \
+  -d '{"passwordResetRequired": true}'
+
 # Retail credentials carry NO password — Heads Retail holds the secret and
 # performs the authentication. A password sent here is simply ignored.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/retailCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"username": "cashier001"}}]'
 
-# PIN, for unlocking a POS terminal
+# PIN, for unlocking a POS terminal. The PIN must be one no other PIN credentials
+# hold: a second record with the same PIN is refused with 409
+# "Another PIN already holds this value."
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/pinCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -152,10 +196,16 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
   -H "Content-Type: application/json" \
   -d '[{
     "identifiers": {"com.myapp.keyId": "erp-integration"},
+    "name": "ERP integration",
     "apiKey": "generate-a-long-random-value-here",
     "scopes": ["products:read", "products:write", "stock:read"],
     "node": {"@type": "store", "identifiers": {"com.heads.id": "store1"}}
   }]'
+
+# "name" tells the key apart from the user's other keys. Change it, or clear it with null
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.myapp.keyId=erp-integration" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "ERP integration (production)"}'
 
 # Narrow what an integration may reach, without reissuing the key
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.myapp.keyId=erp-integration" \
@@ -197,6 +247,19 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
     "tenantId": "11111111-1111-1111-1111-111111111111",
     "issuer": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0"
   }]'
+
+# Generic OIDC: bind the provider's identity to the user BEFORE the first sign-in.
+# A sign-in is matched on issuer and subject together; no two records hold the same pair (409).
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oidcGenericCredentials" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"subject": "110169484474386276334"},
+    "issuer": "https://idp.example.com",
+    "email": "ada@example.com"
+  }]'
+
+# oidcGenericCredentials is NOT in the default user representation either
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~with(oidcGenericCredentials)"
 
 # Swap a user's whole set of one credential type in one call
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
@@ -311,6 +374,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/user
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
   -d '{"permissions": {"remove": [{"identifiers": {"permissionName": "returns.write"}}]}}'
+
+# Delete a role. This removes the role AND every assignment of it:
+# {"deletedCount": 1, "info": "Deleted 1 items"}, and every user who held it loses it.
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier"
 ```
 
 ---
@@ -344,6 +411,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
 
 # Remove role assignment
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments/key=assignment-key"
+
+# The same at the collection: removes the one assignment
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-role-assignments/key=assignment-key"
 ```
 
 ---

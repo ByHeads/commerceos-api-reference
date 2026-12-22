@@ -17,7 +17,7 @@ The contract it checks: [Payment EPI reference](../../guide/examples/payment-epi
 
 | Area | Passes when |
 |---|---|
-| Lifecycle | CommerceOS shows the integration as `Active` with at least one configured node and one method, its `test` reports `success` for every configured node, `assignedTerminals` answers 200 (see the D1 note below), and the EPI configuration of the node gives the context the run sends (C1). Then, at the integration with that context: `POST /test` returns `true`, so the integration reads its real configuration through the real CommerceOS. `GET /config-schema` returns `schema` (named types) and `configurationType`. `GET /methods` returns at least one method with a unique `methodId`. `GET /terminals` returns a list, and each terminal is readable at `/terminals/{id}` |
+| Lifecycle | CommerceOS shows the integration as `Active` with at least one configured node and one method, its `test` reports `success` for every configured node, `assignedTerminals` answers 200, and the EPI configuration of the node gives the context the run sends (C1). Then, at the integration with that context: `POST /test` returns `true`, so the integration reads its real configuration through the real CommerceOS. `GET /config-schema` returns `schema` (named types) and `configurationType`. `GET /methods` returns at least one method with a unique `methodId`. `GET /terminals` returns a list, and each terminal is readable at `/terminals/{id}` |
 | Payment stream | `PUT /payments/{key}` answers a 200 `text/event-stream`, with zero or more intermediate steps and exactly one final step, which is the last event. A `Complete` result echoes `methodId`, `amount` and `currencyCode`, and each transaction echoes the request `token` and carries only known actions. Every request from a till carries `debitSynchronously: true`, so every Payment scenario but the two reservation-flow ones (P2, P3) sends it, and a `Complete` under it must capture, with a `Debit` action; CommerceOS refuses the answer otherwise. A Payout under it completes with `["Authorize","Debit"]` |
 | Resume and repeats | The identical `PUT` for a completed key answers the same `processorsId` and the same transactions, no new charge. Every `Credit` call is a new transaction, also when its body equals an earlier one: P12 sends two equal partial refunds and expects two different `transactionId`s. A `processorsId` that a later scenario repeats fails it: CommerceOS refuses a reused id |
 | Transactions | `POST /payments/{key}/transactions` for capture, release and refund returns a transaction with `transactionId` and `timestamp`. The order status derived from all transactions equals the expected set. For a key that never completed it answers 404 with an error body |
@@ -26,7 +26,7 @@ The contract it checks: [Payment EPI reference](../../guide/examples/payment-epi
 | Errors | A bad request on any route but the stream yields a non-2xx status with `{ "errors": [ { "message": ... } ] }`. On the stream route a request the integration cannot take, for example an unknown `methodId`, is a 200 stream with one `Fail` step: CommerceOS discards the body of a non-2xx there and the cashier sees nothing |
 | Headers | A contextful call without the `X-EPI-*` headers answers 400 with an error body |
 
-Expect 20 pass, 0 fail, 0 skip (a `--cos` run adds "1 with warnings" while the `assignedTerminals` defect below lasts): C1, the CommerceOS-side scenario, then nineteen against the integration.
+Expect 20 pass, 0 fail, 0 skip: C1, the CommerceOS-side scenario, then nineteen against the integration.
 The scenario list with what each one proves is in
 [scenarios/README.md](../../guide/examples/payment-epi/scenarios/README.md). C1 gates the run: when it
 fails, the other nineteen are skipped with its reason and the run exits 1. Every payment key and token of
@@ -86,9 +86,10 @@ run `--local http://127.0.0.1:8787/piggy` with a profile holding
 wait-then-complete scenario, with `This operation was aborted`: give it at least your longest wait window. `--out <dir>` chooses the report folder, default
 `./epi-check-reports/<date>-<cos host>-<integration>/`. `--profile <file>` is described below.
 
-C1's third step, `assignedTerminals`, answers 500 on every current CommerceOS (known platform defect D1,
-owned by Heads): the tool records that as a warning, C1 passes, and the run exits 0. Any other failure of
-the step is a real one, and it closes the gate.
+C1's third step reads `assignedTerminals`, which answers 200 with the organization nodes that hold a
+configuration and the payment terminals stored for each. The tool records a 500 on that step as a warning
+(D1 in its self-test): C1 passes, and the run exits 0. Any other failure of the step is a real one, and it
+closes the gate.
 
 ## The profile file
 

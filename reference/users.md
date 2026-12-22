@@ -12,8 +12,8 @@ Read the [scope story](#scopes) before you start — it determines what a given 
 
 | You want to | Scope you need |
 |---|---|
-| Read users, and read local / retail / Entra ID credentials | `users:read` |
-| Read users, systems, OAuth2 clients and every credential collection, secrets masked | `admin:read` |
+| Read users, and read local / retail / Entra ID / generic OIDC credentials | `users:read` |
+| Read users, systems, OAuth2 clients and every credential collection, secrets masked; the links and codes of local credentials, sign-in attempts, lockouts, the audit log and system tasks | `admin:read` |
 | Anything else in this area — create a user, attach credentials, set a password, define a role, assign a role | `admin` |
 
 **There is no `users:write` scope.** User provisioning is an administrative operation, not something an ordinary integration key can do. A key scoped to `products:write` and `orders.sales:write` cannot create a user, and the failure arrives as an authorization error rather than a validation error — check the scope before you debug the request body.
@@ -50,7 +50,7 @@ GET /v1/users/com.example.userId=U-1
 
 | Member | Type | In the default representation | Notes |
 |---|---|---|---|
-| `identifiers` | `user identifiers` | ✓ | `key`, the system-assigned `userId`, plus your own namespaced identifiers |
+| `identifiers` | `user identifiers` | ✓ | `key`, the system-assigned `userId`, plus your own namespaced identifiers. `userId` reads under every scope that reads users: `users:read`, `admin:read` and `admin` |
 | `agent` | `agent?` | ✓ | The person/company/store this account represents. Settable |
 | `localCredentials` | `local credentials[]` | ✓ | Email or username + password |
 | `retailCredentials` | `retail credentials[]` | ✓ | Username known to Heads Retail |
@@ -61,23 +61,24 @@ GET /v1/users/com.example.userId=U-1
 | `apikeyCredentials` | `apikey credentials[]` | ✓ | |
 | `pinCredentials` | `PIN credentials[]` | — | Request with `~with(pinCredentials)` |
 | `scanTokenCredentials` | `scan token credentials[]` | — | QR-card credentials |
+| `oidcGenericCredentials` | `oidc generic credentials[]` | — | The user's identity at a generic OIDC provider. Request with `~with(oidcGenericCredentials)` |
 | `roleAssignments` | `user role assignment[]` | — | **Not** in the default representation — see below |
 | `inactive` | `boolean?` | — | Absent when the user is active |
 | `hidden` | `boolean?` | — | Advisory flag; collection reads do not filter on it |
 | `labels` | `label[]` | — | |
-| `config` | `user config?` | — | `darkModeActive` and `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`. Stored on create and on a `PATCH` of a user that has none — see [Updating a user](#updating-a-user) |
+| `config` | `user config?` | — | `darkModeActive`, `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`; and `favorites`, the user's favourite menu destinations in the back office. Stored on create and on a `PATCH` of a user that has none — see [Updating a user](#updating-a-user) |
 | `posMode` | `boolean` | — | Whether the account is in POS mode |
 
 Every credential member is documented in [Credentials](credentials.md).
 
-> **`roleAssignments` is not in the default representation.** A plain `GET /v1/users/{id}` returns the identifiers, the agent and seven of the nine credential collections — and nothing about roles. Checking "what roles does this user have?" against the default view will tell you "none" for a user who has several. Ask for it explicitly:
+> **`roleAssignments` is not in the default representation.** A plain `GET /v1/users/{id}` returns the identifiers, the agent and seven of the ten credential collections — and nothing about roles. Checking "what roles does this user have?" against the default view will tell you "none" for a user who has several. Ask for it explicitly:
 >
 > ```bash
 > GET /v1/users/com.example.userId=U-1~with(roleAssignments)
 > GET /v1/users/com.example.userId=U-1~withAll
 > ```
 >
-> The same applies to `pinCredentials`, `scanTokenCredentials`, `hidden`, `labels`, `config` and `posMode`. See [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
+> The same applies to `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `hidden`, `labels`, `config` and `posMode`. See [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
 
 ---
 
@@ -111,7 +112,7 @@ Credentials and role assignments are attached afterwards, as sub-collections of 
 
 ### `identifiers.userId` is assigned by the system
 
-Every user gets a sequential `userId` (`U00001`, `U00002`, …) when it is created, whether or not you supply your own external identifier. It is read-only: you can address a user by it, but you cannot choose it.
+Every user gets a sequential `userId` (`U00001`, `U00002`, …) when it is created, whether or not you supply your own external identifier. It is read-only: you can address a user by it, but you cannot choose it. Every scope that reads users reads it: a user read under `users:read` or `admin:read` carries `identifiers.userId` as one read under `admin` does.
 
 ```bash
 GET /v1/users/userId=U00001
@@ -140,6 +141,18 @@ PATCH /v1/users/com.example.userId=U-1
 To change a display name, patch the linked person — not the user.
 
 `preferredLocale` is a locale tag: "The locale tag for the language that the user prefers, e.g. 'en-us' or 'sv-se'. A tag Intl.Locale rejects (such as 'sv_SE') is refused." The refusal is a `400 failed coercion` whose `failedCoercions[].path` is `/config/preferredLocale` (`:0/config/preferredLocale` in an array body), `targetType` `locale`, and nothing is stored. A `PATCH` of `config` on a user that has none stores it, as above — there is no member to create first.
+
+`config.favorites` is the user's favourite menu destinations, as back-office paths in the order the side menu shows them. It is written under `admin` and read under every scope that reads users. A list replaces the stored one, and `[]` or `null` clears it; a read then holds `"favorites": []`.
+
+```bash
+PATCH /v1/users/com.example.userId=U-1
+{ "config": { "favorites": ["/cos/products", "/cos/supplier-orders"] } }
+
+GET /v1/users/com.example.userId=U-1~just(config)
+→ 200 { "@type": "user", "config": { "@type": "user config", "darkModeActive": false, "favorites": ["/cos/products", "/cos/supplier-orders"] } }
+```
+
+`PUT /v1/users/{id}/config/favorites` with a list writes the same member and answers the list. Send the whole list: `{"add": […]}` on `favorites` is a `400 failed coercion`.
 
 ---
 
@@ -185,13 +198,13 @@ The API authorizes a request from the **scopes carried by the credential that ma
 
 | Scope on the credential | What it can reach here |
 |---|---|
-| `users:read` | `GET` on `/v1/users`, `/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials` (plus read-only agents/people/companies/stores) |
-| `admin:read` | `GET` on `/v1/users`, `/v1/systems`, `/v1/oauth2-clients` and all eight credential collections, secrets masked; and every config panel and key-value store under `/v1/context`, secrets masked `********`. No roles, permissions, role assignments or auth providers, and no writes. The OpenAPI description: "Read access to users, systems, OAuth2 clients, credential sets, and every config panel and key-value store under /v1/context; secrets stay masked (restricted)." See [Credentials → The two restricted twins](credentials.md#the-two-restricted-twins-integrationsread-and-adminread) and [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
+| `users:read` | `GET` on `/v1/users`, `/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials` (plus read-only agents/people/companies/stores) |
+| `admin:read` | `GET` on `/v1/users`, `/v1/systems`, `/v1/oauth2-clients` and all nine credential collections, secrets masked; on `/v1/local-credentials-binding-grants`, `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/system-tasks`; and every config panel and key-value store under `/v1/context`, secrets masked `********`. No roles, permissions, role assignments or auth providers, and no writes. The OpenAPI description: "Read access to users, systems, OAuth2 clients, credential sets, and every config panel and key-value store under /v1/context; secrets stay masked (restricted)." See [Credentials → The two restricted twins](credentials.md#the-two-restricted-twins-integrationsread-and-adminread) and [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
 | `admin` | Everything in this area, read and write; and every config panel and key-value store under `/v1/context`, in clear and writable — "Administrative access to system management, and read and write access to every config panel and key-value store under /v1/context, secrets in clear; creating or deleting a panel or store needs config (restricted)." |
 | `read:api` (legacy, broad) | Expands to a fixed set of read scopes, `users:read` among them — but not `admin:read`, and it does not reach `/v1/context` at all |
 | `write:api` (legacy, broad) | Expands to every fine-grained scope, `admin` included |
 
-> **These endpoints are not in the generated OpenAPI spec.** `admin` and `admin:read` are excluded from the published schema, so `/openapi/spec.json` and your tenant's `/api-docs` do not describe the write side of users, credentials, roles or permissions. This documentation is the contract for them.
+> **These endpoints are not in the generated OpenAPI spec.** `admin` and `admin:read` are excluded from the published schema, so `/openapi/spec.json` and your tenant's `/api-docs` do not describe the write side of users, credentials, roles or permissions. This documentation is the contract for them. Five collections are in no OpenAPI document at all, so a generated client does not have them: `/v1/local-credentials-binding-grants` ([Credentials → The links and codes](credentials.md#the-links-and-codes)), `/v1/authn-attempts`, `/v1/authn-lockouts` and `/v1/audit-log-entries` ([Sign-in and Audit](sign-in-and-audit.md)) and `/v1/system-tasks` ([Operations](operations.md#system-tasks)).
 
 ---
 
@@ -207,7 +220,9 @@ The API authorizes a request from the **scopes carried by the credential that ma
 
 ## Related
 
-- [Credentials](credentials.md) — the nine credential types and the write-only-secret contract
+- [Credentials](credentials.md) — the ten credential types and the write-only-secret contract
+- [Sign-in and Audit](sign-in-and-audit.md) — sign-in attempts, lockouts and the lockout policy, the audit log
+- [Operations](operations.md) — system tasks and the message log
 - [Roles, Permissions and Assignments](user-roles.md) — `user-roles`, `user-permissions`, `user-role-assignments`
 - [Provisioning Users and Access](../guide/provisioning-users.md) — the end-to-end walkthrough
 - [Users & Authentication Examples](../guide/examples/users.md) — runnable curl

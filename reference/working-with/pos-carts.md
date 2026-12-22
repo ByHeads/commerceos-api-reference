@@ -51,7 +51,7 @@ The cart before payment owns a draft trade order, the numberless `New` order of 
 |---|---|---|
 | `/session` | `GET` | `pos.carts:read` |
 | `/session/actions` | `PATCH` with `parkCart`, `resumeCart`, `discardCart` | `pos.carts:write` |
-| `/cart` | `GET` (`null` when none); `PATCH` with `customer`, `manualNotes`, `visibility` | `pos.carts:read` / `pos.carts:write` |
+| `/cart` | `GET` (`null` when none); `PATCH` with `customer`, `manualNotes`, `visibility`, `diningOption` | `pos.carts:read` / `pos.carts:write` |
 | `/cart/items` | `GET` (`[]` when there is no cart); `POST` one trade line or an array of them | `pos.carts:read` / `pos.carts:write` |
 | `/cart/items/{key}` | `GET`; `PATCH` with `quantity`, `unitAmountInclVat`, `manualDiscount`, `manualNotes`; `DELETE` | `pos.carts:read` / `pos.carts:write` |
 | `/parkedCarts`, `/parkedCarts/{key}` | `GET` | `pos.carts:read` |
@@ -194,6 +194,47 @@ The default projection:
 | `relationship` | The trade relationship between the store and the customer. Only when a customer is attached |
 
 A narrower projection works: `?fields=identifiers,validation,modifiedTag,customer` answers exactly those.
+
+Two of the flags:
+
+- `hasPayments` is whether the cart has moved money, through payment lines or store credit already issued. Such a cart cannot be discarded.
+- `projectReferenceRequired` is whether paying with the till's default payment method waits for a project reference: the method requires one, the customer has valid ones and none is selected. The till asks for it; the API has no member for it.
+
+### The cart's dining option
+
+`diningOption` is how the customer consumes the sale: `EatIn` or `TakeAway`, unset when the profile has no default and nothing was chosen. A new cart starts with the [profile's `diningOption`](../../guide/examples/pos.md#the-dining-option); on a self-checkout whose profile says `Ask` it stays unset until the customer has chosen on the start screen. Setting it re-prices the lines.
+
+It is in neither the default projection nor `?fields=all`: name it with `~just(diningOption)` or `~with(diningOption)`.
+
+```bash
+GET /v1/pos-terminals/posTerminalName=Kassa%201/cart~just(diningOption)
+```
+
+`200`, on a cart opened under a profile with `TakeAway`:
+
+```json
+{ "@type": "POS cart", "diningOption": "TakeAway" }
+```
+
+```bash
+PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart~just(diningOption,totalAmountInclVat)
+{"diningOption": "EatIn"}
+```
+
+`200`:
+
+```json
+{ "@type": "POS cart", "diningOption": "EatIn", "totalAmountInclVat": "30" }
+```
+
+| Body | Answer |
+|---|---|
+| `{"diningOption": "EatIn"}`, `{"diningOption": "TakeAway"}` | `200`; the cart is re-priced |
+| `{"diningOption": null}` | `200`; the cart has none |
+| `{"diningOption": "Ask"}`, or any other value | `400` `Invalid value 'Ask' for enum 'DiningOption'. Expected 'EatIn' or 'TakeAway'.` `Ask` is a value of the profile only |
+| any of these on a terminal without a cart | `200 null`; nothing happens |
+
+The write is refused with `409` like the cart's other writes: while the cart is parked, while the terminal is frozen, and while a supervisor lock is on (`The terminal is locked by a supervisor.`).
 
 ### Parked and resumable carts
 
@@ -419,8 +460,8 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart
 
 | Body | Answer |
 |---|---|
-| `{"customer": { "identifiers": { "com.example.customerId": "CUST-001" } }}` | `200`, the cart with `customer` expanded. The customer is attached as the till attaches one: the trade relationship is ensured, and `relationship` and `projectReferenceRequired` follow |
-| `{"customer": null}` | `200`, the customer is detached. With none attached: `409`, "No customer attached to cart" |
+| `{"customer": { "identifiers": { "com.example.customerId": "CUST-001" } }}` | `200`, the cart with `customer` expanded. The customer is attached as the till attaches one: the trade relationship is ensured, and `relationship` and `projectReferenceRequired` follow. A project reference the cart holds that is not valid for the new customer is cleared |
+| `{"customer": null}` | `200`, the customer is detached. With none attached: `409`, "No customer attached to cart". On a cart that has a loyalty session: `409`, see below |
 | a `customer` that matches nothing | `400` `The customer was not found; pass a reference to an existing one, e.g. { "identifiers": { "key": "…" } }.` Nothing is attached |
 | `{"manualNotes": "Called ahead, picks up at 17:00"}` | `200`, the receipt note. `null` clears it |
 | `{"visibility": "Everywhere"}` | `200`. One of `This terminal`, `This store`, `Everywhere`; the same values and the same rule as when parking. `null` clears it |
@@ -428,6 +469,8 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart
 
 - Unlike `product` on a line, `customer` does **not** take the bare form `{ "com.example.customerId": "…" }`. Use `{ "identifiers": { … } }`.
 - A customer cannot be detached while the cart holds lines of existing orders: `409`.
+- **A member's customer is removed at the till.** While the cart has a loyalty session, `{"customer": null}` answers `409` `The cart has a loyalty session; remove the customer at the till, which cancels the session.` and the customer stays. The exception is an active loyalty provider that supports rewards: there the customer is removed and the session is kept.
+- `projectReferenceRequired` reads `true` only when paying with the till's default payment method waits for a project reference: that method requires one, the customer has valid ones and none is selected.
 - Every one of these is a `409` while the cart is parked, while the terminal is frozen, and while a supervisor lock is on.
 
 ---
@@ -511,9 +554,10 @@ A supervisor lock does **not** stop a resume. A frozen terminal does.
 Refused with `409`:
 
 - an empty cart ("Cart is empty")
-- payments in the cart ("Cart has external side effects that must be resolved first")
+- a cart that has moved money, its `hasPayments`: payment lines, or store credit already issued ("Cart has external side effects that must be resolved first")
 - a frozen terminal
 - a loyalty session (`The cart has a loyalty session; discard it at the till, which cancels the session.`)
+- a discard that passes these checks while the terminal still keeps the cart: `The cart cannot be discarded: it has moved money or the terminal is frozen.` The checks above normally answer first
 
 A pending card tap does not refuse it: the discard goes through and releases the card at the payment terminal.
 
@@ -537,7 +581,7 @@ Every action takes `true`; `lock` also takes a reason.
 | `{"lock": true}` on a manned terminal | `409` `lock applies to self-checkout terminals; block a manned terminal with status Inactive.`, `info.mode: "Manned"` |
 | `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies |
 | `{"confirmAgeRestriction": true}` | `200`; `ageRestrictionPending: false` |
-| `{"denyAgeRestriction": true}` | Under an age-control lock: lifts the lock, the restriction stays pending, and the next Pay locks again. Otherwise `409` `The terminal is not under an age control.`, `info.lockReason` |
+| `{"denyAgeRestriction": true}` | Under an age-control lock: `200`, the lock lifts. On a lane whose profile has `cancelOnAgeDenial` the sale is cancelled with it: the cart is discarded and the session ends. Otherwise the restriction stays pending, and the next Pay locks again. Not under an age control: `409` `The terminal is not under an age control.`, `info.lockReason`. See [Age control](#age-control) |
 | `{"clearAlert": true, "clearHelpRequest": true}` | `200` |
 | `{"resetSession": true}` | `200`; the active cart is gone, `status: "available"`, `locked: false`, `sessionActive: false`, `helpRequested: false`. A cart already parked at the lane stays parked. Works under a supervisor lock |
 | `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear |
@@ -576,15 +620,71 @@ Adding an age-restricted product lands the line (`201`) and the session then sho
 - `confirmAgeRestriction` works ahead of the lock and lifts an age-control lock. Afterwards `ageRestrictionPending` is `false` while `pendingAgeRestriction` and `ageRestrictionReasons` **still** read `18` and `"Alcohol"`: they describe the cart's restriction, not the pending state.
 - **`unlock` and `confirmAgeRestriction` do not resume a payment the lock interrupted.** The customer presses Pay again at the lane.
 
+#### An age-restricted sale on a self-checkout lane
+
+The lane locks when the customer presses Pay with a restricted line in the cart. A supervisor app sees the lock in the session:
+
+```bash
+GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,lockReason,sessionActive)
+```
+
+```json
+{ "@type": "POS terminal session", "status": "age-restriction", "locked": true, "lockReason": "age-restriction", "sessionActive": true }
+```
+
+The supervisor checks the customer's age and answers with one of two actions.
+
+**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again.
+
+**No: `denyAgeRestriction`.** What it does beyond lifting the lock depends on `cancelOnAgeDenial` on the lane's [profile](../../guide/examples/pos.md#pos-profiles):
+
+| `cancelOnAgeDenial` | After the `200` |
+|---|---|
+| `false` | The lock lifts and the cart stays. The restriction stays pending, so the next payment attempt locks the lane again. The customer removes the restricted lines, or a supervisor confirms |
+| `true` | The sale is cancelled: the lock lifts, the cart is discarded with its discard event, the card the payment terminal holds is released, and the session ends. A member's loyalty session is cancelled with the loyalty provider |
+
+On a lane that cancels:
+
+```bash
+PATCH /v1/pos-terminals/posTerminalName=SCO-01/supervisor/actions
+{"denyAgeRestriction": true}
+```
+
+`200`:
+
+```json
+{ "@type": "POS supervisor actions" }
+```
+
+```bash
+GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,sessionActive,ageRestrictionPending,cart)
+```
+
+```json
+{ "@type": "POS terminal session", "status": "available", "locked": false, "sessionActive": false, "ageRestrictionPending": false, "cart": null }
+```
+
+The staff logout that the lane's own No button does is not part of the action.
+
+| Refusal of `denyAgeRestriction` | Answer |
+|---|---|
+| the lane is not under an age control | `409` `The terminal is not under an age control.`, `info.lockReason` (`null` when the lane is not locked). On every lane |
+| the cart has moved money (its `hasPayments`), on a lane that cancels | `409`, "Cart has external side effects that must be resolved first". Nothing changes |
+| the terminal is frozen, on a lane that cancels | `409`, "Terminal is frozen due to a running task. Please wait." Nothing changes |
+
+The last two hold back only a No that cancels the sale: with `cancelOnAgeDenial` off, neither a payment in the cart nor a frozen terminal stops it.
+
 ### A frozen terminal
 
-While a task is queued at the till, `session.frozen` is `true` and `currentTask` names it. Then every cart change answers `409` "Terminal is frozen due to a running task. Please wait.": adding, changing and removing lines, the cart's customer, note and visibility, `parkCart`, `resumeCart`, `discardCart`, `lock` and `resetSession`.
+While a task is queued at the till, `session.frozen` is `true` and `currentTask` names it. Then every cart change answers `409` "Terminal is frozen due to a running task. Please wait.": adding, changing and removing lines, the cart's customer, note and visibility, `parkCart`, `resumeCart`, `discardCart`, `lock`, `resetSession`, and a `denyAgeRestriction` on a lane whose profile has `cancelOnAgeDenial`, because that one discards the cart.
 
-Not held back by it: reads, `unlock`, `denyAgeRestriction`, `confirmAgeRestriction`, `clearAlert`, `clearHelpRequest` and `unclog`. It clears when the task has run.
+Not held back by it: reads, `unlock`, `denyAgeRestriction` on a lane that does not cancel on denial, `confirmAgeRestriction`, `clearAlert`, `clearHelpRequest` and `unclog`. It clears when the task has run.
 
 ### What the till can do that the API cannot
 
 The till cancels a loyalty session when it empties a cart. The API cannot: while the cart has a loyalty session, `discardCart` and `resetSession` answer `409`. `parkCart` and `unclog` stay open.
+
+The till also removes a member's customer from the cart and ends the loyalty session with it. The API cannot end the session, so `{"customer": null}` on such a cart answers `409` (see [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)). The one request that does cancel a loyalty session is the supervisor's `denyAgeRestriction` on a lane that cancels on denial.
 
 A pending card tap (`session.cardAcquisitionStatus` is `"Pending"`) stops nothing: `discardCart`, `resetSession`, a `DELETE` of the last line, `parkCart` and `unclog` all go through, and the card is released at the payment terminal. A `DELETE` of the last line on a self-checkout with an active session keeps the card for that session.
 
@@ -627,11 +727,18 @@ Texts that follow the user's language (English shown):
 | No customer attached to cart | `{"customer": null}` with none attached |
 | Cannot remove customer with existing orders | detaching while the cart holds lines of existing orders |
 | Terminal is frozen due to a running task. Please wait. | any cart change on a frozen terminal |
-| Cart has external side effects that must be resolved first | `discardCart`, `resetSession` with payments in the cart |
+| Cart has external side effects that must be resolved first | `discardCart`, `resetSession`, and `denyAgeRestriction` on a lane that cancels on denial, with a cart that has moved money |
 | Can only park 'Everywhere' if the cart exclusively has new sales. | `parkCart: "Everywhere"` with payments, returns or order lines |
 | Choose how to pay before you scan. | adding a line to a self-checkout that asks for the payment method first, before the customer has chosen |
 
-The other texts quoted in this guide are English whatever the user's language.
+The other texts quoted in this guide are English whatever the user's language. Among them:
+
+| Text | When |
+|---|---|
+| The cart has a loyalty session; remove the customer at the till, which cancels the session. | `{"customer": null}` on a cart with a loyalty session |
+| The cart has a loyalty session; discard it at the till, which cancels the session. | `discardCart` on a cart with a loyalty session |
+| The cart cannot be discarded: it has moved money or the terminal is frozen. | a `discardCart` that passed the other checks while the terminal still keeps the cart |
+| The terminal is not under an age control. | `denyAgeRestriction` on a lane that is not under an age-control lock |
 
 ---
 
@@ -643,7 +750,7 @@ All under `/v1/pos-terminals/{id}`.
 |---|---|---|---|
 | What the till is doing | GET | `/session` | Mode, status, locks, cart, parked carts |
 | Active cart | GET | `/cart` | `null` when none. `?fields=all` for lines, validation, draft order |
-| Set customer, note, visibility | PATCH | `/cart` | `null` clears each |
+| Set customer, note, visibility, dining option | PATCH | `/cart` | `null` clears each |
 | List lines | GET | `/cart/items` | `[]` when there is no cart |
 | Add a line | POST | `/cart/items` | Opens the cart. `201` for an object, `200` for an array |
 | Change a line | PATCH | `/cart/items/{key}` | `quantity`, `unitAmountInclVat`, `manualDiscount`, `manualNotes` |

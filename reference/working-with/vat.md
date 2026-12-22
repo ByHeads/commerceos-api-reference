@@ -102,6 +102,7 @@ All five VAT collections are under `products:read` / `products:write`, with read
 | `identifiers` | object | yes | Common identifiers; pack classes carry `com.heads.cid` |
 | `name` | string | yes | Display name |
 | `supplyKind` | `"Goods"` or `"Services"` | no, `~with(supplyKind)` | Absent or `null` means goods |
+| `asService` | VAT class reference or `null` | no, `~with(asService)` | The class that applies when goods of this class are supplied as a service. See [`asService`](#asservice-the-class-of-goods-supplied-as-a-service) |
 
 ### VAT Area (`/v1/vat-areas`)
 
@@ -151,6 +152,8 @@ All five VAT collections are under `products:read` / `products:write`, with read
 |-------|------|-----------|-------------|
 | `vatClass` | VAT class reference or `null` | no, `~with(vatClass)` | On products, families and groups. Read: the class in effect, the node's own or the nearest ancestor's. Write: the node's own class; `null` clears it |
 | `vatRates` | array, read-only | no, `~with(vatRates)` | One `{vatArea, treatment, percentage, exemptionReason?}` per VAT area whose rules cover the product's class right now |
+| `vatClassSource` | product, family or group reference, read-only | no, `~with(vatClassSource)` | On products, families and groups: "The group, family or product whose own VAT class is the one in effect here: this node or its nearest ancestor with a class; null when no class applies" |
+| `vatClassInferred` | boolean, read-only | no, `~with(vatClassInferred)` | Whether the class in effect was inferred from a bare percentage instead of being named |
 
 ### Receipt Members
 
@@ -300,6 +303,20 @@ POST /v1/vat-classes
 ```
 
 A class of your own has no rate until you give it a [rule](#vat-rules) in each area you sell in.
+
+### `asService`: The Class of Goods Supplied as a Service
+
+`asService` on a class names the class that applies when goods of this class are supplied as a service: a sale whose `diningOption` is `EatIn` is taxed by it. It is not in the default read; `null` clears it.
+
+```http
+PATCH /v1/vat-classes/com.example.id=bakery
+{"asService": {"identifiers": {"com.example.id": "served"}}}
+
+GET /v1/vat-classes/com.example.id=bakery~just(name,asService)
+```
+```json
+{"@type":"VAT class","name":"Bakery goods","asService":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"11292d8be8ee35961c436f25d5feec2e","com.example.id":"served"},"name":"Served food"}}
+```
 
 ### Refusals
 
@@ -574,6 +591,28 @@ GET /v1/products/com.example.sku=GIFTBOX-001~with(vatClass,vatRates)~just(identi
 ```
 
 After `{"vatClass": null}` the same read shows the group's `vat-class-food` and `"percentage":"6"` for Sverige.
+
+### Where the Class Comes From: `vatClassSource`
+
+`vatClass` reads the class in effect without telling which node it is set on. `vatClassSource` tells: it is the group, family or product whose own class is the one in effect, the node itself or its nearest ancestor with a class, and `null` when no class applies. `vatClassInferred` tells whether that class was inferred from a bare percentage (see [VAT Rate Defaults](#vat-rate-defaults)) instead of being named. Both are read-only and on products, families and groups; neither is in the default read.
+
+A product under a group that has the standard-rate class, first without a class of its own and then with `vat-class-food`:
+
+```bash
+GET /v1/products/com.example.sku=LOAF~just(vatClass,vatClassSource,vatClassInferred)
+```
+```json
+{"@type":"product","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"cddaa74b9d610cc1cc65daa68b048786","com.heads.cid":"vat-class-standard"},"name":"Normalskattesats"},"vatClassSource":{"@type":"product group","identifiers":{"@type":"common identifiers","key":"372dd6c1a746b18a81cd337e34cf0614","com.example.groupId":"GROCERY"},"name":"Grocery"},"vatClassInferred":false}
+```
+```http
+PATCH /v1/products/com.example.sku=LOAF
+{"vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}}
+```
+```json
+{"@type":"product","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"2a4035f4d67381f9c9dcf0537173ed9a","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"vatClassSource":{"@type":"product","identifiers":{"@type":"common identifiers","key":"86d08eaffddd57ee26930f95e4e267fb","com.example.sku":"LOAF"},"name":"Loaf","gtin":[],"status":"Active"},"vatClassInferred":false}
+```
+
+A product with no class, own or inherited, reads `"vatClass": null, "vatClassSource": null`.
 
 ### `vatRates`: Read-Only, Per Area
 

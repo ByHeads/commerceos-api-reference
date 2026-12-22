@@ -248,9 +248,61 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 
 ### Creating Variant Products
 
-Variants are regular `product` entities with their `parentGroup` set to the family. Set `instanceType` and `instanceProperties` to define the specific variant attributes.
+A family makes its own variants: with `variantDimensions` and `variantValues` in place, `ensureVariants` makes one product for each combination of values, named after the family and its values, numbered from the family's article number and placed in the family's assortments.
 
-> **Important:** `instanceProperties` is currently **write-only** — the getter returns `{}`. Store variant values but do not rely on reading them back.
+```bash
+# A family whose dimensions are two properties of products, with an attribute for its variants
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.myapp.familyId": "tee"},
+    "name": "Tee",
+    "variantDimensions": "Product::xColour, Product::xSize",
+    "variantValues": {"Product::xColour": ["White"], "Product::xSize": ["S", "M"]},
+    "attributes": {"Product::xMaterial": "Cotton"},
+    "assortmentOwners": [],
+    "assortmentContexts": [{"owner": {"identifiers": {"com.myapp.companyId": "acme"}}, "articleNumber": "TEE-1"}]
+  }]'
+
+# Make every combination that has no variant yet. The answer holds the variants made
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee/ensureVariants" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+# {"@type": "product family variant ensurer results", "variants": [
+#   {"@type": "product", "identifiers": {"key": "3b41…"}, "name": "Tee White S", "gtin": [], "status": "Active"},
+#   {"@type": "product", "identifiers": {"key": "54fc…"}, "name": "Tee White M", "gtin": [], "status": "Active"}]}
+
+# Name the combinations to get each one's variant, made by the call or there already
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee/ensureVariants" \
+  -H "Content-Type: application/json" \
+  -d '{"variants": [{"Product::xColour": "White", "Product::xSize": "M"}, {"Product::xColour": "Black", "Product::xSize": "L"}]}'
+# {"@type": "product family variant ensurer results", "variants": [
+#   {"@type": "product", "identifiers": {"key": "54fc…"}, "name": "Tee White M", "gtin": [], "status": "Active"},
+#   {"@type": "product", "identifiers": {"key": "34ff…"}, "name": "Tee Black L", "gtin": [], "status": "Active"}]}
+
+# What the family gave a variant: its attributes, and an article number from its own and the values' codes
+curl -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee/variants~just(name,attributes,assortmentContexts~just(articleNumber))"
+# [{"@type": "product", "name": "Tee White S",
+#   "attributes": {"Product::xColour": "White", "Product::xMaterial": "Cotton", "Product::xSize": "S"},
+#   "assortmentContexts": [{"@type": "assortment context", "articleNumber": "TEE-1-WH-S"}]}, …]
+
+# Give an existing variant your identifier, and add one with a name of its own: variants by their values
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee" \
+  -H "Content-Type: application/json" \
+  -d '{"variants": [
+    {"identifiers": {"com.myapp.sku": "tee-white-s"}, "attributes": {"Product::xColour": "White", "Product::xSize": "S"}},
+    {"identifiers": {"com.myapp.sku": "tee-green-s"}, "name": "Green tee, small", "attributes": {"Product::xColour": "Green", "Product::xSize": "S"}}
+  ]}'
+
+# A change of the family's attribute reaches the variants that still had the family's value
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee" \
+  -H "Content-Type: application/json" \
+  -d '{"attributes": {"Product::xMaterial": "Wool"}}'
+```
+
+> A second `ensureVariants` with `{}` answers `{"variants": []}`: it answers only what it made. The rules, the name and article number of a made variant and the refusals are in [Working with Products → Creating Variant Products](../../reference/working-with/products.md#creating-variant-products). The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` are defined first: see [Tenant-Defined Attributes](#tenant-defined-attributes).
+
+A variant can also be posted as a regular `product` with its `parentGroup` set to the family, named and numbered by you. Nothing checks the combination of values there. Set `instanceType` and `instanceProperties` for the values of the instance type's properties.
 
 ```bash
 # Create variant product attached to family
@@ -337,6 +389,23 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 # curl -X PATCH ... -d '{"instanceProperties": {"invalid::prop": "value"}}'
 ```
 
+`instanceProperties` reads the properties of every instance type the product has, keyed by the plain property name. It is not in the default body.
+
+```bash
+# A product whose types are PhysicalObject and SecurityTagged
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m" \
+  -H "Content-Type: application/json" \
+  -d '{"instanceProperties": {"SecurityTagged::armed": true, "SecurityTagged::instruction": "Remove the tag"}}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m~just(instanceTypes,instanceProperties)"
+# {"@type": "product", "instanceTypes": ["PhysicalObject", "SecurityTagged"],
+#  "instanceProperties": {"physicalUnit": {"discrete": false}, "areaUnit": {}, "lengthUnit": {}, "massUnit": {},
+#                         "volumeUnit": {}, "armed": true, "instruction": "Remove the tag"}}
+
+# Refused, 400: a name without its type prefix
+#   details: "Property 'armed' not found."
+```
+
 ### Tenant-Defined Attributes
 
 `attributes` carries a product's values for the attributes of products the tenant has defined, keyed by qualified name (`Product::season`). It is not `instanceProperties`: those belong to the instance type, these to the product.
@@ -362,6 +431,43 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 ```
 
 A text, number or boolean attribute takes a value of that kind. An attribute that takes its values from a list takes the **key** of a value, and a key the list does not have yet is added as a new value.
+
+#### Defining a property of products
+
+The attributes are properties of products, defined in the back office or through the API under the scope `elements`. The id is `Product::x<Name>`: `x`, a capital letter, then letters and digits. `objectType` is `String`, `Numeral`, `Flag` or `UserDefinedEnum`.
+
+```bash
+# A property whose values come from a list of its own. PUT and POST define; PATCH does not (404)
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xColour" \
+  -H "Content-Type: application/json" \
+  -d '{"objectType": "UserDefinedEnum", "values": ["Black", "White"], "title": {"en-US": "Colour"}}'
+
+# A free-text property, posted to the collection
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/elements/properties" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"elemId": "Product::xMaterial"}, "objectType": "String", "title": {"en-US": "Material"}}]'
+
+# Read one, with the type it is declared on and the type of its value
+curl -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xColour~with(subjectType,objectType)"
+# {"@type": "property", "identifiers": {"elemId": "Product::xColour"}, "name": "xColour", "title": {"en-US": "Colour"},
+#  "published": true, "subjectType": "Product", "objectType": "xColourEnum"}
+
+# The list's values live on its type: their order, and each value's code and titles
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/elements/types/xColourEnum" \
+  -H "Content-Type: application/json" \
+  -d '{"values": ["Black", "White", "Red"], "enum": {"Red": {"code": "RD", "title": {"en-US": "Red", "sv-SE": "Röd"}}}}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/elements/types/xColourEnum~just(values,enum)"
+# {"@type": "type", "values": ["Black", "White", "Red"],
+#  "enum": {"Black": {"title": {}}, "Red": {"title": {"en-US": "Red", "sv-SE": "Röd"}, "code": "RD"}, "White": {"title": {}}}}
+
+# One value's code
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/types/xColourEnum/enum/White/code" \
+  -H "Content-Type: application/json" \
+  -d '"WH"'
+```
+
+> A value left out of a written `values` is retired; products that carry it keep it. Sending `values` to the property once it exists is refused: `400` `The values of a property's list are written on its type, /v1/elements/types/xColourEnum.` See [Working with Products → Defining a property](../../reference/working-with/products.md#defining-a-property).
 
 ---
 
@@ -426,6 +532,66 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/
   -d '{"variantValues": {"Apparel::size": ["XS", "S", "M", "L", "XL"]}}'
 ```
 
+### Instance Types, Property Bindings and Count Tolerances
+
+A group carries settings for what is below it. None of these members is in the default body of a group.
+
+```bash
+# The instance types of the group. A group or family below without types of its own reads these,
+# and a product takes them when it is made in the group
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.groupId": "alarmed"}, "name": "Alarmed goods", "instanceTypes": ["SecurityTagged", "PhysicalObject"]}]'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=alarmed~just(instanceTypes,instanceType)"
+# {"@type": "product group", "instanceTypes": ["PhysicalObject", "SecurityTagged"], "instanceType": "PhysicalObject"}
+
+# A product has at least one instance type
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m" \
+  -H "Content-Type: application/json" \
+  -d '{"instanceTypes": []}'
+# 400, details: "A product has at least one instance type."
+
+# Property bindings: the properties of products the group binds, with a default each.
+# The list is written whole; a binding left out is removed
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing" \
+  -H "Content-Type: application/json" \
+  -d '{"propertyBindings": [
+    {"property": "Product::xSeason", "optionality": "Mandatory", "defaultValue": "Spring"},
+    {"property": "Product::xMaterial"}
+  ]}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing/propertyBindings"
+# [{"@type": "product group property binding", "property": "Product::xMaterial", "optionality": "Optional"},
+#  {"@type": "product group property binding", "property": "Product::xSeason", "optionality": "Mandatory", "defaultValue": "Spring"}]
+
+# A product made in the group starts with the default as its attribute
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.sku": "shirt-1"}, "name": "Shirt", "status": "Active", "parentGroup": {"identifiers": {"com.myapp.groupId": "clothing"}}}]'
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=shirt-1~just(attributes)"
+# {"@type": "product", "attributes": {"Product::xSeason": "Spring"}}
+
+# One binding at its number, in the order the list reads (by property name)
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing/propertyBindings/1" \
+  -H "Content-Type: application/json" \
+  -d '{"defaultValue": "Autumn"}'
+# {"@type": "product group property binding", "property": "Product::xSeason", "optionality": "Mandatory", "defaultValue": "Autumn"}
+
+# Stock count tolerances: set on a group, read on every node below that sets none of its own
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=tools" \
+  -H "Content-Type: application/json" \
+  -d '{"stockCountShortageTolerancePercentage": "1.5", "stockCountShortageToleranceQuantity": "3.5"}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hammer-500~just(stockCountShortageTolerancePercentage,stockCountShortageToleranceQuantity)"
+# {"@type": "product", "stockCountShortageTolerancePercentage": "1.5", "stockCountShortageToleranceQuantity": "3.5"}
+
+# Refused, 400: a percentage outside 0 to 100
+#   details: "stockCountShortageTolerancePercentage must be between 0 and 100."
+```
+
+See [Working with Products → Setting Up a Product Group](../../reference/working-with/products.md#setting-up-a-product-group) for the eight tolerance members, the default return reason and the refusals.
+
 ### VAT Class Inheritance
 
 `vatClass` can be set at any level in the group hierarchy. A product reads the class in effect: its own, else the nearest ancestor's. Set it on a group once; override on a product when needed; `null` on the product clears the override. See [Assigning VAT to products](../../reference/working-with/vat.md#assigning-vat-to-products).
@@ -440,6 +606,13 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/
 
 # Read the class in effect and the rates it gives per VAT area
 curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(vatClass,vatRates)"
+
+# Which node the class in effect comes from: the product itself or its nearest ancestor with a class
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~just(vatClass,vatClassSource,vatClassInferred)"
+# {"@type": "product",
+#  "vatClass": {"@type": "VAT class", "identifiers": {"key": "cdda…", "com.heads.cid": "vat-class-standard"}, "name": "Normalskattesats"},
+#  "vatClassSource": {"@type": "product group", "identifiers": {"key": "372d…", "com.myapp.groupId": "apparel"}, "name": "Apparel"},
+#  "vatClassInferred": false}
 ```
 
 > **Note:** `vatClass` is not in the default read of a product or group; ask with `~with(vatClass)`. It reads the class in effect, inherited or own. A product with no class, own or inherited, cannot be sold. See [VAT classes](../../reference/working-with/vat.md#vat-classes).
@@ -558,6 +731,37 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.m
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images/com.myapp.imageId=SKU-001-front"
 ```
 
+### Image Rank and Sales Channels
+
+Each image of a product node has a relation in `imageRelations`, with the image's `rank` on this node (lowest first) and the `salesChannels` it is shown in; none means every sales channel. A relation comes and goes with the image: add and remove through `images`.
+
+```bash
+# Two images with a rank each; the first shows in the webshop only
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.myapp.sku": "hiking-boots"}, "name": "Hiking boots", "status": "Active",
+    "images": [{"identifiers": {"url": "https://example.com/boot-front.jpg"}}, {"identifiers": {"url": "https://example.com/boot-side.jpg"}}],
+    "imageRelations": [
+      {"image": {"identifiers": {"url": "https://example.com/boot-front.jpg"}}, "rank": 1, "salesChannels": [{"identifiers": {"com.myapp.channelId": "webshop"}}]},
+      {"image": {"identifiers": {"url": "https://example.com/boot-side.jpg"}}, "rank": "2.5"}
+    ]
+  }]'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/imageRelations"
+# [{"@type": "product image relation",
+#   "image": {"@type": "image", "identifiers": {"key": "4730…", "url": "https://example.com/boot-front.jpg"}, "name": "boot-front.jpg", "contentUrl": "/images/4730….jpeg"},
+#   "rank": "1", "salesChannels": [{"@type": "sales channel", "identifiers": {"key": "ddda…", "com.myapp.channelId": "webshop"}, "name": "Webshop"}]},
+#  {"@type": "product image relation", "image": {…}, "rank": "2.5", "salesChannels": []}]
+
+# Change one relation, addressed by its image's URL (percent-encoded)
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/imageRelations/url=https%3A%2F%2Fexample.com%2Fboot-side.jpg" \
+  -H "Content-Type: application/json" \
+  -d '{"rank": null, "salesChannels": [{"identifiers": {"com.myapp.channelId": "app"}}]}'
+```
+
+> The sales channels of an image relation are read and written only under `admin` (or `write:api`); a key without it reads `salesChannels: []`. See [Working with Products → Images: Rank and Sales Channels](../../reference/working-with/products.md#images-rank-and-sales-channels).
+
 ### Files
 
 Documents — datasheets, manuals, certificates — are files, held as `files` on a product node (and as `attachments` on an agent, see [Organization](organization.md#companies)). There is no `/v1/files` collection: a file is reached through what holds it, and one that nothing holds any more is deleted.
@@ -672,6 +876,185 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 
 For which assortment a store uses, where a new product lands and what makes it sell at the till, see [Working with Assortments](../../reference/working-with/assortments.md).
 
+### Publishing to a Sales Channel
+
+`salesChannelRelations` on a product or a family holds one relation for each sales channel the node is assigned to, with a `publishingStatus`: `Draft`, `Ready`, `Published` or `Unpublished`.
+
+```bash
+# Assign the product to a channel. The status is Draft unless the body says Ready or Published
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+# {"@type": "product sales channel relation",
+#  "salesChannel": {"@type": "sales channel", "identifiers": {"key": "ddda…", "com.myapp.channelId": "webshop"}, "name": "Webshop"},
+#  "publishingStatus": "Draft"}
+
+# Draft to Ready, at the member's own address
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop/publishingStatus" \
+  -H "Content-Type: application/json" \
+  -d '"Ready"'
+# "Ready"
+
+# Ready to Published
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop" \
+  -H "Content-Type: application/json" \
+  -d '{"publishingStatus": "Published"}'
+
+# A step the status does not take: Published back to Ready
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop" \
+  -H "Content-Type: application/json" \
+  -d '{"publishingStatus": "Ready"}'
+# 409, details: "The publishing status cannot change from Published to Ready."
+
+# The relations of the product
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations"
+
+# Unassign
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop"
+# {"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+> The status moves from `Draft` to `Ready` or `Published`, from `Ready` to `Published`, from `Published` to `Unpublished`, and from any of the three back to `Draft`. An assignment made through `salesChannels` has no status and can only be set to `Draft`. See [Working with Products → Publishing to a Sales Channel](../../reference/working-with/products.md#publishing-to-a-sales-channel).
+
+---
+
+## Option Groups
+
+Option groups are the choices offered when a product is sold: a menu with a side and a drink. Each option is a product of its own, with an optional price delta. The list is written whole on the product, family or group; `[]` clears it. No route of the API sells with options yet.
+
+```bash
+# A mandatory side with a default, and an optional drink where the juice costs 10 more
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=lunch-menu" \
+  -H "Content-Type: application/json" \
+  -d '{"optionGroups": [
+    {"name": "Side", "min": 1, "max": 1,
+     "options": [{"product": {"identifiers": {"com.myapp.sku": "fries"}}, "default": true},
+                 {"product": {"identifiers": {"com.myapp.sku": "salad"}}}]},
+    {"name": "Drink",
+     "options": [{"product": {"identifiers": {"com.myapp.sku": "soda"}}},
+                 {"product": {"identifiers": {"com.myapp.sku": "juice"}}, "amount": "10.00",
+                  "currency": {"identifiers": {"currencyCode": "SEK"}}, "includesTax": true}]}
+  ]}'
+
+# Not in the default body: ask for the member
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=lunch-menu~just(optionGroups)"
+# {"@type": "product", "optionGroups": [
+#   {"@type": "product option group", "name": "Side", "min": "1", "max": "1", "order": "0", "options": [
+#     {"@type": "product option", "product": {"@type": "product", "identifiers": {…, "com.myapp.sku": "fries"}, "name": "Fries", "gtin": [], "status": "Active"},
+#      "default": true, "order": "0", "includesTax": false},
+#     {"@type": "product option", "product": {…, "name": "Salad", …}, "default": false, "order": "1", "includesTax": false}]},
+#   {"@type": "product option group", "name": "Drink", "min": "0", "max": "1", "order": "1", "options": [
+#     {"@type": "product option", "product": {…, "name": "Soda", …}, "default": false, "order": "0", "includesTax": false},
+#     {"@type": "product option", "product": {…, "name": "Juice", …}, "default": false, "order": "1", "amount": "10",
+#      "currency": {"@type": "currency", "identifiers": {…, "currencyCode": "SEK"}}, "includesTax": true}]}]}
+
+# One group of the list by its name
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=lunch-menu/optionGroups~where(name=Drink)"
+
+# Refused, 400: a group with min 1 and no default option
+#   details: "Side: preselect between 1 and 1 options."
+# Refused, 400: max above the number of options
+#   details: "Side: allows 3 choices but has 1 options."
+```
+
+See [Working with Products → Option Groups](../../reference/working-with/products.md#option-groups) for the members and every refusal.
+
+---
+
+## Copy Templates
+
+A product copy template says what a copy of a product takes with it. The API stores the templates; the back office offers them when a product is copied there, and no route of the API copies a product.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.myapp.templateId": "standard-copy"}, "name": "Standard copy",
+    "owner": {"identifiers": {"com.myapp.companyId": "acme"}},
+    "appliesTo": {"identifiers": {"com.myapp.groupId": "clothing"}},
+    "copySuppliers": "PrimaryOnly", "copyManufacturers": "All", "copyPackages": "None",
+    "copyImages": "All", "copyIdentifiers": "None",
+    "copyPurchasePrices": "Current", "copySalesPrices": "CurrentAndFuture",
+    "copyProductProperties": "Select", "copyInstanceProperties": "None",
+    "selectedProductProperties": ["Product::xSeason", "Product::xMaterial"]
+  }]'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates/com.myapp.templateId=standard-copy"
+# {"@type": "product copy template", "identifiers": {"key": "b9ba…", "com.myapp.templateId": "standard-copy"}, "name": "Standard copy",
+#  "owner": {"@type": "company", "identifiers": {…}, "name": "Acme AB"}, "appliesTo": {"@type": "product group", "identifiers": {…}, "name": "Clothing"},
+#  "copySuppliers": "PrimaryOnly", "copyManufacturers": "All", "copyPackages": "None", "copyImages": "All", "copyIdentifiers": "None",
+#  "copyPurchasePrices": "Current", "copySalesPrices": "CurrentAndFuture", "copyProductProperties": "Select", "copyInstanceProperties": "None",
+#  "selectedProductProperties": ["Product::xMaterial", "Product::xSeason"], "selectedInstanceProperties": []}
+
+# One owner's templates
+curl -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates~where(owner/identifiers/com.myapp.companyId=acme)~just(name)"
+
+# Remove one
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates/com.myapp.templateId=standard-copy"
+```
+
+The modes and their values are in [Working with Products → Copy Templates](../../reference/working-with/products.md#copy-templates).
+
+---
+
+## GS1 Codes on Request
+
+`/v1/gs1-series/issue` hands out the next codes of an owner's series, and `actions.issueTo` on a series gives a GTIN to each product it is handed that has none.
+
+```bash
+# The next two GTIN-13 codes of the series of the key's organization. The codes are taken and attached to nothing
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/issue" \
+  -H "Content-Type: application/json" \
+  -d '{"count": 2}'
+# {"@type": "gs1 series issue results", "codes": ["7350014000019", "7350014000026"]}
+
+# A GTIN from one series for each product that has none; nib has one and keeps it
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.myapp.seriesId=main-gtin13" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"issueTo": {"products": [
+    {"identifiers": {"com.myapp.sku": "pen"}}, {"identifiers": {"com.myapp.sku": "ink"}}, {"identifiers": {"com.myapp.sku": "nib"}}
+  ]}}}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=pen~just(gtin)"
+# {"@type": "product", "gtin": ["7350014000033"]}
+
+# More products than the series has codes left
+#   409, details: "The series has only 2 numbers left."
+```
+
+See [Working with Products → Codes on request](../../reference/working-with/products.md#codes-on-request).
+
+---
+
+## Dangerous Goods and Fire Permits
+
+A product carries its dangerous good, its net content and its fire category; a site has a fire permit. The whole of it is in [Working with Dangerous Goods](../../reference/working-with/dangerous-goods.md).
+
+```bash
+# The content marked on the container, with its unit
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=paint-white-1l" \
+  -H "Content-Type: application/json" \
+  -d '{"netVolume": "750", "volumeUnit": "Milliliter", "fireCategory": "FlammableLiquid"}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=paint-white-1l~just(volumeUnit,netVolume,fireCategory)"
+# {"@type": "product", "volumeUnit": "Milliliter", "netVolume": "750", "fireCategory": "FlammableLiquid"}
+
+# The permit of a site. A site has one: a second POST for the site writes the same permit
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fire-permits" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.myapp.permitId": "permit-stockholm"},
+    "site": {"identifiers": {"com.myapp.storeId": "store-stockholm"}},
+    "reference": "BF-2026-014", "validUntil": "2027-06-30",
+    "warningPercentage": 85, "flammableGasLitres": "60", "aerosolLitres": "100",
+    "flammableLiquidLitres": "500", "combustibleLiquidLitres": "1000"
+  }]'
+
+# A permit cannot be deleted
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/com.myapp.permitId=permit-stockholm"
+# 400, details: "A fire permit cannot be deleted."
+```
+
 ---
 
 ## Notes
@@ -695,8 +1078,9 @@ For which assortment a store uses, where a new product lands and what makes it s
 - Unknown attribute names, and a non-numeric string for a number attribute, return **400 Bad Request**
 
 ### Instance Properties
-- **Write-only**: reads currently return `{}`
-- Property names must exist and follow `Type::property` format
+- Read with `~with(instanceProperties)`: the properties of every instance type the product has, keyed by the plain property name
+- Written with qualified keys: property names must exist and follow `Type::property` format
+- `instanceTypes` lists a node's instance types; `instanceType` is the first of them by name, and writing another type to it replaces the whole list
 - Only `string`, `number`, `boolean` values are supported
 
 ### Images and Files

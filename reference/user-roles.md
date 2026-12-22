@@ -41,6 +41,14 @@ POST /v1/user-permissions
 | Member | Notes |
 |---|---|
 | `identifiers.permissionName` | The permission's name — a free-form string, e.g. `cos.products.edit` or `can_process_refunds`. Plus `key` and any namespaced identifiers you add |
+| `shortDescription`, `longDescription` | The texts the back office shows for the permission, each by locale. Read-only, and absent where the permission has none |
+
+The two texts belong to the permissions the applications register: the application writes them when it starts. A permission you create has none, and a write of either member answers `200` and stores nothing.
+
+```bash
+GET /v1/user-permissions/permissionName=cos.login.backoffice
+→ 200 { "@type": "user permission", "identifiers": { "@type": "authz permission identifiers", "key": "98555400…", "permissionName": "cos.login.backoffice" }, "shortDescription": { "@type": "localized text", "en-US": "Log in to the backoffice system", … } }
+```
 
 The name has no meaning to the API itself: it is a token that the applications interpret. **There is no built-in catalogue to pick from** — the collection holds whatever the deployment's applications have registered, and it can legitimately be empty on a fresh instance. Read it before you assume a permission exists, and create the ones your own integration or application needs.
 
@@ -107,6 +115,18 @@ PATCH /v1/user-roles/userRoleID=cashier
   { "identifiers": { "permissionName": "cos.pos.operate" } },
   { "identifiers": { "permissionName": "cos.receipts.view" } }
 ] } }
+```
+
+### Removing a role
+
+`DELETE` on a role removes the role **and every assignment of it**: each user who held the role loses it in the same request.
+
+```bash
+DELETE /v1/user-roles/userRoleID=cashier
+→ 200 { "deletedCount": 1, "info": "Deleted 1 items" }
+
+GET /v1/user-roles/userRoleID=cashier
+→ 200 null
 ```
 
 ---
@@ -188,7 +208,13 @@ GET /v1/users/com.example.userId=U-1/roleAssignments
 
 # Withdraw one
 DELETE /v1/users/com.example.userId=U-1/roleAssignments/key=6a76af1c…
+
+# The same, at the collection
+DELETE /v1/user-role-assignments/key=6a76af1c…
+→ 200 { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
+
+`DELETE /v1/user-role-assignments/{id}` removes the assignment and with it the user's hold on the role there; a `GET` of the same address answers `200` `null`. To withdraw a role from everyone at once, delete the role ([Removing a role](#removing-a-role)).
 
 Give assignments your own namespaced identifier when you create them if an integration will need to remove them later — otherwise the database `key` from the read-back is the only handle you have.
 

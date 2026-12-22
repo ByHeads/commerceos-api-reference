@@ -1215,9 +1215,9 @@ The `serialNumber` field reads/writes whichever property is configured as the se
 
 The `instanceType` and `tracking` fields should be set when the product is first created. While `tracking` registration settings can be updated via PATCH, changing `instanceType` after instances have been created can cause inconsistencies.
 
-### 6. instanceProperties is write-only (for variants, not tracking)
+### 6. instanceProperties is for the product, not for tracking
 
-Don't confuse `instanceProperties` (used for variant dimensions like size/color on product families) with `productInstances` (used for tracked units in transactions). `instanceProperties` is write-only and sets variant dimensions on the product. `productInstances` is the per-transaction instance tracking data.
+Don't confuse `instanceProperties` (the values a product has for the properties of its instance types) with `productInstances` (used for tracked units in transactions). `instanceProperties` is written with qualified keys (`SecurityTagged::armed`) and read with `~with(instanceProperties)`, keyed by the plain property name: it reads the properties of every instance type the product has. `productInstances` is the per-transaction instance tracking data.
 
 ### 7. Use Artifact for generic serial tracking
 

@@ -1,0 +1,688 @@
+# Working with Replenishment and Order Proposals
+
+This page covers the purchasing plan: **replenishment rules** that say how a product is kept in stock at a store, the **order proposals** the plan computes from them, the buyer's **decision** on a proposal, and the request that turns decisions into purchase orders.
+
+---
+
+## Table of Contents
+
+1. [Overview](#overview)
+2. [Scopes](#scopes)
+3. [Replenishment Rules](#replenishment-rules)
+4. [What Resolves for a Product at a Store](#what-resolves-for-a-product-at-a-store)
+5. [The Stock Progression](#the-stock-progression)
+6. [Order Proposals](#order-proposals)
+7. [Deciding](#deciding)
+8. [Placing the Orders](#placing-the-orders)
+9. [The Recalculation](#the-recalculation)
+10. [Pitfalls](#pitfalls)
+11. [Endpoint Matrix](#endpoint-matrix)
+12. [Related Guides](#related-guides)
+
+---
+
+## Overview
+
+| Resource | What it holds |
+|---|---|
+| **Replenishment rule** (`/v1/replenishment-rules`) | A policy, a forecast method, a safety stock, a stock ceiling, a seasonal profile and adjustment curves, for the products and sites the rule covers |
+| **Product replenishment** (`<product>/replenishment/<site>`) | What the rules resolve to for one product at one store today, and which rule each value comes from. Computed on each read |
+| **Order proposal** (`/v1/order-proposals`) | "What to order of one product for one store: the quantity the plan proposes for the current period, the buyer's decision, and the planned ordering occasions. A period is one day at the store" |
+| **Recalculation** (`/v1/order-proposal-recalculation`) | The run that makes, recomputes and removes the proposals |
+
+**Key characteristics:**
+
+- A rule states only what it changes. Each value comes from the highest-priority rule in force that states it.
+- "A product that no rule gives a policy gets no order proposal."
+- Proposals are made and removed by the recalculation only. A buyer writes a decision; nothing else on a proposal is written.
+- `POST /v1/order-proposals/placeOrders` places one ordinary [purchase order](purchasing.md#purchase-orders) for each store and supplier.
+- "A changed rule takes effect at the next order proposal recalculation": a changed rule moves no proposal until then.
+- Numbers differ by type. A replenishment rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings.
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/replenishment-rules` | `supply-chains:read`, `supply-chains:write` | `supply-chains:write` |
+| `/v1/order-proposals`, its `actions` and `/placeOrders` | `supply-chains:read`, `supply-chains:write` | `supply-chains:write` |
+| `/v1/order-proposal-recalculation` | `supply-chains:write` | `supply-chains:write` |
+| `<product>/replenishment`, `…/progression` | `products:read` | read-only |
+
+`read:api` carries `supply-chains:read` and `products:read`, so it reads the rules, the proposals and a product's replenishment. The recalculation is a `404` under `supply-chains:read` and `read:api`, for the `GET` too. The rules and the proposals are a `404` under `products:read`.
+
+**A write under the read scope is a silent `200`, as everywhere.** Under `supply-chains:read`, a `PATCH` of a rule or of a proposal's `decidedQty` answers `200` and stores nothing, a `POST` to `placeOrders` answers `200` `null` and places nothing, and a proposal's `actions` reads `null`. See [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
+
+**References follow the scopes of what they refer to.** A member that refers outside the key's scopes reads `null`, or empty for a list:
+
+| Member | Reads with |
+|---|---|
+| A proposal's `product` and `package` | a scope that reaches products, such as `products:read` |
+| A proposal's `route`, an occasion's `route` | a scope that reaches supply routes, such as `logistics:read` |
+| An occasion's `orderItem` | a scope that reaches order rows, such as `orders.sales:read` |
+| `orders` in the answer of `placeOrders` | a scope that reaches orders, such as `orders.sales:read`. Without one the list is `[]`, though the orders are placed and `ordered` counts them |
+| The product nodes of a rule's `product` condition | a scope that reaches products. Under `supply-chains:write` alone `include` reads empty |
+| `sources`, `matchedRules`, `override` and `site` of a product's replenishment | scopes that reach rules and agents, such as `supply-chains:read` beside `products:read`. Under `products:read` alone the values read, `sources` is empty, `matchedRules` is `[]` and `site` is absent |
+
+Under `supply-chains:read` alone a proposal reads `site`, `supplier` and the numbers. Under `read:api` it reads the product too, and not the route.
+
+**The scope set for an integration that runs purchasing from proposals** is `supply-chains:write`, `products:read`, `logistics:read` and `orders.sales:read`. A recalculation of one holding needs scopes that reach the product and the store it names: under `supply-chains:write` alone the product is not found.
+
+---
+
+## Replenishment Rules
+
+"What an order proposal is computed from for the products and sites the rule covers: a replenishment policy, a forecast method, a safety stock, a stock ceiling, a seasonal profile and adjustment curves. Each of these comes from the highest-priority rule in force that states it, so a rule states only what it changes. A product that no rule gives a policy gets no order proposal. The exception for one product at one site is a rule too, consulted before every other."
+
+Every member is part of a plain `GET`; an unset one is left out.
+
+| Member | Type | Description |
+|---|---|---|
+| `identifiers` | identifiers | The identifiers of the rule |
+| `name` | string | "The name of the rule. A rule needs one; an exception created without one is named after its product and site" |
+| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the organisation of the caller's key, for an exception to its site's company, and is not changed afterwards. A key without an organisation names it in the body |
+| `override` | boolean | "Whether the rule is the exception for one product at one site … Set on creation only, with exactly one product and one site included and nothing excluded" |
+| `priority` | number | "The order in which rules are consulted, highest first; unique within the organisation. Left out or null, it is the organisation's highest priority plus 10. An exception has none" |
+| `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, at the site; empty for no start" |
+| `validTo` | string | "The last day the rule applies, inclusive, YYYY-MM-DD; empty for no end" |
+| `site` | agent condition | `include` and `exclude`. "The sites the rule applies to, matched through the groups a site belongs to; no included site means every site, and an excluded site is never matched" |
+| `product` | product condition | `include` and `exclude`. "The products the rule applies to, matched through their ancestors; no included product node means every product" |
+| `policy` | replenishment policy | "The replenishment method with its parameters, written whole: a parameter left out is cleared. Null leaves the method to rules of lower priority" |
+| `forecast` | forecast model | "The forecast method with its parameters, written whole. Null leaves it to rules of lower priority, and without any to the learned model" |
+| `safetyStock` | number | "A floor on the stock position under MinMax, CoverDays and ServiceLevel, in the unit safetyStockUnit names" |
+| `safetyStockUnit` | `"Units"` \| `"Days"` | "The unit of safetyStock; null means units" |
+| `ceilingQty` | number | "Ceiling on the stock position, in units. For a product whose hazard class limits orders it is also the limit that approving a purchase order enforces" |
+| `profile` | forecast curve | "The seasonal shape the rule's products are forecast with, in place of the learned one: a curve of kind Profile, written whole; its kind may be left out. Null removes it" |
+| `profileScaling` | `"Verbatim"` \| `"ScaledToSeasonality"` | "How strongly the products follow the profile: as drawn, or scaled to each product's own seasonality. Read with a profile only" |
+| `adjustments` | forecast curve[] | "Curves laid over the forecast, of kind Multiplier or Offset. The list is one value: a write replaces it and [] clears it" |
+
+**A policy** is one value, `{"method": …}` with the parameters of that method:
+
+| Member | Type | Description |
+|---|---|---|
+| `method` | `"MinMax"` \| `"CoverDays"` \| `"ServiceLevel"` \| `"Optimized"` | "MinMax reorders at a minimum up to a maximum. CoverDays lets each delivery cover a number of days of sales. ServiceLevel orders up to a demand quantile. Optimized leaves the quantity to the planner" |
+| `minStockQty` | number | "MinMax: the reorder point, in units" |
+| `maxStockQty` | number | "MinMax: the order-up-to level, in units. Left out, a delivery covers the demand until the next one" |
+| `coverDays` | number | "CoverDays: the days of sales a delivery covers, counting its own day; 0 covers until the next delivery" |
+| `serviceLevel` | number | "ServiceLevel: the demand quantile to order up to, above 0 and below 1; 0.95 is 95 %" |
+
+**A forecast** is one value too:
+
+| Member | Type | Description |
+|---|---|---|
+| `method` | `"Learned"` \| `"Legacy"` | "Learned is the forecaster's own model. Legacy is an average of recent sales" |
+| `basis` | `"DayByDayLastWeek"` \| `"AverageLastXDays"` | "Legacy: last week's sales weekday by weekday, or the average of the last windowDays days. Defaults to DayByDayLastWeek" |
+| `zeroSalesFill` | `"WeeklySalesPerStockDay"` \| `"WeeklySalesPerSellingDay"` \| `"WeekMax"` \| `"Zero"` | "Under DayByDayLastWeek, what a weekday that sold nothing last week is forecast at: the week's sales over its days in stock, over its days with sales, the week's best day, or nothing. Defaults to Zero" |
+| `windowDays` | number | "Under AverageLastXDays, the number of days averaged: a whole number above zero" |
+
+**A curve** (`profile`, and each element of `adjustments`) is "One value per slot of a cycle, laid over a forecast or giving it its seasonal shape":
+
+| Member | Type | Description |
+|---|---|---|
+| `kind` | `"Profile"` \| `"Multiplier"` \| `"Offset"` | "What a value is: a share of the cycle, a factor where 1 is no change, or units where 0 is no change" |
+| `cycle` | `"Weekday"` \| `"Monthday"` \| `"Month"` \| `"Isoweek"` | "What the values run over: 7 weekdays from Monday, 31 days of the month, 12 months from January, or 52 ISO weeks, where week 53 counts as week 52" |
+| `interpolate` | boolean | "Draw straight lines between the values that are set, instead of leaving an unset one at no change. Not read on a Profile" |
+| `name` | string | "A name for the curve" |
+| `values` | (number \| null)[] | "One number or null per slot of the cycle; null is unset" |
+
+### Creating a Rule
+
+Min/max for every product of a category, at every site, by a key bound to the company:
+
+```json
+POST /v1/replenishment-rules
+[{
+  "identifiers": { "com.example.ruleId": "dairy-minmax" }, "name": "Dairy, min/max", "priority": 10,
+  "product": { "include": [{ "@type": "product category", "identifiers": { "com.example.catId": "DAIRY" } }] },
+  "policy": { "method": "MinMax", "minStockQty": 10, "maxStockQty": 30 },
+  "forecast": { "method": "Legacy", "basis": "DayByDayLastWeek", "zeroSalesFill": "Zero" },
+  "safetyStock": 2, "safetyStockUnit": "Days"
+}]
+```
+
+Response `200`:
+
+```json
+[{ "@type": "replenishment rule", "identifiers": { …, "com.example.ruleId": "dairy-minmax" }, "name": "Dairy, min/max",
+   "organisation": { "@type": "company", "identifiers": { … } },
+   "override": false, "priority": 10,
+   "site": { "@type": "agent condition", "include": [], "exclude": [] },
+   "product": { "@type": "replenishment rule product condition",
+                "include": [{ "@type": "product category", "identifiers": { … }, "name": "Dairy" }], "exclude": [] },
+   "policy": { "method": "MinMax", "minStockQty": 10, "maxStockQty": 30 },
+   "forecast": { "method": "Legacy", "basis": "DayByDayLastWeek", "zeroSalesFill": "Zero" },
+   "safetyStock": 2, "safetyStockUnit": "Days", "profileScaling": "Verbatim", "adjustments": [] }]
+```
+
+A rule states only what it changes. This one sets a ceiling for the same category and nothing else; created without a `priority`, it reads `"priority": 20`:
+
+```json
+POST /v1/replenishment-rules
+[{ "identifiers": { "com.example.ruleId": "ceiling" }, "name": "Ceiling",
+   "product": { "include": [{ "@type": "product category", "identifiers": { "com.example.catId": "DAIRY" } }] },
+   "ceilingQty": 100 }]
+```
+
+A rule for one store and one product, with the other members. The request:
+
+```json
+POST /v1/replenishment-rules
+[{
+  "identifiers": { "com.example.ruleId": "butter-cover" }, "name": "Butter, a week of cover", "priority": 30,
+  "validFrom": "2026-01-01", "validTo": "2027-12-31",
+  "site": { "include": [{ "identifiers": { "com.example.storeId": "STORE-1" } }] },
+  "product": { "include": [{ "identifiers": { "com.example.sku": "BUTTER" } }] },
+  "policy": { "method": "CoverDays", "coverDays": 7 },
+  "forecast": { "method": "Legacy", "basis": "AverageLastXDays", "windowDays": 28 },
+  "ceilingQty": 200,
+  "profile": { "cycle": "Month", "values": [1, 1, 1, 1, 1, 2, 3, 3, 1, 1, 1, 2] },
+  "profileScaling": "ScaledToSeasonality",
+  "adjustments": [{ "kind": "Multiplier", "cycle": "Weekday", "name": "Weekend", "values": [null, null, null, null, 1.2, 1.5, 1.5] }]
+}]
+```
+
+Response `200`. The curves read back with `kind` and `interpolate` filled in:
+
+```json
+"profile": { "kind": "Profile", "cycle": "Month", "interpolate": false, "values": [1, 1, 1, 1, 1, 2, 3, 3, 1, 1, 1, 2] },
+"profileScaling": "ScaledToSeasonality",
+"adjustments": [{ "kind": "Multiplier", "cycle": "Weekday", "interpolate": false, "name": "Weekend",
+                  "values": [null, null, null, null, 1.2, 1.5, 1.5] }]
+```
+
+**`policy`, `forecast`, `profile` and `adjustments` are each written whole.** After `PATCH {"policy": {"method": "MinMax", "minStockQty": 4}}` the rule reads `"policy": {"method": "MinMax", "minStockQty": 4}`: what the request leaves out is cleared. Send every parameter each time.
+
+### The Exception for One Product at One Store
+
+An exception is a rule with `"override": true`, exactly one product and one site. It is consulted before every other rule and has no priority.
+
+```json
+POST /v1/replenishment-rules
+[{ "identifiers": { "com.example.ruleId": "milk-at-store-1" }, "override": true,
+   "product": { "include": [{ "identifiers": { "com.example.sku": "MILK-1L" } }] },
+   "site": { "include": [{ "identifiers": { "com.example.storeId": "STORE-1" } }] },
+   "safetyStock": 5 }]
+```
+
+Response `200`. Created without a name, it is named after its product and site, and it reads no `priority`:
+
+```json
+[{ "@type": "replenishment rule", "identifiers": { …, "com.example.ruleId": "milk-at-store-1" }, "name": "Milk 1 l @ Store 1",
+   "organisation": { "@type": "company", … }, "override": true,
+   "site": { "@type": "agent condition", "include": [{ "@type": "store", …, "name": "Store 1" }], "exclude": [] },
+   "product": { "@type": "replenishment rule product condition", "include": [{ "@type": "product", …, "name": "Milk 1 l" }], "exclude": [] },
+   "safetyStock": 5, "profileScaling": "Verbatim", "adjustments": [] }]
+```
+
+There is one exception for each product and site, and a rule is not turned into or out of one afterwards.
+
+### Reading and Deleting
+
+```
+GET /v1/replenishment-rules~orderBy(priority:desc)~just(name,priority)
+GET /v1/replenishment-rules~where(override=true)
+```
+
+Under `~just(priority)` an exception reads `"priority": null`. `DELETE /v1/replenishment-rules/{id}` removes a rule: `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`.
+
+### Refusals
+
+Each is a `400` `bad request` with the text in `details`, unless said.
+
+| Request | `details` |
+|---|---|
+| A rule without a name | `A replenishment rule needs a name.` |
+| A key without an organisation, and no `organisation` in the body | `A replenishment rule needs an organisation: name one in "organisation", or call with a credential bound to an organization.` |
+| A `priority` another rule of the organisation holds | `Priority 10 is already used by Dairy, min/max.` |
+| `PATCH {"organisation": {…}}` | `The organisation of a replenishment rule cannot be changed.` |
+| A policy without `method` | `A policy states its "method": MinMax, CoverDays, ServiceLevel or Optimized.` |
+| A policy with an unknown member | `"minStock" is not a member of a policy.` |
+| A parameter of another method | `"coverDays" does not belong to the MinMax policy.` |
+| `"serviceLevel": 1` | `The service level must be above 0 and below 1.` |
+| A forecast without `method` | `A forecast states its "method": Learned or Legacy.` |
+| `{"method": "Learned", "basis": …}` | `"basis" does not belong to the Learned forecast.` |
+| `"windowDays": 0` | `The window must be a whole number of days above zero.` |
+| `zeroSalesFill` under `AverageLastXDays` | `"zeroSalesFill" belongs to the basis DayByDayLastWeek.` |
+| A curve with the wrong number of values | `Curve on cycle Weekday takes 7 slots, got 5` |
+| A `Profile` curve among `adjustments` | `A Profile curve is not an adjustment` |
+| A curve without `cycle` | `A curve states its "cycle": Weekday, Monthday, Month or Isoweek.` |
+| A negative value in a `Multiplier` curve | `A Multiplier curve's slots are not negative` |
+| `"override": true` without exactly one product and one site | `An override names exactly one product and one site and excludes none.` |
+| A second exception for the same product and site | `The product already has an override at the site.` |
+| An exception with a `priority` | `An override has no priority of its own.` |
+| `PATCH {"override": true}` on a rule, or `false` on an exception | `A rule cannot be turned into or out of an override.` |
+| A product node in a condition that does not exist | `400` `failed indexing`, `Found no matching 'product node' using this index. Check identifiers.` The reference creates no product |
+| A `priority` or a quantity sent as text; a `method`, `basis` or `safetyStockUnit` outside its values | `400` `failed coercion` |
+
+---
+
+## What Resolves for a Product at a Store
+
+"What the replenishment rules resolve to for a product at a site today. Each value comes from the highest-priority rule in force that covers the product and the site and states it; a value no rule states is absent."
+
+```
+GET /v1/products/{id}/replenishment/{site}          one store, by key or by identifier
+GET /v1/products/{id}~with(replenishment)           one element for each store
+GET /v1/products/{id}/replenishment~count
+```
+
+| Member | Type | Description |
+|---|---|---|
+| `site` | agent | "The site the values hold for" |
+| `policy` | replenishment policy | "The replenishment method with its parameters. Absent when no rule gives one: the product then gets no order proposal at the site." |
+| `forecast` | forecast model | "The forecast method with its parameters; absent when no rule states one, and the product is then forecast with the learned model" |
+| `safetyStock`, `safetyStockUnit` | number, string | "The floor on the stock position, in the unit safetyStockUnit names"; the unit comes from the same rule |
+| `ceilingQty` | number | "The ceiling on the stock position, in units" |
+| `profile`, `profileScaling` | forecast curve, string | "The seasonal shape the product is forecast with at the site"; the scaling comes from the same rule |
+| `adjustments` | forecast curve[] | "The curves laid over the forecast, all from one rule; [] when no rule states any" |
+| `sources` | object | "The rule each value comes from": one member for each of `policy`, `forecast`, `safetyStock`, `ceilingQty`, `profile` and `adjustments`, absent for a value no rule states |
+| `matchedRules` | replenishment rule[] | "Every rule in force that covers the product at the site, highest priority first, the ones whose values lose to a higher rule included." |
+| `override` | replenishment rule | "The exception for the product at the site, written at /v1/replenishment-rules; absent when there is none" |
+
+All of it is read-only: a write answers `200` and stores nothing.
+
+With the three rules above (`Dairy, min/max` at priority 10, `Ceiling` at priority 20, and the exception for the milk at Store 1):
+
+```json
+GET /v1/products/com.example.sku=MILK-1L/replenishment/com.example.storeId=STORE-1
+```
+
+Response `200`. Each rule is embedded whole; here each is shortened to its name:
+
+```json
+{ "@type": "product replenishment",
+  "site": { "@type": "store", …, "name": "Store 1" },
+  "policy": { "method": "MinMax", "minStockQty": 10, "maxStockQty": 30 },
+  "forecast": { "method": "Legacy", "basis": "DayByDayLastWeek", "zeroSalesFill": "Zero" },
+  "safetyStock": 5, "safetyStockUnit": "Units", "ceilingQty": 100, "adjustments": [],
+  "sources": { "@type": "product replenishment sources",
+               "policy": { … "Dairy, min/max" }, "forecast": { … "Dairy, min/max" },
+               "safetyStock": { … "Milk 1 l @ Store 1" }, "ceilingQty": { … "Ceiling" } },
+  "matchedRules": [ { … "Milk 1 l @ Store 1" }, { … "Ceiling" }, { … "Dairy, min/max" } ],
+  "override": { … "Milk 1 l @ Store 1" } }
+```
+
+The same product at a store without an exception reads `"safetyStock": 2, "safetyStockUnit": "Days"` from `Dairy, min/max`, and no `override`.
+
+- A product that no rule covers reads `{"site": …, "adjustments": [], "sources": {}, "matchedRules": []}`.
+- A site that does not exist reads `200` `null`.
+
+---
+
+## The Stock Progression
+
+The progression "Reads the sales, the forecast and the stock level of a product at a site over a window, in buckets of an hour, a day, a week or a month. Stores nothing". It is run with a `POST` that has a body, `{}` at the least.
+
+```json
+POST /v1/products/com.example.sku=MILK-1L/replenishment/com.example.storeId=STORE-1/progression
+{ "bucket": "day" }
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `bucket` | `"hour"` \| `"day"` \| `"week"` \| `"month"` | "The length of a demand row, calendar-true in UTC with weeks from Monday; day when left out" |
+| `from` | date-time | "The start of the window, exclusive, at most 730 days back. Left out, 24 hours, 35 days, 26 weeks or 12 months before the current bucket, by the bucket" |
+| `to` | date-time | "The end of the window, inclusive, after from and at most 120 days ahead. Left out, the same span after the current bucket" |
+
+Response `200`, for a product that was counted into the store's stock at 4 units and has sold nothing:
+
+```json
+{ "@type": "stock progression result",
+  "asOf": "2026-12-22T01:41:11.211Z",
+  "demand": [],
+  "levels": [
+    { "@type": "stock progression level", "time": "2026-11-17T00:00:00.000Z", "level": 0, "forecast": false },
+    { "@type": "stock progression level", "time": "2026-12-22T01:40:00.000Z", "level": 4, "forecast": false },
+    { "@type": "stock progression level", "time": "2027-01-27T00:00:00.000Z", "level": 4, "forecast": true }
+  ] }
+```
+
+| Member | Description |
+|---|---|
+| `asOf` | "The moment the inventory read model is current to; a row or point after it is a forecast" |
+| `unavailable` | "Why nothing is answered: the site has no single default stock, or the inventory projection cannot be read. demand and levels are then empty" |
+| `demand` | "One row per bucket with a movement, earliest first". A row has `start`, `end`, `sales` ("The units sold, or on a forecast row the units forecast to sell"), `returns` ("The units returned or cancelled; 0 on a forecast row") and `forecast` ("Whether the bucket starts after asOf") |
+| `levels` | "The stock level after each movement, earliest first; the open occasions of the product's order proposal at the site are laid over the forecast". A point has `time`, `level` and `forecast` |
+
+The quantities of open purchase orders to the store count in the forecast levels too. The progression reads a projection that lags a write by some seconds: read again before you take an empty answer for the answer.
+
+A store without a default stock answers `200` with a reason and two empty lists:
+
+```json
+{ "@type": "stock progression result", "unavailable": "The site has no single default stock.", "demand": [], "levels": [] }
+```
+
+| Request | Answer |
+|---|---|
+| A `POST` without a body | `400` `POST requests require a request body.` |
+| A `GET` of the address | `200` `null` |
+| `"bucket": "fortnight"` | `400` `failed coercion` |
+| A `from` more than 730 days back | `400` `The progression reaches 730 days back at most.` |
+| A `to` more than 120 days ahead | `400` `The progression reaches 120 days ahead at most.` |
+| A `to` before `from` | `400` `"to" must be after "from".` |
+
+The progression runs under `products:read`. It is a `404` under `supply-chains:read` alone.
+
+---
+
+## Order Proposals
+
+A proposal is for one product at one store. A plain `GET` holds `identifiers`, `product`, `site`, `supplier`, `route`, `status`, `proposedQty`, `orderDay`, `nextOrderDay`, `nextProposedQty`, and `decidedQty` once there is a decision; a member without a value is left out.
+
+| Member | Type | Description |
+|---|---|---|
+| `product` | product, read-only | "The product to order." |
+| `site` | agent, read-only | "The store the product is ordered for" |
+| `supplier` | agent, read-only | "The supplier the plan orders from" |
+| `route` | supply route, read-only | "The supply route the plan orders by." See [Supply Routes](calendars-and-supply-routes.md#supply-routes) |
+| `status` | string, read-only | "The stage of the current period: NothingDue, Proposed, Decided or Ordered" |
+| `proposedQty` | decimal, read-only | "What the plan proposes to order in the current period. Null until computed; zero when nothing is due" |
+| `decidedQty` | decimal | "The buyer's decision for the current period, in units and in whole packages of package. Null withdraws it, a decision of an earlier period too. It stands in place of proposedQty and is what placeOrders orders." |
+| `orderDay` | string, read-only | "The day the first open occasion is to be ordered, YYYY-MM-DD at the store" |
+| `nextOrderDay` | string, read-only | "The day the occasion after the current period's is to be ordered, YYYY-MM-DD at the store" |
+| `nextProposedQty` | decimal, read-only | "What the plan proposes to order on nextOrderDay" |
+
+Asked for with `~with(…)`:
+
+| Member | Type | Description |
+|---|---|---|
+| `package` | product package, read-only | "The package the first open occasion is ordered in." |
+| `policyRule` | replenishment rule, read-only | "The replenishment rule whose policy the plan follows for the product at the store" |
+| `stockQty` | decimal, read-only | "The units the store can commit: on hand less what is already promised" |
+| `supplierOrderQty` | decimal, read-only | "The units on open purchase orders to the store" |
+| `customerOrderQty` | decimal, read-only | "The units on open customer orders at the store" |
+| `limitOverrideReason` | string, read-only | "The reason given with a decision past the allowed maximum order point" |
+| `limitOverrideConfirmedBy` | agent, read-only | "Who confirmed a decision past the allowed maximum order point" |
+| `warningSummary` | string, read-only | "How the warnings of the current period stand: Blocking, Informing or NoneOutstanding; null without a warning. While Blocking, the decision cannot be changed and no order is placed" |
+| `needsAttention` | boolean, read-only | "Whether the proposal awaits the buyer: it is Proposed or Decided, or nothing is due and its warningSummary is Blocking or Informing" |
+| `entries` | order proposal entry[], read-only | "The planned ordering occasions, earliest arrival first" |
+| `actions` | object | `decide` and `applyProposal`; see [Deciding](#deciding). Reads under the write scope |
+
+`status` is `Ordered` when the proposal was ordered in the period, else `Decided` when it holds a decision, else `Proposed` when `proposedQty` is above zero, else `NothingDue`.
+
+An occasion (an element of `entries`):
+
+| Member | Type | Description |
+|---|---|---|
+| `supplier` | agent | "The supplier the occasion is ordered from" |
+| `route` | supply route | "The supply route the occasion is ordered by." |
+| `package` | product package | "The package the occasion is ordered in." |
+| `orderingAt` | date-time | "The latest moment to place the order" |
+| `arriveTime` | date-time | "When the goods arrive" |
+| `qty` | decimal | "The planned quantity, in units" |
+| `orderItem` | trade order item | "The purchase order row the occasion became; null while it is open." |
+
+### Reading
+
+A proposal with an order due:
+
+```json
+GET /v1/order-proposals/{key}
+200
+{ "@type": "order proposal", "identifiers": { "@type": "common identifiers", "key": "<key>" },
+  "product": { "@type": "product", …, "name": "Milk 1 l", "gtin": [], "status": "Active" },
+  "site": { "@type": "store", …, "name": "Store 1" },
+  "supplier": { "@type": "company", …, "name": "Supplier AB" },
+  "route": { "@type": "supply route", …, "name": "Supplier AB to Store 1", … },
+  "status": "Proposed", "proposedQty": "12",
+  "orderDay": "2026-12-05", "nextOrderDay": "2026-12-12", "nextProposedQty": "6" }
+
+GET /v1/order-proposals/{key}/entries/1
+200
+{ "@type": "order proposal entry", "supplier": { …, "name": "Supplier AB" },
+  "orderingAt": "2026-12-12T11:26:20.892Z", "arriveTime": "2026-12-15T11:26:20.892Z", "qty": "6" }
+```
+
+A proposal with nothing due and no planned occasion, read with `~with(policyRule,stockQty,supplierOrderQty,customerOrderQty,needsAttention,entries)`:
+
+```json
+{ "@type": "order proposal", "identifiers": { "@type": "common identifiers", "key": "<key>" },
+  "product": { "@type": "product", …, "name": "Milk 1 l", "gtin": [], "status": "Active" },
+  "site": { "@type": "store", …, "name": "Store 1" },
+  "status": "NothingDue", "proposedQty": "0",
+  "policyRule": { "@type": "replenishment rule", …, "name": "Dairy, min/max", … },
+  "stockQty": "4", "supplierOrderQty": "0", "customerOrderQty": "0",
+  "needsAttention": false, "entries": [] }
+```
+
+- The first open occasion gives the proposal its `orderDay`, `package`, `supplier` and `route`.
+- A proposal is addressed by its key. It can be given an identifier of your own with `PATCH {"identifiers": {"com.example.proposalId": "milk-store-1"}}` and is then addressed by it too. An identifier of its product does not address it.
+- Filters and order go by the scalar members:
+
+```
+GET /v1/order-proposals~where(status=Proposed)
+GET /v1/order-proposals~where(needsAttention=true)
+GET /v1/order-proposals~where(warningSummary=Blocking)
+GET /v1/order-proposals~where(orderDay>=2026-12-05)
+GET /v1/order-proposals~where(site/identifiers/com.example.storeId=STORE-1)~orderBy(proposedQty:desc)
+```
+
+### What Is Not Written
+
+Proposals are made and removed by [the recalculation](#the-recalculation): "none is created or deleted here".
+
+| Request | Answer |
+|---|---|
+| `POST /v1/order-proposals` with a body that names no existing proposal | `200` `[null]`, and none is made |
+| `DELETE /v1/order-proposals/{key}` | `400` `An order proposal cannot be deleted; the recalculation removes the proposals of holdings that are no longer replenished.` |
+| `DELETE /v1/order-proposals` | `200` `{"deletedCount": 0, "info": "Nothing happened"}` |
+| `PUT` at an address that is no proposal | `404` |
+| `PATCH {"proposedQty": "99", "status": "Ordered"}` | `200`, and neither changes |
+
+---
+
+## Deciding
+
+A buyer's decision is `decidedQty`. There are three ways to write it:
+
+| Request | What it does |
+|---|---|
+| `PATCH <proposal> {"decidedQty": "18"}`, `PUT <proposal>/decidedQty`, `DELETE <proposal>/decidedQty` | Writes or withdraws the decision |
+| `POST <proposal>/actions/applyProposal` with `true` | "Takes proposedQty as the decision of the current period." `false` and `null` run nothing |
+| `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` | "Records the buyer's decision for the current period, also when decidedQty holds the same number from an earlier period, with the reason that confirms a decision past a soft order limit". `"quantity": null` withdraws |
+
+The two actions can also be sent inside a `PATCH` of `actions`: `{"actions": {"applyProposal": true}}`.
+
+```json
+PATCH /v1/order-proposals/{key}
+{ "decidedQty": "18" }
+200
+{ "@type": "order proposal", …, "status": "Decided", "proposedQty": "12", "decidedQty": "18", "orderDay": "2026-12-05" }
+```
+
+- A decision makes the status `Decided`. `null` withdraws it and the status is `Proposed` or `NothingDue` again. `0` is a decision.
+- A decision is in whole packages of the proposal's `package`.
+- The status of a call at an action's own address is not the outcome. Read the proposal afterwards: `status`, `decidedQty`. See [Methods and Actions](../methods-and-actions.md).
+- A `POST` to an action needs a body: `true`, an object, or `{}`.
+
+**A decision holds for the day it was made.** A decision made on an earlier day still reads in `decidedQty` with `"status": "Decided"`, and it is not ordered: `placeOrders` counts it under `earlierDecision`. Writing the same number to `decidedQty` changes nothing. `actions/decide` with that number makes it today's.
+
+### Order Limits
+
+Where the product's hazard class limits orders, the `ceilingQty` of its replenishment is the allowed maximum order point, and stock on hand counts against it.
+
+- A hard limit refuses a decision above it.
+- A soft limit takes it with a `reason` through `actions/decide`:
+
+```json
+POST /v1/order-proposals/{key}/actions/decide
+{ "quantity": "21", "reason": "Campaign week 47" }
+```
+
+The proposal then reads `"decidedQty": "21"`, `"limitOverrideReason": "Campaign week 47"` and `limitOverrideConfirmedBy`, the agent the caller acts for, until another decision within the limit or the order.
+
+### Warnings
+
+`warningSummary` is `Blocking`, `Informing`, `NoneOutstanding` or `null`. "While Blocking, the decision cannot be changed and no order is placed". The API reads the summary only: a warning's kind and its figures are not read through the API, and a `Blocking` proposal is released in the back office, where the warning is acknowledged.
+
+### Refusals
+
+| Request | Answer |
+|---|---|
+| A decision that is not whole packages | `400` `A decision of 7 is not whole packages of 6.` |
+| A negative decision | `400` `A decision is zero or more; null withdraws it.` |
+| Text that is no number | `400` `failed coercion`, target type `decimal` |
+| A decision on a proposal without a planned occasion | `409` `state conflict`, `There is no planned occasion to carry an order; run the recalculation first.` |
+| `applyProposal` on a proposal that is ordered or decided, or not computed | `409` `The proposal cannot be applied: it is already ordered or decided, or nothing has been computed for it.` |
+| `decide` with `{}` | `400` `Name the quantity to decide in "quantity"; null withdraws the decision.` |
+| A `POST` to an action without a body | `400` `POST requests require a request body.` |
+| A decision on a proposal that was ordered today | `409` `Orders were placed for this proposal today; the decision opens again tomorrow.` |
+| A decision while `warningSummary` is `Blocking` | `409` `A warning must be acknowledged before changing the decision.` |
+| A decision above a hard limit, with or without a reason | `400` `Exceeding the allowed maximum order point is not possible.` with `"info": {"ceilingQty": "20", "headroom": "20"}` |
+| A decision above a soft limit without a reason | `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` with the same `info` |
+
+---
+
+## Placing the Orders
+
+"Places purchase orders for the current period's decisions of the named order proposals: one order for each store and supplier, a row for each proposal, arriving when the proposal's first open occasion does. Only a decision above zero is ordered, and a proposal is ordered once in a period".
+
+```json
+POST /v1/order-proposals/placeOrders
+{ "proposals": [ { "identifiers": { "key": "<milk>" } },
+                 { "identifiers": { "key": "<butter>" } },
+                 { "identifiers": { "key": "<cheese>" } } ] }
+```
+
+Response `200`, for three proposals of one store and supplier: one decided at 18, one decided at 0, one undecided:
+
+```json
+{ "@type": "order proposal place orders results",
+  "orders": [
+    { "@type": "trade order", "identifiers": { "@type": "trade order identifiers", "key": "<key>" },
+      "timestamp": "2026-12-05T11:26:21.175Z",
+      "supplier": { "@type": "company", …, "name": "Supplier AB" },
+      "customer": { "@type": "store", …, "name": "Store 1" },
+      "invoiceAddresses": [], "deliveryAddresses": [],
+      "items": [ { "@type": "trade order item", "identifiers": { … }, "product": { …, "name": "Milk 1 l" },
+                   "quantity": "18", "classification": "Goods", … } ],
+      "status": ["New"], "totalAmount": "0", "balanceAmount": "0" } ],
+  "ordered": 1, "capped": 0, "blocked": 0, "alreadyOrdered": 0, "withoutDecision": 2,
+  "earlierDecision": 0, "withoutOccasion": 0, "withoutSupplier": 0, "withoutArrival": 0 }
+```
+
+The same request again answers `"orders": []`, `"ordered": 0`, `"alreadyOrdered": 1`, `"withoutDecision": 2`.
+
+The answer counts every named proposal once:
+
+| Member | Counts |
+|---|---|
+| `ordered` | "The proposals ordered" |
+| `capped` | "The proposals whose decision was cut to the allowed maximum order point, those cut to nothing included" |
+| `blocked` | "The proposals left unordered because a proposal of the same store and supplier has a warning that requires acknowledgement" |
+| `alreadyOrdered` | "The proposals already ordered in the current period" |
+| `withoutDecision` | "The proposals without a decision above zero" |
+| `earlierDecision` | "The proposals whose decision was made in an earlier period" |
+| `withoutOccasion` | "The proposals without an open occasion" |
+| `withoutSupplier` | "The proposals whose first open occasion names no supplier" |
+| `withoutArrival` | "The proposals whose first open occasion has no arrival time" |
+
+- **`200` is not "ordered".** A request that orders nothing answers `200` too: read the counters. A proposal with nothing due and no decision answers `"orders": [], "ordered": 0, "withoutDecision": 1`.
+- **The order is an ordinary purchase order** in status `["New"]`: the supplier, the store as `customer`, a row for each proposal with the decided quantity, and the occasion's `arriveTime` as the row's `expectedArrivalTime`. It takes its values as any new order does; see [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+- Afterwards the proposal reads `"status": "Ordered"`, `supplierOrderQty` holds the quantity, `needsAttention` is `false`, and the occasion's `orderItem` is the order row.
+- A proposal with a warning that requires acknowledgement holds back every named proposal of its store and supplier: they count under `blocked`.
+
+| Request | Answer |
+|---|---|
+| No `proposals`, or an empty list | `400` `Name the proposals to order in "proposals".` |
+| A reference that matches no proposal | `400` `Every proposal in "proposals" must match exactly one existing order proposal.` with `"info": {"invalidItem": {"identifiers": {"key": "…"}}}`. Nothing is ordered |
+
+---
+
+## The Recalculation
+
+"Recalculates every order proposal as the daily job does: the forecast pass, and the recompute of every proposal from the new forecasts."
+
+| Request | What it does |
+|---|---|
+| `POST /v1/order-proposal-recalculation` with `{}` | Recalculates every holding |
+| `POST /v1/order-proposal-recalculation` with `{"product": <ref>, "site": <ref>}` | "recalculates this one holding instead of all: its forecast, then its proposal, which is created when the rules give the product a policy at the site and it has none." |
+| `GET /v1/order-proposal-recalculation` | "the counts of the last run on this server" |
+
+```json
+POST /v1/order-proposal-recalculation
+{ "product": { "identifiers": { "com.example.sku": "MILK-1L" } },
+  "site": { "identifiers": { "com.example.storeId": "STORE-1" } } }
+```
+
+Response `200` `[]`. The proposal is there afterwards, and its `policyRule` names the rule. A holding whose rules give no policy gets no proposal.
+
+The `POST` answers `[]` for a whole run as well. The counts are read with the `GET`. Before any whole run:
+
+```json
+{ "@type": "order proposal recalculation", "holdings": 0, "forecasted": 0, "skipped": 0, "failed": 0,
+  "proposals": 0, "computed": 0, "withoutPolicy": 0,
+  "unavailable": "no recalculation has run on this server" }
+```
+
+After a whole run:
+
+```json
+{ "@type": "order proposal recalculation", "holdings": 4, "forecasted": 4, "skipped": 0, "failed": 0,
+  "proposals": 0, "computed": 0, "withoutPolicy": 0 }
+```
+
+| Member | Description |
+|---|---|
+| `holdings` | "The holdings the forecast pass considered" |
+| `forecasted` | "The holdings given a stored forecast" |
+| `skipped` | "The holdings with too little history to forecast" |
+| `failed` | "The holdings whose forecast failed" |
+| `proposals` | "The proposals considered" |
+| `computed` | "The proposals given a number, a deliberate zero included" |
+| `withoutPolicy` | "The proposals whose rules state no policy the planner runs" |
+| `unavailable` | "Why the run stopped short; absent when it ran through" |
+
+The counts are those of the last whole run on the server that answers. A run of one holding leaves them as they were.
+
+| Request | Answer |
+|---|---|
+| `product` without `site`, or `site` without `product` | `400` `Name both "product" and "site", or neither.` |
+| A product that is not found | `400` `The product was not found; pass a reference to an existing one.` |
+| A site that is not found | `400` `The site was not found; pass a reference to an existing one.` |
+
+---
+
+## Pitfalls
+
+- **`policy`, `forecast`, `profile` and `adjustments` of a rule are each written whole.** Send every parameter each time.
+- **Numbers differ by type.** A rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings. An [order rule's](purchasing.md#order-rules) `priority` is a string too.
+- **A changed rule moves no proposal until the next recalculation.**
+- **A decision from an earlier day reads as `Decided` and is not ordered.** `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not.
+- **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
+- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run on the server that answers.
+- **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
+- **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
+- **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.
+- **A purchase order for a store takes from the trade relationship between the supplier and that store.** See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+
+---
+
+## Endpoint Matrix
+
+| Operation | Method | Endpoint | Notes |
+|---|---|---|---|
+| List rules | GET | `/v1/replenishment-rules` | `~orderBy(priority:desc)`, `~where(override=true)` |
+| Create a rule | POST | `/v1/replenishment-rules` | `"override": true` for the exception |
+| Change a rule | PATCH | `/v1/replenishment-rules/{id}` | `policy`, `forecast`, `profile`, `adjustments` whole |
+| Delete a rule | DELETE | `/v1/replenishment-rules/{id}` | |
+| What resolves | GET | `/v1/products/{id}/replenishment/{site}` | `products:read` |
+| Stock progression | POST | `/v1/products/{id}/replenishment/{site}/progression` | A body, `{}` at the least |
+| List proposals | GET | `/v1/order-proposals` | `~where(needsAttention=true)` |
+| Get a proposal | GET | `/v1/order-proposals/{key}` | `~with(entries,package,policyRule,…)` |
+| Decide | PATCH | `/v1/order-proposals/{key}` | `{"decidedQty": …}`; `null` withdraws |
+| Take the proposal | POST | `/v1/order-proposals/{key}/actions/applyProposal` | `true` |
+| Decide with a reason | POST | `/v1/order-proposals/{key}/actions/decide` | `{"quantity": …, "reason": …}` |
+| Place orders | POST | `/v1/order-proposals/placeOrders` | `{"proposals": [<references>]}` |
+| Recalculate | POST | `/v1/order-proposal-recalculation` | `{}` or `{"product": …, "site": …}`; `supply-chains:write` |
+| Counts of the last run | GET | `/v1/order-proposal-recalculation` | `supply-chains:write` |
+
+---
+
+## Related Guides
+
+- [Calendars and Supply Routes](calendars-and-supply-routes.md): the route a proposal orders by, its cycles and its calendars
+- [Purchasing](purchasing.md): the purchase order that `placeOrders` makes, order rules and supplier instructions, deliveries and returns
+- [Methods and Actions](../methods-and-actions.md): how a call to an action is made and what it answers
+- [Credentials → Scopes](../credentials.md#scope-names)

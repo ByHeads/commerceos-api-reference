@@ -100,7 +100,7 @@ Products in the catalog:
 - `images` - With full replace on set
 - `assortmentOwners` - Add/remove pattern
 - `labels` - Assigned labels
-- `xrefs.compatibles/alternatives` - Cross-references
+- `xrefs.compatibles/alternatives/upsales/accessories/spareParts/replacements` - Cross-references
 
 ---
 

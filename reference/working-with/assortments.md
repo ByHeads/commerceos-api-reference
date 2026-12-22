@@ -43,7 +43,7 @@ Three API members carry all of this:
 |---|---|---|
 | `assortmentOwner` | stores, companies | Whose assortment this store or company uses |
 | `assortmentOwners` | products and every other product node | The owners this node has been assigned to |
-| `assortmentContexts` | products and every other product node | What each owner records about this node: article number, primary supplier, discontinued flag |
+| `assortmentContexts` | products and every other product node | What each owner records about this node: article number, primary supplier, primary manufacturer, discontinued flag, receipt paper |
 
 ---
 
@@ -53,7 +53,7 @@ Three API members carry all of this:
 |---|---|
 | **Assortment** | The product nodes an agent offers. Every agent has one. |
 | **Assortment owner** | The agent whose assortment a store or company uses. Each store and company resolves to exactly one. |
-| **Assortment context** | What one owner records about one product node: `owner`, `articleNumber`, `primarySupplier`, `discontinued`. |
+| **Assortment context** | What one owner records about one product node: `owner`, `articleNumber`, `primarySupplier`, `primaryManufacturer`, `discontinued`, `receiptPaper`. |
 | **Own entry** | The node itself has been assigned to the owner. The owner is listed in the node's `assortmentOwners`. |
 | **Covered** | The node is in the assortment only because a group, family, category or brand above it is. |
 | **Product node** | Product, family, group, category, brand, set, package. All of them can be in an assortment. |
@@ -470,7 +470,7 @@ GET /v1/companies~where(assortment~count>0)~just(name,n:assortment~count)
 - `~where(status)` keeps the nodes that have a status, which are products and families. Groups, categories and packages are dropped
 - `discontinued=false` also returns covered nodes and groups. Their flag reads `false`
 - `discontinued=true` returns the nodes that carry the flag themselves. A product under a discontinued group is not among them
-- On a context, `owner` and `articleNumber` come by default. `primarySupplier` and `discontinued` need `~with(primarySupplier,discontinued)` or `~withAll`
+- On a context, `owner` and `articleNumber` come by default. `primarySupplier`, `primaryManufacturer`, `discontinued` and `receiptPaper` need `~with(…)` naming them, or `~withAll`
 - In an assortment a brand is listed with `"@type": "product node"`
 - An assortment has no `keys` array: `/assortment/keys` answers `404`
 
@@ -543,6 +543,8 @@ PATCH /v1/products/com.example.sku=P1/assortmentContexts/com.example.companyId=N
 | `articleNumber` | string | The owner's own number for the node. `null` clears it |
 | `primarySupplier` | company | Who this owner buys the node from. `null` clears it. On a context owned by one of your suppliers it is the factory that supplier makes the node at — see [Suppliers and Manufacturers as Owners](#suppliers-and-manufacturers-as-owners). Not in the default projection of the context: `~with(assortmentContexts~with(primarySupplier))` on the product, or `~with(primarySupplier)` on the sub-resource |
 | `discontinued` | boolean | A flag per owner |
+| `receiptPaper` | `Thermal` or `Plain` | "The receipt paper that sales of the product are printed on in this assortment; null when the context sets none". The context of any node takes one, a category's too. Read, it is the context's own value, not the paper in effect from a group above. `null` clears it. Not in the default projection |
+| `primaryManufacturer` | company | The owner's primary manufacturer of the node: one of the owner's manufacturers. Only on the context of a product or a family — see [The primary manufacturer](#the-primary-manufacturer). Not in the default projection |
 
 | Fact | Detail |
 |---|---|
@@ -633,6 +635,43 @@ GET /v1/products/{id}~just(name,assortmentOwners~just(name),assortmentContexts~j
 - `primarySupplier` is not an essential of the context: `GET /v1/products/{key}~with(assortmentContexts)` leaves it out, `~with(assortmentContexts~with(primarySupplier))` includes it
 - Filter by owner when reading, and never replace the owner list with your own companies only; see [Removing a product](#removing-a-product-from-an-assortment)
 - Supply relations themselves are in [Purchasing](purchasing.md)
+
+### The primary manufacturer
+
+`primaryManufacturer` on a context is "the owner's primary manufacturer of the product, e.g. the factory that one of your suppliers makes it at: the one set here while it is one of the owner's manufacturers and has the product in its assortment, else the owner's only such manufacturer."
+
+Setting it takes one of the owner's manufacturers: a supplier of the owner whose trade relationship has `supplierIsManufacturer`. The write stores the company as the context's `primarySupplier` and puts the product in the manufacturer's assortment. When the key is bound to an organization, that organization also becomes a monitor of the manufacturer (a row in `/v1/manufacturer-relationships`) and gets the product in its own assortment.
+
+```bash
+# MAKER is a supplier of COMPANY-A whose trade relationship has supplierIsManufacturer: true
+POST /v1/products
+[{"identifiers": {"com.example.sku": "BOOT"}, "name": "Boot", "status": "Active", "assortmentOwners": [],
+  "assortmentContexts": [{"owner": {"identifiers": {"com.example.companyId": "COMPANY-A"}}, "articleNumber": "A-1",
+                          "receiptPaper": "Thermal",
+                          "primaryManufacturer": {"identifiers": {"com.example.companyId": "MAKER"}}}]}]
+
+GET /v1/products/com.example.sku=BOOT/assortmentContexts/com.example.companyId=COMPANY-A~just(receiptPaper,primaryManufacturer,primarySupplier)
+# 200
+{"@type": "assortment context", "receiptPaper": "Thermal",
+ "primaryManufacturer": {"@type": "company", "identifiers": {…, "com.example.companyId": "MAKER"}, "name": "Maker AB"},
+ "primarySupplier": {"@type": "company", "identifiers": {…, "com.example.companyId": "MAKER"}, "name": "Maker AB"}}
+
+# The manufacturer, and the organization of the key, are among the product's owners
+GET /v1/products/com.example.sku=BOOT/assortmentOwners~just(name)
+# 200
+[{"@type": "company", "name": "Company A"}, {"@type": "company", "name": "Maker AB"}, {"@type": "company", "name": "Our Company"}]
+```
+
+- Setting the manufacturer the context already answers changes nothing
+- `null` unsets the one that was set. An only manufacturer of the owner that has the product in its assortment stays in place: the member then still reads it
+- It is written on the node addressed alone: a family's is not passed on to its variants
+- `primaryManufacturer` is a reference to a company. A key that holds no scope that reads companies (`supply-chains:read`) reads it as `null`, and its write of it answers `200` and stores nothing
+
+| Request | Answer |
+|---|---|
+| A company that is not one of the owner's manufacturers | `400` `A primary manufacturer must be one of the owner's manufacturers: a supplier of the owner whose trade relationship has supplierIsManufacturer.` |
+| The context of a group or a category | `400` `Only a product or a product family has a primary manufacturer.` |
+| A `receiptPaper` that is neither `Thermal` nor `Plain` | `400` `Invalid data format. A value could not be coerced to the expected target type.` |
 
 ---
 
