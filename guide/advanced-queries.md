@@ -36,7 +36,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `field!~value` - Not contains
 - `field` - Truthy check
 - `!field` - Falsy check
-- Multiple: `cond1,cond2` or `cond1&cond2`
+- Multiple: `cond1,cond2` or `cond1&cond2`. Write no space after the separator: in `~where(status=Active, hidden=false)` the space becomes part of the key and the answer is a `400` (`Invalid where key ' hidden': field not found`). A space after a comma in `~just(...)` and `~with(...)` is ignored
 - `<` and `>` may be percent-encoded: `~where(name%3E=N)` is `name>=N`. Encode the comparator only, never the `=`
 - A field that no type of the collection declares is a `400` (`Invalid where key '<key>': field not found`)
 
@@ -298,9 +298,9 @@ Note: Query 118 uses `identifiers/url` — images only have `identifiers.url`, n
 ### With Labels
 ```
 121. GET /products~with(labels)~take(10)
-122. GET /products~just(name, labels~just(name, color))~take(20)
+122. GET /products~just(name, labels~just(title, color))~take(20)
 123. GET /products~where(labels~count>0)~take(20)
-124. GET /products~with(labels~where(name=~Sale))~take(10)
+124. GET /products~with(labels~where(title=~Sale))~take(10)
 125. GET /products~just(name, labelCount:labels~count)~take(50)
 ```
 
@@ -487,7 +487,7 @@ F21. GET /product-families~just(name, variantDimensions)~take(50)
 F22. GET /product-families~where(variantDimensions)~take(20)
 F23. GET /product-families~where(!variantDimensions)~take(20)
 F24. GET /product-families~where(variantDimensions=~color)~take(20)
-F25. GET /product-families~where(variantDimensions=~size, variantDimensions=~color)~take(20)
+F25. GET /product-families~where(variantDimensions=~size,variantDimensions=~color)~take(20)
 ```
 Note: `variantDimensions` is a comma-separated string (e.g., `"Apparel::size, Apparel::color"`), not an array.
 

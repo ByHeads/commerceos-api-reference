@@ -1,8 +1,365 @@
 # Upgrading to 26.2.7
 
-This reference describes the CommerceOS API as of release **26.2.7**. This page is for an integrator whose client was written against an older release: what changed on the wire, and what to write instead. It is the only page in the reference that names versions.
+This reference describes the CommerceOS API as of release **26.2.7**. This page is for an integrator whose client was written against an older release: what a client wrote or relied on, what the API answers on this release, and what to write instead. It is the only page in the reference that names releases: every other page states what the API does on 26.2.7 and nothing about when it began to.
 
-Two parts. [Part A](#part-a-new-in-2623) is what changed between 26.2.2 and 26.2.3; a client written against 26.2.2 reads that part only. [Part B](#part-b-changes-in-2622) is what changed in 26.2.2, for a client written against an older release still.
+Seven parts, the newest release first. Find the release your client was written against, start at the part named for it, and read that part and every part above it on the page.
+
+| Your client was written against | Start at | Then read |
+|---------------------------------|----------|-----------|
+| 26.2.6 | [Part G: new in 26.2.7](#part-g-new-in-2627) | nothing more |
+| 26.2.5 | [Part F: new in 26.2.6](#part-f-new-in-2626) | G |
+| 26.2.4.1 | [Part E: new in 26.2.5](#part-e-new-in-2625) | F, G |
+| 26.2.4 | [Part D: new in 26.2.4.1](#part-d-new-in-26241) | E, F, G |
+| 26.2.3 | [Part C: new in 26.2.4](#part-c-new-in-2624) | D, E, F, G |
+| 26.2.2 | [Part A: new in 26.2.3](#part-a-new-in-2623) | C, D, E, F, G |
+| a release before 26.2.2 | [Part B: changes in 26.2.2](#part-b-changes-in-2622) | A, C, D, E, F, G |
+
+Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds of the 26.2.3 line made after Part A was written answer otherwise than Part A says. A client written against 26.2.3 reads it whichever build it ran on.
+
+**How the parts are lettered.** Parts A and B keep the letters and numbers they had (A1 to A21, B1 to B9), because pages and clients link to them. The five newer parts are lettered on from there in release order, C for 26.2.4 up to G for 26.2.7, so the letters do not run in page order: the page reads G, F, E, D, C, A, B. Within a part the sections are numbered (F1, F2, …) and grouped by subject. "Additive members, for strict consumers" lists what a part only adds, for a client that rejects members it does not know, and "Fixed" lists answers that were wrong and are right.
+
+---
+
+## Part G: new in 26.2.7
+
+### G1. Identifiers
+
+- **The VAT reference pack is addressed by `com.heads.cid`.** `GET /v1/vat-classes/com.heads.cid=vat-class-standard` answers `200` with the class, and `GET /v1/vat-classes/com.heads.seedID=vat-class-standard` answers `200` `null`; the same holds for an area (`/v1/vat-areas/com.heads.cid=vat-area-se`). A client that addressed the pack's classes, areas or rules by `com.heads.seedID`, in a URL or in a body, writes `com.heads.cid`. See [Working with VAT → VAT Classes](working-with/vat.md#vat-classes).
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `GET /v1/vat-classes/com.heads.seedID=vat-class-food` | `GET /v1/vat-classes/com.heads.cid=vat-class-food` |
+    | `GET /v1/vat-areas/com.heads.seedID=vat-area-se` | `GET /v1/vat-areas/com.heads.cid=vat-area-se` |
+    | `"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}` | `"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}` |
+
+- **`com.heads.id` in an example is an example identifier.** The examples of the OpenAPI documents and of this reference write `com.heads.id=ourcompany`, `com.heads.id=store1` and the like where they wrote `com.heads.seedID=…`. These name example data, not rows of a tenant: a tenant holds none of them unless it created them. Use identifiers of your own (`com.example.storeId=…`), as [External Identifiers](overview.md#external-identifiers) describes.
+
+This part is completed when the rest of release 26.2.7 is documented.
+
+---
+
+## Part F: new in 26.2.6
+
+### F1. Requests and writes
+
+- **A `PUT`, `PATCH` or `POST` without a body is `400` `no request body`.** A `PUT` without a body removed the element, a finder called without a body answered everything (the order finders, the delivery finder) or nothing (the agent finder, the receipt finder), and an action without a body answered `200`. Send `null` to remove, `{}` to a finder for everything, `true` to an action. See [A Write Needs a Body](overview.md#a-write-needs-a-body).
+- **A method or an action of an element that is not there is `404`, by every verb.** A `PUT` made the element first and then called the method. Create the element, then call. See [Methods and Actions → An Element That Is Not There](methods-and-actions.md#an-element-that-is-not-there).
+- **A `POST` at an action's address runs the action.** `POST /v1/deliveries/{id}/actions/approve` with `true` approves; it answered `405`. A list sent to an action runs it once for each element; it answered `400`. A `DELETE` at a boolean action runs nothing, as before, and answers `{"deletedCount": 1, "info": "Deleted 1 items"}` where it answered `Nothing happened`: never read that count as a run. A value an action refuses names `"targetType": "boolean action or boolean"`; it named `boolean`. A client that sent a `POST` to an action's address expecting the `405` now runs the action. See [Methods and Actions → Three Ways to Run One](methods-and-actions.md#three-ways-to-run-one) and [What Does Not Run a Boolean Action](methods-and-actions.md#what-does-not-run-a-boolean-action).
+- **The status of a call at an action's address is not the outcome.** `createPayment` at its own address answers `200` `null` where it answered `204`, and both statuses occur among the actions. Read the element after the call. See [What an Action Answers](methods-and-actions.md#what-an-action-answers).
+- **A method call reads `@if`, `@value` and `@resolveValue` as directives.** At the top of the body of a finder, of a method of an element and of `/v1/new`, and on each parameter, the three keys are a write envelope; they were data. A body that carried one of these keys as a value to pass now has it applied: under a false `@if` the method is not called. See [Methods and Actions → Write Envelopes on a Call](methods-and-actions.md#write-envelopes-on-a-call).
+- **A `@type` that names a type the position cannot be is `400`.** It answered `200` and the body was dropped. Send the type of the element, or none. See [gotcha 47](common-gotchas.md#47-a-declared-type-key-is-not-always-one-you-can-write).
+- **An array as an element of an array body is `400`**, unless the target takes any JSON. Its elements were dropped with a `200`. Send one flat array.
+- **A key that begins with `@` and is no directive is refused in a stored JSON document too**: a key-value document, the `body` of a mapped type, a config panel's map. It was stored. The keys that pass are `@type`, `@self`, `@if`, `@value` and `@resolveValue`, and a key of a key-value store cannot begin with `@`. Rename such keys before the upgrade. See [gotcha 50](common-gotchas.md#50-a-typo-in-a-directive-key-is-a-400-not-a-silent-unconditional-write).
+- **An object that exists elsewhere, named in a list that takes none in, is `400` `failed indexing`.** An order's `sellers`, `buyers`, `shipments` and `payments` and a delivery's `items` hold objects of their own: an identifier in such a list that names an object of another parent is refused. A line of another order in an order's `items` answers `400` `Item does not belong to the order.` See [Error Types](overview.md#error-types) and [Working with Orders → Adding, Replacing and Removing Lines](working-with/orders.md#adding-replacing-and-removing-lines).
+- **Below a parent that is not there, a list write creates the parent and the element.** It created the parent alone, so the element had to be sent twice. And the first write to one member of a `/v1/config/…` document that nobody has written is stored; the first such request answered `200` `null` and stored nothing. See [What a `PUT` Creates](overview.md#what-a-put-creates).
+- **In the body of a new object a directive is decided before the object is made.** A reference under a false `@if` is not linked, and a member the resource requires is required under a false `@if` too: a create that hid a required member behind a condition is refused when the condition is false. See [Resource Patterns → Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value).
+
+### F2. Reads and filters
+
+- **A finder called with a list of bodies and a path after it answers a list**, one entry for each body. It answered `null`. See [Methods and Actions → A List of Bodies](methods-and-actions.md#a-list-of-bodies).
+- **A filter on a value of more than sixteen digits matches that value only.** It matched every value with the same first sixteen digits, so a filter on a long number or a long numeric identifier can answer fewer rows than it did.
+- **`~where(toString=…)` is `400`**, and so is a filter on any other name every object has (`hasOwnProperty`, `constructor`, `valueOf`, `__proto__`). See [Operators Catalog → `~where`](operators-catalog.md#wherepredicates).
+- **Under a read scope, 44 members read their value where they read `null`.** A client that took the `null` of a read-only key for "not set" reads values. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin).
+
+### F3. Configuration
+
+- **An EPI configuration under `/v1/context` takes no write.** A write of its values at `/v1/context/<contextConfigId>` is `403` `This EPI configuration is read-only`, for the integration itself and for `admin` too.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `PUT /v1/context/<contextConfigId>` with the values | the values at `/v1/epi-configurations/…`, under the scope `integrations` |
+
+    See [Configuration Store → Writing an EPI configuration's values](working-with/configuration-store.md#writing-an-epi-configurations-values).
+- **Values written to a config panel or an EPI configuration are merged** into the values held. A client that sent a short body to drop the other members sends `null` for each member to drop, or `{"configuration": null}` first. A client that always sent every value sees no change. See [Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
+- **In an EPI configuration `null` removes a member** (`{"limit": null}`; the `null` was stored), and values that are no object are `400` `Expected a configuration object` (they were stored).
+- **A panel's `schema` written without a member that holds a value is `400`** until the same body sends `null` for that value. See [Configuration Examples → Config Panels](../guide/examples/configuration.md#config-panels).
+- **More secrets of `/v1/config` documents read `********`**: `privateKey` of `/v1/config/spar`, `enrollmentKey`, `ccuKey`, `enrollmentCert` and `ccuCert` of `/v1/config/infrasec`, and `totpEncryptionSecret` of `/v1/config/root-price-checking-terminal`. A client that read them to copy or back up a configuration gets the mask, and the mask written to the target changes nothing: carry the values from where they were issued. See [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
+- **`/v1/key-value-stores/<name>/keys` is the list of the store's keys.** An entry that is itself named `keys` is reached at `/v1/context/kv/<name>/keys` only. See [Configuration Store → The administrator's route](working-with/configuration-store.md#the-administrators-route-v1key-value-stores).
+- **A key-value document that carries `@type` is stored as sent**: no `400` for a member of the wrong type, and no member dropped. A client that relied on the type check validates the document itself. See [Configuration Store → Key-Value Stores](working-with/configuration-store.md#key-value-stores).
+- **The body of a store written at `/v1/key-value-stores` applies `@if`, `@value` and `@resolveValue`.** They were stored as keys of the store.
+- **A single value written over a list under a key is stored as sent** (it became a list of one), and a `PATCH` of a list stores the list (it became a list in a list). A client that unwrapped either stops.
+- **At the path of a list in a panel, an EPI configuration or a document, `DELETE` and `null` remove the list** (they did nothing), and a `PUT` answers the list written (it answered the old one).
+- **`/v1/config/mobile-pick` is one set of values for the tenant.** Every node's address answers the same values, and a write under one node changes them for all; each node had its own. Write the values once, and do not write per store. See [Configuration Examples → Mobile pick](../guide/examples/configuration.md#mobile-pick-v1configmobile-pick).
+- **`/v1/config/mobile-pick` and `/v1/config/root-price-checking-terminal` hold the values the mobile app and the price checker use.** A tenant that wrote these settings through the API before the upgrade holds a second copy of them that nothing reads: after the upgrade write them once more and read them back.
+
+### F4. Orders
+
+- **A new order takes more from its trade relationship**: both delivery policies, the payment term, the delivery term and the supplier's contact person. Values the request gives itself win. An integration that relied on these members being empty on a new order sends its own. See [Working with Orders → Policies, Terms and Contacts](working-with/orders.md#policies-terms-and-contacts) and [Working with Purchasing → What a Fresh Order Reads](working-with/purchasing.md#what-a-fresh-order-reads).
+- **An order is refused without a project reference where the relationship has one valid today.** A new order between two parties whose trade relationship has a project reference valid today answers `400` unless it names one of them in `projectReference`. See [Working with Purchasing → Project References on a Purchase Order](working-with/purchasing.md#project-references-on-a-purchase-order).
+- **A purchase order can be refused at its commit** with `400` `Exceeding the allowed maximum order point is not possible: …`, once a hazard class has `orderLimitMode` `Hard` and a replenishment rule sets a ceiling for the product at the buying site. See [Dangerous Goods → The Order Limit of a Hazard Class](working-with/dangerous-goods.md#the-order-limit-of-a-hazard-class).
+
+### F5. Deliveries and picking
+
+- **A `DELETE` of a delivery deletes.** A `New` delivery is removed with its rows and answers `deletedCount` 1; it answered `deletedCount` 0 and nothing happened. An approved delivery answers `409` `Approved deliveries cannot be removed.` where it answered `200`. A client that sent the `DELETE` and went on to use the delivery stops sending it. See [Working with Purchasing → What Can Be Changed, and When](working-with/purchasing.md#what-can-be-changed-and-when).
+- **An emptied delivery reads `discrepancy` `["None"]`**, where it read `["Underdelivery", "ZeroDelivery"]`.
+- **`approve` on a delivery can answer `409`.** A row whose order row was cancelled or changed on its order, was received on another delivery or is on another open delivery refuses the approval. The approval of a delivery whose order was cancelled answered `200` and put the units into stock. Remove such rows, and receive goods that did arrive as rows without an order row. See [Working with Purchasing → Delivery Actions](working-with/purchasing.md#delivery-actions).
+- **`cancelRemainder` comes after the approval of the open delivery.** Run first, it makes that approval answer `409`. Approve what was received, then close the rest of the order. See [Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order).
+- **Picking is written under `logistics:write`.** The scope begins, finishes and cancels picking rows and deletes `New` rows and `New` picking orders; picking was read-only. Review which keys hold `logistics:write`. See [Working with Purchasing → Picking Rows](working-with/purchasing.md#picking-rows).
+
+### F6. Parties and trade relationships
+
+- **`DELETE /v1/trade-relationships/{id}` answers `409`** `Only a trade relationship with a manufacturer can be deleted.`, or removes the relationship when its supplier is a manufacturer. It answered `{"deletedCount": 1, "info": "Deleted 1 items"}` and removed nothing. See [Working with Customers → Deleting a Trade Relationship](working-with/customers.md#deleting-a-trade-relationship).
+- **`DELETE /v1/trade-restrictions/{id}` removes the restriction.** It answered `{"deletedCount": 0, "info": "Nothing happened"}`.
+- **`actions.revoke` on a trade restriction ends the restriction.** It answered `200` and did nothing. See [Suppliers → A Trade Restriction, and Its Revoke](../guide/examples/suppliers.md#step-8-a-trade-restriction-and-its-revoke).
+- **Members that a write ignored are stored or refused.** A trade relationship's `supplierStatus`, `customerStatus`, `underdeliveryPolicy` or `overdeliveryPolicy` outside its set, a `gln` that is not valid, a phone number that is not international and an entry without a `role` in `phoneNumbers` or `postalAddresses` answer `400` where they answered `200`. Inside their sets the statuses and policies are stored, and a new order copies the policies. See [Working with Customers → Statuses, Credit Approval, Texts and Delivery Policies](working-with/customers.md#statuses-credit-approval-texts-and-delivery-policies), [The GLN of a Company and a Store](working-with/customers.md#the-gln-of-a-company-and-a-store) and [Phone Number Format](working-with/customers.md#phone-number-format).
+
+### F7. Prices and discounts
+
+- **The price of a sale is the most specific eligible price, not the lowest.** A cheaper price without sellers or buyers does not undercut a price for the store or for the customer, and a price for a customer or a customer group applies also when it is higher than the general one. A tenant that relied on "the lowest wins" reviews its store and customer prices before the upgrade. See [Working with Prices → Price Selection Logic](working-with/prices.md#price-selection-logic).
+- **`DELETE /v1/prices/{id}` ends a price that has started instead of removing it.** The answer is the same `{"deletedCount": 1, …}`; the price stays at its address, in `/v1/prices` and in its product's `prices`, with `to` set. A client that lists prices leaves out those with a `to` in the past. See [Working with Prices → Ending and Deleting a Price](working-with/prices.md#ending-and-deleting-a-price).
+- **The identifier of a deleted price stays taken.** A `PUT` or a `PATCH` at it writes the ended price and keeps its end; the `PATCH` answered `404` and the `PUT` made a new price. Send `"to": null` to have the price apply again, or a new identifier for a new price. See [Writing an ended price, and reopening it](working-with/prices.md#writing-an-ended-price-and-reopening-it).
+- **`PUT /v1/products/{id}/prices` ends the prices it leaves out** instead of removing them, and `PUT … []` answers the ended prices instead of `[]`. The list of a product only grows. See [A product's price list](working-with/prices.md#a-products-price-list).
+- **A manual discount out of range is `400`**: a percentage outside 0 to 100 or `null`, or a negative amount, wherever it is written, an order's `POST` included. It was stored. See [Working with Orders → Manual Discounts](working-with/orders.md#manual-discounts).
+- **`DELETE /v1/discount-phases/{id}` removes the phase**, or answers `409` for the Default phase and for a phase that a rule or a manual discount names. It answered `200` and did nothing. See [Discount Rules → Deleting the rule's phase](../guide/examples/discount-rules.md#deleting-the-rules-phase).
+- **`DELETE /v1/fx-rates/{id}` removes the rate.** It answered `200` and did nothing. See [Exchange Rates → Changing and Removing a Rate](working-with/exchange-rates.md#changing-and-removing-a-rate).
+
+### F8. Stock
+
+- **`POST /v1/stock-counts` makes a saved count in `New` with its rows, or answers `400`.** It answered `200` with an empty object. See [Stock & Inventory Guide, Part 4](../guide/examples/stock-inventory-guide.md#part-4-stock-counts--physical-inventory).
+- **A stock count is moved by actions on the count.** Counting alone does not complete it, and the states `PendingReview` and `Cancelled` are new. A client that counted every line and waited for `Completed` runs the action. See [A Stock Count from Queue to Approval](../guide/examples/stock-counts.md).
+- **Three writes that answered `200` and changed nothing take effect**: `default` on a stock is written, `placeType` on a stock place is stored, and a `DELETE` of a stock place removes it. A client that sent one of them as a no-op changes data. See [Working with Stock → Logical Stocks and the Default Stock](working-with/stock.md#logical-stocks-and-the-default-stock), [The Type of a Stock Place](working-with/stock.md#the-type-of-a-stock-place) and [Deleting a Stock Place](working-with/stock.md#deleting-a-stock-place).
+- **`"posted": false` on a stock adjustment makes a draft** that books nothing until `actions.post`. A body that carried the member with `false` and expected a posted adjustment drops it. See [Working with Stock → Draft Adjustments](working-with/stock.md#draft-adjustments).
+- **The two value members of a product's stock rows need a stock scope.** See [Working with Stock → A Product's Stock per Stock and per Place](working-with/stock.md#a-products-stock-per-stock-and-per-place).
+
+### F9. Products
+
+- **`instanceType` is the first of a node's instance types, by name.** A node with several types read `instanceType` `null` and its products read `instanceProperties` `{}`; both answer. Writing `instanceType` with another type than the one read replaces every type of the node: write `instanceTypes` to keep several. See [Working with Products → Instance Types](working-with/products.md#instance-types).
+- **A `PATCH` of a commodity code with another `identifiers.code` changes the code**, at `/v1/hs-codes`, `/v1/cn-codes`, `/v1/taric-codes` and `/v1/hts-codes`. It answered `200` and changed nothing. It can answer `409` (the code is taken) and `400` (not a code of that type).
+- **A `PUT` at `/v1/elements/properties/Product::<name>` defines a property of products or is refused.** With a name of the form `x<Name>` and an `objectType` it defines the property; otherwise it answers `400`. It answered `200` `null`. See [Working with Products → Defining a property](working-with/products.md#defining-a-property).
+
+### F10. POS
+
+- **A profile's `functions` write does not make a POS function.** The member reads empty and a write to it is accepted and discarded. Create functions at `/v1/pos-functions` and place them with tiles. See [POS Examples → The profile's settings](../guide/examples/pos.md#the-profiles-settings).
+- **POS function members that were dropped in silence are stored and read back**, and a `pos:read` key reads all of them. A client that sent settings a function did not keep now sets them. See [POS Examples → What each subtype carries](../guide/examples/pos.md#what-each-subtype-carries).
+- **A serial barcode scanner created without its serial members reads `baudRate` 9600, `dataBits` 8, `stopBits` 1, `parity` `None` and `hostProtocol` `Generic`.** They read `null` (see [A19](#a19-devices-and-peripherals)). See [POS Examples → Scanners](../guide/examples/pos.md#scanners-and-the-read-only-device-collections).
+- **A `DELETE` of a payment terminal or a device role removes it.** It answered `Nothing happened`. A payment terminal in use answers `409`. See [POS Examples → Payment Terminals](../guide/examples/pos.md#payment-terminals) and [Device roles](../guide/examples/pos.md#device-roles).
+
+### F11. Retail money and reports
+
+- **A cash register report is written under `retail:write`**: its notes, its counts and its actions (report, approve, revise, e-mail). A client that sent such writes expecting them to be ignored changes the report. See [Cash → Cash Register Reports](cash.md#cash-register-reports).
+- **`retail:read`, and so every `read:api` key, reads the POS audit event texts**, which can name customers and cashiers, and cash transfers, cash float slips, period reports and sales statistics. `retail:write` writes cash transfers and period reports and makes POS audit reports. Review which keys hold the two scopes. See [POS Audit → Scopes](pos-audit.md#scopes).
+
+### F12. Wallets and payments
+
+- **The answer to `cancel` on a wallet carries the balance after the action**, and so does the answer to `repurchase`. It carried the balance from before. See [Wallets → Top Up, Cancel, Buy Back](../guide/examples/wallets.md#top-up-cancel-buy-back).
+- **`wallets/issue` with an `amount` of 0 or below is `400`** `Invalid amount. Must be a positive number.` It answered `500` with the same text. See [Wallets → When a Request Is Refused](../guide/examples/wallets.md#when-a-request-is-refused).
+- **A payment order's `identifiers` hold `payersId` and `payeesId`** where the payer or the payee numbers its payments, in every answer that holds the identifiers. A `PATCH` naming either answers `200` and stores nothing; it answered `400`. See [Working with Orders → Payment Orders](working-with/orders.md#payment-orders).
+
+### F13. Credentials and users
+
+- **Writing `password` through the API revokes every outstanding invitation, reset link and code** of those credentials. Set the password after the user has used the link, or send a new invitation after the write. See [Credentials → Revoking links and codes](credentials.md#revoking-links-and-codes).
+- **A PIN that other PIN credentials hold is `409`** `Another PIN already holds this value.` It was stored. See [Credentials → PIN credentials](credentials.md#pin-credentials).
+- **`DELETE /v1/user-roles/{id}` removes the role and every assignment of it, and `DELETE /v1/user-role-assignments/{id}` removes the assignment.** Both answered `Nothing happened`, so a client that sent them as a no-op removes data. See [Roles → Removing a role](user-roles.md#removing-a-role) and [Listing and removing assignments](user-roles.md#listing-and-removing-assignments).
+- **A `name` sent on an API key is stored**, and a read carries it. It was dropped. See [Credentials → API-key credentials](credentials.md#api-key-credentials).
+
+### F14. Sync webhooks
+
+- **`out.http.auth.sign.secret` written as the key itself reads `********`.** It read in clear. A client that copied a webhook by its `GET` carries the mask, not the key. See [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what-a-read-shows-of-a-secret).
+
+### F15. Additive members, for strict consumers
+
+**In a plain `GET`.** `identifiers` and `actions` on a picking row; `applicableProductGroups` on a return reason and on a discount reason; `notes`, `imposer`, `releaser` and `actions` on a trade restriction; `monitorsDescription` and `labels` on a manufacturer relationship; `includesAllCurrencies`, `timeOfDay`, `daysOfWeek`, `daysOfMonth`, `errors`, `warnings` and `actions` on a discount rule; `cappedByProductMaxDiscount` on a manual discount; `active` on a product package class; `orderLimitMode` on a hazard class and `countryOfOrigin` on a batch, once set; three more lists in a product's `xrefs`; 23 more figures on an X and a Z report, and as many more columns in a CSV export of them; `passwordResetRequired` on local credentials (`false` by default); `identifiers.userId` on a user read under `users:read` or `admin:read`; `exportOnApproval` in `/v1/config/root-order` (`true` when not set).
+
+**With `~with` or `~withAll`.** On an order and its rows the four dates, `paymentTerm`, `deliveryTerm` and, on a row, the two delivery policies; on an order `supplierContactPerson`, `customerContactPerson`, `carrier`, `projectReference`, five sums, `matchingCustomerOrders`, `matchingSupplierOrders`, `costs`, `totalFreightAmount`, `totalDutyAmount`, `exchangeRate` and `fixedExchangeRate`; on an order row four notes and `manufacturer`; `requiresCreditApproval` on a payment method; `user` on a trade record. On a delivery `approvalTime`, `isArrivalRegistered`, `isPicked`, `totalAmount`, `totalAmountExclVat`, `costs`, `totalFreightAmount`, `totalDutyAmount`, `awaitingCustomerOrders` and `awaitedProducts`; on a delivery row and a return row `unitAmountExclVat`, `unitAmountInclVat`, `discountAmountInclVat` and `vatPercentage`; on a return `totalAmount`, `totalAmountExclVat`, `carrier` and `exchangeRate`. On an agent the three contact lists; on a trade relationship the statuses, `creditApproved`, the policies, `subRelationships` and `actions`. On every product node `globalNotes` and `imageRelations`; on a group, a family and a product `instanceTypes`, `vatClassSource`, `vatClassInferred` and the eight stock count tolerances; on a product and a family `pickingInstructions` and `salesChannelRelations`; on a product `replenishment`, `stockAccounts`, `stockPlaceAccounts` and `nextArrival`; on a family `attributes`; on a group `receiptReturnDefaultReason` and `propertyBindings`; on an assortment context `receiptPaper` and `primaryManufacturer`; on a property `subjectType` and `objectType`; on a method `thisType` and `resultType`; on a type `values`, and `code` on each value of a tenant-defined list. On a stock count item `awaitingRecount`, `quantityBeforeRecount`, `recountReason`, `recountRequestedBy`, `recountRequestedAt`, `withinTolerance` and `varianceValue`; `description` on a stock count; `timestamp` and `parent` on an observation. On a calendar `owner` and `intervals`; on a supply route `maxSafetyDays`, `cycles` and the four stage windows; a product's stock progression; `supplierInstruction` on an order rule. On a currency denomination `instanceType`, `divisible` and `actions.remove` (a `DELETE` still only inactivates). New members on receipts and their rows: see [Receipts → Names, Notes and Delivery](receipts.md#names-notes-and-delivery-the-members-the-back-office-shows).
+
+**Collections.** Under `supply-chains:read` and `supply-chains:write`, and so readable under `read:api`: `/v1/replenishment-rules` and `/v1/order-proposals`; `/v1/order-proposal-recalculation` under `supply-chains:write` only. Under `products:read` and `products:write`: `/v1/product-copy-templates`, `/v1/fire-permits` and `/v1/dangerous-good-limit-overrides` (read-only under both). Under the stock scopes: `/v1/stock-count-requests`, `/v1/stock-revaluations` and `/v1/stock-revaluation-items`. Under the retail scopes: `/v1/cash-transfers`, `/v1/cash-float-slips`, `/v1/pos-audit-events`, `/v1/pos-audit-reports`, `/v1/period-reports`, `/v1/sales-statistics` and `/v1/comparison-report-configurations`. Read-only under the order scopes: `/v1/manual-costs` and `/v1/notification-skipped-events`.
+
+**Actions and calls.** On an order `addManualFreight`, `addManualDuty`, `removeManualCost`, `sendDocumentEmail` and `applyHeaderTermsToItems`; `ensureVariants` on a product family; `/v1/gs1-series/issue` and `actions.issueTo` on a GS1 series; `actions.makeXReport` on a POS terminal (`pos:write`); `actions.post` on a draft stock adjustment; `repurchase` on a wallet.
+
+**In the OpenAPI document.** The members of `actions` carry `x-cos-method`, and the ten actions of a sync webhook and of an integration are typed `action`; they were `void method`. A generator that switched on the type name updates. See [OpenAPI Extensions → `x-cos-method`](openapi-extensions.md#x-cos-method).
+
+A consumer that rejects unknown members updates its schema. The pages: [Working with Orders → Field Reference](working-with/orders.md#field-reference), [Working with Purchasing → Reading a Delivery](working-with/purchasing.md#reading-a-delivery), [Replenishment and Order Proposals](working-with/replenishment.md), [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md), [Dangerous Goods](working-with/dangerous-goods.md), [Working with Stock → Stock Revaluations](working-with/stock.md#stock-revaluations), [Cash](cash.md), [POS Audit](pos-audit.md), [Sales Reports](sales-reports.md) and [Type Members](type-members.md).
+
+### F16. Fixed
+
+- `addFunds` on a gift card whose card type takes top-ups (`supportsAddFunds` on the wallet provider) tops the card up and answers `200`; it answered `500`. See [Wallets → Top up](../guide/examples/wallets.md#top-up).
+- `PATCH {"status": "Active"}` on a discount rule that an older back office stored without a validity period makes the rule apply. It read `Active` and gave nothing. See [Discount Rules → Discount Rule Anatomy](../guide/examples/discount-rules.md#discount-rule-anatomy).
+
+---
+
+## Part E: new in 26.2.5
+
+### E1. Requests and writes
+
+- **A `key` in a body that names nothing is `400` `failed indexing`.** It made a new object under another key.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `"identifiers": {"key": "<a key that may not exist>"}` | `"identifiers": {"key?": "<the key>"}`, for "this key if it is there" |
+
+    See [A Database Key That May Not Be There: `key?`](overview.md#a-database-key-that-may-not-be-there-key).
+- **A `PATCH`, `PUT` or `POST` through an element that is not there is `404`.** It answered `200` `null`, and `204` at a member, so a write that reached nothing looked like a write. Create the element first. See [A Write Through an Element That Is Not There Answers `404`](overview.md#a-write-through-an-element-that-is-not-there-answers-404).
+- **A read of a name the type does not have, below an element that is not there, is `404`.** It answered `200` `null`.
+- **`@expect` inside `identifiers` is refused** with `400` `unknown directive`.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `"identifiers": {"@expect": …}` for "only an object that is there" | `"@if": "$this"` on the element |
+    | the same for "only one that is not there" | `"@if": "!$this"` on the element |
+
+    See [gotcha 50](common-gotchas.md#50-a-typo-in-a-directive-key-is-a-400-not-a-silent-unconditional-write).
+- **The text `null`, in any casing, is read as null** in a text member and as an identifier value. `"NULL"` as an identifier value made an object, and a name `Null` was stored. See [Primitives → Strict String](primitives.md#strict-string).
+- **A decimal sent as `"1e1"` is stored as 10.** It was stored as 1. `"0x10"` and `"Infinity"` are refused; `"0x10"` was stored as 0. See [Primitives → Text Forms a Decimal Reads](primitives.md#text-forms-a-decimal-reads).
+- **A selection after a write shapes the answer.** A projection in the return path of a write (`PATCH <element>~just(…)`), on a finder's whole answer and after `~distinct` is applied; it was ignored and the default body came back. A client that wrote one and read the default body reads the projected body: drop the selection or read what it names. See [What a Write Answers](overview.md#what-a-write-answers).
+
+### E2. Reads and finders
+
+- **Finders follow one rule.** A filter whose named members are all `null` answers nothing; the order finders and the delivery finder answered everything. `{}` answers everything; the agent finder and the receipt finder answered nothing. Leave a member out when it has no value. See [Resource Patterns → Finders](resource-patterns.md#finders).
+- **The receipt finder takes `seller` and the receipt's own text and number properties**, and answers `400` where it answered `500`. See [Receipts → Receipt Finder](receipts.md#receipt-finder).
+- **`(a ?? b)/@type` answers `null`.** It answered the type's name.
+- **`~distinct()`, `~typeless()`, `~withAll()`, `~toLower()`, `~toUpper()` and `~toString()` on one value answer as the bare operator.** They answered `404`. See [gotcha 9](common-gotchas.md#9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error).
+
+### E3. Configuration
+
+- **Below a panel's values, a key the schema does not declare is `404`**: for a `GET` (it was `200` `null`), for a `PUT` (it was `400` `Unknown config panel member`) and for a `PUT` of `null` (it was `204`). A member of a declared group that holds nothing reads `200` `null`; it was `404`. See [Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
+- **A write of one member of an EPI configuration answers `200` with the value and stores it.** It answered `204`.
+- **`********` written where a secret holds nothing stores nothing.** Local credentials created with `"password": "********"` have no password, and a required secret of a panel created with the mask is `400`. A client that restored a configuration from a `GET` sends the real values. See [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
+
+### E4. Order actions
+
+- **A cancel action that cannot cancel is `400`.** `tryCancel` on an order that is not wholly `Committed`, `cancelRemainder` with nothing outstanding and `cancelItems` with no unit left to cancel answered `200` and did nothing. A retry after a lost answer can be refused although the first call worked: read `status` before the retry. See [Working with Orders → What the Cancel Actions Answer](working-with/orders.md#what-the-cancel-actions-answer) and [gotcha 54](common-gotchas.md#54-trycancel-on-a-partly-received-order-is-refused-with-400).
+- **`diningOption` on an order re-prices its lines.** See [Working with Orders → Dining Option and Store Transfer](working-with/orders.md#dining-option-and-store-transfer).
+- **`storeTransfer: true` makes the approval require two stores of one organization.** See [Working with Purchasing → Store Transfers](working-with/purchasing.md#store-transfers).
+- **A new order takes values from the order rules that match it.** The rules that match its seller and buyer set its currency, terms, delivery address, contacts and supplier instruction, and its trade relationship's `defaultSupplierInstruction` gives it a `supplierInstruction`. Values the request gives itself replace what the rules set. A tenant with no order rule and no supplier instruction sees no change. See [Working with Purchasing → What a New Purchase Order Takes, and from Where](working-with/purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+- **`createPayment` on a line that is not priced yet answers otherwise.** Without `amount`: `400` `Nothing to pay: the listed items are not priced yet.`; it was `Nothing to pay: nothing is owed on the listed items.` With `amount`: the payment is recorded, without a cap; it was `400` `Amount exceeds the unpaid amount (0).` See [Working with Orders → Create Payment](working-with/orders.md#create-payment).
+
+### E5. Stock
+
+- **Goods on their way to a store that has a transport stock count in that store's `totalQuantity`** and not in its `availableQuantity`. A tenant that sets a transport stock on a store reads `totalQuantity` as "here or on the way": use `availableQuantity` for what can be sold. See [Working with Purchasing → Store Transfers](working-with/purchasing.md#store-transfers).
+
+### E6. POS
+
+- **`renderRootTilesetPanel` is gone from a POS profile.** A write of it is a `200` that stores nothing. Place tile sets with `tileSetPlacements`. See [POS Examples → Tile set placements](../guide/examples/pos.md#lay-out-the-tills-screens-tile-set-placements).
+- **A placement in a slot the surface lacks is `400`**, and so is every later write of a profile that already holds one. Before the upgrade, read each profile's `tileSetPlacements` and remove a placement in a slot its surface does not have.
+- **A placement whose tile set leaves the profile is dropped at the next profile write.**
+- **`hasPayments` on a cart is also `true` when store credit was issued**, and such a cart cannot be discarded. See [POS Carts → The cart](working-with/pos-carts.md#the-cart).
+
+### E7. Sync webhooks
+
+- **A sync webhook written back as it was read keeps its secrets.** It stored `********` over them, so a client that did a `GET`, changed a member and `PUT` the body had to send the secrets again; it need not. See [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what-a-read-shows-of-a-secret).
+- **`errorDetails` is set with every `error` and carries `stage`.** Setting `when` clears `error` and `errorDetails`; it left `error`. A monitor that read a kept `error` after a re-arm reads `lastError`. See [Sync Webhooks → What went wrong in a run](sync-webhooks.md#what-went-wrong-in-a-run).
+
+### E8. Additive members, for strict consumers
+
+Local credentials read `"actions": {"@type": "local credentials actions"}` under `admin` and `write:api`: a client that round-trips the record sends the member back harmlessly, but an action set to `true` sends an e-mail each time. `posted` on a stock adjustment. `diningOption` and `storeTransfer` on an order; `diningOption` on a receipt and `parentItem` and `option` on a receipt row. `optionGroups` on every product node; `asService` on a VAT class. `defaultSupplierInstruction` on a trade relationship and `supplierInstruction` on a trade order and its rows. The collections `/v1/supplier-instructions` and `/v1/order-rules`, under `supply-chains:read` and `supply-chains:write` and so readable under `read:api`. In the OpenAPI document the secret members reference the type `secret`, and a `failed coercion` on one says `"targetType": "secret"`. See [Credentials → Local credentials](credentials.md#local-credentials), [Working with Products → Option Groups](working-with/products.md#option-groups) and [Working with Purchasing → Order Rules and Supplier Instructions](working-with/purchasing.md#order-rules-and-supplier-instructions).
+
+### E9. Fixed
+
+- A label whose `applicableOnlyTo` or `requiredProperties` names nothing answers `400`; it answered `500`.
+- A category made by a `PUT` at `<product>/categories/<new id>` holds the product. See [Working with Products → Assigning Products to Categories](working-with/products.md#assigning-products-to-categories).
+- A `GET` of `purchaseWindow` or `salesWindow` below a period that does not exist answers `200` `null`; it answered `500`.
+- `assignedTerminals` of a payment integration lists terminals and answers `200`; it answered `500`, also under `~withAll` on `/v1/agents`, `/v1/systems` and the integration collections. A read does not call the integration. See [Payment EPI → The terminals an integration serves](../guide/examples/payment-epi.md#the-terminals-an-integration-serves).
+
+---
+
+## Part D: new in 26.2.4.1
+
+### D1. Orders
+
+- **Order lines are written through the order.** `POST <order>/items` adds a real line (it answered `201` and an empty line the order did not get), a `DELETE` of a `New` line removes it (it answered `200` and removed nothing), and a `PUT` of the list replaces it. A client that sent such writes without effect changes orders.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `POST /v1/trade-order-items` (`201`, an empty line) | `POST /v1/trade-orders/{id}/items`; the old address is `400` |
+
+    See [Working with Orders → Adding, Replacing and Removing Lines](working-with/orders.md#adding-replacing-and-removing-lines).
+- **A price on a `Reserved` line is `409`**, unless it is the price the line reads. On a `Committed` line it is still a `200` that changes nothing. Set prices while the line is `New`. See [Working with Orders → Constraints](working-with/orders.md#constraints).
+- **A write of an order's lines answers each line as it stands when the request ends.**
+
+### D2. POS
+
+- **A preset discount function reads as `preset discount function`.** It read as `manual discount function`, and the preset row note and receipt note functions read under their own `@type` too. A client that picked functions out by `@type` adds the three types. See [POS Examples → The preset discount function](../guide/examples/pos.md#the-preset-discount-function).
+- **The write that creates a POS function answers the members of the function's own type.** See [POS Examples → POS Functions](../guide/examples/pos.md#pos-functions).
+- **The membership consent settings of a POS profile are checked together.** A profile write that leaves them inconsistent answers `400`: send them in one body. See [POS Examples → The create-customer form](../guide/examples/pos.md#the-create-customer-form).
+- **`{"customer": null}` on a cart with a loyalty session is `409`.** It detached the customer. The customer is removed at the till, which cancels the session. See [POS Carts → The Cart's Customer, Note and Visibility](working-with/pos-carts.md#the-carts-customer-note-and-visibility).
+
+### D3. Fixed
+
+- A write that names an existing payment order or payment record by key in its body could block the server; it does not. On 26.2.4 and older, do not send such a write: name the payment order in the URL instead.
+
+---
+
+## Part C: new in 26.2.4
+
+### C1. Supply routes, calendars and time zones
+
+- **A supply route has one `sender`, one `receiver` and a schedule of calendars.** `senders` and `receivers` (lists) are `sender` and `receiver` (one agent each). `frequency`, `leadDays`, `orderTime` and `deliveryTime` are gone: a schedule is `transitTime` with four stage calendars. A write that still sends an old member answers `200` and stores nothing, a filter on one answers `400` `Invalid where key 'leadDays': field not found`, and `<route>/senders` is `404`. Read each route back after the upgrade and complete it: without a `transitTime` it has no cycles.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `"senders": [{…}]`, `"receivers": [{…}]` | `"sender": {…}`, `"receiver": {…}` |
+    | `frequency`, `leadDays`, `orderTime`, `deliveryTime` | `transitTime` and the stage calendars |
+
+    See [Calendars and Supply Routes → Supply Routes](working-with/calendars-and-supply-routes.md#supply-routes).
+- **The scope `calendars:write`, without a read twin**, reads and writes `/v1/calendars` and `/v1/calendar-rules`. A key that reads or sets a route's calendars needs it beside `logistics:read` or `logistics:write`. See [Calendars and Supply Routes → Scopes](working-with/calendars-and-supply-routes.md#scopes).
+- **`/v1/time-zones`, and `timeZone` on every agent, are under `geo:write`.** Without `geo:write` an agent's `timeZone` reads `null`. See [Calendars and Supply Routes → Time Zones](working-with/calendars-and-supply-routes.md#time-zones).
+
+### C2. Reads
+
+- **`~renderTemplate` renders.** It answers texts where it answered `500` or `[{}]`, for a template written in LiquidJS. A missing template is `404` with the sentence in `details` (it was in `url`), also over an empty collection (it was `[]`). See [Receipts → A Receipt as Text](receipts.md#a-receipt-as-text).
+- **`text/csv` of values that are not objects is `406`.** It was `500`. See [Response Formats](overview.md#response-formats-accept-header).
+- **Under `org:read`, a relation to a store of the caller's own organization reads as the store.** It read `null`.
+- **The change cursor is gone.** `GET /v1/<collection>/changes/<generation>` and a sync webhook's `lastGeneration`, which some later builds of 26.2.3 answered, are not part of the API.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `GET /v1/<collection>/changes/<generation>` | `GET /v1/<collection>/after/<timestamp>` |
+
+    See [Pulling Changes Without Losing Any](../guide/pulling-changes.md).
+
+### C3. POS
+
+- **The supervisor's `denyAgeRestriction` on a lane whose profile has `cancelOnAgeDenial` discards the cart and ends the session.** It kept the cart. With moved money it answers `409`. See [POS Carts → An age-restricted sale on a self-checkout lane](working-with/pos-carts.md#an-age-restricted-sale-on-a-self-checkout-lane).
+- **`projectReferenceRequired` on a cart is `true` only when the till's default payment method requires a project reference**, and attaching a customer clears a project reference that is not valid for that customer. See [POS Carts → The cart](working-with/pos-carts.md#the-cart).
+- **A self-checkout shows its tile sets as tabs, ordered by placement.** See [POS Examples → Tile set placements](../guide/examples/pos.md#lay-out-the-tills-screens-tile-set-placements).
+
+### C4. Wallets and payments
+
+- **A payment made with a gift card, a voucher or store credit reads its `means` as `"@type": "wallet payment means"`** with a `title` such as `Gift Card **** 244K`. It read `"@type": "payment means"` and `"title": "--"`. A client that picked wallet payments out by that type or that title does not find them: filter on `means/walletId` or `means/providerId`. See [Receipts → Payments Structure](receipts.md#payments-structure).
+
+### C5. Additive members, for strict consumers
+
+`timeZone` on an agent; `orderInterval` on a supply relation; `requiresProjectReference` on a payment method; `netVolume`, `volumeUnit`, `netMass` and `massUnit` on a product, `fireCategory` on a product and a family, `orderLimitMode` on a hazard class. The collections `/v1/time-zones` (`geo:write`), `/v1/calendars` and `/v1/calendar-rules` (`calendars:write`). None of the members is in a plain `GET`. See [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md) and [Dangerous Goods → Dangerous Goods on a Product](working-with/dangerous-goods.md#dangerous-goods-on-a-product).
+
+### C6. Fixed
+
+- `directUrl` on a payment terminal that is not an absolute URL answers `400`; it answered `500`. See [POS Examples → Payment Terminals](../guide/examples/pos.md#payment-terminals).
+
+### C7. Later builds of 26.2.3
+
+What follows came in builds of the 26.2.3 line made after [Part A](#part-a-new-in-2623) was written.
+
+**Identifiers**
+
+- **An identifier value that two objects carry is `409` `failed indexing`**, on a read and on a write by it. The read answered one object merged from both. Give one of the two another value, addressing it by its key. See [An Identifier Value That Two Objects Carry Names Neither](overview.md#an-identifier-value-that-two-objects-carry-names-neither).
+- **A `PUT` below a parent by an identifier nothing holds creates the element with that identifier.** It was created without it, so a second `PUT` made a second element. A client that worked around this by a `POST` with the identifier in the body can use the `PUT`. See [What a `PUT` Creates](overview.md#what-a-put-creates).
+
+**Reads and filters**
+
+- **A `~where`, `~either` or `~neither` key, or a query parameter, that no type of the collection declares is `400`** `Invalid where key '<key>': field not found`. It answered `200` with nothing, or with everything. Check the member's name and the collection. See [gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists).
+- **`/v1/fx-rates/after|before/…` and `/v1/cash-register-reports/after|before/…` are gone.** They never listed anything. `/v1/x-reports/after|before/…` lists where it answered `null`. See [Pagination → Time-relative endpoints](pagination.md#time-relative-endpoints).
+- **Mapped types have `$root`.** A `$prior` chain past the root answers nothing (it answered `500`), and `{$this/…}` and `{$index}` resolve inside a placeholder (they spliced the text `null`). See [Mapped Types → `$root`](mapped-types.md#root-the-input-of-the-map).
+
+**Order actions**
+
+- **`returnedQuantity` is honoured.** `commitReturn` and `fulfillReturn` return and refund the part named; the member was ignored and the whole line was returned and refunded. A line with a part returned refuses a whole-line return without the member, and other return parameters on a later part. A client that sent `returnedQuantity` and relied on the whole line coming back sends the whole quantity. See [Working with Orders → Returning a Part of a Line](working-with/orders.md#returning-a-part-of-a-line).
+- **`tryFulfill` leaves cancelled units alone.**
+- **`discountable: false` on a line when it is created is honoured from the start.** Such a line read the flag and was still priced with the discount rules, so totals of new orders can differ. See [Working with Orders → Item Discountability](working-with/orders.md#item-discountability).
+- **A purchase order that names an unknown supplier with a `@type` and a `name` creates the supplier.** It answered `400`. The refusal for a supplier given by identifiers alone reads `Invalid supplier match. All suppliers must match exactly one existing agent`, where it said `Invalid seller match…`. A client that relied on the `400` to catch an unknown supplier sends identifiers alone. See [Resource Patterns → Relationships Created Implicitly by a Trade Order](resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
+
+**Credentials and users**
+
+- **A credential is created under its user.** A `POST` or a `PUT` that creates one at a top-level credential collection (`/v1/local-credentials`, `/v1/apikey-credentials`, …) is `400`.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `POST /v1/local-credentials` with the user in the body | `PUT /v1/users/<user>/localCredentials/<identifier>` |
+
+    See [Credentials → Addressing a credential](credentials.md#addressing-a-credential).
+
+**Sync webhooks**
+
+- **A sync webhook does not send an element again when only its `then.set` failed.** The next run applies `then.set` from the stored response. A target that relied on the repeat gets one delivery. See [Sync Webhooks → What went wrong in a run](sync-webhooks.md#what-went-wrong-in-a-run).
 
 ---
 

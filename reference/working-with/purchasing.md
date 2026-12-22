@@ -520,11 +520,10 @@ Extra `items` are for lines the shape did **not** bring in: unreferenced product
 | A negative `quantity` | rejected |
 | Bare, a party with several stock roots | `Could not add delivery item: <name> has several stock roots; a trade needs exactly one.` — the goods need one place to land on |
 
-**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are **refused** while the committed order row already sits on a delivery that is not yet approved; the body's `details` names the open delivery by its number (`receiversId`):
+**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are **refused** while the committed order row already sits on a delivery that is not yet approved; the body's `details` names the open delivery by its number: its `receiversId`, its `sendersId` when it has no `receiversId` (`… open delivery #DN-4711.`), and its key, without the `#`, when it has neither:
 
 ```json
-{ "@type": "internal error", "error": "Internal server error.",
-  "details": "Order row Widget is already on open delivery #GR-1." }
+{ "details": "Order row Widget is already on open delivery #GR-1." }
 ```
 
 With `order`, the whole request is refused if **any** committed row of the order is on an open delivery — pick the free rows with `orderItems` instead: with WIDGET on open `GR-1`, `{ "order": PO-1 }` is refused and `{ "orderItems": [the GADGET line] }` is `200`. Once the first delivery is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. Rows cannot be added to a delivery once any of its rows is approved — `409` `Items can only be added while the delivery is New.`
@@ -1249,7 +1248,7 @@ GET /v1/trade-orders/com.example.orderId=IO-1~just(status,storeTransfer,pickingO
                                   "status": ["New"], "actions": { "@type": "picking order item actions" } }], … }] }
 ```
 
-The sending store's `totalQuantity` is lower by the ordered units from the approval on, as for any order it sells: 24 before, 19 after. A committed transfer order on which nothing was picked is cancelled with `tryCancel`, and the units are back.
+From the approval on the ordered units are reserved at the sending store. Read with a key of the stores' organization, its level goes from 24 total / 0 reserved / 24 available to 24 / 5 / 19: `reservedQuantity` rises and `availableQuantity` falls by the ordered units, and `totalQuantity` falls when the delivery is sent ([A Store Transfer from Setup to Receipt, step 2](../../guide/examples/store-transfers.md#step-2-the-transfer-order)). A committed transfer order on which nothing was picked is cancelled with `tryCancel`, and the units are back.
 
 ### Picking and Sending
 

@@ -36,9 +36,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/{key}/lang
 # ~distinctBy(field) - Unique objects by field
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~distinctBy(status)~take(10)"
 
-# ~flat - Flatten nested arrays (NO parentheses!)
-# Use ~with to expand a collection, then ~flat to flatten
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~with(items)/items~flat~take(100)"
+# ~flat - Flatten nested arrays one level (NO parentheses!)
+# A member step after a collection is a 404, so address one receipt and read its items
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=EXA00000000001/items~flat~take(100)"
 
 # ~orderBy(field) - Sort ascending
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~orderBy(name)"
@@ -143,8 +143,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/*givenName
 # Use path navigation or ~just to extract fields instead
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.heads.receipt-csv)"
 
-# To extract a field from each element, use path navigation:
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/name"
+# To read one member of one element, use path navigation:
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/name"
 
 # To project specific fields, use ~just:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~just(name,status)"
@@ -385,11 +385,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properti
 For detailed resource schemas, use the OpenAPI specification:
 
 ```bash
-# Get full OpenAPI specification (JSON)
-curl -X GET -u ":banana" "https://example.app.heads.com/api" -H "Accept: application/json"
-
-# Get OpenAPI specification (YAML)
-curl -X GET -u ":banana" "https://example.app.heads.com/api" -H "Accept: application/yaml"
+# Get the full OpenAPI specification. It is served as JSON
+curl -X GET -u ":banana" "https://example.app.heads.com/openapi/spec.json"
 ```
 
 The elements endpoints return:

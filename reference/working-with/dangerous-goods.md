@@ -49,8 +49,8 @@ POST /v1/hazard-classes
 [{"identifiers": {"com.example.hazardId": "class-3"}, "name": "Flammable liquids", "code": "3",
   "flammable": true, "orderLimitMode": "Hard"}]
 
-# A class is also addressed by its code
-GET /v1/hazard-classes/code=3
+# A class is addressed by the identifier you gave it, or by key=<key>
+GET /v1/hazard-classes/com.example.hazardId=class-3
 # -> {"@type": "hazard class", "identifiers": {"key": "3988…", "code": "3", "com.example.hazardId": "class-3"},
 #     "name": "Flammable liquids", "code": "3", "flammable": true, "corrosive": false, "oxidizing": false,
 #     "toxic": false, "explosive": false, "adr": false, "orderLimitMode": "Hard"}
@@ -155,7 +155,7 @@ GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
 | Mode | Through the API |
 |---|---|
 | `None` | No limit |
-| `Soft` | Not enforced: a soft limit asks a buyer to confirm, which is done in the back office. A confirmation is journalled, see [below](#the-journal-of-confirmed-limit-overrides) |
+| `Soft` | A decision on an order proposal that takes the product past its ceiling needs a reason. Without one, by `decidedQty` or by `actions/decide`, it is refused with `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` and `"info": {"ceilingQty": …, "headroom": …}`. `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` answers `200`, and the proposal reads the reason in `limitOverrideReason`. See [Replenishment → Order Limits](replenishment.md#order-limits). The journal of confirmations is [below](#the-journal-of-confirmed-limit-overrides) |
 | `Hard` | The commit of a purchase order whose lines take a product past its ceiling is refused with `400` `Exceeding the allowed maximum order point is not possible: <product names>` |
 
 ---
@@ -259,7 +259,7 @@ GET /v1/dangerous-good-limit-overrides
 | A product's net content | GET | `/v1/products/{id}~just(netVolume,volumeUnit,netMass,massUnit)` |
 | Create or write a site's permit | POST | `/v1/fire-permits` |
 | Change a permit | PATCH | `/v1/fire-permits/{id}` |
-| A site's permit | GET | `/v1/fire-permits~where(site/identifiers/{namespace}={value})` |
+| A site's permit | GET | `/v1/fire-permits~where(site/identifiers/{namespace}={value})~just(reference,validUntil)` |
 | The override journal | GET | `/v1/dangerous-good-limit-overrides` |
 
 ---
@@ -269,7 +269,7 @@ GET /v1/dangerous-good-limit-overrides
 1. **A change of `volumeUnit` or `massUnit` alone converts the number read; the content stays.** Send the unit with the number.
 2. **A site has one fire permit.** A second create for the site writes that permit, and an identifier in a namespace the permit already has replaces the old one: keep one identifier for each site.
 3. **A fire permit is never deleted.** `DELETE` answers `400`. Change the permit instead.
-4. **A soft limit is not enforced through the API.** Only `Hard` refuses the commit of a purchase order.
+4. **A soft limit needs a reason.** A decision on an order proposal above a soft limit is `400` without a `reason` and `200` with one, through `actions/decide` ([Replenishment → Order Limits](replenishment.md#order-limits)). A hard limit takes no reason.
 5. **The net content is on the product, not on the family.** A write of `netVolume` to a family answers `200` and stores nothing.
 
 ---

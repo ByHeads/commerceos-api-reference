@@ -420,8 +420,8 @@ POST /v1/users/com.example.userId=U-2/apikeyCredentials
 | Kind | Values |
 |---|---|
 | Read | `org:read`, `geo:read`, `suppliers:read`, `customers:read`, `supply-chains:read`, `users:read`, `products:read`, `prices:read`, `prices.sales:read`, `surcharges:read`, `pos:read`, `pos.carts:read`, `retail:read`, `logistics:read`, `trade-records:read`, `payment-means:read`, `labels:read`, `stock:read`, `media:read`, `wallet:read`, `deliveries:read`, `returns:read`, `orders.sales:read`, `orders.payments:read`, `discounts.system:read`, `discounts.manual:read`, `periods:read`, `payment-records:read`, `shipment-records:read`, `links:read`, `prices.purchase:read`, `integrations:read`, `admin:read`, `enrollment:read` |
-| Write | `geo:write`, `calendars:write`, `supply-chains:write`, `products:write`, `prices:write`, `discounts.system:write`, `discounts.manual:write`, `surcharges:write`, `pos:write`, `pos.carts:write`, `pos.supervisor:write`, `retail:write`, `receipts:write`, `pos-slips:write`, `logistics:write`, `payment-records:write`, `shipment-records:write`, `trade-records:write`, `orders.sales:write`, `orders.payments:write`, `labels:write`, `stock:write`, `periods:write`, `media:write`, `wallet:write`, `links:write`, `deliveries:write`, `returns:write` |
-| Other | `me`, `advanced`, `config`, `integrations`, `admin`; `<name>:read` and `<name>:write` for one config panel or key-value store by name |
+| Write | `geo:write`, `calendars:write`, `supply-chains:write`, `products:write`, `prices:write`, `discounts.system:write`, `discounts.manual:write`, `surcharges:write`, `pos:write`, `pos.carts:write`, `pos.supervisor:write`, `retail:write`, `receipts:write`, `pos-slips:write`, `logistics:write`, `payment-records:write`, `shipment-records:write`, `trade-records:write`, `orders.sales:write`, `orders.payments:write`, `labels:write`, `stock:write`, `periods:write`, `media:write`, `wallet:write`, `links:write`, `deliveries:write`, `returns:write`, `enrollment:write` |
+| Other | `me`, `advanced`, `config`, `elements`, `integrations`, `admin`; `<name>:read` and `<name>:write` for one config panel or key-value store by name |
 
 `orders.sales:read` and `orders.payments:read` read trade orders, order items and payment orders without opening any write: see [Every write scope has a read twin](#every-write-scope-has-a-read-twin). `deliveries:*` and `returns:*` are not part of `logistics:*` or `read:api`.
 
@@ -453,7 +453,7 @@ A `:write` scope has a `:read` twin that exposes the same collections read-only,
 | Write scope | Read twin | |
 |---|---|---|
 | `geo:write` | `geo:read` | references only, see [Listing and resolving](#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list). Time zones are the exception: `/v1/time-zones` and an agent's `timeZone` read under `geo:write` only |
-| `supply-chains:write` | `supply-chains:read` | agents, people, companies, stores and systems as references only. Both open `supplier-instructions`, `order-rules`, `replenishment-rules` and `order-proposals`; `/v1/order-proposal-recalculation` answers under `supply-chains:write` only |
+| `supply-chains:write` | `supply-chains:read` | agents, people, companies, stores and systems as references only. Both open `supplier-instructions`, `order-rules`, `replenishment-rules` and `order-proposals`; `/v1/order-proposal-recalculation` answers under `supply-chains:write` only. Every collection of the pair is in [What the broad read scopes cover](#what-the-broad-read-scopes-cover) |
 | `calendars:write` | none | `calendars` and `calendar-rules` are read and written under it; see [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md#scopes) |
 | `products:write` | `products:read` | |
 | `prices:write` | `prices:read` | `prices.sales:read` is the narrower choice; `prices.purchase:read` is the buyer-side counterpart. `/v1/price-change-reasons` reads under `prices:read` and is written under `prices:write`; under `prices.sales:read` or `prices.purchase:read` it answers `404` |
@@ -462,6 +462,7 @@ A `:write` scope has a `:read` twin that exposes the same collections read-only,
 | `surcharges:write` | `surcharges:read` | |
 | `pos:write` | `pos:read` | |
 | `pos.carts:write` | `pos.carts:read` | `pos.carts:write` carries the read side itself |
+| `pos.supervisor:write` | none | no collection of its own: the supervisor's control of a self-checkout lane, on `pos-terminals`; see [Working with POS Carts → Scopes](working-with/pos-carts.md#scopes) |
 | `retail:write` | `retail:read` | |
 | `receipts:write` | `retail:read` | receipts are read under `retail:read` |
 | `pos-slips:write` | `retail:read` | |
@@ -479,10 +480,14 @@ A `:write` scope has a `:read` twin that exposes the same collections read-only,
 | `links:write` | `links:read` | |
 | `enrollment:write` | `enrollment:read` | "Read access to device enrollment token metadata. Secrets are never returned." |
 | `<name>:write` | `<name>:read` | one config panel or key-value store under `/v1/context`; see [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
+| `me` | none | `/v1/me`, `/v1/us` and `/v1/context`; see [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
+| `advanced` | none | `mapped-types` and `sync-webhooks`; see [Mapped Types](mapped-types.md) and [Sync Webhooks](sync-webhooks.md) |
+| `config` | none | `/v1/config`, `config-panels`, `key-value-stores` and `serials` |
+| `elements` | none | `/v1/elements`: the `types`, `properties` and `methods` of the API. A property of products is defined under it; see [Defining a property of products](../guide/examples/products.md#defining-a-property-of-products) |
 | `integrations` | `integrations:read` | restricted: see [below](#the-two-restricted-twins-integrationsread-and-adminread) |
-| `admin` | `admin:read` | restricted: see [below](#the-two-restricted-twins-integrationsread-and-adminread) |
+| `admin` | `admin:read` | restricted: see [below](#the-two-restricted-twins-integrationsread-and-adminread). `admin` alone reaches `user-roles`, `user-permissions`, `user-role-assignments`, `authz-permissions`, `device-roles`, `device-permissions`, `device-role-assignments`, `auth-providers` and its four typed collections (`local-auth-providers`, `retail-auth-providers`, `entra-id-auth-providers`, `oidc-generic-auth-providers`), `sales-channels`, `/v1/root-organization` and `/v1/admin`. It also reaches `mobile-devices` and `mobile-plans`, as the retail scopes do |
 
-`me`, `advanced`, `config`, `pos.supervisor:write` and `calendars:write` have no read variant. `org:read`, `suppliers:read`, `customers:read`, `users:read` and `payment-means:read` are read-only families with no write scope of their own. `deliveries:*` and `returns:*` are pairs too; they are covered in [Working with Purchasing → Scopes](working-with/purchasing.md#scopes).
+`me`, `advanced`, `config`, `elements`, `pos.supervisor:write` and `calendars:write` have no read variant. `org:read`, `suppliers:read`, `customers:read`, `users:read` and `payment-means:read` are read-only families with no write scope of their own. `deliveries:*` and `returns:*` are pairs too; they are covered in [Working with Purchasing → Scopes](working-with/purchasing.md#scopes).
 
 One thing a read twin never gets is the member of a write scope that is not a collection: `/v1/stock-reset` under `stock:write`. The [`~renderTemplate`](operators-catalog.md#rendertemplateparameters) operator is under `pos:read` and `pos:write` alike, as `templates` is. The object it renders must be within the caller's scopes too: `retail:read` with `pos:read` renders a receipt, and `retail:read` alone answers `404`.
 
@@ -516,7 +521,7 @@ Each opens the collections below at their usual paths. The `find` methods work a
 
 | Scope | Collections |
 |---|---|
-| `orders.sales:read` | `trade-orders`, `trade-order-items` |
+| `orders.sales:read` | `trade-orders`, `trade-order-items`, and `manual-costs` and `notification-skipped-events`, which are read-only under `orders.sales:write` too |
 | `orders.payments:read` | `payment-orders` |
 | `discounts.system:read` | `discount-rules`, `discount-phases`, `discount-reasons`, `discount-coupons`, `discount-rule-effects`, `percentage-discount-rule-effects`, `fixed-reduction-discount-rule-effects`, `fixed-price-rule-effects`, `package-discount-rule-effects` |
 | `discounts.manual:read` | `manual-discounts`, `percentage-manual-discounts`, `fixed-reduction-manual-discounts`, `fixed-price-manual-discounts`, `discount-reasons` |
@@ -536,11 +541,24 @@ In the back office's scope picker and in the OpenAPI scopes table each scope in 
 
 | Scope | Collections |
 |---|---|
-| `stock:read` | `stock-places`, `stock-transactions`, `stock-adjustments`, `stock-adjustment-items`, `stock-adjustment-reasons`, `stocks`, `stock-placement-rules`, `stock-entries`, `stock-counts`, `stock-count-items`, `stock-count-observations`, `stock-count-records`, `stock-count-record-items`, `stock-count-requests`, `stock-revaluations`, `stock-revaluation-items`, `stock-transfers`, `stock-transfer-items`, `stock-transfer-records`, `stock-transfer-record-items` |
+| `stock:read` | `stock-places`, `stock-transactions`, `stock-adjustments`, `stock-adjustment-items`, `stock-adjustment-reasons`, `stocks`, `stock-placement-rules`, `stock-entries`, `stock-counts`, `stock-count-items`, `stock-count-observations`, `stock-count-records`, `stock-count-record-items`, `stock-count-requests`, `stock-revaluations`, `stock-revaluation-items`, `stock-revaluation-reasons`, `stock-transfers`, `stock-transfer-items`, `stock-transfer-records`, `stock-transfer-record-items` |
 | `logistics:read` | `picking-orders`, `picking-order-items`, `picking-records`, `shipment-orders`, `shipment-order-items`, `supply-routes`, `delivery-terms`, `incoterm-delivery-terms` and the eleven Incoterm code collections from `exw-delivery-terms` to `ddp-delivery-terms`. Under it alone a supply route's `sender`, `receiver`, `carrier` and four calendars read `null`, while its `cycles` and stage windows read: see [Calendars and Supply Routes → Scopes](working-with/calendars-and-supply-routes.md#scopes) |
-| `products:read` | the catalogue, `product-package-classes`, `age-restrictions`, `age-restriction-overrides`, `hazard-classes`, `dangerous-goods`, `commodity-codes`, `hs-codes`, `cn-codes`, `taric-codes`, `hts-codes`, `brands`, `batches`, `gs1-series`, `product-copy-templates`, `fire-permits`, `dangerous-good-limit-overrides` |
-| `pos:read` | terminals, profiles, functions, devices, `pos-tiles`, `pos-tile-sets`, `pos-function-tiles`, `pos-product-tiles`, `templates`, `printers` and the printer type collections (`esc-pos-usb-printers`, `serial-printers`, `verifone-psdk-printers`, …), `barcode-scanners` and its five subtypes (`serial-`, `hid-`, `camera-`, `zebra-`, `dummy-barcode-scanners`), `payment-terminals` and `serial-payment-terminals`, `currency-denominations`, and the `~renderTemplate` operator. Each read twin declares the members its writable resource declares |
+| `products:read` | the catalogue (`products`, `product-nodes`, `product-families`, `product-groups`, `product-group-nodes`, `product-categories`, `product-sets`, `product-packages`), `product-package-classes`, `age-restrictions`, `age-restriction-overrides`, `hazard-classes`, `dangerous-goods`, `commodity-codes`, `hs-codes`, `cn-codes`, `taric-codes`, `hts-codes`, `brands`, `batches`, `gs1-series`, `product-copy-templates`, `fire-permits`, `dangerous-good-limit-overrides`, and the VAT collections `vat-areas`, `vat-classes`, `vat-codes`, `vat-rules`, `vat-rate-defaults` and `vat-registrations` |
+| `pos:read` | terminals, profiles, functions, devices (`pos-terminals`, `pos-profiles`, `pos-functions`, `devices`), `pos-tiles`, `pos-tile-sets`, `pos-tile-set-placements`, `pos-function-tiles`, `pos-product-tiles`, `templates`, `printers` and the printer type collections (`esc-pos-usb-printers`, `esc-pos-serial-printers`, `serial-printers`, `system-printers`, `epson-epos-printers`, `epson-label-usb-printers`, `epson-label-serial-printers`, `star-webprnt-printers`, `star-bluetooth-printers`, `verifone-cloud-printers`, `verifone-psdk-printers`, `zebra-label-usb-printers`, `zebra-label-network-printers`), `barcode-scanners` and its five subtypes (`serial-`, `hid-`, `camera-`, `zebra-`, `dummy-barcode-scanners`), `usb-hid-pos-barcode-scanners`, `scales`, `serial-scales` and `dummy-scales`, `payment-terminals` and `serial-payment-terminals`, `currency-denominations`, the report configurations (`sales-report-configurations`, `sales-summary-report-configurations`, `free-report-configurations`, `comparison-report-configurations`), and the `~renderTemplate` operator. Each read twin declares the members its writable resource declares |
 | `customers:read` | customers, and `customer-groups`: the groups of the key's own organization |
+| `suppliers:read` | `suppliers` |
+| `org:read` | `stores`, `/v1/company` and `/v1/store`; see [Listing and resolving](#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list) |
+| `users:read` | `users`, `local-credentials`, `retail-credentials`, `entraid-credentials`, `oidc-generic-credentials`; see [Users → Scopes](users.md#scopes) |
+| `supply-chains:read` | `trade-relationships`, `buyer-sub-trade-relationships`, `contact-person-relationships`, `manufacturer-relationships`, `trade-restrictions`, `trade-restriction-reasons`, `payment-terms`, `delivery-terms`, `incoterm-delivery-terms`, `customer-groups`, `confirmation-attempts`, `certification-standards`, `certifications`, `site-audits`, `supplier-instructions`, `order-rules`, `replenishment-rules`, `order-proposals`, and `message-deliveries`, the [message log](operations.md#the-message-log), which is read-only under `supply-chains:write` too. `supply-chains:write` opens the same collections except `incoterm-delivery-terms`, which answers under `supply-chains:read` and the logistics scopes |
+| `prices:read` | `prices` and `price-change-reasons`. `prices.sales:read` and `prices.purchase:read` open `prices` alone |
+| `surcharges:read` | `surcharge-rules`, `surcharge-reasons` |
+| `trade-records:read` | `trade-records`, `trade-record-items`; see [Trade Records → Scopes](trade-records.md#scopes) |
+| `payment-means:read` | `payment-means`, `payment-cards`, `singleton-payment-means` |
+| `deliveries:read` | `deliveries`, `delivery-items`; see [Working with Purchasing → Scopes](working-with/purchasing.md#scopes) |
+| `returns:read` | `returns`, `return-items` |
+| `wallet:read` | `wallets`, `wallet-liability-records`, and `readonly-wallets`, which answers under `wallet:read` only |
+| `labels:read` | `labels` |
+| `media:read` | `images` |
 | `retail:read` | `receipts`, `pos-slips`, `payment-methods`, `payment-cards`, `payment-means`, `singleton-payment-means`, `return-reasons`, `mobile-devices`, `mobile-plans`, `x-reports`, `z-reports`, `cash-register-reports`, `cash-transfers`, `cash-float-slips`, `period-reports`, `pos-audit-events`, `pos-audit-reports`, and the methods of `sales-statistics`. `retail:write` writes cash transfers, period reports and a cash register report's notes, counts and actions, and makes POS audit reports: see [Cash](cash.md#scopes), [POS Audit](pos-audit.md#scopes) and [Sales Reports](sales-reports.md#scopes). The `description` of a POS audit event can name the customer and the cashier, and it is read under `retail:read`, so under `read:api` too |
 
 ##### What a request under a read twin answers

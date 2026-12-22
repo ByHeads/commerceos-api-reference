@@ -1632,7 +1632,7 @@ A bound you omit keeps its stored value; a bound sent as `null` is cleared. A **
 
 ### Notes, and who imposed and released a restriction
 
-A trade restriction has `notes` ("Free-form notes about this trade restriction"; `null` clears it) and two read-only members: `imposer`, "The agent of the user who created this trade restriction", and `releaser`, "The agent of the user who revoked this trade restriction". Both are a person, not a user. A restriction made by a key without a user has no `imposer`. All three are in a plain `GET`, and `actions` is there for a key that can write.
+A trade restriction has `notes` ("Free-form notes about this trade restriction"; `null` clears it) and two read-only members: `imposer`, "The agent of the user who created this trade restriction", and `releaser`, "The agent of the user who revoked this trade restriction". Both are the agent of the key's user, not the user: a person where a person holds the user, and the company or store where one of those does. A restriction made by a key without a user has no `imposer`. All three are in a plain `GET`, and `actions` is there for a key that can write.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions" \

@@ -251,7 +251,7 @@ A write under `returns:read` answers `200` and stores nothing.
 | List the pairs | GET | `/v1/fx-pairs` | `identifiers` only in a plain read |
 | Create a pair | POST | `/v1/fx-pairs` | `base`, `quote` |
 | List the rates | GET | `/v1/fx-rates` | |
-| The rates of a pair | GET | `/v1/fx-rates~where(pair/identifiers/{scheme}={id})` | |
+| The rates of a pair | GET | `/v1/fx-rates~where(pair/identifiers/{scheme}={id})~just(identifiers,rate,effectiveFrom)` | |
 | Create a rate | POST | `/v1/fx-rates` | `pair`, `entity`, `rate`, `effectiveFrom` |
 | Change a rate | PATCH | `/v1/fx-rates/{id}` | A new value on the same date |
 | Remove a rate | DELETE | `/v1/fx-rates/{id}` | The earlier rate of the pair applies again |

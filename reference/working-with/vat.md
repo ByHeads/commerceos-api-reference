@@ -256,14 +256,15 @@ VAT is summed per area, treatment and rate, then totalled; see [VAT in Receipts 
 
 ## VAT Classes
 
-### The Twelve Pack Classes
+### The Pack Classes
 
-The reference pack ships twelve classes, addressed by `com.heads.cid`. Names are in Swedish.
+The reference pack ships thirteen classes, addressed by `com.heads.cid`. Names are in Swedish.
 
 | Seed ID | Name | `supplyKind` |
 |---------|------|--------------|
 | `vat-class-standard` | Normalskattesats | Goods |
 | `vat-class-food` | Livsmedel och alkoholfria drycker | Goods |
+| `vat-class-restaurant-catering` | Restaurang- och cateringtjänster | Services |
 | `vat-class-books` | Böcker | Goods |
 | `vat-class-newspapers` | Tidningar och tidskrifter | Goods |
 | `vat-class-passenger-transport` | Persontransport | Services |
@@ -336,7 +337,7 @@ POST /v1/vat-areas
 [{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 ```
 
-This creates the area "Sverige" (`SE`, `Europe/Stockholm`, `["Goods","Services"]`) together with the twelve classes, the 14 Swedish rules and the 4 Swedish rate defaults (25, 12, 6, 0). The request is idempotent: a replay answers `200` with the area and changes nothing.
+This creates the area "Sverige" (`SE`, `Europe/Stockholm`, `["Goods","Services"]`) together with the thirteen classes, the 15 Swedish rules and the 4 Swedish rate defaults (25, 12, 6, 0). The request is idempotent: a replay answers `200` with the area and changes nothing.
 
 | Seed ID | Area | Rules | Rate defaults |
 |---------|------|-------|---------------|
@@ -788,7 +789,7 @@ On a Z report (`/v1/z-reports`), `vatSummation` is a map by rate and sums everyt
 
 ### Preconditions
 
-- The VAT area the selling store is in must exist, with rules for the classes you sell. Installing the pack area covers the twelve pack classes.
+- The VAT area the selling store is in must exist, with rules for the classes you sell. Installing the pack area covers the thirteen pack classes.
 - Every sellable product has a class, own or inherited.
 - Prices say which basis they are in (`includesTax`); VAT is applied at sale time from the class and area, not stored with the price.
 

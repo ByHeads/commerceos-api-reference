@@ -564,7 +564,7 @@ GET /v1/trade-orders/after/2025-02-01T10:02:00.124Z~take(500)
 GET /v1/trade-orders/after/-=2000~take(500)
 ```
 
-**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable. A receipt's `timestamp` is taken when its sale begins to commit, and the receipt can be read only after the commit: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=timestamp&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run.
+**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable. A receipt's `timestamp` is taken when its sale begins to commit, and the receipt can be read only after the commit: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. Sort the walk on `identifiers/key` and not on `timestamp`: elements written in one request share a timestamp, and a page that ends between two of them answers `X-Has-More: true` without an `X-Cursor-Next`, so the rest of the window cannot be reached. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run.
 
 The whole loop, request by request, is in [Pulling Changes Without Losing Any](../guide/pulling-changes.md).
 
@@ -577,7 +577,7 @@ The optional `(create)` or `(modify)` qualifier between the operator name and th
 | Mode | What it filters on |
 |---|---|
 | `(create)` | The time the underlying event happened (when the order was placed, the receipt was rung up, the stock movement was recorded). |
-| `(modify)` | The time the resource was last written to (any field change). |
+| `(modify)` | The time the resource last changed. Adding a line to a trade order moves the order into the window. Do not count on every write doing so: check, for the members your integration follows, that a write to them brings the resource back. |
 | _(omitted)_ | The collection's default — `(modify)` for resources that record a last-modified time, `(create)` otherwise. |
 
 The collections that support the pattern, and the modes each one accepts, are:

@@ -172,7 +172,7 @@ Configuration errors direct users to the unified settings page:
 
 | Scenario | Error Message |
 |----------|---------------|
-| No providers registered | "No email providers are registered. Ensure at least one email connector package (e.g., @commerceos/connector-msgraph, @commerceos/connector-smtp) is imported before sending emails." |
+| No providers registered | The message begins "No email providers are registered." The server has no email provider to configure: this is a matter of how the server is installed, not of the settings, so contact your CommerceOS administrator |
 | No provider active (providers registered) | "No email provider is active. Registered providers: SMTP, Microsoft Graph. Enable and configure at least one provider in Settings → Integrations → Email." |
 | SMTP active but misconfigured | "SMTP is active but not properly configured. Missing: url, username. Configure it in Settings → Integrations → Email, or disable this provider." |
 | MS Graph active but misconfigured | "Microsoft Graph is active but not properly configured. Missing: clientId, senderEmail. Configure it in Settings → Integrations → Email, or disable this provider." |

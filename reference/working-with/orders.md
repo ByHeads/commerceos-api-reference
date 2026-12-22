@@ -650,10 +650,10 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-ADDR/actions
 
 ### Click-and-Collect Order
 
-Click-and-collect orders use the `~click-and-collect` resource path suffix and the `reservedUntil` field to reserve stock for in-store customer pickup:
+A click-and-collect order is a trade order created with the `reservedUntil` field, which reserves stock for in-store customer pickup. It is posted to `/v1/trade-orders` as any order is; there is no path suffix for it, and `/v1/trade-orders~click-and-collect` answers `404`:
 
 ```bash
-POST /v1/trade-orders~click-and-collect
+POST /v1/trade-orders
 {
   "identifiers": {"com.example.orderId": "CC-001"},
   "supplier": {"@type": "company", "identifiers": {"com.example.companyId": "OUR-COMPANY"}},

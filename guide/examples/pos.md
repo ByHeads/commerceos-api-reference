@@ -75,7 +75,7 @@ A terminal also has an `actions` member with one action, `makeXReport`: `PATCH /
 
 | Request | Answer |
 |---|---|
-| `POST /v1/pos-terminals [{…, "posPrefix": "KAS"}]` | `201`; the receipt series exists from creation, so `/v1/serials/<key>` can set the next receipt number at once |
+| `POST /v1/pos-terminals` with `{…, "posPrefix": "KAS"}` | `201` for a single object as the body, `200` for a list (`[{…}]`); the receipt series exists from creation, so `/v1/serials/<key>` can set the next receipt number at once |
 | a malformed value (`"ka1"`) | `400 posPrefix is three upper-case letters (A-Z).` |
 | a prefix another terminal holds | `409 The posPrefix 'KAS' belongs to another POS terminal.` |
 | `PATCH` with another value | `409 posPrefix is set when the terminal is created and never changes: it is the register's id in receipts and audit files.` |

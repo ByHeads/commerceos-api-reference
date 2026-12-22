@@ -309,7 +309,7 @@ A cash register report is counted in denominations: see [Cash → Counting](../.
 
 ## VAT Classes
 
-A price carries no VAT rate. The rate comes from the product's **VAT class** (`vatClass`, own or inherited from its group) and the VAT rules of the area the sale is made in. The reference pack ships twelve classes; install the Swedish area and they come with it.
+A price carries no VAT rate. The rate comes from the product's **VAT class** (`vatClass`, own or inherited from its group) and the VAT rules of the area the sale is made in. The reference pack ships thirteen classes; install the Swedish area and they come with it.
 
 ```bash
 # Install the Swedish VAT area with its classes, rules and rate defaults (idempotent)

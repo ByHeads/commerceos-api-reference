@@ -184,9 +184,9 @@ POST /v1/certifications
 - **The certifications of one organization** are a filter on the collection:
 
 ```bash
-GET /v1/certifications~where(certifiedEntity/identifiers/com.example.companyId=ACME)
+GET /v1/certifications~where(certifiedEntity/identifiers/com.example.companyId=ACME)~just(identifiers,status,validTo)
 GET /v1/certifications~where(status=Active)~orderBy(validTo)
-GET /v1/certifications~where(certificationStandard/identifiers/com.example.standardId=iso-9001)
+GET /v1/certifications~where(certificationStandard/identifiers/com.example.standardId=iso-9001)~just(identifiers,status,validTo)
 ```
 
 - **`DELETE /v1/certifications/{id}`** answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` at the identifier then answers `200` `null`. The standard and the organization stay. A certification made again under the old identifier is a new object with a new key.
@@ -243,7 +243,7 @@ POST /v1/site-audits
 The audits of one organization are a filter on the collection:
 
 ```bash
-GET /v1/site-audits~where(audited/identifiers/com.example.companyId=ACME)~orderBy(timestamp:desc)
+GET /v1/site-audits~where(audited/identifiers/com.example.companyId=ACME)~orderBy(timestamp:desc)~just(identifiers,timestamp,outcome)
 GET /v1/site-audits~where(outcome=Fail)
 ```
 

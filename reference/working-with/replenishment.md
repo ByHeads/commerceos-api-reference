@@ -458,7 +458,7 @@ GET /v1/order-proposals~where(status=Proposed)
 GET /v1/order-proposals~where(needsAttention=true)
 GET /v1/order-proposals~where(warningSummary=Blocking)
 GET /v1/order-proposals~where(orderDay>=2026-12-05)
-GET /v1/order-proposals~where(site/identifiers/com.example.storeId=STORE-1)~orderBy(proposedQty:desc)
+GET /v1/order-proposals~where(site/identifiers/com.example.storeId=STORE-1)~orderBy(proposedQty:desc)~just(identifiers,status,proposedQty,decidedQty,orderDay)
 ```
 
 ### When a Proposal Has an Order Due

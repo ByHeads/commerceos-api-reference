@@ -177,7 +177,14 @@ GET /v1/{resource}~with(labels)
 DELETE /v1/{resource}/{entityId}/labels/com.myapp.labelId=my-label
 ```
 
-> **Known limitation:** `POST /v1/{resource}/{entityId}/labels` currently returns 200/201 but is a **no-op** — the label is not actually assigned. Including `labels` in creation payloads (e.g., `POST /v1/trade-orders`) also does not work.
+`POST /v1/{resource}/{entityId}/labels` assigns a label that exists, and leaves the labels already on the entity in place. A single label object answers `201`, an array `200`; both answer with the labels assigned, and the entity's `~with(labels)` then shows them with `appliedToCount` counted up. `labels` in a creation payload (`POST /v1/products`, `POST /v1/trade-orders`) assigns them as the entity is created.
+
+```bash
+# Assign a label to a product
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels" \
+  -H "Content-Type: application/json" \
+  -d '{"identifiers": {"com.myapp.labelId": "seasonal"}}'
+```
 
 ### Reading labels
 
@@ -248,7 +255,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 >
 > `replace` **cannot** be combined with `add` or `remove`; a body mixing them is rejected with `400` and the labels are left unchanged. Send `replace` on its own.
 >
-> This is the `PATCH` envelope form. The known no-op noted under [Assigning Labels to Entities](#assigning-labels-to-entities) applies to `POST /v1/{resource}/{id}/labels` and to `labels` in creation payloads — verify with `~with(labels)` if you are unsure which path your client takes.
+> This is the `PATCH` envelope form. A `POST` to `/v1/{resource}/{id}/labels` only adds ([Assigning Labels to Entities](#assigning-labels-to-entities)).
 
 ### Clearing all labels
 
@@ -431,8 +438,6 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/trade-orders~with(labels)~take(100)"
 # → Client-side: filter for orders where labels contain "sync-failed"
 ```
-
-> **Note:** Sub-resource POST for label assignment is currently a no-op. The sync status tracking pattern will work fully once label assignment is fixed.
 
 ### Data segmentation for exports
 

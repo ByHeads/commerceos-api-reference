@@ -2267,13 +2267,23 @@ Related: [Stock Entries → What `physicalQuantity` is measured against](stock-e
 
 ## 95. A Settled Stock Count Line Reads `counted: true`
 
-When a stock count is approved, every line nobody counted is settled to zero, and such a line reads `counted: true` with `countedQuantity "0"` — the same as a line someone looked at and found empty. Two read-only members tell them apart: `settled` (the zero was posted by approval settlement rather than counted by someone) and `excluded` (the line was excluded from the count, so approval left its stock untouched). A settled line with `expectedQuantity` 0 was never looked at and changed nothing; a settled line with a non-zero `expectedQuantity` is a write-off whose stock was adjusted to zero. Filter before trusting a zero:
+A line nobody counted can be settled to zero, and such a line reads `counted: true` with `countedQuantity "0"` — the same as a line someone looked at and found empty. What settles a line depends on whether it expects stock:
+
+| Action | An uncounted line that expects nothing | An uncounted line that expects stock |
+|---|---|---|
+| `approve` alone | is settled to zero | refuses the approval |
+| `zeroUncountedItems` | is settled to zero | is settled to zero: a write-off |
+| `excludeUncountedItems` | is settled to zero, not excluded | is excluded, and its stock stays |
+
+Approval alone never writes stock off. On a count with one uncounted line that expects stock, `approve` answers `409` `Stock count has 1 uncounted item(s); zero or exclude them before approving.`, and the count stays `Completed` until one of the two settle actions has run.
+
+Two read-only members tell the zeros apart: `settled` (the zero was posted by settlement rather than counted by someone) and `excluded` (the line was excluded from the count, so approval left its stock untouched). A settled line with `expectedQuantity` 0 was never looked at and changed nothing; a settled line with a non-zero `expectedQuantity` is a write-off whose stock was adjusted to zero. Filter before trusting a zero:
 
 ```bash
 GET /v1/stock-counts/{key}/items~where(counted=true,!excluded)~either(!settled,expectedQuantity!=0)
 ```
 
-Related: [Stock and Inventory Guide → Approving a Stock Count](../guide/examples/stock-inventory-guide.md#44-approving-a-stock-count).
+Related: [A Stock Count from Queue to Approval → Settle the Lines Nobody Counted](../guide/examples/stock-counts.md#step-9-settle-the-lines-nobody-counted), [Stock and Inventory Guide → Approving a Stock Count](../guide/examples/stock-inventory-guide.md#44-approving-a-stock-count).
 
 ---
 
@@ -2335,6 +2345,443 @@ GET /v1/context/ab1-                        → 200   # the whole element; take 
 ```
 
 Related: [Working with the Configuration Store](working-with/configuration-store.md), [Payment EPI reference § 8](../guide/examples/payment-epi/reference.md#8-calls-from-your-integration-to-commerceos).
+
+---
+
+## 103. An Existing Object Named in a List That Takes No New Elements Is Refused
+
+An order's `sellers`, `buyers`, `shipments` and `payments`, a delivery's `items` and other lists of this kind hold objects that live in a collection of their own. An element the list holds can be written through it; an object that exists elsewhere cannot be put there by naming it. The request answers `400` `failed indexing`, and nothing of it is written, the members beside the refused element included.
+
+The request that meets this is an order sent again: an integration that writes `sellers` from its own store id on every send gets the `400` for the whole order on the day the store differs.
+
+```bash
+PUT /v1/trade-orders/com.example.orderId=ORDER-1
+{ …the order as it was created…, "sellers": [{"identifiers": {"com.example.storeId": "STORE-OTHER"}}] }
+→ 400  The used identifiers name an existing 'agent' that is not in 'trade order agents', and it cannot be added there.
+```
+
+`usedIndex` in the answer holds the identifiers as sent and the `key` of the object named. Leave `sellers` and `buyers` out of an order that is sent again, or send them as the order holds them.
+
+Related: [Resource Patterns → An Existing Object Named in a List That Takes No New Elements](resource-patterns.md#an-existing-object-named-in-a-list-that-takes-no-new-elements), [gotcha 49](#49-identifiers-that-name-two-different-objects-are-refused).
+
+---
+
+## 104. A `DELETE` at a Boolean Action or a Finder Answers `Deleted 1 items` and Runs Nothing
+
+A finder and a boolean action are called by a write with a body. A `DELETE` at their address calls nothing and removes nothing, and the answer says otherwise:
+
+```bash
+DELETE /v1/agents/find
+→ 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+
+DELETE /v1/trade-orders/com.example.orderId=PO-1/actions/tryCancel
+→ 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+
+GET /v1/trade-orders/com.example.orderId=PO-1~just(status)
+→ 200  {"@type": "trade order", "status": ["New"]}        # not cancelled
+```
+
+A client that maps "cancel" to `DELETE` reads a success and has cancelled nothing. Run an action with `PUT`, `PATCH` or `POST` and a body of `true` or the action's parameters, and send no `DELETE` to the address of an action.
+
+Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-and-actions.md#what-does-not-run-a-boolean-action), [API Overview → What a `DELETE` Reports](overview.md#what-a-delete-reports).
+
+---
+
+## 105. What a `DELETE` Does Differs by Resource, and `deletedCount` Does Not Say Which
+
+`DELETE` answers `200` for nearly every address. `{"deletedCount": 0, "info": "Nothing happened"}` and an answer without a body both mean that nothing was removed. `{"deletedCount": 1, "info": "Deleted 1 items"}` means that the resource did something, and what it did is the resource's own:
+
+| `DELETE` of | Answer | Afterwards |
+|---|---|---|
+| a calendar, a calendar rule, a replenishment rule, an order rule, a delivery that is `New` | `deletedCount` 1 | Removed |
+| a price | `deletedCount` 1 | Ended, or removed when it had not started or is bound to a period. The answer is the same for a price that had ended already |
+| a supplier instruction | `deletedCount` 1 | Kept, with `"active": false` |
+| a denomination | `deletedCount` 1 | Kept and listed. `actions.remove` removes it |
+| a user | `deletedCount` 1 | Deactivated |
+| a count queue entry that is on a count | `deletedCount` 1 | Kept, reads `["Counted"]`, and its line stays on the count |
+| a product, a person, a supply route, a time zone, a relation in `imageRelations` | `deletedCount` 0 | Unchanged |
+| any record under a read scope alone, or one that is not there | `deletedCount` 0, or no body | Unchanged |
+| an order proposal, a fire permit | `400` | Unchanged |
+| a trade relationship whose supplier is not a manufacturer | `409` | Unchanged |
+
+After a `DELETE` that matters, read the record: `200` `null` says it is gone.
+
+Related: [API Overview → What a `DELETE` Reports](overview.md#what-a-delete-reports), [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-supply-routes.md#pitfalls), [Working with Purchasing → Supplier Instructions](working-with/purchasing.md#supplier-instructions), [Replenishment → What Is Not Written](working-with/replenishment.md#what-is-not-written), [A Stock Count from Queue to Approval → The queue entry](../guide/examples/stock-counts.md#4b-the-queue-entry).
+
+---
+
+## 106. The Status of a Call at an Action's Address Is Not the Outcome
+
+An action that ran and an action that decided to do nothing both answer `200`. The body does not tell either: at the action's own address it is `null` (some actions answer `204` without a body there), and in the actions object it is the empty actions object.
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-2/actions
+{"createPayment": {"method": {…}, "transactionId": "T-1", "timestamp": "<time>", "amount": "9999", "currency": {…}}}
+→ 200  {"@type": "trade order actions"}
+```
+
+The same holds where the answer has a body of its own. `placeOrders` on order proposals answers `200` with `"orders": [], "ordered": 0` when nothing was ordered, and an action that sends an e-mail answers `200` or `204` when the message is queued ([gotcha 124](#124-a-200-from-an-action-that-sends-an-e-mail-means-queued-and-admin-does-not-read-the-message-log)). Read the element after the call (an order's `status`, a proposal's `status`, the counters of the answer), or run the action in the body of the element, `PATCH <element> {"actions": {…}}`, which answers the element.
+
+Related: [Methods and Actions → What an Action Answers](methods-and-actions.md#what-an-action-answers), [Replenishment → Placing the Orders](working-with/replenishment.md#placing-the-orders), [gotcha 86](#86-false-on-a-pos-action-is-a-silent-200).
+
+---
+
+## 107. A Create-Only Write That Is Skipped Answers `200`, as One That Wrote
+
+An element sent with `"@if": "!$this"` is written when the object is not there and skipped when it is. Both answer `200`, and the skipped one answers the object as it stands. The status does not tell "created" from "was there". Compare the answer with what was sent: a skipped write answers the values the object had before the request.
+
+Related: [Writes That Are Safe to Send Twice → Step 3](../guide/idempotent-writes.md#step-3--create-only-if-this).
+
+---
+
+## 108. A `POST` That Answers `201` `null` or `200` `[null]` Made Nothing
+
+Some collections are filled by the platform and take no new element: `/v1/cash-register-reports`, `/v1/x-reports`, `/v1/cash-float-slips`, `/v1/pos-audit-events`, `/v1/wallet-liability-records`, `/v1/dangerous-good-limit-overrides`. A `POST` there makes nothing, and it is refused only for some bodies that name an identifier:
+
+```bash
+POST /v1/cash-register-reports    {}                                             → 201  null
+POST /v1/cash-register-reports    [{}]                                           → 200  [null]
+POST /v1/wallet-liability-records [{}]                                           → 200  [null]
+POST /v1/pos-audit-events         [{"identifiers": {"com.example.eventId": "E1"}}]   → 200  [null]
+POST /v1/x-reports                [{"identifiers": {"com.example.reportId": "X1"}}]  → 400  Found no matching 'x report' using this index. Check identifiers.
+```
+
+A `null` where the answer should hold an object means that nothing was made, whatever the status. Two more requests answer that way: a `POST /v1/manual-costs` without identifiers (`201` `null`, and no cost is listed), and an element whose identifier value is the text `"null"`, which names nothing: `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "…"}]` answers `200` `[null]` and creates no label. Check each element of a list answer for `null` before counting it as written.
+
+Related: [Cash](cash.md), [The Audit File of a Till](../guide/examples/pos-audit-reports.md), [Writes That Are Safe to Send Twice → What can go wrong](../guide/idempotent-writes.md#what-can-go-wrong).
+
+---
+
+## 109. A Reference by an Identifier That Names Nothing Creates a Bare Object
+
+A reference by an external identifier is also a create: when no object carries the identifier, one is made with the identifier and nothing else, and the request answers as if the reference had been found. A typo in a code makes a record.
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"paymentTerm": {"identifiers": {"com.example.termId": "NET-3O"}}}          # NET-3O, not NET-30
+→ 200
+
+GET /v1/payment-terms/com.example.termId=NET-3O
+→ 200  {"@type": "payment term", "identifiers": {"key": "…", "com.example.termId": "NET-3O"}, "status": "Active"}
+```
+
+| Reference | What a mistyped identifier makes |
+|---|---|
+| `product` of an order line | a product named `Unnamed product` |
+| `paymentTerm` of an order | a payment term with no name, `Active` |
+| `changeReason` of a price | a price change reason with no name, `active` `false` |
+| a product group in a reason's `applicableProductGroups` | a product group |
+| `PUT /v1/products/{id}/categories/<identifier>` with `{"name": "Two"}` | a category named `Unnamed product category`: the body is the assignment's, not the category's |
+| `owner` of an assortment | an agent with no name ([gotcha 68](#68-a-misspelt-owner-identifier-creates-a-nameless-agent)) |
+
+Read back what the request names, or name the object by `key`: a `key` that names nothing is refused with `400` `Found no matching '<type>' using this index. Check identifiers.` and nothing of the request is written. Load reference data (terms, reasons, groups) before the records that name it.
+
+Related: [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md), [Orders → Adding, Replacing and Removing Lines](working-with/orders.md#adding-replacing-and-removing-lines), [Pricing examples](../guide/examples/pricing.md).
+
+---
+
+## 110. A Missing Scope Can Answer `400` About an Identifier, Not `403`
+
+A key that cannot see an object cannot find it, and the refusal then reads as a wrong identifier. Check the key's scopes before the identifiers when one of these arrives for an object that exists:
+
+| Request | Key | Answer |
+|---|---|---|
+| `POST` of a new record to a collection | the read scope and not the write scope (`supply-chains:read`, `stock:read`, `retail:read`) | `400` `Found no matching '<type>' using this index. Check identifiers.` |
+| `POST /v1/deliveries` from an order, and `addItemsFromOrder` | `deliveries:write` and no order scope | `400` `Invalid trade order match. Must match exactly one existing trade order.` |
+| a cash transfer that names a till or a store | `retail:write` and no scope that reads the till | `400` `Invalid sourcePosTerminal — must match exactly one existing POS terminal.` |
+| a line added to a POS cart | the cart scopes and not `products:read` | `400` `Invalid product match. Must match exactly one existing product.` ([gotcha 80](#80-adding-a-cart-line-needs-productsread-beside-poscartswrite)) |
+
+Under the same read scope a `PATCH` of a record that exists is not refused at all: it answers `200` and stores nothing ([gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200)).
+
+Related: [Supplier Compliance → Scopes](working-with/supplier-compliance.md#scopes), [Working with Purchasing → The Scope Set for a Receiving Integration](working-with/purchasing.md#the-scope-set-for-a-receiving-integration), [Cash → Pitfalls](cash.md#pitfalls).
+
+---
+
+## 111. A Reference Outside the Key's Scopes Is Dropped With a `200`, and a List Is Stored Empty
+
+A member that points into another area takes that area's scope beside the scope of the record. Without it the write is not refused. It answers `200` with the record, the reference is not stored, and a read under the same key shows `null` or `[]` either way, so the key that wrote cannot see what it lost.
+
+| Written | Under | Needs beside it | What is stored |
+|---|---|---|---|
+| a supply route's calendars, `sender`, `receiver`, `carrier` | `logistics:write` | `calendars:write` and a scope that reaches the agents | nothing |
+| an agent's `timeZone` | a scope that reaches the agent | `geo:write` | nothing |
+| an order's payment term, delivery term, contact persons, carrier | `orders.sales:write` | `supply-chains:read` | nothing |
+| a trade relationship's `defaultCurrency` | `supply-chains:write` | `geo:read` | nothing |
+| a return's `carrier` | `returns:write` | `suppliers:read` | nothing |
+| a product group's `receiptReturnDefaultReason` | `products:write` | `retail:read` | nothing |
+| a payment method on a POS profile | `pos:write` | `retail:read` | nothing |
+| `applicableProductGroups` of a discount reason or a return reason | the discount scopes, `retail:write` | `products:read` | **the reason with no groups**: it then applies to every product |
+| `salesPrices` of a period, season or campaign | `periods:write` | `prices:write` | no price |
+
+The list case is the costly one: a reason that was limited to two product groups is written by a narrower key and comes back limited to none. After the first write of each such member under a new key, read it back with a key that reaches both sides.
+
+Related: [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin) (the table of members that point into another area), [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-supply-routes.md#pitfalls), [Run a Campaign → Before You Start](../guide/examples/campaigns.md#before-you-start), [gotcha 101](#101-without-mediawrite-an-image-or-file-write-under-a-product-is-a-silent-200).
+
+---
+
+## 112. An Order's Own Body Adds No Line, and a Line's `quantity` and `product` Are Not Written
+
+Three writes to an order answer `200` and change nothing.
+
+```bash
+# A new line in the order's own body
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"items": [{"identifiers": {"com.example.itemId": "PO-1-2"}, "product": {…}, "quantity": "5", "unitAmountExclVat": "120"}]}
+→ 200
+
+GET /v1/trade-orders/com.example.orderId=PO-1/items~just(identifiers,quantity)
+→ 200  [{"@type": "trade order item", "identifiers": {…, "com.example.itemId": "PO-1-1"}, "quantity": "10"}]      # one line, as before
+
+# Another quantity and another product on a line the order has
+PATCH /v1/trade-order-items/com.example.itemId=PO-1-1
+{"quantity": "99", "product": {"identifiers": {"com.example.sku": "GADGET"}}}
+→ 200
+
+GET /v1/trade-order-items/com.example.itemId=PO-1-1~just(quantity,product)
+→ 200  {"@type": "trade order item", "quantity": "10", "product": {…, "name": "Widget"}}
+```
+
+The third is a price written on a line that is `Committed`: `200`, and the line is unchanged. Add a line with `POST /v1/trade-orders/{id}/items`. To change a quantity or a product, remove the line while it is `New` and add another. An order that is sent again whole with one more line gains nothing either: an integration that replays its order document must post the new lines to `/items`.
+
+Related: [Orders → Adding, Replacing and Removing Lines](working-with/orders.md#adding-replacing-and-removing-lines), [Order examples](../guide/examples/orders.md).
+
+---
+
+## 113. A Long Write Can Answer `500` `Unexpected error: -2` With Nothing Written
+
+A single write that runs for a long time, an order of very many lines for one, can answer `500` with `"details": "Unexpected error: -2"` when other writes are committed while it runs. Nothing of the request is written. It is not a fault in the body: send the same request again. Send very large orders in parts, the order first and its lines in batches to `/items`, and give every element an identifier of your own so that a part sent twice writes once.
+
+Related: [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md), [Orders → Adding, Replacing and Removing Lines](working-with/orders.md#adding-replacing-and-removing-lines).
+
+---
+
+## 114. A `PATCH` of a Trade Relationship Does Not Move It in `/after/`
+
+`/v1/trade-relationships/after/<time>` lists a relationship when it is made. A later `PATCH` of its members answers `200`, is stored, and does not bring the relationship back into the list:
+
+```bash
+PATCH /v1/trade-relationships/{key}
+{"customerId": "CUST-77", "supplierStatus": "Inactive"}
+→ 200
+
+GET /v1/trade-relationships/{key}~just(customerId,supplierStatus)
+→ 200  {"@type": "trade relationship", "customerId": "CUST-77", "supplierStatus": "Inactive"}
+
+GET /v1/trade-relationships/after/<a time before the PATCH>~just(identifiers)
+→ 200  []
+```
+
+A sync that pulls relationships by time never learns that a supplier was set `Inactive` or that a `customerId` changed. Pull the relationships you keep whole on a schedule, paged on `identifiers/key`, and compare them with your copy.
+
+Related: [Working with Customers → Trade Relationships](working-with/customers.md#trade-relationships), [Pulling Changes Without Losing Any](../guide/pulling-changes.md).
+
+---
+
+## 115. A Payment With an `amount` on an Unpriced Line Is Not in the Order's `payments`
+
+`createPayment` with an explicit `amount` on an order whose lines are not priced is not capped by anything, and the payment it records does not show on the order:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-2/actions          # one line, no unit amount: totalAmount "0"
+{"createPayment": {"method": {…}, "transactionId": "T-1", "timestamp": "<time>", "amount": "9999", "currency": {…}}}
+→ 200  {"@type": "trade order actions"}
+
+GET /v1/trade-orders/com.example.orderId=PO-2~just(totalAmount,balanceAmount,payments)
+→ 200  {"@type": "trade order", "totalAmount": "0", "balanceAmount": "0", "payments": []}
+```
+
+A payment order of `limitAmount` `"9999"`, status `["Debited"]`, exists in `/v1/payment-orders`, and nothing on the order leads to it. Without `amount` the same call is refused with `400` `Nothing to pay: the listed items are not priced yet.` Price the lines first (`unitAmountExclVat`), then record the payment.
+
+Related: [Orders → Create Payment](working-with/orders.md#create-payment), [gotcha 93](#93-createpayment-without-amount-pays-what-is-owed-not-the-lines-amount).
+
+---
+
+## 116. A Tile Set Placement in a Slot Its Surface Lacks Blocks Every Write of the Profile
+
+A slot is checked against its surface when a profile is written with its placements and when a placement is written at `/v1/pos-tile-set-placements`. It is not checked on a `PUT` to the profile's `tileSetPlacements`. The bad placement is stored, and from then on the profile refuses every write, whatever the write names:
+
+```bash
+PUT /v1/pos-profiles/posProfileId=till/tileSetPlacements
+[{"identifiers": {"com.example.placementId": "D1"}, "surface": "Manned desktop", "slot": "home", "tileSet": {"identifiers": {"tileId": "products"}}, "order": 0}]
+→ 200  [{"@type": "POS tile set placement", "surface": "Manned desktop", "slot": "home", …}]
+
+PATCH /v1/pos-profiles/posProfileId=till
+{"name": "Till 2"}
+→ 400  Slot 'home' is not a slot of surface 'Manned desktop'; expected one of: section.
+```
+
+Repair the placement where it lives, and the profile takes writes again:
+
+```bash
+PATCH /v1/pos-tile-set-placements/com.example.placementId=D1
+{"slot": "section"}
+→ 200
+```
+
+Write placements in the profile's own `PATCH` or at `/v1/pos-tile-set-placements`, where a slot the surface lacks is refused and nothing is stored. The slots are `section` on `Manned desktop`, `home` and `cart` on `Manned mobile`, `tab` on `Self-checkout`.
+
+Related: [POS examples → Lay out the till's screens: tile set placements](../guide/examples/pos.md#lay-out-the-tills-screens-tile-set-placements).
+
+---
+
+## 117. `DELETE` and `PUT null` on a `/v1/config` Document Change Nothing, and the First Write Is a `PUT`
+
+A settings document under `/v1/config` is not removed and not emptied by a request on the document. Both attempts answer `200`:
+
+```bash
+GET    /v1/config/retail             → 200  {"@type": "retail config", "username": "cos-integration"}
+DELETE /v1/config/retail             → 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+PUT    /v1/config/retail   null      → 200  {"@type": "retail config", "username": "cos-integration"}
+PUT    /v1/config/retail   {}        → 200  {"@type": "retail config", "username": "cos-integration"}
+PATCH  /v1/config/retail   {"username": null}   → 200  {"@type": "retail config"}
+```
+
+A `PUT` keeps what it leaves out, as a `PATCH` does. A member is cleared by sending it as `null`, one member at a time.
+
+The other end of a document's life has its own trap: a document nobody has written reads `200` `null`, defaults included, and a `PATCH` of it answers `404` `The requested resource was not found.` The first write is a `PUT`, of the document (`{}` is enough) or of one member at its path. A deployment script that patches settings works on the tenant it was written against and fails on a new one.
+
+Related: [Configuration examples → Config API (System Settings)](../guide/examples/configuration.md#config-api-system-settings), [Configuration as Files → A tenant setting](../guide/configuration-as-files.md#7-a-tenant-setting).
+
+---
+
+## 118. A Partial Body Keeps the Rest in a Config Panel and Drops It in a Key-Value Document
+
+The same request shape means two things under `/v1/context`. In a config panel's values, and in an EPI configuration's, a body is merged: a member it leaves out is kept, `{}` changes nothing, and `null` removes a member. Under a key of a key-value store nothing merges: `PUT` and `PATCH` both replace the document at the path.
+
+```bash
+PUT   /v1/context/kv/com.example.state/settings   {"batch": 100, "cursor": "A"}   → 200  {"batch": 100, "cursor": "A"}
+PATCH /v1/context/kv/com.example.state/settings   {"cursor": "B"}                 → 200  {"cursor": "B"}
+GET   /v1/context/kv/com.example.state/settings                                   → 200  {"cursor": "B"}        # batch is gone
+```
+
+To change one member of a key-value document, write that member at its own path, `PUT …/settings/cursor` with `"B"`. A document is stored as sent: `@if`, `@value` and `@resolveValue` inside it are data, not directives.
+
+Related: [Working with the Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values), [Working with the Configuration Store → Key-Value Stores](working-with/configuration-store.md#key-value-stores), [Configuration examples → Key-Value Stores](../guide/examples/configuration.md#key-value-stores).
+
+---
+
+## 119. In an EPI Configuration a Key Is a Secret by Its Name, and `@if` and `@value` Are Stored as Keys
+
+An EPI configuration stores a key its integration does not declare, where a config panel refuses one. Two things follow.
+
+**The key is typed from its name and its value.** A name that holds `secret`, `password`, `token`, `apiKey`, `privateKey` or `certificate`, in any letter case, makes the key a secret: it reads `********` on the administrator's routes and under `admin:read`, and in clear for the integration that owns the configuration and under `admin`. A paging cursor kept under a name such as `nextPageToken` is therefore masked for the administrator who looks for it. Name a value that is not a secret without those words, or declare it.
+
+**A body of values is not read for directives.** `@if`, `@value` and `@resolveValue` in a body of values are stored as keys beside the others, and the write answers `200`. A panel answers `400` for the same body. To write one value under a condition, write it at its own path, where the three keys are a write envelope.
+
+Related: [Working with the Configuration Store → Secrets](working-with/configuration-store.md#secrets), [Working with the Configuration Store → Writing an EPI configuration's values](working-with/configuration-store.md#writing-an-epi-configurations-values).
+
+---
+
+## 120. `""` Written to a Secret Stores an Empty Text, and Only `null` Removes It
+
+An empty text is a value. `""` written to a secret member of a config panel answers `200` `"********"`, the integration then reads `""`, and the secret counts as set: an assertion `"is not": null` holds for it. A deployment pipeline whose secret variable is empty therefore replaces a working credential with an empty one and reports success. Stop the pipeline before the request when the variable is empty, and send `null` when the secret is to be removed.
+
+Related: [Configuration as Files → A secret written once, and the mask after](../guide/configuration-as-files.md#4-a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
+
+---
+
+## 121. A Plain List in a Body Replaces Some Lists, Adds to Others, and Is Ignored by a Few
+
+There is no one rule for a list sent as a plain JSON array in the body of its element. Know which kind a list is before a client sends "the one new entry":
+
+| A plain list replaces the whole list: what is left out is gone | A plain list adds and updates: what is left out stays | A plain list changes nothing |
+|---|---|---|
+| `applicableProductGroups` of a discount reason and of a return reason | `tileSetPlacements` in a POS profile's `PATCH` | `items` in the body of an order ([gotcha 112](#112-an-orders-own-body-adds-no-line-and-a-lines-quantity-and-product-are-not-written)) |
+| `prefixes` of a barcode scanner | `salesChannelRelations` in a product node's body | `contactPersons` and `subRelationships` of a trade relationship: read-only, and `[]` removes nothing |
+| `optionGroups` of a product node, `propertyBindings` of a product group | `imageRelations` (updates the relations it names; `[]` changes nothing) | |
+| `emailAddresses`, `phoneNumbers`, `postalAddresses` of an agent | `assortmentOwners` in a product's `PATCH` or `PUT` | |
+| `timeOfDay` of a discount rule | | |
+
+Where the list is a writable array member, say what is meant instead of relying on the plain form: `{"add": […]}`, `{"remove": […]}` or `{"replace": […]}`.
+
+Related: [Resource Patterns → Array Write Operations](resource-patterns.md#array-write-operations), [gotcha 22](#22-clearing-array-properties), [gotcha 23](#23-replace-cant-be-mixed-with-add-or-remove), [gotcha 70](#70-nothing-on-assortmentcontexts-removes-and-put-assortmentowners-drops-suppliers-too).
+
+---
+
+## 122. A Pull That Starts Where the Last One Ended Loses Records
+
+A pull of `/after/<time>` that takes the time of the last record read, or the start of the last pull, as its next start answers `200` every time and misses records for good: a record committed while the earlier pull ran can carry a time before that start. Note the start time before the pull, begin the next pull 60 seconds before the last start, and write what is read by `identifiers/key`, so that a record read twice is stored once.
+
+Two more ways the same pull goes quiet without an error. A walk sorted on a value two records share, `timestamp` for one, stops with `X-Has-More: true` and no `X-Cursor-Next` ([gotcha 26](#26-cursor-pagination-stops-early-on-a-non-unique-sort-field)). And a sync webhook whose client lacks the scope `me` resolves its `lastStart` placeholder to `null`: the runs succeed, `error` reads `null`, and nothing is sent.
+
+Related: [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-5--the-next-pull-starts-60-seconds-before-the-last-start), [Pulling Changes Without Losing Any → What can go wrong](../guide/pulling-changes.md#what-can-go-wrong), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
+
+---
+
+## 123. `~with(alias:…)~just(alias)` Answers the Alias as `null`
+
+A `~just` after a `~with` that adds an alias reads a member of that name from the object, finds none, and answers `null` with a `200`:
+
+```bash
+GET /v1/products/com.example.sku=WIDGET~with(label:name)~just(label)
+→ 200  {"@type": "product", "label": null}
+
+GET /v1/products/com.example.sku=WIDGET~just(identifiers)~with(label:name)
+→ 200  {"@type": "product", "identifiers": {…}, "label": "Widget"}
+```
+
+Write the `~just` first and the `~with` after it. The same holds for a rendered text: `~just(identifiers)~with(receipt_string:~renderTemplate(templateId=…))`.
+
+Related: [Operators Catalog](operators-catalog.md), [gotcha 39](#39-a-null-in-a-response-does-not-prove-the-field-exists).
+
+---
+
+## 124. A `200` From an Action That Sends an E-mail Means Queued, and `admin` Does Not Read the Message Log
+
+`sendInvitationEmail`, `sendResetEmail` and `sendDocumentEmail` on an order, a delivery or a return answer when the message is queued: `200` in the actions object, `204` for `sendDocumentEmail` at its own address. Whether it was sent is the `status` of its delivery in `/v1/message-deliveries`: `Pending`, then `Delivered` or `Failed`, by way of `Retrying`.
+
+That collection is under the supply chain scopes, not under `admin` and not under the order scopes. A key that sends with `admin` or with `orders.sales:write` alone gets `404` at `/v1/message-deliveries` and cannot read what it queued; it needs `supply-chains:read` beside its own scope. `Retrying` is not always "will be tried again": ask for `queued` (`~with(queued)`), and treat `Pending` or `Retrying` with `"queued": false` as a failure.
+
+Related: [Operations → The Message Log](operations.md#the-message-log), [Provisioning Users and Access](../guide/provisioning-users.md), [Orders → E-mailing an Order](working-with/orders.md#e-mailing-an-order).
+
+---
+
+## 125. Some Writes Need a User With a Permission, and an API Key Without a User Gets `409`
+
+A scope opens the route. A few writes also ask who the caller is, and a key that is bound to no user is refused whatever its scopes, `write:api` included:
+
+| Write | Refusal |
+|---|---|
+| `approve` and `revise` of a cash register report | `409`; the permission comes from a role assignment of the key's user |
+| `retryNow`, `unschedule` and `DELETE` of a system task | `409`; the user needs the Heads permission |
+| `version` of `/v1/config/desktop-client` | `409` `Only a user with the Heads permission can change the desktop client version.` |
+| `macosPath` or `windowsPath` of a local app function | `409` `Only a user with the Heads permission can change the path of a local app function.` |
+
+The status is `409`, not `403`, so it reads as a conflict with the record's state. Give the key a user and the user a role that carries the permission, or leave these writes to the back office.
+
+Related: [Cash → Report, Approve, Revise](cash.md#report-approve-revise), [Operations → Changing a task](operations.md#changing-a-task), [User Roles → Role assignments](user-roles.md#role-assignments).
+
+---
+
+## 126. An Open End Reads `+275760-09-13T00:00:00.000Z`, Not `null`
+
+A period without an end does not read `null` on every type. `intervalEnd` of a trade relationship, `until` of a trade restriction and `to` in a person's GDPR export read the far end of the calendar:
+
+```bash
+GET /v1/trade-relationships/{key}~just(intervalStart,intervalEnd)
+→ 200  {"@type": "trade relationship", "intervalStart": "<time>", "intervalEnd": "+275760-09-13T00:00:00.000Z"}
+```
+
+The value is a valid extended ISO 8601 date-time with a six-digit year, and many date parsers and most database date columns refuse it. Compare the text with `+275760-09-13T00:00:00.000Z` before parsing, and store an open end as your own "none".
+
+Related: [Working with Customers → Trade Relationships](working-with/customers.md#trade-relationships), [Answering a GDPR Access Request](../guide/gdpr-access-request.md).
+
+---
+
+## 127. A Time Is in One of Four Clocks, and No Member Says Which
+
+A time without an offset is not always UTC, and a UTC instant is not always what was written.
+
+| Member | Its clock |
+|---|---|
+| `intervals` of a calendar | civil time without a zone, from today at 00:00. The calendar does not know where its owner is; the route that uses it does |
+| `cycles` and the windows of a supply route | UTC instants, from the moment of the read |
+| `orderDay` of an order proposal | a date at the store |
+| `timeOfDay` of a discount rule | wall-clock time in the server's time zone: not the store's zone and not UTC |
+
+A happy hour written as `16:00` to `18:00` for a store in another zone than the server runs at the server's 16:00. A window over midnight is written as two, and two windows may not share a moment: end the first at `11:59:59` when the next starts at `12:00`.
+
+Related: [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-supply-routes.md#pitfalls), [Discount rules → Example 20](../guide/examples/discount-rules.md#example-20-a-rule-for-certain-hours-and-weekdays-happy-hour).
 
 ---
 

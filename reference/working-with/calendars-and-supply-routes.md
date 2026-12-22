@@ -287,7 +287,7 @@ When the rules cannot be evaluated, `intervals` is `[]` and `intervalsUnavailabl
 
 ### The Owner
 
-A calendar made by a key bound to a company is owned by the company, and one made by a key bound to a store by the store. Filter by owner with `~where(owner/identifiers/com.example.storeId=STORE-1)`; the calendars without one are `~where(owner=null)`.
+A calendar made by a key bound to a company is owned by the company, and one made by a key bound to a store by the store. Filter by owner with `~where(owner/identifiers/com.example.storeId=STORE-1)~just(identifiers,name)`; the calendars without one are `~where(owner=null)`.
 
 Under `calendars:write` alone a caller names as owner only an agent of its own organization: a key at the company names a store under it. A key at a store that names its company or another store gets `400` `Found no matching 'agent' using this index. Check identifiers.` The scope opens no agent collection.
 

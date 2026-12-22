@@ -47,7 +47,7 @@ GET /v1/sync-webhooks/com.myapp.hookId=product-sync
 | Field | Type | Description |
 |-------|------|-------------|
 | `in` | request | The API request to fetch source data |
-| `out` | request \| webhook output | The external delivery target. Either an HTTP request (legacy flat shape with `method`/`url`/`auth`/`headers`, or the explicit `{ "http": { ... } }` form) or a direct SQL Server write via `{ "tds": { ... } }`. Use one or the other — specifying both `http` and `tds` is rejected on write. **TDS targets do not support [resume-from-failure](#resume-after-failure)**: the entire batch is re-sent on retry, so make sure the target schema is idempotent (e.g. use `MERGE` rather than blind `INSERT`s). |
+| `out` | request \| webhook output | The external delivery target. Either an HTTP request, written as `{ "http": { ... } }` with `method`/`url`/`auth`/`headers` inside it, or a direct SQL Server write via `{ "tds": { ... } }`. A request written flat, as `"out": {"method": …, "url": …}` without the `http` member, is answered `201` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target. Use one or the other — specifying both `http` and `tds` is rejected on write. **TDS targets do not support [resume-from-failure](#resume-after-failure)**: the entire batch is re-sent on retry, so make sure the target schema is idempotent (e.g. use `MERGE` rather than blind `INSERT`s). |
 | `map` | mapped type | Reference to a mapped type for data transformation |
 | `then` | object | Actions to perform after successful sync. Keys in `then.set` that look like a resource path become side-effect writes against that resource; all other keys are written back onto the source object. See [`then.set` key routing](#thenset-key-routing). |
 
@@ -85,7 +85,7 @@ These are the only per-webhook retry controls; `backoff` paces an idle webhook a
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `authorizedScopes` | string[] | API scopes the webhook is authorized to use |
+| `authorizedScopes` | string[] | Reads `null`. A value sent in a write is not kept, and a webhook runs without it: what the webhook may read and write is set by the scopes of its `oauth2Client` |
 | `oauth2Client` | object | The OAuth2 client this webhook authenticates as for internal API calls. Its `node` (tenant) and `scopes` define the identity and authorization used when resolving `in` URLs and `then.set` mutations. Required for webhooks that touch internal COS APIs; optional for external-only webhooks. |
 | `verboseLogging` | boolean | Enable detailed logging for debugging |
 
@@ -165,7 +165,7 @@ The webhook resource exposes a few operator methods callable via POST against th
 |--------|--------|
 | `runOnce` | Trigger a one-shot run. Pass `true` to schedule it ~3 s from now, or a non-negative number `N` to schedule it `N` seconds from now. |
 | `reactivate` | Reactivate a paused or errored webhook by restoring its previous schedule from `lastWhen`. Clears `error` and resets `attempts` to 0. |
-| `reset` | Clear all `last*` timestamps (`last`, `lastStart`, `lastFinished`, `lastSuccess`, `lastFailed`) and `lastError`. Forces the next run to behave as a full sync — delta queries that key off `lastStart` (e.g. `{api/v1/context/webhook/lastStart}`) will see no lower bound and re-fetch everything. |
+| `reset` | Clear all `last*` timestamps (`last`, `lastStart`, `lastFinished`, `lastSuccess`, `lastFailed`) and `lastError`. The next run starts as a first run does, with `lastStart` `null`. That is not a full sync for a selection on the API's own `/after/` routes: an `in.url` on `/after/{api/v1/context/webhook/lastStart}` selects nothing while `lastStart` is `null`, and the run sets `lastStart` and sends nothing. Load what is older another way; see [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-8--the-first-run-sends-nothing). |
 | `catchUp` | Mark the webhook as if it had just completed a successful run. Sets `last`, `lastStart`, `lastFinished`, and `lastSuccess` to *now*; clears `error`, `attempts`, `lastFailed` and `lastError`. Use this to activate a webhook on a system with existing historical data without replaying that history. Inverse of `reset`. |
 | `clearProgress` | Clear any pending resume snapshot in `resumeState`, so the next run starts from page 1. See [Resume After Failure](#resume-after-failure). |
 | `abort` | Stop the run that is executing **right now**. Rejected with `400` when no run is in flight — to stop *future* runs, pause the webhook instead. Cancellation is cooperative and the aborted run does not count as a failure. See [Aborting a Run in Progress](#aborting-a-run-in-progress). |
@@ -231,6 +231,8 @@ The `in.url`, `out.url`, and `resolveBody` selectors support template variables 
 | `{api/v1/context/webhook/lastFailed}` | When the previous failed run finished. |
 | `{api/v1/context/webhook/name}` | The webhook's `name`. |
 | `{api/v1/context/webhook/attempts}` | The current attempt count. |
+
+A webhook-context variable resolves only when the webhook's `oauth2Client` holds the scope `me` or `admin:read`. Under a client with neither, `{api/v1/context/webhook/lastStart}` resolves to the text `null`: an `in.url` of `api/v1/trade-orders/after/{api/v1/context/webhook/lastStart}` then reads `/after/null`, which selects nothing, and every run succeeds and sends nothing, with `error` `null` and `lastStart` moving on. Before the first run `lastStart` is `null` under any client, so a first run on an `/after/` route selects nothing either. [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) shows both.
 
 **Config panel members:**
 
@@ -892,10 +894,12 @@ Each transformed item is sent to the external endpoint:
 ```json
 {
   "out": {
-    "method": "POST",
-    "url": "https://external-api.example.com/products",
-    "auth": {
-      "basic": { "username": "api", "password": "secret" }
+    "http": {
+      "method": "POST",
+      "url": "https://external-api.example.com/products",
+      "auth": {
+        "basic": { "username": "api", "password": "secret" }
+      }
     }
   }
 }
@@ -1092,10 +1096,12 @@ A `backoff` that is not `true`, `false` or an object of `after` (integer ≥ 1),
 
 ### Authorization Check
 
-Before execution, the webhook validates that `authorizedScopes` is non-empty. If no scopes are authorized:
-- The webhook **cannot be scheduled or executed**
-- An error is recorded: `"<name> could not be scheduled: No authorized scopes"`
-- `when` is set to `"never"` (webhook stops)
+A webhook whose `when` is an expression needs an `oauth2Client` to resolve it. Without one:
+- The webhook is saved (`201`) and **is not scheduled**
+- `error` reads `"Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. Resolving the schedule ('<when>') requires an authorized client. Set an oauth2Client on the webhook, then unpause it. Webhook paused."`, and `errorDetails` carries `"stage": "schedule"` and `"reason": "no oauth2Client"`
+- `when` is set to `"never"`; the expression is kept in `lastWhen`
+
+Set `oauth2Client` and write `when` again. `authorizedScopes` plays no part: it reads `null` on a webhook that runs.
 
 ### Schedule Resolution (`when`)
 
@@ -1326,8 +1332,8 @@ curl -X POST -u ":banana" \
 
 ### Common Failure Causes
 
-- **No authorized scopes** - `authorizedScopes` is empty or unset
-- **External endpoint failure** - Non-2xx status from `out.url`
+- **No `oauth2Client`** - the webhook parks at scheduling with `errorDetails.stage` `schedule`
+- **External endpoint failure** - Non-2xx status from `out.http.url`
 - **Authentication failure** - Invalid or expired credentials
 - **Masked panel credential** - The webhook's client reads the config panel through `admin:read` only, so a credential member resolves to `********`; the run stops before sending. Give the client `<panel>:read` or `admin`
 - **Invalid `in` query** - Unauthorized scopes or malformed URL
@@ -1426,15 +1432,15 @@ Changes take effect on the **next** run that reads the field: `internalTooOld*` 
 
 ### Authorized Scopes
 
-Sync webhooks run with restricted permissions. The `authorizedScopes` field defines which API scopes the webhook can use. These are intersected with the creating client's scopes.
+A sync webhook reads and writes the API as its `oauth2Client`, with that client's scopes and no others. Give the client the scopes the `in` selection and `then.set` need, and `me` when a request uses a [webhook-context variable](#url-template-variables) such as `{api/v1/context/webhook/lastStart}`.
 
 ```json
 {
-  "authorizedScopes": ["read:products", "write:products"]
+  "oauth2Client": {"identifiers": {"clientID": "order-feed"}}
 }
 ```
 
-If no scopes are authorized, the webhook cannot execute.
+The member `authorizedScopes` does not set this: it reads `null`, a value sent in a write is not kept, and a webhook without an `oauth2Client` is not scheduled (see [Authorization Check](#authorization-check)).
 
 ### Credential Security
 
@@ -1514,13 +1520,15 @@ Push latest inventory items to an external system without any transformation:
     "url": "api/v1/products~with(stockLevels)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://example.com/webhooks/inventory",
-    "auth": {
-      "authorizationHeader": "Bearer REPLACE_WITH_TOKEN"
+    "http": {
+      "method": "POST",
+      "url": "https://example.com/webhooks/inventory",
+      "auth": {
+        "authorizationHeader": "Bearer REPLACE_WITH_TOKEN"
+      }
     }
   },
-  "authorizedScopes": ["read:products"],
+  "oauth2Client": {"identifiers": {"clientID": "inventory-push"}},
   "verboseLogging": false
 }
 ```
@@ -1560,10 +1568,12 @@ POST /v1/mapped-types
     "identifiers": { "key": "people-export" }
   },
   "out": {
-    "method": "POST",
-    "url": "https://example.com/webhooks/people",
-    "auth": {
-      "basic": { "username": "api", "password": "REPLACE_WITH_PASSWORD" }
+    "http": {
+      "method": "POST",
+      "url": "https://example.com/webhooks/people",
+      "auth": {
+        "basic": { "username": "api", "password": "REPLACE_WITH_PASSWORD" }
+      }
     }
   },
   "then": {
@@ -1573,7 +1583,7 @@ POST /v1/mapped-types
       }
     }
   },
-  "authorizedScopes": ["read:people", "write:people"],
+  "oauth2Client": {"identifiers": {"clientID": "people-sync"}},
   "verboseLogging": true
 }
 ```
@@ -1592,10 +1602,12 @@ For development and testing, use a request logging service:
     "url": "api/v1/products~take(5)"
   },
   "out": {
-    "method": "POST",
-    "url": "https://webhook.site/your-unique-id"
+    "http": {
+      "method": "POST",
+      "url": "https://webhook.site/your-unique-id"
+    }
   },
-  "authorizedScopes": ["read:products"],
+  "oauth2Client": {"identifiers": {"clientID": "test-webhook"}},
   "verboseLogging": true
 }
 ```
@@ -1712,14 +1724,14 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `when` is armed and `error` is set | The webhook is retrying; `error` is the last attempt's message | Read `error` and `errorDetails`; the run will retry on its own until `maxAttempts` |
 | `error` is empty but `lastFailed` is recent | A later run succeeded; the failure's text is kept in `lastError` | Read `lastError` for what went wrong; `reset` or `catchUp` clears it |
 | `next` is in the past | Task queue delay or system restart | The webhook will run on next queue processing |
-| No `authorizedScopes` | Missing or empty scopes | Add required scopes to `authorizedScopes` |
+| `when` is `"never"` and `errorDetails.stage` is `schedule` | The webhook has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
+| Runs succeed and nothing is sent, `error` is `null` | The first run of a selection on `/after/{…lastStart…}`; or a client without `me` or `admin:read`, for which the `lastStart` placeholder resolves to the text `null`; or an `out` written without the `http` member, which is not stored | See [Pulling Changes Without Losing Any](../guide/pulling-changes.md#what-can-go-wrong); read `out` back and write it as `{"http": {…}}` |
 
 ### Common Errors
 
 | Error | Cause | Solution |
 |-------|-------|----------|
-| `"<name> could not be scheduled: No authorized scopes"` | `authorizedScopes` is empty or unset | Add required scopes to `authorizedScopes` |
-| `"Error while executing: The WebHook has no authorized scopes. It cannot run."` | Scopes became empty after creation | Re-add scopes |
+| `"Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. … Webhook paused."` | The webhook has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
 | `"Error while executing: Request to {url} with item N in sequence failed with: {status}: {statusText} – {body}"` | External endpoint returned non-2xx status | Check `out.auth` credentials and external API permissions |
 | `"Error while getting date for 'when' using URI '{whenUri}': The response was not a date. Result was: {result}. Could be a permissions issue..."` | Invalid `when` expression | Ensure `when` URL returns a date-time value, or check authorized scopes |
 | `"Invalid configuration for client credentials. Missing tokenUrl, client_id"` | Missing OAuth fields | Provide all required fields: `tokenUrl`, `client_id`, `client_secret`, `scope` |

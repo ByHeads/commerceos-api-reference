@@ -76,7 +76,7 @@ Name filtering uses metaphone (phonetic) matching for approximate name search. A
 
 ## Finders
 
-A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Seven collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries` and `receipts`. A finder answers what the caller's scopes reach, and it works under the read scope of its collection.
+A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`. A finder answers what the caller's scopes reach, and it works under the read scope of its collection.
 
 ### The filter
 
@@ -549,7 +549,7 @@ PUT /v1/labels
 [{"identifiers": {"com.example.labelId": "obsolete"}, "@value": null}]
 ```
 
-The response is `200`, like any other write. This is a write that nulls a slot, not a resource deletion — to remove a resource, use `DELETE /v1/{collection}/{key}`.
+The response is `200`, like any other write. To remove a resource, use `DELETE /v1/{collection}/{key}`.
 
 ### On a direct `PATCH`
 
@@ -1783,7 +1783,7 @@ GET /v1/prices/com.example.priceId=WINTER-BOOT~just(amount,from,to)
 - **An existing price is bound by reference:** `PATCH /v1/campaigns/{id}` with `{"salesPrices": [{"identifiers": {…}}]}`. The price loses its own `from` and `to` and reads the window's. A `PATCH` adds to the list; a `PUT` of `…/salesPrices` replaces it.
 - **A price leaves the list** with `{"salesPrices": {"remove": [{"identifiers": {…}}]}}` or by a `PUT` that leaves it out. It is then removed altogether: a `GET` of it answers `200` `null`. A `DELETE` of a bound price at `/v1/prices/{id}` removes it too.
 - **`purchasePrices` is read-only.** A write to it answers `400` `The purchase prices of a period are read-only.`
-- **Both areas' scopes are needed.** Writing `salesPrices` takes `periods:write` with `prices:write`; reading it takes `periods:read` with `prices:read`. Under `periods:read` alone `salesPrices` reads `[]`. Under `periods:write` alone a `POST` to `salesPrices` answers `200` `[{}]` and stores nothing.
+- **Both areas' scopes are needed.** Writing `salesPrices` takes `periods:write` with `prices:write`; reading it takes `periods:read` with `prices:read`. Under `periods:read` alone `salesPrices` reads `[]`. Under `periods:write` alone a `POST` to `salesPrices` answers `200` `[[]]` and stores nothing.
 - A period's price has no rank of its own when a sale looks for its price. See [Working with Prices → Price Selection Logic](working-with/prices.md#price-selection-logic) and [The Period of a Price](working-with/prices.md#the-period-of-a-price).
 
 ### A period's responsibles
