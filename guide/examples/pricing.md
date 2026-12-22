@@ -124,7 +124,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myap
   -H "Content-Type: application/json" \
   -d '{"to": null}'
 
-# Delete price
+# End a price: a price that has started is ended, not removed (see "Ending and reopening a price" below)
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001"
 ```
 
@@ -134,7 +134,115 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.mya
 
 ---
 
+## Which Price Applies
+
+When several prices are eligible for a sale (active at the time, in the sale's currency, for this seller and this buyer or for nobody in particular, on the product or a node above it), the **most specific** one is taken, not the lowest. The prices are compared in this order: a fixed price before an open one, then the nearest product node, the nearest seller, the nearest buyer. A price with no `sellers` or no `buyers` is last for that criterion. The lowest amount excluding VAT decides only between prices that are equal on all four.
+
+One product each, sold by a store to a customer in an order of one row; "taken" is the row's `unitAmountExclVat`:
+
+| Prices on the product | Taken |
+|---|---|
+| no `sellers`, 100; `sellers` the store, 120 | 120 |
+| no `buyers`, 100; `buyers` the customer, 150 | 150 |
+| `sellers` the store, 120; `buyers` the customer, 90 | 120 |
+| on the product, 100; on its product group, 80 | 100 |
+| two prices without sellers or buyers, 100 and 90 | 90 |
+| `sellers` another store, 70; no `sellers`, 100 | 100 |
+| no `sellers`, 100; `sellers` the store, `open: true` | 100 |
+
+```bash
+# Read which price each row of an order took
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/items~just(product,unitAmountExclVat,unitAmountInclVat)"
+```
+
+See [Working with Prices → Price Selection Logic](../../reference/working-with/prices.md#price-selection-logic).
+
+---
+
+## Change a Price and Say Why
+
+A change of a price can carry a reason from `/v1/price-change-reasons`. The reason is kept in the price's history, which is shown in the back office and is not read through the API.
+
+```bash
+# Create the reasons once. "active" is false unless you send true
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.reasonId": "SUPPLIER"}, "name": "Supplier price change", "active": true}]'
+
+# List them
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons"
+
+# A new amount, with the reason beside it
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": "120", "changeReason": {"identifiers": {"com.myapp.reasonId": "SUPPLIER"}}}'
+
+# A reason is not deleted (DELETE answers "Nothing happened"): switch it off
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons/com.myapp.reasonId=SUPPLIER" \
+  -H "Content-Type: application/json" \
+  -d '{"active": false}'
+```
+
+The `POST` answers `200`:
+
+```json
+[{"@type": "price change reason", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.myapp.reasonId": "SUPPLIER"}, "name": "Supplier price change", "active": true}]
+```
+
+The `PATCH` of the price answers `200` with the price at `"amount": "120"`. `changeReason` is write-only: the answer does not echo it and `GET …/prices/com.myapp.priceId=PRICE-001/changeReason` answers `200` `null`.
+
+> **Check the reason's identifier.** A `changeReason` whose identifier names no reason creates one, with no name and `active` `false`, so a typo in a reason code passes unseen. Read `/v1/price-change-reasons` first, or name the reason by `key`: an unknown `key` is refused with `400` `Found no matching 'price change reason' using this index. Check identifiers.` and nothing of the request is written.
+
+The reason is optional for the API, whatever the back office is set to ask for. What is recorded is the price's creation and a change of its amount, currency, VAT basis, sellers or validity period. See [Working with Prices → Reasons for a Price Change](../../reference/working-with/prices.md#reasons-for-a-price-change).
+
+---
+
+## Ending and Reopening a Price
+
+```bash
+# End a price. A price that has started is kept, with "to" set to the time of the request
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001"
+
+# Read it: "from" and "to" are not in a plain read unless they are set
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001~with(from,to)"
+
+# Writing an ended price keeps its end: the amount changes, the price still applies to no sale
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": "90"}'
+
+# Reopen it
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+  -H "Content-Type: application/json" \
+  -d '{"to": null}'
+
+# Every ended price
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~where(to!=null)~with(from,to)"
+```
+
+The `DELETE` answers `200`:
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+and the read after it `200`:
+
+```json
+{"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.myapp.priceId": "PRICE-001"}, "sellers": [], "buyers": [], "amount": "100", "includesTax": false, "currency": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}, "from": null, "to": "2026-12-22T01:50:45.785Z"}
+```
+
+- The answer of the `DELETE` is the same whether the price was ended, removed or already ended. A price that is yet to start (`from` in the future), and a price that is bound to a period, is removed: a `GET` of it answers `200` `null`.
+- An ended price stays in its product's `prices` for good. A price that `PUT /v1/products/{id}/prices` leaves out is ended in the same way, and `PUT … []` ends them all. A client that lists a product's prices must leave out those whose `to` has passed.
+- Give every price in a product's list an identifier of your own: a list sent without identifiers makes new prices on every `PUT`.
+
+See [Working with Prices → Ending and Deleting a Price](../../reference/working-with/prices.md#ending-and-deleting-a-price).
+
+---
+
 ## Currencies
+
+Exchange rates between currencies are on their own page: [Exchange Rates](../../reference/working-with/exchange-rates.md).
 
 > **Note:** Currencies expose `identifiers.currencyCode` plus common identifiers (e.g. `identifiers.key` and namespaced IDs) — no `name`, `symbol`, or `decimalDigits` fields.
 
@@ -171,9 +279,29 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/currency-denomin
     "identifiers": {"com.myapp.denomId": "SEK-20"},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "name": "20 kr",
-    "value": "20"
+    "value": "20",
+    "instanceType": "BankNote"
   }'
+# → 201 {"@type": "currency denomination", "identifiers": {…, "com.myapp.denomId": "SEK-20"}, "currency": {…}, "name": "20 kr",
+#        "value": "20", "divisible": false, "instanceType": "BankNote", "actions": {"@type": "currency denomination actions"}}
+
+# Remove a denomination for good; a GET of it then answers 200 null
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/currency-denominations/com.myapp.denomId=SEK-20" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"remove": true}}'
 ```
+
+| Member | Type | Meaning |
+|---|---|---|
+| `instanceType` | `Cash`, `BankNote` or `Coin` | "The kind of cash: 'BankNote', 'Coin', or 'Cash' when neither is stated." A denomination made without it reads `Cash`. It can be changed |
+| `divisible` | boolean | "Whether the denomination is divisible." `false` unless set |
+| `actions` | `remove` | "Removes the denomination. A DELETE keeps it." |
+
+All three are in the plain GET. `instanceType` set to `null` answers `400` `A currency denomination needs an instance type: 'Cash', 'BankNote' or 'Coin'.`, and a value outside the three a `400` `failed coercion`.
+
+**`DELETE` does not remove a denomination.** It answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the denomination is still read and still listed. To be rid of one, send `actions.remove` (`pos:write`). Under `pos:read` the action answers `200` and removes nothing.
+
+A cash register report is counted in denominations: see [Cash → Counting](../../reference/cash.md#counting).
 
 ---
 
@@ -208,4 +336,4 @@ The model, the rules and a rate-change recipe are in [Working with VAT](../../re
 - **Currencies**: `identifiers.currencyCode` plus common identifiers (e.g. `identifiers.key` and namespaced IDs) are supported — `name`, `symbol`, `decimalDigits` fields do NOT exist
 - **Denominations**: Use `/v1/currency-denominations~where(currency/identifiers/currencyCode=X)` to filter by currency
 - **VAT**: Not on the price. A product's `vatClass` and the VAT rules of the area of sale give the rate; a price says only whether its `amount` is net or gross (`includesTax`)
-- **Buyer restrictions**: The `buyers` array accepts individual agents and [customer groups](../../reference/working-with/customers.md#customer-groups) alike; a group reference serves every member. The lowest eligible amount wins, so a group price only takes effect when it is lower than the general price — see [Working with Prices → Customer Groups as Buyers](../../reference/working-with/prices.md#customer-groups-as-buyers-price-lists). For percentage or bundle deals scoped to a group, use [discount rules](./discount-rules.md#customer-groups-and-buyer-conditions) instead
+- **Buyer restrictions**: The `buyers` array accepts individual agents and [customer groups](../../reference/working-with/customers.md#customer-groups) alike; a group reference serves every member. A price that names the buyer is taken before a price without `buyers`, whatever the amounts, so a group price applies to the group's members whether it is lower or higher than the general price — see [Which Price Applies](#which-price-applies) and [Working with Prices → Customer Groups as Buyers](../../reference/working-with/prices.md#customer-groups-as-buyers-price-lists). For percentage or bundle deals scoped to a group, use [discount rules](./discount-rules.md#customer-groups-and-buyer-conditions) instead

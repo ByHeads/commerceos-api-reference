@@ -14,7 +14,7 @@ Curl examples for trade orders, trade relationships, shipments, and payments.
 > **Important Notes:**
 > - `sellers` is **required** on create (determines stock source)
 > - Item amounts like `unitAmountInclVat` are **read-only** (calculated from prices), unless `unitAmountExclVat` is set
-> - Item mutations: While the API may return 200/201 for POST/PATCH/DELETE to `/items`, the intended pattern is to set all items at creation. `unitAmountExclVat` can be PATCHed on editable items.
+> - Item mutations: lines are added, re-priced, replaced and removed at `/v1/trade-orders/{id}/items` while the order is unapproved. See [Changing an Order Before It Is Approved](#changing-an-order-before-it-is-approved)
 > - Use `tryApprove`/`tryCancel` actions (not `confirm`/`cancel`)
 
 ```bash
@@ -68,6 +68,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "sellers": [{"identifiers": {"com.myapp.supplierId": "SUPP-001"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "requestedArrivalTime": "2026-10-01T08:00:00.000Z",
+    "expectedArrivalTime": "2026-10-02T08:00:00.000Z",
     "customersReference": "Autumn campaign",
     "items": [
       {
@@ -85,7 +86,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/cust
 
 # Purchase orders still expecting goods for one store: =~ (includes), not = - a partly
 # received order reads ["Committed","Fulfilled"] and = would miss it
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(customer/identifiers/com.heads.id=store1,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,status,deliveryDiscrepancy)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(customer/identifiers/com.heads.id=store1,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime,status,deliveryDiscrepancy)"
+
+# The supplier confirms another day: write it on the order (it is set on every row), or on one
+# row of its own; the order then reads the earliest of its rows' dates
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=PO-2024-001" \
+  -H "Content-Type: application/json" \
+  -d '{"confirmedArrivalTime": "2026-10-03T08:00:00.000Z", "expectedArrivalTime": "2026-10-03T08:00:00.000Z"}'
 
 # Approve first: a receipt is booked against the order's Committed units; on a New order it is a 400
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=PO-2024-001/actions" \
@@ -117,7 +124,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
   -d '{"tryApprove": true}'
 
 # Order actions - cancel order (use tryCancel, not cancel). Only a wholly Committed order is
-# cancelled; on a partly fulfilled one this is a 200 that changes nothing. The money paid towards the
+# cancelled; on any other order, a partly fulfilled one included, this is a 400. The money paid towards the
 # cancelled units is credited back on its payments; 400 when that refund has to be made in the POS
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
@@ -205,6 +212,132 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 ```
 
 > **`items/0` is a `404`.** Order items are keyed by database key or common identifiers, so a number matches no element. Use `~first`, `~last` or the item's own key. See [Working with Orders → Per-Line Status Breakdown](../../reference/working-with/orders.md#per-line-status-breakdown-statusdetails).
+
+---
+
+## Changing an Order Before It Is Approved
+
+The lines of an order are written through the order while it is unapproved: added, re-priced, replaced and removed. The key needs `orders.sales:write` and, to add a line, a scope that reads products (`products:read`). The order here was created with one line, `ORD-2024-003-1`, of one unit at 100 without VAT, and the VAT rate is 25 %.
+
+```bash
+# 1. Add a line. One object answers 201 and the line; an array answers 200 and the lines added
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.myapp.itemId": "ORD-2024-003-2"},
+    "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
+    "quantity": "2",
+    "unitAmountExclVat": "50"
+  }'
+# 201 {"@type":"trade order item","identifiers":{"@type":"common identifiers","key":"22e9d420121bafb36207c2815e63cdfe","com.myapp.itemId":"ORD-2024-003-2"},
+#      "product":{"@type":"product", … ,"name":"Product 2","gtin":[],"status":"Active"},"quantity":"2","classification":"Goods",
+#      "totalAmount":"125","unitAmountInclVat":"62.5","discountAmountInclVat":"0","vatPercentage":"25"}
+
+# 2. Re-price the first line and add a third in one request: an element that names a line
+#    writes it, an element without identifiers is a new line
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"identifiers": {"com.myapp.itemId": "ORD-2024-003-1"}, "unitAmountExclVat": "70"},
+    {"product": {"identifiers": {"com.myapp.sku": "SKU-002"}}, "quantity": "2", "unitAmountExclVat": "20"}
+  ]'
+# 200, the two lines: the first with totalAmount "87.5", the second new with totalAmount "50"
+
+# 3. Replace the list: the line it names stays, the new element is added, the other lines are removed
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"identifiers": {"com.myapp.itemId": "ORD-2024-003-1"}},
+    {"identifiers": {"com.myapp.itemId": "ORD-2024-003-4"}, "product": {"identifiers": {"com.myapp.sku": "SKU-003"}}, "quantity": "4", "unitAmountExclVat": "10"}
+  ]'
+# 200. The order has lines 1 and 4 and reads totalAmount "137.5"
+
+# 4. Remove a line
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items/com.myapp.itemId=ORD-2024-003-4"
+# 200 {"deletedCount": 1, "info": "Deleted 1 items"}
+
+# 5. Read the order back
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003~just(status,totalAmount,items~just(identifiers,quantity,totalAmount))"
+```
+
+What changes as the order moves on:
+
+| The line or the order is | Add a line | Write a line's price | Remove a line |
+|---|---|---|---|
+| `New` | `201` | `200` | `200` |
+| `Reserved` (the line has a `reservedUntil`) | `201`, a line beside it | `409`, unless it is the price the line reads | `409` `A line can only be removed while it is New.` |
+| `Committed` (the order is approved) | `409` `Lines can only be added while the order is unapproved.` | `200`, and the line is unchanged | `409` `A line can only be removed while it is New.` |
+
+- **Add lines at `/items`, not in the order's own body.** `PATCH /v1/trade-orders/{id} {"items": [<a new element>]}` answers `200` and adds nothing.
+- **One object `POST`ed that names a line the order has is a `409`.** To write a line that exists, `PATCH` the list with an array or write the line at `/v1/trade-order-items/{line}`.
+- **A line's `quantity` and `product` are not written.** A `PATCH` with them answers `200` and the line is unchanged: remove the line and add another.
+- **`POST /v1/trade-order-items` is a `400`** `An order line is created under its order: POST /v1/trade-orders/{id}/items.`
+- **A manual discount shared by lines is taken off all of them when one of them is removed.** Read the amounts back and enter the discount again.
+- **A product identifier that names nothing creates a product** named `Unnamed product`. Read back what the line names.
+
+The reference, with every refusal, is [Working with Orders → Adding, Replacing and Removing Lines](../../reference/working-with/orders.md#adding-replacing-and-removing-lines).
+
+---
+
+## The Three Cancel Actions
+
+`tryCancel` cancels a whole order, `cancelRemainder` what is approved and not yet delivered on every line, and `cancelItems` a number of units on the lines it names. An action that cannot cancel answers `400` and moves nothing.
+
+```bash
+# A Committed order with two lines: ORD-2024-004-1 of one unit, ORD-2024-004-2 of four
+
+# 1. Cancel one unit of the second line. cancelledQuantity is a target for the line
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+  -H "Content-Type: application/json" \
+  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.itemId": "ORD-2024-004-2"}, "cancelledQuantity": "1"}]}}'
+# 200 {"@type":"trade order actions"}; the line: Cancelled 1, Committed 3; the order ["Cancelled","Committed"]
+# The same request again: 200, nothing moves
+
+# 2. A target out of reach is clamped: 9 on a line of four cancels the three that are left
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+  -H "Content-Type: application/json" \
+  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.itemId": "ORD-2024-004-2"}, "cancelledQuantity": "9"}]}}'
+# 200; the line: Cancelled 4
+# The same request again:
+# 400 {"@type":"bad request","error":"The request was invalid and could not be processed.",
+#      "details":"There are no undelivered committed units to cancel."}
+
+# 3. The order is partly cancelled, so tryCancel refuses it
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+  -H "Content-Type: application/json" \
+  -d '{"tryCancel": true}'
+# 400 {"@type":"bad request","error":"The request was invalid and could not be processed.",
+#      "details":"Cannot cancel order: Only a wholly committed order can be cancelled as a whole."}
+
+# 4. cancelRemainder cancels what is left: the first line
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+  -H "Content-Type: application/json" \
+  -d '{"cancelRemainder": true}'
+# 200; the order ["Cancelled"]
+# The same request again:
+# 400 {"@type":"bad request","error":"The request was invalid and could not be processed.",
+#      "details":"Cannot cancel remainder: There are no undelivered committed units to cancel."}
+```
+
+`200` and `400` by what the order reads in `status`:
+
+| Order `status` | `tryCancel: true` | `cancelRemainder: true` | `cancelItems` with a higher target |
+|---|---|---|---|
+| `["New"]` | `400` | `400` | `400` |
+| `["Reserved"]` | `400` | `400` | `400` |
+| `["Committed"]` | `200` | `200` | `200` |
+| `["Committed", "Fulfilled"]` (partly delivered) | `400` | `200` | `200` on a line with open units |
+| `["Cancelled", "Committed"]` (partly cancelled) | `400` | `200` | `200` on a line with open units |
+| `["Fulfilled"]` | `400` | `400` | `400` |
+| `["Cancelled"]` | `400` | `400` | `400` |
+
+- **Read `status` before a retry.** After a lost answer the second call is a `400` although the first one cancelled.
+- **`false` does nothing:** `{"tryCancel": false}` and `{"cancelRemainder": false}` answer `200`.
+- **A `cancelItems` target the line has reached, or a lower one, is a `200`** that moves nothing.
+- **A fulfilled order is not cancelled.** Use the return actions: see [Returns](#returns).
+- **Under `orders.sales:read` the three actions answer `200` and do nothing.**
+
+The reference is [Working with Orders → What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer).
 
 ---
 
@@ -474,7 +607,6 @@ curl -X PATCH -u ":banana" \
         "identifiers": { "key": "{trade-order-item-key}" },
         "returnParameters": {
           "reason": { "identifiers": { "com.myapp.id": "defective" } },
-          "complaint": true,
           "restock": true,
           "receiptNotes": "Returned per 30-day policy"
         }
@@ -503,9 +635,74 @@ curl -X PATCH -u ":banana" \
   }'
 ```
 
+### Returning a Part of a Line
+
+`returnedQuantity` on an item of `commitReturn` and of `fulfillReturn` returns part of a line. It is a target for the line: the number of units that must be returned after the call, counting what was returned before. A target beyond the units that can be returned is a `400` and nothing moves.
+
+The order here has one fulfilled line of three at 125 including VAT and is not paid, so it reads `balanceAmount "-375"`.
+
+```bash
+# 1. Commit the return of one unit of the three
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002/actions" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "commitReturn": {
+      "items": [{
+        "identifiers": { "com.myapp.itemId": "ORD-2024-002-1" },
+        "returnParameters": { "reason": { "identifiers": { "com.myapp.id": "defective" } }, "restock": false },
+        "returnedQuantity": "1"
+      }]
+    }
+  }'
+# 200 {"@type":"trade order actions"}
+# The line: ReturnCommitted 1, Fulfilled 2. The same request again: 200, nothing moves.
+
+# 2. Fulfil that part
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002/actions" \
+  -H "Content-Type: application/json" \
+  -d '{"fulfillReturn": {"items": [{ "identifiers": { "com.myapp.itemId": "ORD-2024-002-1" }, "returnedQuantity": "1" }]}}'
+
+# 3. Read the line and the balance
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002~just(status,balanceAmount,items~just(statusDetails))"
+# {"@type":"trade order","status":["Fulfilled","ReturnFulfilled"],"balanceAmount":"-250",
+#  "items":[{"@type":"trade order item","statusDetails":[
+#    {"@type":"trade order status detail","quantity":"1","status":"ReturnFulfilled"},
+#    {"@type":"trade order status detail","quantity":"2","status":"Fulfilled"}]}]}
+
+# 4. A second unit comes back: the target is 2, not 1, and the return parameters are those of the first part
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002/actions" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "commitReturn": {
+      "items": [{
+        "identifiers": { "com.myapp.itemId": "ORD-2024-002-1" },
+        "returnParameters": { "reason": { "identifiers": { "com.myapp.id": "defective" } }, "restock": false },
+        "returnedQuantity": "2"
+      }]
+    }
+  }'
+# 200. The line: ReturnFulfilled 1, ReturnCommitted 1, Fulfilled 1
+```
+
+What the same line refuses, each a `400` with nothing moved:
+
+| Request | `details` |
+|---|---|
+| `"restock": true` on the second part | `Return parameters cannot be changed after part of the line has been returned.` |
+| The whole line, without `returnedQuantity` | `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` |
+| `"returnedQuantity": "9"` on `commitReturn`, with two units left | `Cannot commit return — only 2 units are returnable.` |
+| `"returnedQuantity": "3"` on `fulfillReturn`, with nothing committed | `Cannot fulfill return — only 0 units are returnable.` |
+| `returnedQuantity` beside `productInstance` | `returnedQuantity and productInstance cannot be combined.` |
+| `returnedQuantity` on `cancelReturn` | `cancelReturn takes no returnedQuantity.` |
+
+`cancelReturn` moves the committed part to `ReturnCancelled`. Those units cannot be returned again and do not count towards a later target; the line's other `Fulfilled` units can still be returned. The reference is [Working with Orders → Returning a Part of a Line](../../reference/working-with/orders.md#returning-a-part-of-a-line).
+
 ### Returning a Specific IMEI From a Multi-Unit Line
 
-For IMEI-tracked phones, wallet instances, or any case where one specific unit is returned out of a multi-unit line, use the optional `productInstance` field. Resolution honours `identifiers` and `serialNumber`; omit `productInstance` to return the whole line.
+For IMEI-tracked phones, wallet instances, or any case where one specific unit is returned out of a multi-unit line, use the optional `productInstance` field. Resolution honours `identifiers` and `serialNumber`; omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of a line that is not serialised (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
 
 ```bash
 curl -X PATCH -u ":banana" \
@@ -971,7 +1168,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-ite
 **What the till does afterwards:**
 - **Collect in store** — the customer picks up at the line's `seller` store; the till takes the remaining payment, the order goes `Fulfilled`, a second receipt with the full amount is written, the picking order disappears from the order. Nothing for the integration to write; do not `tryFulfill` it from the API.
 - **Ship to customer** — the integration ships from the `seller` store to `deliveryAddresses[0]` on the line and sends `tryFulfill`; outbound goods are booked as a delivery on `/v1/deliveries`.
-- **Cancel** — `tryCancel` on a `Reserved` (pay-later) till order is a `200` that changes nothing; the till cancels it, and the order then reads `Unreserved`.
+- **Cancel** — `tryCancel` on a `Reserved` (pay-later) till order is a `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.`; the till cancels it, and the order then reads `Unreserved`.
 
 The stores the cashier may pick and the labels the tile applies are configured on the tile's order function — see [POS → The order function](pos.md#the-order-function-collect-in-store-and-ship-to-customer).
 
@@ -982,7 +1179,10 @@ The stores the cashier may pick and the labels the tile applies are configured o
 - **sellers required**: Every trade order must have `sellers` — this determines where stock is picked from
 - **Read-only amounts**: Item amounts (`unitAmountInclVat`, `totalAmount`, etc.) are calculated from prices, unless `unitAmountExclVat` is set
 - **Manual unit amounts**: Set `unitAmountExclVat` to override computed pricing; value must be non-negative and uses decimal strings (e.g., `"129.00"`)
-- **Item mutations**: While the API may accept POST/PATCH/DELETE to `/items`, the intended pattern is to set all items at creation. `unitAmountExclVat` can be PATCHed on editable items.
+- **Item mutations**: Lines are added (`POST`), written (`PATCH`), replaced (`PUT`) and removed (`DELETE`) at `/v1/trade-orders/{id}/items` while the order is unapproved; a line is removed only while it is `New`. `unitAmountExclVat` can be PATCHed on a `New` line; a line's `quantity` and `product` are not changed, remove the line and add another. See [Changing an Order Before It Is Approved](#changing-an-order-before-it-is-approved)
+- **Cancel actions**: A cancel action that cannot cancel answers `400`: read `status` before a retry. See [The Three Cancel Actions](#the-three-cancel-actions)
+- **Partial returns**: `returnedQuantity` on an item of `commitReturn` and `fulfillReturn` is a target for the line, as `cancelledQuantity` is for `cancelItems`. See [Returning a Part of a Line](#returning-a-part-of-a-line)
+- **The four dates**: `requestedArrivalTime`, `confirmedArrivalTime`, `expectedDepartureTime` and `expectedArrivalTime` are on an order and on each row; a date written on the order is set on every row. See [The Four Dates](../../reference/working-with/orders.md#the-four-dates)
 - **Action names**: Use `tryApprove`/`tryCancel`, not `confirm`/`cancel`
 - **Payments**: Can be created directly via `POST /v1/payment-orders`, or via the trade order actions `createPayment` / `createWalletPayment`
 - **Shipments**: `POST /v1/shipment-orders` returns an identifier shell with the body dropped. There is no `createShipment` trade order action. `tryFulfill` never creates one. `release` is the only write a shipment order takes

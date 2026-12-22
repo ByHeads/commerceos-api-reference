@@ -151,11 +151,12 @@ Response `200`, and the amounts read back (no VAT configured in this example, so
 | order | | | `"1002.5"` |
 
 - **A line without a price is still accepted.** With no `unitAmountExclVat` and no price configured for the product, the line reads `unitAmountInclVat: "0"` and `totalAmount: "0"`; the order can still be approved and received.
-- **Agree price and quantity before `tryApprove`.** While the order is `New`, `PATCH /v1/trade-order-items/com.example.itemId=PO-1-1 { "unitAmountExclVat": "35.00" }` → `200`, line total `"350"`, order total `"952.5"`. After approval the same `PATCH` answers `200` and changes nothing (read back: still `"40"`). A `quantity` `PATCH` on an approved line behaves the same way — `200`, still `"10"`. This is the ordinary silent write of a read-only member; the `200` is not evidence that it landed.
+- **Agree price and quantity before `tryApprove`.** While the order is `New`, `PATCH /v1/trade-order-items/com.example.itemId=PO-1-1 { "unitAmountExclVat": "35.00" }` → `200`, line total `"350"`, order total `"952.5"`. After approval the same `PATCH` answers `200` and changes nothing (read back: still `"40"`). A `quantity` `PATCH` answers `200` and changes nothing at any status — `200`, still `"10"`: to change a quantity while the order is unapproved, remove the line and add another. This is the ordinary silent write of a read-only member; the `200` is not evidence that it landed.
+- **Lines are added and removed while the order is unapproved.** `POST /v1/trade-orders/{id}/items` adds a line, `DELETE /v1/trade-orders/{id}/items/{line}` removes one that is `New`, and a `PUT` of the list replaces it. See [Working with Orders → Adding, Replacing and Removing Lines](orders.md#adding-replacing-and-removing-lines).
 - **Line identifiers make lines addressable.** `com.example.itemId` above is what `/v1/trade-order-items/com.example.itemId=PO-1-1` resolves, and what a delivery's `orderItems` / `orderItem` references take. Without one the only handle on a line is its `key`.
 - **`package` on an order line is not stored.** A line sent with `"package": { "identifiers": {…} }` naming an existing product package is accepted (`200`) and reads `"package": null` afterwards — and so does the delivery line created from it. `quantity` is in base units throughout; see [Product Packages](../../guide/examples/product-packages.md#section-5-packages-on-trade-order-items).
 
-The purchasing members in the example (`requestedArrivalTime`, `customersReference`, `customersExternalNotes`, `receiverNotes`) are described in [Purchasing Fields on Trade Orders](#purchasing-fields-on-trade-orders).
+The purchasing members in the example (`requestedArrivalTime`, `customersReference`, `customersExternalNotes`, `receiverNotes`) are described in [Purchasing Fields on Trade Orders](#purchasing-fields-on-trade-orders). `requestedArrivalTime` is one of an order's four dates: the other three are `confirmedArrivalTime`, `expectedDepartureTime` and `expectedArrivalTime`.
 
 ### Your Purchase Order Number: `identifiers.customersId`
 
@@ -224,15 +225,16 @@ Setting them needs the `config` scope. Curl versions are in [Configuration Examp
       "statusDetails": [ { "quantity": "5", "status": "Committed" } ] } ]
   ```
 
-- **The purchasing members stay writable after approval.** `PATCH { "supplierConfirmed": true, "suppliersReference": "SO-88213", "requestedArrivalTime": "2026-10-03T08:00:00.000Z" }` on a `Committed` order → `200`, all three read back changed. Lines do not (see above).
+- **The purchasing members stay writable after approval.** `PATCH { "supplierConfirmed": true, "suppliersReference": "SO-88213", "requestedArrivalTime": "2026-10-03T08:00:00.000Z" }` on a `Committed` order → `200`, all three read back changed. So do the other three dates (`confirmedArrivalTime`, `expectedDepartureTime`, `expectedArrivalTime`), the two delivery policies and a row's notes. Lines do not (see above).
 - **`supplierConfirmed` is a flag for people.** The back office shows it and lets the receiver accept a confirmed order wholesale. Through the API it changes nothing about receiving — a delivery still starts at `0` received per line.
 
 ### What a Fresh Order Reads
 
-An order created without any of the purchasing members reads, under `~just(…)`:
+An order created without any of the purchasing members, between a supplier and a store whose trade relationship names no defaults, reads under `~just(…)`:
 
 ```json
-{ "supplierConfirmed": false, "receiverNotes": null, "requestedArrivalTime": null,
+{ "supplierConfirmed": false, "receiverNotes": null,
+  "requestedArrivalTime": null, "confirmedArrivalTime": null, "expectedDepartureTime": null, "expectedArrivalTime": null,
   "customersReference": null, "suppliersReference": null,
   "customersInternalNotes": null, "customersExternalNotes": null,
   "suppliersInternalNotes": null, "suppliersExternalNotes": null,
@@ -240,9 +242,33 @@ An order created without any of the purchasing members reads, under `~just(…)`
   "deliveryDiscrepancy": ["None"], "deliveries": [], "returns": [] }
 ```
 
-(`null` under `~just(…)`; absent from a default read, as usual.) The two policies default to `LeaveOpen` and `Accept`. The trade relationship between supplier and customer has its own defaults for them in the back office, but those are **not exposed on `/v1/trade-relationships`**, so through the API the order is the only place a policy is set.
+(`null` under `~just(…)`; absent from a default read, as usual.) The two policies default to `LeaveOpen` and `Accept`.
 
-A fresh order is not empty of terms, though. Its payment term, delivery term, delivery address, contacts and `supplierInstruction` come from the order rules that match it and from its trade relationship, unless the request gives them itself: see [What a New Purchase Order Takes, and from Where](#what-a-new-purchase-order-takes-and-from-where).
+**A new order takes from its trade relationship.** The relationship between the supplier and the customer carries `underdeliveryPolicy`, `overdeliveryPolicy`, `defaultPaymentTerm`, `defaultDeliveryTerm` and `primarySupplierContact` (read with `~just(…)`, written under `supply-chains:write`). An order created afterwards takes all five, and so does each of its rows for the policies and the terms:
+
+```json
+PATCH /v1/trade-relationships/com.example.relId=STORE-1-SUPPLIER
+{ "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Reject",
+  "defaultPaymentTerm": { "identifiers": { "com.example.termId": "net-30" } },
+  "defaultDeliveryTerm": { "identifiers": { "com.example.termId": "door" } },
+  "primarySupplierContact": { "identifiers": { "com.example.personId": "olle-ek" } } }
+
+POST /v1/trade-orders   [{ … the supplier, the store as customer, a currency and two lines … }]
+
+GET /v1/trade-orders/com.example.orderId=PO-1~just(underdeliveryPolicy,overdeliveryPolicy,paymentTerm,supplierContactPerson,customerContactPerson,carrier,items~just(underdeliveryPolicy,overdeliveryPolicy,paymentTerm))
+200
+{ "@type": "trade order",
+  "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Reject",
+  "paymentTerm": { "@type": "payment term", "identifiers": { … }, "name": "Net 30", "status": "Active" },
+  "supplierContactPerson": { "@type": "person", "identifiers": { … }, "fullName": "Olle Ek", "givenName": "Olle", "familyName": "Ek" },
+  "customerContactPerson": null, "carrier": null,
+  "items": [ { "@type": "trade order item", "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Reject", "paymentTerm": { … "name": "Net 30" … } },
+             { "@type": "trade order item", "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Reject", "paymentTerm": { … "name": "Net 30" … } } ] }
+```
+
+An order created with a policy of its own keeps it over the relationship's. A relationship that has project references valid today also requires one of them on a new order: see [Project References on a Purchase Order](#project-references-on-a-purchase-order). The terms, the contacts and the carrier need `supply-chains:read` beside the order scopes to read and to be stored. How a row's own date, policy or term stands against the order's is in [Working with Orders → The Four Dates](orders.md#the-four-dates) and [Policies, Terms and Contacts](orders.md#policies-terms-and-contacts).
+
+A fresh order is not empty of terms, then. Its payment term, delivery term, delivery address, contacts and `supplierInstruction` come from the order rules that match it and from its trade relationship, unless the request gives them itself: see [What a New Purchase Order Takes, and from Where](#what-a-new-purchase-order-takes-and-from-where).
 
 An unknown policy value is the ordinary coercion `400`:
 
@@ -253,6 +279,30 @@ PATCH /v1/trade-orders/com.example.orderId=PO-1   { "overdeliveryPolicy": "Refus
       "failedCoercions": [ { "path": "/overdeliveryPolicy", "targetType": "'Accept'", "inputValue": "Refuse", … },
                            { … "'Warn'" … }, { … "'Reject'" … } ], … }
 ```
+
+### Project References on a Purchase Order
+
+An order names one of its trade relationship's project references in `projectReference`, the number as a string: "The number of the order's project reference, one of those of its trade relationship. Another number is a 400. A relationship that has references valid today requires one of them on a new order." The references themselves, with their windows, are on the relationship: see [Customers → Project References](customers.md#project-references).
+
+```json
+POST /v1/trade-orders
+[{ "identifiers": { "com.example.orderId": "PO-2" }, … the supplier, the store as customer, a currency and the lines …, "projectReference": "REQ-1" }]
+200
+
+GET /v1/trade-orders/com.example.orderId=PO-2~just(projectReference)
+200
+{ "@type": "trade order", "projectReference": "REQ-1" }
+```
+
+| Request, for a relationship with `REQ-1` valid today and `OLD-1` passed | Answer |
+|---|---|
+| A new order with `"projectReference": "REQ-1"` | `200` |
+| A new order without `projectReference` | `400`, and the order is not created |
+| A new order with `"projectReference": "OLD-1"` | `400`, and the order is not created |
+| A new order, or a `PATCH`, with a number the relationship lacks | `400` `The trade relationship has no project reference "NOPE".` |
+| `PATCH { "projectReference": null }` | `200`, and the member reads `null` |
+
+A relationship whose only reference has passed requires none. The member reads under `orders.sales:read` and is written under `orders.sales:write`. An order keeps the number it was given when the reference is renamed on the relationship.
 
 ### Finding Purchase Orders
 
@@ -266,14 +316,16 @@ Four orders for the same supplier and store — `PO-OPEN` `["Committed"]`, `PO-P
 | `GET /v1/trade-orders~where(status=Committed)` | `PO-OPEN` only |
 | `GET /v1/trade-orders~where(status=~Committed)` | `PO-OPEN`, `PO-PART` |
 | `GET /v1/trade-orders~where(deliveryDiscrepancy=Underdelivery)` | `PO-PART` |
-| `GET /v1/trade-orders~where(requestedArrivalTime<2026-10-15T00:00:00.000Z)` | the orders due before then |
+| `GET /v1/trade-orders~where(requestedArrivalTime<2026-10-15T00:00:00.000Z)` | the orders wanted before then. `confirmedArrivalTime`, `expectedDepartureTime` and `expectedArrivalTime` filter the same way, and an order that has no value in the date is not matched |
 | `GET /v1/trade-orders~where(supplier/identifiers/com.example.companyId=ACME-SUPPLIES)` | all four |
 
 **`status` is an array, and `=` compares the whole value**, so `status=Committed` matches only an order whose single status is `Committed`. **`=~` (includes) is the filter for "still expecting goods"** — it is what catches a partly received order. The recipe for an open-orders list:
 
 ```
-GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,status,deliveryDiscrepancy)
+GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,confirmedArrivalTime,expectedArrivalTime,status,deliveryDiscrepancy)
 ```
+
+The three dates in it are when the goods are wanted, the arrival date the supplier commits to and when they are expected to arrive. The fourth, `expectedDepartureTime`, is when they are planned to leave the supplier.
 
 The finder returns `{ "modifiedTag": …, "results": […] }` like every finder; pass the tag back to get only what changed since. See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
 
@@ -284,21 +336,24 @@ The finder returns `{ "modifiedTag": …, "results": […] }` like every finder;
 | Order `status` | `{ "tryCancel": true }` | Afterwards |
 |---|---|---|
 | `["Committed"]`, nothing received | `200` | `["Cancelled"]`; a delivery from it is then `400` `"The order has no committed items to deliver."` |
-| `["Committed", "Fulfilled"]` (partly received) | `200` | **unchanged** — still `["Committed", "Fulfilled"]`, the open units still `Committed` |
-| `["New"]` | `200` | unchanged |
+| `["Committed", "Fulfilled"]` (partly received) | `400` | **unchanged** — still `["Committed", "Fulfilled"]`, the open units still `Committed` |
+| `["New"]` | `400` | unchanged |
+| `["Fulfilled"]`, `["Cancelled"]`, `["Cancelled", "Fulfilled"]` | `400` | unchanged |
+
+The refusal reads `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` A retry after a lost answer is refused although the first call cancelled: read `status` first.
 
 `DELETE /v1/trade-orders/{id}` answers `200 { "deletedCount": 0, "info": "Nothing happened" }` on a `New` and on a `Committed` order alike; orders are not deletable.
 
-**Closing the remainder** of a partly received order is `cancelRemainder` — "Cancels the committed, not yet fulfilled part of every item, e.g. the outstanding remainder of a partly received purchase order. Refused (400) while the order is in a POS checkout; a no-op when nothing is outstanding.":
+**Closing the remainder** of a partly received order is `cancelRemainder` — "Cancels the committed, not yet fulfilled part of every item, e.g. the outstanding remainder of a partly received purchase order. Refused (400) while the order is in a POS checkout; 400 when nothing is outstanding or the delivery history is inconsistent.":
 
 ```
 # PO-1: 10 + 5 ordered, 8 of the first line received and approved. status ["Committed", "Fulfilled"]
 PATCH /v1/trade-orders/com.example.orderId=PO-1/actions   { "cancelRemainder": true }   → 200 { "@type": "trade order actions" }
 ```
 
-Result: order `status: ["Cancelled", "Fulfilled"]`, `deliveryDiscrepancy: ["None"]`, the first line's `statusDetails` `[{ "quantity": "2", "status": "Cancelled" }, { "quantity": "8", "status": "Fulfilled" }]`, the untouched second line `Cancelled`, store stock still 8, one new trade record with a `Cancel` action per line, and a further `POST /v1/deliveries` from the order is `400` `"The order has no committed items to deliver."` A repeat call, and a call on a `New` order, answer `200` and post no record. Money paid towards the cancelled units is credited back on its payments, and the action is refused when that refund has to be made in the POS — the [refund gate](orders.md#cancel-order-trycancel); a purchase order paid through the API is not affected. To cancel the open units of one line only, use [`cancelItems`](orders.md#cancel-items-cancelitems) with the line and a `cancelledQuantity`.
+Result: order `status: ["Cancelled", "Fulfilled"]`, `deliveryDiscrepancy: ["None"]`, the first line's `statusDetails` `[{ "quantity": "2", "status": "Cancelled" }, { "quantity": "8", "status": "Fulfilled" }]`, the untouched second line `Cancelled`, store stock still 8, one new trade record with a `Cancel` action per line, and a further `POST /v1/deliveries` from the order is `400` `"The order has no committed items to deliver."` A repeat call, and a call on a `New` order, answer `400` `Cannot cancel remainder: There are no undelivered committed units to cancel.` and post no record. Money paid towards the cancelled units is credited back on its payments, and the action is refused when that refund has to be made in the POS — the [refund gate](orders.md#cancel-order-trycancel); a purchase order paid through the API is not affected. To cancel the open units of one line only, use [`cancelItems`](orders.md#cancel-items-cancelitems) with the line and a `cancelledQuantity`.
 
-The underdelivery policy still closes a remainder as a side effect of receiving: with `underdeliveryPolicy: "Cancel"` on the order, approving a short delivery cancels what it did not bring (`"Cancel"` set at order creation gives the same end state on the first short delivery). Use the policy when the shortfall is known at receipt time; use `cancelRemainder` when the decision comes later. See [gotcha 54](../common-gotchas.md#54-trycancel-on-a-partly-received-order-is-a-silent-200).
+The underdelivery policy still closes a remainder as a side effect of receiving: with `underdeliveryPolicy: "Cancel"` on the order, approving a short delivery cancels what it did not bring (`"Cancel"` set at order creation gives the same end state on the first short delivery). Use the policy when the shortfall is known at receipt time; use `cancelRemainder` when the decision comes later. See [gotcha 54](../common-gotchas.md#54-trycancel-on-a-partly-received-order-is-refused-with-400).
 
 ### Receive Everything Without a Document: `tryFulfill`
 
@@ -956,15 +1011,23 @@ A trade order carries a set of purchasing members. All are non-essential — fet
 | `supplierConfirmed` | boolean | The supplier has confirmed the order. A flag for people; it changes nothing about receiving through the API |
 | `receiverNotes` | string | Notes for whoever receives the goods |
 | `requestedArrivalTime` | date-time | When the goods are wanted. Filterable: `~where(requestedArrivalTime<…)` |
+| `confirmedArrivalTime`, `expectedDepartureTime`, `expectedArrivalTime` | date-time | The arrival date the supplier commits to, when the goods are planned to leave the supplier, and when they are expected to arrive. All four dates are on the order and on each row, and filter and sort alike: see [Working with Orders → The Four Dates](orders.md#the-four-dates) |
+| `paymentTerm`, `deliveryTerm` | term reference | The order's terms, also on each row. Taken from the trade relationship or an order rule |
+| `supplierContactPerson`, `customerContactPerson` | person reference | The two contact persons for the order |
+| `carrier` | agent reference | The freight carrier that is to ship the order |
+| `projectReference` | string | The number of one of the trade relationship's project references: see [Project References on a Purchase Order](#project-references-on-a-purchase-order) |
+| `exchangeRate`, `fixedExchangeRate` | decimal, boolean | The calling organization's exchange rate for an order in another currency: see [Working with Orders → The Exchange Rate of an Order](orders.md#the-exchange-rate-of-an-order) |
 | `suppliersReference`, `customersReference` | string | Each party's reference for the order — `suppliersReference` is where the supplier's order confirmation number goes |
 | `suppliersInternalNotes`, `suppliersExternalNotes` | string | The supplier's notes, private and shared |
 | `customersInternalNotes`, `customersExternalNotes` | string | The customer's notes, private and shared |
 | `underdeliveryPolicy` | `"LeaveOpen"` \| `"Cancel"` | What approving a short delivery does with the remainder. Reads `"LeaveOpen"` when never set |
 | `overdeliveryPolicy` | `"Accept"` \| `"Warn"` \| `"Reject"` | What approving a surplus delivery does with it. Reads `"Accept"` when never set; `"Warn"` behaves as `"Accept"` through the API |
 
-Read-only: `deliveryDiscrepancy` (`string[]`, the same values as a delivery's `discrepancy`; filterable), `deliveries` and `returns` (the documents raised against the order), and `supplierInstruction` (the [supplier instruction](#supplier-instructions) the order took when it was created, on the order and on each of its rows; `~with(supplierInstruction)`). An unknown policy value is a coercion `400`. The trade relationship between supplier and customer carries defaults for the two policies in the back office, but they are not exposed on `/v1/trade-relationships`; through the API the order is the only place a policy is set, and an order created without them reads `LeaveOpen` / `Accept`.
+Read-only: `deliveryDiscrepancy` (`string[]`, the same values as a delivery's `discrepancy`; filterable), `deliveries` and `returns` (the documents raised against the order), and `supplierInstruction` (the [supplier instruction](#supplier-instructions) the order took when it was created, on the order and on each of its rows; `~with(supplierInstruction)`). Also read-only: `costs`, `totalFreightAmount` and `totalDutyAmount` (the freight and duty entered with the order's cost actions: see [Working with Orders → Freight and Duty](orders.md#freight-and-duty)) and the sums `totalAmountExclVat`, `totalDiscountAmountInclVat`, `totalDiscountAmountExclVat`, `totalSurchargeAmountInclVat` and `totalSurchargeAmountExclVat`. An unknown policy value is a coercion `400`. The trade relationship between supplier and customer carries defaults for the two policies (`underdeliveryPolicy` and `overdeliveryPolicy` on `/v1/trade-relationships`), a new order takes them, and each row has its own; an order whose relationship names none reads `LeaveOpen` / `Accept`. See [What a Fresh Order Reads](#what-a-fresh-order-reads).
 
-**Manufacturers.** The trade relationship does carry `supplierIsManufacturer` (`boolean`, non-essential — `~with(supplierIsManufacturer)`): "Indicates if the supplier manufactures for the customer, e.g. a factory that a supplier uses. Such a supplier is listed among the customer's manufacturers (Fabriker), and changes to the link are logged in the activity history of both." `PATCH /v1/trade-relationships/{key} { "supplierIsManufacturer": true }` → `200`, and the flag reads `true`. Which factory a supplier makes a given product at is `primarySupplier` on the product's assortment context owned by that supplier: there it is the supplier the owner buys the product from, and when the owner is one of your suppliers it is the factory, proposed as the manufacturer on new purchase order rows to that supplier. Writing it on a supplier-owned context is how an integration sets a supplier's factory for a product; the factory must be a supplier of that supplier (`supplierIsManufacturer`) and among your manufacturer relationships. It is not in the context's default projection — `~with(assortmentContexts~with(primarySupplier))`. The order row's manufacturer itself is not exposed by the API. See [Assortments](assortments.md).
+**On a row.** Beside the dates, the policies and the terms, a row carries four notes of its own (`suppliersInternalNotes`, `suppliersExternalNotes`, `customersInternalNotes`, `customersExternalNotes`) and `manufacturer`, all written at `/v1/trade-order-items/{line}`: see [Working with Orders → Order Item Fields (Writable)](orders.md#order-item-fields-writable).
+
+**Manufacturers.** The trade relationship does carry `supplierIsManufacturer` (`boolean`, non-essential — `~with(supplierIsManufacturer)`): "Indicates if the supplier manufactures for the customer, e.g. a factory that a supplier uses. Such a supplier is listed among the customer's manufacturers (Fabriker), and changes to the link are logged in the activity history of both." `PATCH /v1/trade-relationships/{key} { "supplierIsManufacturer": true }` → `200`, and the flag reads `true`. Which factory a supplier makes a given product at is `primarySupplier` on the product's assortment context owned by that supplier: there it is the supplier the owner buys the product from, and when the owner is one of your suppliers it is the factory, proposed as the manufacturer on new purchase order rows to that supplier. Writing it on a supplier-owned context is how an integration sets a supplier's factory for a product; the factory must be a supplier of that supplier (`supplierIsManufacturer`) and among your manufacturer relationships. It is not in the context's default projection — `~with(assortmentContexts~with(primarySupplier))`. The order row's manufacturer is `manufacturer` on the row: "The manufacturer that the supplier is to use for the row. A new row takes the primary supplier of its product in the seller's assortment, if it has one." See [Assortments](assortments.md).
 
 The full order field reference is in [Working with Orders → Field Reference](orders.md#field-reference).
 
@@ -979,11 +1042,17 @@ The full order field reference is in [Working with Orders → Field Reference](o
 | Create purchase order | POST | `/v1/trade-orders` | Store as `customer`, `unitAmountExclVat` and your own `identifiers` on each line |
 | Get by your PO number | GET | `/v1/trade-orders/customersId={no}` | Issued from `incomingTradeOrderSerial` |
 | Open purchase orders | GET | `/v1/trade-orders~where(status=~Committed)` | `=~`, not `=` — catches partly received orders |
-| Change a line's price or quantity | PATCH | `/v1/trade-order-items/{id}` | While `New` only; a silent `200` afterwards |
-| Set purchasing members | PATCH | `/v1/trade-orders/{id}` | References, notes, policies, `requestedArrivalTime` — at any time |
+| Change a line's price | PATCH | `/v1/trade-order-items/{id}` | While `New` only; a silent `200` afterwards. A quantity is not changed: remove the line and add another |
+| Add a line | POST | `/v1/trade-orders/{id}/items` | While the order is unapproved; `409` afterwards |
+| Remove a line | DELETE | `/v1/trade-orders/{id}/items/{line}` | While the line is `New`; `409` afterwards |
+| Set purchasing members | PATCH | `/v1/trade-orders/{id}` | References, notes, policies, the four dates — at any time |
+| Set a row's dates, policies, terms, notes, manufacturer | PATCH | `/v1/trade-order-items/{id}` | At any time |
+| Enter freight and duty | PATCH | `/v1/trade-orders/{id}` | `{"actions": {"addManualFreight": {…}}}`, `addManualDuty`, `removeManualCost` |
+| E-mail the order to the supplier | PATCH | `/v1/trade-orders/{id}/actions` | `sendDocumentEmail` with a template |
 | Approve | PATCH | `/v1/trade-orders/{id}/actions` | `tryApprove` — moves no stock |
 | Receive everything, no document | PATCH | `/v1/trade-orders/{id}/actions` | `tryFulfill` |
-| Cancel | PATCH | `/v1/trade-orders/{id}/actions` | `tryCancel` — only when nothing has been received |
+| Cancel | PATCH | `/v1/trade-orders/{id}/actions` | `tryCancel` — only when nothing has been received; `400` on any order that is not wholly `Committed` |
+| Close the rest of a partly received order | PATCH | `/v1/trade-orders/{id}/actions` | `cancelRemainder`; `400` when nothing is outstanding |
 | Close a partly received order | PATCH + POST | `underdeliveryPolicy: "Cancel"`, then an uncounted delivery approved | The remainder is cancelled |
 | Place orders from proposals | POST | `/v1/order-proposals/placeOrders` | One order for each store and supplier; see [Replenishment](replenishment.md#placing-the-orders) |
 

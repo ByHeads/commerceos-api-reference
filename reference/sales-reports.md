@@ -1,0 +1,524 @@
+# Sales Reports: Period Reports and Sales Statistics
+
+Two ways to read what was sold without summing receipts yourself. A **period report** (`/v1/period-reports`) is a stored object that sums the receipts of one store over a span of days. The **sales statistics** (`/v1/sales-statistics`) are five methods that answer the figures of the back office's sales reports for any period, grouped by store, till, user, product, hour and more. The page ends with the **comparison report configurations** the back office stores for its comparison report.
+
+---
+
+## Table of Contents
+
+1. [Scopes](#scopes)
+2. [Period Reports](#period-reports)
+3. [Sales Statistics](#sales-statistics)
+4. [`sales`](#sales)
+5. [`timeSeries`](#timeseries)
+6. [`productNodes`](#productnodes)
+7. [`receipts`](#receipts)
+8. [`dimensionValues`](#dimensionvalues)
+9. [Comparison Report Configurations](#comparison-report-configurations)
+10. [Pitfalls](#pitfalls)
+11. [Related](#related)
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/period-reports` | `retail:read`, `retail:write` | `retail:write` |
+| `/v1/sales-statistics` and its five methods | `retail:read`, `retail:write` | nothing is written: a method is called with `PUT` under either scope |
+| `/v1/comparison-report-configurations` | `pos:read`, `pos:write` | `pos:write` |
+
+`read:api` carries `retail:read` and `pos:read`. Under `pos:read` alone the period reports and the sales statistics answer `404`; under `retail:read` alone the comparison report configurations do.
+
+**References follow the scopes of what they refer to.** The `store` of a period report is read and written under a scope that reaches stores, and the `user` of a row of `userSales` under a scope that reaches users. Under `retail:read` alone `store` reads `null` and the rows of `userSales` have no `user`.
+
+**A write under the read scope is a silent `200`.** Under `retail:read` a `PATCH` of a period report answers `200` with the report unchanged; under `pos:read` a `PATCH` of a comparison report configuration does. See [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
+
+---
+
+## Period Reports
+
+"The sales of a store in one currency over a span of days, summed from its receipts. The summary is summed again when the report is written as a whole and through actions/recalculate; a write to one member's own path leaves it as it was. A period report cannot be deleted."
+
+| Member | Type | What it is |
+|---|---|---|
+| `identifiers` | `common identifiers` | "The identifiers of this period report" |
+| `name` | `string?` | "The name of the report; a new report is named by a number of its own" (`PR0000000002`) |
+| `created` | `date-time`, read-only | "When the report was made" |
+| `store` | `store?` | "The store whose receipts are summed; a new report takes the caller's node. Read and written under a scope that reaches stores" |
+| `currencyCode` | `currency code?` | "The currency of the receipts summed; receipts in other currencies are left out" |
+| `salesSpan` | `period report sales span?` | `start` and `end`: "The days whose receipts are summed; the end day is included whole. A new report sums today. Null for a bound empties the span, and a report without a span sums nothing; a bound written to a report without a span makes a span of that day" |
+| `salesSummary` | `period report sales summary?`, read-only | "The figures of the period, for the store and for each user" |
+| `actions` | `period report actions` | `recalculate`: "Sums the receipts of the period again into salesSummary" |
+
+All of them are in the plain GET.
+
+`salesSummary`, and each row of its `userSales`, holds:
+
+| Figure | What it is |
+|---|---|
+| `salesAmount`, `returnAmount` | "The sales of the period, excluding VAT", "The returns of the period, excluding VAT" |
+| `salesVat`, `returnVat` | "The VAT of the sales", "The VAT of the returns" |
+| `salesUnits`, `returnUnits` | "The units sold", "The units returned" |
+| `salesReceipts`, `returnReceipts` | "The number of sales receipts", "The number of return receipts" |
+| `walletIssuanceCount`, `walletIssuanceAmount` | "The number of wallets issued, such as gift cards sold; never part of the sales", and their amount |
+| `userSales` | On the summary only: "The same figures for each user who made a receipt", each row with its `user` |
+
+Every figure is a decimal string.
+
+### Making a report
+
+Two days of a store with three receipts: 6 units for 1 800 with VAT.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/period-reports" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.example.periodReport": "DEC-20-21"},
+    "name": "20 and 21 December",
+    "store": {"identifiers": {"com.example.storeId": "STORE-1"}},
+    "currencyCode": "SEK",
+    "salesSpan": {"start": "2026-12-20", "end": "2026-12-21"}
+  }]'
+```
+
+`200`:
+
+```json
+[
+  {
+    "@type": "period report",
+    "identifiers": { "@type": "common identifiers", "key": "7a9153dd…", "com.example.periodReport": "DEC-20-21" },
+    "name": "20 and 21 December",
+    "created": "2026-12-22T01:54:15.988Z",
+    "store": { "@type": "store", "identifiers": { "com.example.storeId": "STORE-1" }, "name": "Harbour Street" },
+    "currencyCode": "SEK",
+    "salesSpan": { "@type": "period report sales span", "start": "2026-12-20T00:00:00.000Z", "end": "2026-12-21T00:00:00.000Z" },
+    "salesSummary": {
+      "@type": "period report sales summary",
+      "salesAmount": "1440",
+      "returnAmount": "0",
+      "salesVat": "360",
+      "returnVat": "0",
+      "salesUnits": "6",
+      "returnUnits": "0",
+      "salesReceipts": "3",
+      "returnReceipts": "0",
+      "walletIssuanceCount": "0",
+      "walletIssuanceAmount": "0",
+      "userSales": [
+        {
+          "@type": "period report user sales",
+          "user": { "@type": "user", "identifiers": { "userId": "U00001" } },
+          "salesAmount": "1440",
+          "returnAmount": "0",
+          "salesVat": "360",
+          "returnVat": "0",
+          "salesUnits": "6",
+          "returnUnits": "0",
+          "salesReceipts": "3",
+          "returnReceipts": "0",
+          "walletIssuanceCount": "0",
+          "walletIssuanceAmount": "0"
+        }
+      ]
+    },
+    "actions": { "@type": "period report actions" }
+  }
+]
+```
+
+A `POST` of `[{}]` makes a report named by a number (`PR0000000002`), in the caller's currency, for today.
+
+### When the summary is summed again
+
+- **A write to the report sums it again.** A `PATCH` of `salesSpan` on the report answers the summary of the new span.
+- **A write to one member's own address does not.** After `PUT …/salesSpan/end` the report reads the new end and the summary of the old span.
+- **`actions.recalculate` does**, without changing a member:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/period-reports/com.example.periodReport=DEC-20-21" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"recalculate": true}}'
+```
+
+`200`, the report with its summary summed again.
+
+### Refusals
+
+| Request | Status | `details` |
+|---|---|---|
+| `DELETE` | `400` | `A period report cannot be deleted.` |
+| A `salesSpan` whose end is before its start | `400` | `The end date, if specified, must be greater than the start date.` |
+| A `store` that is not found | `400` | `Invalid store — must match exactly one existing store.` |
+| A `currencyCode` that is no currency | `400` | `Unknown currency code 'XYZ'.` |
+
+The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}` answers `404`.
+
+---
+
+## Sales Statistics
+
+"Sales figures from the read model the sales reports use. The figures lag the receipts by the time the read model takes to load them. Dimension ids are the read model's own: read them with `dimensionValues`. Each method is called with a PUT of its parameters; it answers 409 when the read model has not been built on this server."
+
+`GET /v1/sales-statistics` lists the five methods with their descriptions:
+
+| Method | What it answers |
+|---|---|
+| [`sales`](#sales) | "The figures grouped by one to three dimensions, as the tables of the sales reports" |
+| [`timeSeries`](#timeseries) | "The sales figures by day, week, month or quarter" |
+| [`productNodes`](#productnodes) | "The sales figures rolled up the product tree, one level at a time" |
+| [`receipts`](#receipts) | "The receipt count and the averages per receipt" |
+| [`dimensionValues`](#dimensionvalues) | "The ids and names of a dimension" |
+
+**A method is called with `PUT /v1/sales-statistics/{method}` and a JSON body.** `POST` works too. A `GET` of a method answers `200` `null`, and a `PUT` without a body answers `400` `PUT requests require a request body.` A list of bodies answers a list of answers, in the same order. See [Methods and Actions](methods-and-actions.md).
+
+**Every body has a period**, except that of `dimensionValues`:
+
+| Member | Type | What it is |
+|---|---|---|
+| `from` | `date-time` | "The start of the period, inclusive" |
+| `to` | `date-time` | "The end of the period. Exclusive." |
+| `currencyCode` | `currency code?` | "The currency of the sales to count; absent counts every currency" |
+
+**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions.
+
+Figures are decimal strings. Purchase prices and margins are not answered.
+
+**The figures lag the receipts.** A receipt is in the figures some seconds after it is made: an empty answer right after a sale is not yet the answer. Read again.
+
+**On a server where the read model has not been built, every method answers `409`** `Sales statistics are not available: the sales read model has not been built on this server.`
+
+The examples below read one store with three receipts in December: 3 kettles and 3 mugs, 1 800 with VAT.
+
+### Refusals common to the methods
+
+| Request | Status | `details` |
+|---|---|---|
+| No `from` or no `to` | `400` | `from and to are required.` |
+| `to` not later than `from` | `400` | `to must be later than from.` |
+| A dimension that does not exist | `400` | `Unknown dimension: colour.` |
+
+---
+
+## `sales`
+
+"Reads the figures grouped by one to three dimensions. Payment and discount dimensions read their own figures and cannot be combined in one read."
+
+`groupBy` is a list of one to three objects, each with a `dimension` and optionally `values`: "The ids to keep; absent or empty keeps every id".
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/sales" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "from": "2026-12-01T00:00:00Z",
+    "to": "2027-01-01T00:00:00Z",
+    "currencyCode": "SEK",
+    "groupBy": [
+      {"dimension": "store", "values": ["store:Harbour Street"]},
+      {"dimension": "product"}
+    ]
+  }'
+```
+
+`200`:
+
+```json
+{
+  "@type": "sales statistics rows",
+  "rows": [
+    {
+      "@type": "sales statistics row",
+      "dimensions": {
+        "store": { "id": "store:Harbour Street", "name": "Harbour Street" },
+        "product": { "id": "dfd83217…", "name": "Kettle" }
+      },
+      "count": "3",
+      "originalAmount": "1500",
+      "discount": "0",
+      "totalAmount": "1500",
+      "vatAmount": "300",
+      "netPrice": "1200",
+      "returnCount": "0",
+      "returnAmount": "0"
+    },
+    {
+      "@type": "sales statistics row",
+      "dimensions": {
+        "store": { "id": "store:Harbour Street", "name": "Harbour Street" },
+        "product": { "id": "b1ad0809…", "name": "Mug" }
+      },
+      "count": "3",
+      "originalAmount": "300",
+      "discount": "0",
+      "totalAmount": "300",
+      "vatAmount": "60",
+      "netPrice": "240",
+      "returnCount": "0",
+      "returnAmount": "0"
+    }
+  ]
+}
+```
+
+"The figures of each group, as the read model orders them." A period without sales answers `"rows": []`.
+
+| Figure | What it is |
+|---|---|
+| `dimensions` | "The group: each dimension's id and name, by dimension" |
+| `count` | "The units sold, or the payments or discounts in and out" |
+| `originalAmount` | "The amount before discounts" |
+| `discount` | "The discount given" |
+| `totalAmount` | "The amount after discounts, VAT included" |
+| `vatAmount` | "The VAT of the amount" |
+| `netPrice` | "The amount without VAT" |
+| `returnCount`, `returnAmount` | "The units returned", "The amount returned" |
+| `countIn`, `countOut` | "The payments or discounts in", "The payments or discounts out" |
+| `amountIn`, `amountOut`, `amount` | "The amount in", "The amount out", "The amount in less the amount out" |
+
+"Sales dimensions answer the sales figures, payment and discount dimensions the movement figures": a read grouped by `payment_method` answers `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` for each row, and none of the sales figures. A payment dimension can be grouped together with sales dimensions (`payment_method` and `store`).
+
+| Request | Status | `details` |
+|---|---|---|
+| No dimension, or more than three | `400` | `Give one to three dimensions.` |
+| A payment dimension and a discount dimension | `400` | `Payment and discount dimensions cannot be combined in one read.` |
+| A dimension given as a string (`"groupBy": ["store"]`) | `400` | a `failed coercion`: each entry is an object with `dimension` |
+
+---
+
+## `timeSeries`
+
+"Reads the sales figures by day, week, month or quarter."
+
+| Member | Type | What it is |
+|---|---|---|
+| `bucket` | `day`, `week`, `month` or `quarter` | "The length of a bucket; a bucket starts on its calendar boundary" |
+| `filters` | list of `{dimension, values}`, optional | "Sales dimensions narrowed to some of their ids" |
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/timeSeries" \
+  -H "Content-Type: application/json" \
+  -d '{"from": "2026-12-01T00:00:00Z", "to": "2027-01-01T00:00:00Z", "bucket": "day"}'
+```
+
+`200`:
+
+```json
+{
+  "@type": "sales statistics time series rows",
+  "rows": [
+    { "@type": "sales statistics time series row", "bucketStart": "2026-12-20", "count": "4", "originalAmount": "800", "discount": "0", "totalAmount": "800", "vatAmount": "160", "netPrice": "640", "returnCount": "0", "returnAmount": "0" },
+    { "@type": "sales statistics time series row", "bucketStart": "2026-12-21", "count": "2", "originalAmount": "1000", "discount": "0", "totalAmount": "1000", "vatAmount": "200", "netPrice": "800", "returnCount": "0", "returnAmount": "0" }
+  ]
+}
+```
+
+"The buckets that hold sales, in time order": a day without sales has no row. `bucketStart` is "the first day of the bucket, as YYYY-MM-DD". With `"bucket": "month"` and `"filters": [{"dimension": "product", "values": ["b1ad0809…"]}]` the same period answers one row, `"bucketStart": "2026-12-01"`, with the 3 mugs.
+
+| Request | Status | `details` |
+|---|---|---|
+| No `bucket` | `400` | `bucket is one of day, week, month and quarter.` |
+| A `bucket` outside the four | `400` | a `failed coercion` |
+| A filter on a payment or discount dimension | `400` | `payment_method is not a sales dimension.` |
+
+---
+
+## `productNodes`
+
+"Reads the sales figures of the product nodes under a parent, each with what its descendants sold; with `discount`, the discount figures of one discount."
+
+| Member | Type | What it is |
+|---|---|---|
+| `parent` | `string?` | "The node whose children to read; absent or null reads the root nodes" |
+| `store` | `string?` | "A store id of `dimensionValues` to narrow to" |
+| `discount` | `{ruleId, discountName}`, optional | "Reads the discount figures of one discount instead of the sales figures". `ruleId`: "The rule; the empty string selects manual discounts". `discountName`: "The discount reason" |
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/productNodes" \
+  -H "Content-Type: application/json" \
+  -d '{"from": "2026-12-01T00:00:00Z", "to": "2027-01-01T00:00:00Z"}'
+```
+
+`200`, for two products that are in no group:
+
+```json
+{
+  "@type": "sales statistics product node rows",
+  "rows": [
+    { "@type": "sales statistics product node row", "nodeId": "dfd83217…", "nodeName": "Kettle", "parentId": null, "nodeType": "product", "depth": 0, "hasChildren": false, "count": "3", "originalAmount": "1500", "discount": "0", "totalAmount": "1500", "vatAmount": "300", "netPrice": "1200", "returnCount": "0", "returnAmount": "0" },
+    { "@type": "sales statistics product node row", "nodeId": "b1ad0809…", "nodeName": "Mug", "parentId": null, "nodeType": "product", "depth": 0, "hasChildren": false, "count": "3", "originalAmount": "300", "discount": "0", "totalAmount": "300", "vatAmount": "60", "netPrice": "240", "returnCount": "0", "returnAmount": "0" }
+  ]
+}
+```
+
+"The nodes under the parent, the largest first." Beside the figures of [`sales`](#sales), a row has:
+
+| Member | What it is |
+|---|---|
+| `nodeId`, `nodeName` | "The node's id", "The node's name" |
+| `parentId` | "The parent node's id; null for a root node" |
+| `nodeType` | "category, subcategory, product_group or product" |
+| `depth` | "The depth in the tree; 0 for a root node" |
+| `hasChildren` | "Whether the node has children". Send the `nodeId` of such a row as `parent` to read the level below |
+
+A `parent` without children answers `"rows": []`.
+
+---
+
+## `receipts`
+
+"Reads the receipt count and the averages per receipt, grouped or in total."
+
+| Member | Type | What it is |
+|---|---|---|
+| `groupBy` | `string?` | "store, pos, user or hour: the dimension to group by; absent answers the totals" |
+| `store` | `string?` | "A store id of `dimensionValues` to narrow to" |
+
+Without `groupBy` the totals are in the answer itself:
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/receipts" \
+  -H "Content-Type: application/json" \
+  -d '{"from": "2026-12-01T00:00:00Z", "to": "2027-01-01T00:00:00Z"}'
+```
+
+`200`:
+
+```json
+{
+  "@type": "sales statistics receipt rows",
+  "receiptCount": "3",
+  "averageReceiptAmount": "600",
+  "averageLinesPerReceipt": "1.3"
+}
+```
+
+With `"groupBy": "pos"` there is a row for each group in `rows`, and no totals:
+
+```json
+{
+  "@type": "sales statistics receipt rows",
+  "rows": [
+    {
+      "@type": "sales statistics receipt row",
+      "dimensions": {
+        "pos": { "id": "pos:Till 1", "name": "Till 1" },
+        "store": { "id": "store:Harbour Street", "name": "Harbour Street" }
+      },
+      "receiptCount": "3",
+      "averageReceiptAmount": "600",
+      "averageLinesPerReceipt": "1.3"
+    }
+  ]
+}
+```
+
+| Figure | What it is |
+|---|---|
+| `receiptCount` | "The number of receipts" |
+| `averageReceiptAmount` | "The average amount of a receipt" |
+| `averageLinesPerReceipt` | "The average number of lines of a receipt" |
+
+A `groupBy` outside the four answers `400` `groupBy is one of store, pos, user and hour.`
+
+---
+
+## `dimensionValues`
+
+"Reads the ids and names a dimension has in the read model. For product it answers the first 100 products by name; the id of a product is its key, so a product outside the list is named by its key."
+
+The body is `{"dimension": "<name>"}`, without a period:
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/dimensionValues" \
+  -H "Content-Type: application/json" \
+  -d '{"dimension": "store"}'
+```
+
+`200`:
+
+```json
+{
+  "@type": "sales statistics dimension value list",
+  "values": [
+    { "@type": "sales statistics dimension value", "id": "store:Harbour Street", "name": "Harbour Street" }
+  ]
+}
+```
+
+The ids are what `values` of a `groupBy` or a filter, and `store` of `productNodes` and `receipts`, take. The id of a till is `pos:` followed by its name (`pos:Till 1`), of a user the user's number (`U00001`), of a currency its code. A dimension without values answers `"values": []`.
+
+---
+
+## Comparison Report Configurations
+
+`/v1/comparison-report-configurations` holds the setups of the back office's comparison report: "A sales report configuration that compares periods side by side, with optional breakdown by a dimension." It stores a configuration; it computes nothing. The same configurations are also listed under `/v1/sales-report-configurations`. A configuration is addressed by `reportId`.
+
+| Member | Type | What it is |
+|---|---|---|
+| `comparisonPeriods` | list | "The periods to compare, as `{id, name, startDate, endDate}` with YYYY-MM-DD dates; the first is the baseline for deltas." |
+| `comparisonDimension` | `string?` | "The dimension to break the comparison down by; unset compares totals." |
+| `comparisonDimensionValues` | list | "The ids of the dimension values included; empty includes all." |
+| `comparisonMetrics` | list | "The keys of the metrics shown." |
+| `comparisonActiveMetric` | `string?` | "The metric shown in the chart and table." |
+| `comparisonChartType` | `string?` | "The totals chart: 'bar' or 'line'." |
+| `comparisonChartMode` | `string?` | "'totals' (per dimension value) or 'timeline' (a series per period)." |
+| `comparisonTimelineBucket` | `string?` | "The timeline's bucket: 'day', 'week', 'month' or 'quarter'." |
+| `comparisonTimelineChartType` | `string?` | "The timeline chart: 'line' or 'bar'." |
+
+**A plain GET shows only `identifiers`.** Read the members with `~withAll` or `~just(…)`.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/comparison-report-configurations" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"reportId": "December against November"},
+    "selectedCurrency": "SEK",
+    "comparisonPeriods": [
+      {"id": "p1", "name": "December", "startDate": "2026-12-01", "endDate": "2026-12-31"},
+      {"id": "p2", "name": "November", "startDate": "2026-11-01", "endDate": "2026-11-30"}
+    ],
+    "comparisonDimension": "store",
+    "comparisonMetrics": ["total_amount", "count"],
+    "comparisonActiveMetric": "total_amount",
+    "comparisonChartMode": "timeline",
+    "comparisonTimelineBucket": "day",
+    "comparisonTimelineChartType": "line"
+  }]'
+```
+
+`200`, the configuration with every member that was sent. A `GET` of the collection then answers:
+
+```json
+[
+  {
+    "@type": "comparison report configuration",
+    "identifiers": { "@type": "sales report configuration identifiers", "key": "127c2d4a…", "reportId": "December against November" }
+  }
+]
+```
+
+`comparisonPeriods`, `comparisonDimensionValues` and `comparisonMetrics` are lists: another value answers `400` `comparisonPeriods must be a list.`, and the same for the two others. `DELETE` removes the configuration.
+
+---
+
+## Pitfalls
+
+- **The methods of the sales statistics are called with `PUT`, not `GET`.** A `GET` of a method answers `200` `null`.
+- **An entry of `groupBy` in `sales` is an object** (`{"dimension": "store"}`); `groupBy` in `receipts` is one string.
+- **The figures lag the receipts by seconds.** Wait and read again before an empty answer is taken as the answer.
+- **A server without the sales read model answers `409`** on every method.
+- **A period report is not summed again by a write to one member's own address.** Send `actions.recalculate`.
+- **A period report cannot be deleted.** Give each a name and an identifier that say what it is for.
+- **Dimension ids are the read model's own.** A store is `store:<name>`, not the store's identifier: read the ids with `dimensionValues`.
+- **A comparison report configuration reads as `identifiers` only** in a plain GET.
+
+---
+
+## Related
+
+- [Receipts Data Guide](receipts.md) — the receipts the figures are summed from
+- [POS Audit](pos-audit.md) — X and Z reports, the sums a till makes of its day
+- [Cash](cash.md) — cash transfers and cash register reports
+- [Methods and Actions](methods-and-actions.md) — how a method is called
+- [Credentials → Scope names](credentials.md#scope-names)

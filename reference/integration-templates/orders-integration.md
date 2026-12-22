@@ -110,7 +110,7 @@ Trade order status is a read-only string array that reflects the current state o
 | `Committed` | Approved, ready for fulfillment | `tryFulfill`, `createPayment`, `createWalletPayment`, `tryCancel`, `cancelRemainder`, `cancelItems`, `reversePayment` |
 | `Cancelled` | Order cancelled | (terminal state) |
 
-> **Note:** `tryCancel` only works on an order that is wholly `Committed`; a partly fulfilled order takes `cancelRemainder` (the open rest of every line) or `cancelItems` (a target per line). Address changes are only allowed on `New` or `Reserved` orders.
+> **Note:** `tryCancel` only works on an order that is wholly `Committed`; a partly fulfilled order takes `cancelRemainder` (the open rest of every line) or `cancelItems` (a target per line). A cancel action that cannot cancel answers `400`: `tryCancel` on any order that is not wholly `Committed`, `cancelRemainder` when nothing is approved and not yet delivered, `cancelItems` when the target asks for more and no unit is left. Read `status` before a retry. See [What the Cancel Actions Answer](../working-with/orders.md#what-the-cancel-actions-answer). Address changes are only allowed on `New` or `Reserved` orders.
 
 **Item-Level Status:**
 Each item has `statusDetails`, one row per phase the line is split across, each carrying the quantity in that phase — so a line of 3 with 2 delivered reads `[{"quantity":"2","status":"Fulfilled"},{"quantity":"1","status":"Committed"}]`. This is what makes partial fulfilment measurable rather than just visible: the order-level `status` array tells you *which* phases are in play, and only `statusDetails` tells you how much is in each. See [Per-Line Status Breakdown](../working-with/orders.md#per-line-status-breakdown-statusdetails).
@@ -428,7 +428,9 @@ Content-Type: application/json
 }
 ```
 
-Approve it with `tryApprove` as for any order; approving a purchase order moves no stock. Price and quantity are settable only while the order is `New`.
+Approve it with `tryApprove` as for any order; approving a purchase order moves no stock. A line's price is settable only while the line is `New`; lines are added and removed while the order is unapproved, and a quantity is changed by removing the line and adding another.
+
+`requestedArrivalTime` is one of four dates on an order and on each of its rows. The other three are `confirmedArrivalTime` (the arrival date the supplier commits to), `expectedDepartureTime` and `expectedArrivalTime`. A date written on the order is set on every row, a row may be given its own, and the order then reads the earliest of its rows' dates. Write the supplier's confirmation into `confirmedArrivalTime` and the date you plan with into `expectedArrivalTime`. See [Working with Orders → The Four Dates](../working-with/orders.md#the-four-dates).
 
 **Receiving.** When the goods arrive, book the receipt as a delivery. An integration that already knows the counted quantities (a WMS, a checked despatch advice) does it in one request — the bare delivery shape with lines naming the order lines, and `approve` in the same body:
 

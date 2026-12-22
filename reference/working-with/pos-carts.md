@@ -435,6 +435,8 @@ It reads back on the line as:
 | an unknown `@type` | `400` `The provided type key 'bogus' is not defined in the current type schema` |
 | a percentage discount without `percentage` | `400` `A percentage manual discount needs a percentage.` |
 | a fixed kind without `amount` | `400` `A fixed manual discount needs an amount.` |
+| a `percentage` outside 0 to 100 | `400` `Percentage must be in the range [0,100].` |
+| a negative `amount` | `400` `Amount cannot be negative.` |
 | a `phase` that matches nothing | `400` `The discount phase must match exactly one discount phase.` |
 | more than the product's `maxDiscountPercentage` | `409` with the till's reason, "Exceeds product max discount". At the cap it goes through. A user allowed to override the cap at the till is allowed to here |
 

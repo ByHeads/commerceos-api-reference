@@ -690,6 +690,8 @@ PATCH /v1/prices/com.example.priceId=PROD-001-PROMO
 
 One related detail: sending a bound as `null` **clears** it rather than leaving it alone, making the window open-ended in that direction.
 
+A period window that is not there reads `null`: `GET /v1/campaigns/{id}/salesWindow` below a campaign that does not exist answers `200` `null`. See [Resource Patterns → Periods, Seasons and Campaigns](resource-patterns.md#periods-seasons-and-campaigns).
+
 Full rules: [Resource Patterns → Validity Windows](resource-patterns.md#validity-windows), and [Validity Window (`time`)](resource-patterns.md#validity-window-time) for the trade-rule form.
 
 ---
@@ -1136,8 +1138,10 @@ But where it does route, the body **is** evidence, and this is the one place a s
 DELETE /v1/products/{sku}/prices/{key}
 # products:read                  → {"deletedCount": 0, "info": "Nothing happened"}   2 prices, still 2
 # products:write                 → {"deletedCount": 0, "info": "Nothing happened"}   2 prices, still 2
-# products:write + prices:write  → {"deletedCount": 1, "info": "Deleted 1 items"}    2 prices, now 1
+# products:write + prices:write  → {"deletedCount": 1, "info": "Deleted 1 items"}    2 prices, still 2: the price is ended, its "to" is set
 ```
+
+A price that has started is ended by a `DELETE`, not removed: it stays in the product's `prices` with `to` at the time of the request. See [Prices → Ending and Deleting a Price](working-with/prices.md#ending-and-deleting-a-price).
 
 `products:write` reaches the product and not the price, so the removal is a genuine no-op and the count says so. A response with **no body at all** means the same thing as a zero — nothing was removed. See [What a `DELETE` reports](overview.md#what-a-delete-reports) for the full contract, including why a count of `1` still means *a setter ran* rather than *a record is gone*.
 
@@ -1216,7 +1220,7 @@ Both are endpoints an existing integration may already be registering on, so thi
 Two related points:
 
 - **`.../description` and `.../requiredOnCreate` answer `204`** when the write is dropped, which makes them the one part of this surface where the status alone tells you. Every other refusal here is a `200`.
-- **Some concepts cannot be registered on at all.** `z-reports`, `x-reports`, `cash-register-reports`, `payment-cards`, `payment-means`, `singleton-payment-means`, `picking-records` and `trade-record-items` have no writable collection anywhere, so a registration there is a `200` that registers nothing, even under `write:api`.
+- **Some concepts cannot be registered on at all.** `z-reports`, `x-reports`, `payment-cards`, `payment-means`, `singleton-payment-means`, `picking-records` and `trade-record-items` have no writable collection anywhere, so a registration there is a `200` that registers nothing, even under `write:api`. A registration on `cash-register-reports` is the same `200` that registers nothing, although the reports themselves are written under `retail:write`: their notes, their counts and their actions ([Cash → Cash Register Reports](cash.md#cash-register-reports)).
 
 Related: [Dynamic Properties](resource-patterns.md#dynamic-properties), [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 44](#44-retyping-a-dynamic-property-blanks-it-on-every-record), [Credentials → Scope names](credentials.md#scope-names).
 
@@ -1577,21 +1581,21 @@ Related: [Working with Purchasing → Safe Receiving](working-with/purchasing.md
 
 ---
 
-## 54. `tryCancel` on a Partly Received Order Is a Silent `200`
+## 54. `tryCancel` on a Partly Received Order Is Refused with `400`
 
-`tryCancel` acts only on an order whose one status is `Committed`. Once anything has been received against it, the order reads `["Committed", "Fulfilled"]` and the action answers `200` and changes nothing:
+`tryCancel` acts only on an order whose one status is `Committed`. Once anything has been received against it, the order reads `["Committed", "Fulfilled"]` and the action answers `400` and changes nothing:
 
 ```bash
 # PO-1: 10 ordered, 8 received. status ["Committed", "Fulfilled"]
 PATCH /v1/trade-orders/com.example.orderId=PO-1/actions  {"tryCancel": true}
-→ 200
+→ 400  "Cannot cancel order: Only a wholly committed order can be cancelled as a whole."
 GET /v1/trade-orders/com.example.orderId=PO-1~just(status)
 → ["Committed", "Fulfilled"]     # 2 units still Committed
 ```
 
-The same `200`-and-nothing answers a `New` order. `DELETE /v1/trade-orders/{id}` is a `200` with `deletedCount: 0` on any order; orders are not deletable.
+The same `400` answers a `New`, a `Reserved`, a `Fulfilled` and an already cancelled order, so a retry after a lost answer is refused although the first call cancelled: read `status` first. `DELETE /v1/trade-orders/{id}` is a `200` with `deletedCount: 0` on any order; orders are not deletable.
 
-**Close the remainder with `cancelRemainder` instead:** `PATCH /v1/trade-orders/com.example.orderId=PO-1/actions {"cancelRemainder": true}` cancels the committed, not yet fulfilled part of every line. The order then reads `["Cancelled", "Fulfilled"]` — 8 fulfilled, 2 cancelled — with one new trade record, and a further delivery from it is refused with `"The order has no committed items to deliver."` A repeat is a `200` that posts nothing. One line at a time is `cancelItems` with a `cancelledQuantity` target. The underdelivery policy (`"Cancel"` on the order, then approve a short delivery) still closes the remainder as a side effect of receiving.
+**Close the remainder with `cancelRemainder` instead:** `PATCH /v1/trade-orders/com.example.orderId=PO-1/actions {"cancelRemainder": true}` cancels the committed, not yet fulfilled part of every line. The order then reads `["Cancelled", "Fulfilled"]` — 8 fulfilled, 2 cancelled — with one new trade record, and a further delivery from it is refused with `"The order has no committed items to deliver."` A repeat is a `400` `Cannot cancel remainder: There are no undelivered committed units to cancel.` that posts nothing. One line at a time is `cancelItems` with a `cancelledQuantity` target. The underdelivery policy (`"Cancel"` on the order, then approve a short delivery) still closes the remainder as a side effect of receiving.
 
 Related: [Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order), [Orders → Cancel Order](working-with/orders.md#cancel-order-trycancel), [Orders → Cancel the Remainder](working-with/orders.md#cancel-the-remainder-cancelremainder).
 
@@ -1609,7 +1613,7 @@ GET /v1/trade-orders~where(status=Committed)
 GET /v1/trade-orders~where(status=~Committed)
 
 # The open purchase orders for one store, with what an integrator needs to see
-GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,status,deliveryDiscrepancy)
+GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,status=~Committed)~just(identifiers,supplier,requestedArrivalTime,confirmedArrivalTime,expectedArrivalTime,status,deliveryDiscrepancy)
 ```
 
 Measured on four orders for one supplier and store — `["Committed"]`, `["Committed", "Fulfilled"]`, `["Fulfilled"]`, `["New"]`: `status=Committed` returns the first only; `status=~Committed` returns the first two. Neither form says how much of an order is where; for that read `items~with(statusDetails)`.

@@ -12,7 +12,9 @@ This guide covers inventory management in CommerceOS: stock places, stock entrie
 4. [Field Reference](#field-reference)
 5. [Creating Stock Places](#creating-stock-places)
 6. [Stock Entries](#stock-entries)
-7. [Stock Adjustments](#stock-adjustments)
+7. [Stock Adjustments](#stock-adjustments) (with [Draft Adjustments](#draft-adjustments))
+   - [Stock Revaluations](#stock-revaluations)
+   - [Logical Stocks and the Default Stock](#logical-stocks-and-the-default-stock)
 8. [Stock Reservations](#stock-reservations)
 9. [Stock Reset](#stock-reset)
 10. [Agent Stock Roots](#agent-stock-roots)
@@ -192,6 +194,7 @@ Company Stock Roots
 | `name` | string | Yes | Location display name |
 | `owner` | AgentRef | No | Agent owning the stock place (**computed**, not stored; see note below) |
 | `parent` | StockPlaceRef | No | Parent location in hierarchy |
+| `placeType` | string | No | What kind of place this is, by the name of its type: `Aisle`, `Bin`, `Rack`, `Shelf`, `StorageZone` or `Building` for the parts of a warehouse. `null` until set, and not in a plain `GET`. See [The Type of a Stock Place](#the-type-of-a-stock-place) |
 
 > **Note:** Stock places can be created without an `owner`. The `owner` field is a **computed property** derived from the nearest stock root — the agent whose `stockRoots` includes this place or a parent.
 >
@@ -220,16 +223,20 @@ Company Stock Roots
 
 > **Important:** On `/v1/stock-places/{id}/entries`, `availableQuantity` is computed at the **owner level** (aggregate across all stock roots owned by the agent), not per stock place. When an owner has multiple stock places, `physicalQuantity` reflects the specific location while `availableQuantity` reflects the owner's total availability for that product.
 >
-> Reserved quantity is not returned directly; deriving it as `physicalQuantity - availableQuantity` is only meaningful for single-root owners (or when you explicitly aggregate across all roots yourself).
+> A stock entry has no reserved quantity; deriving it as `physicalQuantity - availableQuantity` is only meaningful for single-root owners (or when you explicitly aggregate across all roots yourself). The reserved quantity itself reads on the product, as `reservedQuantity` on each row of its `stockAccounts`: see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place).
 
 ### Stock Adjustment Fields
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `identifiers` | object | No | Optional adjustment identifier |
-| `timestamp` | datetime | Yes | When adjustment occurred |
+| `timestamp` | datetime | Yes, except on a draft | When adjustment occurred. A draft has none; `actions.post` sets it |
 | `owner` | AgentRef | No | Agent owning the stock (inferred from stock place stock root if omitted; fails for unowned places) |
-| `items` | AdjustmentItem[] | Yes | Items being adjusted |
+| `stock` | StockRef | No | The logical stock that is adjusted, one of the owner's; the owner's default stock when left out. It can be changed until the adjustment is posted |
+| `items` | AdjustmentItem[] | Yes, except on a draft | Items being adjusted |
+| `posted` | boolean | No | Read-only. "Whether the adjustment has been posted to stock." On create, `false` makes a draft, which is posted with `actions.post`; without it, or with `true`, the adjustment is posted at once and needs a timestamp and items. See [Draft Adjustments](#draft-adjustments) |
+| `createdBy` | AgentRef | No | The user who created the adjustment in the back office; empty for one created through the API |
+| `actions` | object | No | `post`: posts a draft |
 
 ### Adjustment Item Fields
 
@@ -239,8 +246,9 @@ Company Stock Roots
 | `place` | StockPlaceRef | Yes | Location of adjustment |
 | `reason` | ReasonRef | Yes | Why inventory changed |
 | `quantity` | decimal (string) | No | Amount to adjust; defaults to `"1"`. May be signed. The applied magnitude is always `\|quantity\|`, moved in the resolved direction — see [Direction and Sign Rules](#direction-and-sign-rules) |
-| `direction` | string | No | `Increase` or `Decrease`. Overrides the reason's own `direction` for this item. Read-only on read-back — request it with `~with(direction)` |
+| `direction` | string | No | `Increase` or `Decrease`. Overrides the reason's own `direction` for this item. Read-only on read-back — request it with `~with(direction)`. On an existing item of a draft it can be changed only while the reason has no direction of its own |
 | `instance` | Instance | No | Specific serialized instance |
+| `manualNotes` | string | No | "A note on this stock adjustment item. It can be changed until the adjustment is posted." |
 
 > **Note:** If `owner` is omitted from the adjustment, it is inferred from the stock place's nearest stock root. Errors occur when the owner cannot be inferred (for example, the place is unowned and not under a stock root).
 
@@ -387,6 +395,49 @@ POST /v1/stock-places
 }
 ```
 
+### The Type of a Stock Place
+
+A stock place of an organization takes a `placeType`: `Aisle`, `Bin`, `Rack`, `Shelf`, `StorageZone` or `Building` for the parts of a warehouse. The member is written with `geo:write`, as any member of a place.
+
+```bash
+PATCH /v1/stock-places/com.example.stockPlaceId=WH-001-A1
+{"placeType": "Shelf"}
+
+# 200
+{"@type": "stock place", "identifiers": {"key": "<key>", "com.example.stockPlaceId": "WH-001-A1"}, "name": "Shelf A1",
+ "parent": {"@type": "stock place", "identifiers": {"key": "<key>", "com.example.stockPlaceId": "WAREHOUSE-001"}, "name": "Main Warehouse"},
+ "placeType": "Shelf"}
+```
+
+`placeType` reads `null` until it is set and is not in a plain `GET`; ask with `~with(placeType)` or `~just(placeType)`. It filters: `GET /v1/stock-places~where(placeType=Shelf)`.
+
+| Request | Answer |
+|---------|--------|
+| A name that is no place type: `{"placeType": "Sofa"}`, and also `"StockPlace"` | `400` `Type 'Sofa' is not a place type.` |
+| `{"placeType": null}` on a place that has a type | `400` `The type of a place cannot be cleared.` |
+| A type on a stock place that belongs to no organization | `409` `Only a stock place of an organization can be given a type.` |
+
+### Deleting a Stock Place
+
+`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `geo:write`.
+
+```bash
+DELETE /v1/stock-places/com.example.stockPlaceId=WH-001-A3
+
+# 200
+{"deletedCount": 1, "info": "Deleted 1 items"}
+
+GET /v1/stock-places/com.example.stockPlaceId=WH-001-A3
+# 200  null
+```
+
+| Place | Answer |
+|-------|--------|
+| Holds stock, has places below it, or is named by an unfinished stock count or a draft stock adjustment | `409` `A stock place that holds stock, has places below it, or is named by an unfinished stock count or a draft stock adjustment cannot be deleted.` |
+| Belongs to no organization | `409` `Only a stock place of an organization can be deleted.` |
+
+Under a read scope the `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the place stays.
+
 ### Querying Stock Places
 
 ```bash
@@ -428,9 +479,11 @@ Stock entries represent current inventory levels per product at each location.
 physicalQuantity: 100  # What's physically there
 availableQuantity: 95  # Can be sold
 
-# Reserved quantity is not returned directly; derive it as:
+# A stock entry has no reserved quantity; derive it as:
 reservedQuantity = physicalQuantity - availableQuantity  # meaningful only for single-root owners
 ```
+
+The reserved quantity is returned on the product instead: each row of its `stockAccounts` reads `reservedQuantity` for one logical stock. See [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place).
 
 ### Reading Stock Levels
 
@@ -484,6 +537,86 @@ GET /v1/products/com.example.sku=PHONE-001~with(stockLevels)
   ]
 }
 ```
+
+### A Product's Stock per Stock and per Place
+
+A product reads its stock along both dimensions. `stockAccounts` has a row for each logical stock that has an account for the product: "what is there, reserved, available and on supplier orders, when it was last counted and what it is carried at". `stockPlaceAccounts` has a row for each place. Both are read-only and neither is in a plain `GET` of the product: ask with `~with(stockAccounts,stockPlaceAccounts)`, or read the member at its own address. A single row is addressed by the stock's or the place's identifier.
+
+```bash
+GET /v1/products/com.example.sku=PHONE-001/stockAccounts/com.example.stockId=MAIN~with(totalStockValue,unitStockValue)
+
+# 200
+{
+  "@type": "product stock account",
+  "stock": {"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "MAIN"}, "name": "Main"},
+  "owner": {"@type": "store", "identifiers": {"key": "<key>", "com.example.storeId": "STORE-NORTH"}, "name": "Store North"},
+  "totalQuantity": "10",
+  "reservedQuantity": "0",
+  "availableQuantity": "10",
+  "supplierOrderQuantity": "0",
+  "totalStockValue": "150",
+  "unitStockValue": "15"
+}
+```
+
+| Member of a `stockAccounts` row | Type | Description |
+|---|---|---|
+| `stock` | StockRef | The stock |
+| `owner` | AgentRef | The owner of the stock |
+| `totalQuantity` | decimal | "The quantity of the product in the stock: what is available and what is reserved" |
+| `reservedQuantity` | decimal | "The quantity reserved or committed to customer orders from the stock" |
+| `availableQuantity` | decimal | "The quantity available in the stock. 0 for the owner's transport stock" |
+| `supplierOrderQuantity` | decimal | "The quantity committed on supplier orders and not yet received into the stock" |
+| `lastCountedAt` | datetime | "When the product was last counted in the stock: the time of the approved stock count." Left out until the product has been counted |
+| `totalStockValue` | decimal | `~with`. "What the stock carries the product at, net of VAT, in the functional currency of the stock's owner. Null when the owner has no functional currency." |
+| `unitStockValue` | decimal | `~with`. "What the stock carries one unit of the product at, as totalStockValue values it; 0 when the balance is zero." |
+| `productInstances` | Instance[] | `~with`. "The individually tracked units of the product in the stock" |
+
+```bash
+GET /v1/products/com.example.sku=PHONE-001/stockPlaceAccounts~with(stockCountRequests)
+
+# 200
+[
+  {
+    "@type": "product stock place account",
+    "place": {"@type": "stock place", "identifiers": {"key": "<key>", "com.example.stockPlaceId": "WH-001-A1"}, "name": "Shelf A1"},
+    "owner": {"@type": "store", "identifiers": {"key": "<key>", "com.example.storeId": "STORE-NORTH"}, "name": "Store North"},
+    "physicalQuantity": "11",
+    "lastCountedAt": "2026-03-02T09:40:12.612Z",
+    "stockCountRequests": [
+      {"@type": "stock count request", "identifiers": {"key": "<key>", "com.example.requestId": "R-4"}, "status": ["Queued"], "timestamp": "2026-03-02T10:05:31.646Z"}
+    ]
+  }
+]
+```
+
+| Member of a `stockPlaceAccounts` row | Type | Description |
+|---|---|---|
+| `place` | PlaceRef | The place |
+| `owner` | AgentRef | "The owner of the nearest stock root above the place" |
+| `physicalQuantity` | decimal | "The physical quantity of the product at the place" |
+| `lastCountedAt` | datetime | "When the product was last counted at the place: the time of the approved stock count." Left out until the product has been counted there |
+| `stockCountRequests` | StockCountRequest[] | `~with`. "The open stock count requests for the product at the place: those queued and those on a stock count" |
+
+**Scopes.** The rows read under `products:read`. `totalStockValue` and `unitStockValue` need `stock:read` or `stock:write` beside it and read `null` without; `stock` and `owner` are left out for a key without `stock:read` and `org:read`.
+
+**The seller's side shows too.** After a supplier's delivery the rows include the supplier's own: a supplier that delivered 10 units reads a row of `-10`. Each row names its `owner`.
+
+**The next expected delivery.** `nextArrival` on a product (`~with`, or at its own address) is "the next expected delivery of the product to the caller's organization: the earliest committed order with an expected arrival after now on which the organization, or a node under it, buys the product. Null when there is none".
+
+```bash
+GET /v1/products/com.example.sku=PHONE-001/nextArrival
+
+# 200
+{
+  "@type": "product next arrival",
+  "order": {"@type": "trade order", "identifiers": {"key": "<key>", "com.example.orderId": "PO-2"}, "status": ["Committed"]},
+  "expectedArrivalTime": "2027-01-11T08:00:00.000Z",
+  "quantity": "5"
+}
+```
+
+`order` is "the order the delivery is expected on" and is left out for a key without an orders scope; `quantity` is "the units of the product still committed on the order". A key bound to no organization reads `null`.
 
 ### Filtering Entries
 
@@ -738,6 +871,83 @@ POST /v1/stock-adjustments
 }
 ```
 
+### Draft Adjustments
+
+An adjustment is posted when it is created, unless the body says `"posted": false`. That body makes a **draft**: it books nothing, needs neither `timestamp` nor `items`, and is edited row by row until `actions.post` posts it. `owner` defaults to the organization the key is bound to, `stock` to the owner's default stock.
+
+```bash
+POST /v1/stock-adjustments
+[{"identifiers": {"com.example.adjustmentId": "ADJ-7"},
+  "owner": {"identifiers": {"com.example.storeId": "STORE-NORTH"}},
+  "posted": false}]
+
+# 200
+[{"@type": "stock adjustment", "identifiers": {"key": "<key>", "com.example.adjustmentId": "ADJ-7"},
+  "owner": {"@type": "store", "identifiers": {"key": "<key>", "com.example.storeId": "STORE-NORTH"}, "name": "Store North"},
+  "posted": false,
+  "stock": {"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "MAIN"}, "name": "Main"},
+  "items": []}]
+```
+
+Rows are added under the draft, and changed or deleted at `/v1/stock-adjustment-items/{id}`:
+
+```bash
+POST /v1/stock-adjustments/com.example.adjustmentId=ADJ-7/items
+[{"identifiers": {"com.example.rowId": "ADJ-7-1"},
+  "product": {"identifiers": {"com.example.sku": "PHONE-001"}},
+  "place": {"identifiers": {"com.example.stockPlaceId": "WH-001-A1"}},
+  "reason": {"identifiers": {"com.example.reasonId": "RECEIVED"}},
+  "quantity": 2,
+  "manualNotes": "Box behind the shelf"}]
+# 200  the row, with "direction": "Increase" from the reason and "quantity": "2"
+
+PATCH /v1/stock-adjustment-items/com.example.rowId=ADJ-7-1
+{"quantity": 3, "manualNotes": "Two boxes"}
+# 200  the row, with "quantity": "3"
+
+DELETE /v1/stock-adjustment-items/com.example.rowId=ADJ-7-2
+# 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+A row's `product`, `place`, `reason`, `direction`, `quantity` and `manualNotes` can be changed until the adjustment is posted. `actions.post` then books every row on its place and sets the timestamp:
+
+```bash
+PATCH /v1/stock-adjustments/com.example.adjustmentId=ADJ-7
+{"actions": {"post": true}}
+
+# 200
+{"@type": "stock adjustment", "timestamp": "2026-03-27T08:51:41.853Z",
+ "identifiers": {"key": "<key>", "com.example.adjustmentId": "ADJ-7"},
+ "owner": {...}, "posted": true, "stock": {...},
+ "items": [{"@type": "stock adjustment item", "identifiers": {"key": "<key>", "com.example.rowId": "ADJ-7-1"},
+            "product": {...}, "place": {...}, "reason": {...},
+            "direction": "Increase", "quantity": "3", "manualNotes": "Two boxes"}]}
+```
+
+- `posted` is read-only: `PATCH {"posted": true}` answers `200` and the draft stays a draft. A second `post` answers `200` and changes nothing.
+- `GET /v1/stock-adjustments~where(posted=false)` lists the drafts. A draft reads `"timestamp": null`.
+- A draft written again with a list of rows needs an identifier on each row: rows with identifiers are updated in place, a row without one is refused and the draft keeps its rows.
+- Once posted, the rows are closed: a `PATCH` or `DELETE` of a row and a new row answer `409`.
+- Under `stock:read`, `actions.post` answers `200` and posts nothing.
+
+| Request | Answer |
+|---------|--------|
+| `actions.post` on a draft without rows | `400` `A stock adjustment without rows cannot be posted.` |
+| A draft, or a `PATCH` of one, with a `stock` of another owner | `400` `The stock of a stock adjustment must be one of the stocks of its owner.` |
+| `PATCH {"stock": null}` on a draft | `400` `A stock adjustment needs a stock.` |
+| A draft without `owner`, from a key bound to no organization | `400` `A stock adjustment needs an owner: name one in "owner", or call with a credential bound to an organization.` |
+| A row at a place of another owner | `400` `All items in a stock adjustment must be owned by the same owner. Expected 'Store North', found 'Store South' on item.` |
+| A list of rows without identifiers written to a draft | `400` `A row without identifiers would be added again each time this body is sent: give the row an identifier, or add it once with POST /v1/stock-adjustments/{id}/items.` |
+| A new row with `"quantity": 0` | `400` `A stock adjustment row needs a quantity other than zero.` |
+| `PATCH {"quantity": 0}` on a row | `400` `The quantity of a stock adjustment row must be greater than zero.` |
+| `PATCH {"direction": …}` on a row whose reason has a direction | `409` `The direction of a stock adjustment row follows its reason.` |
+| `PATCH {"product": null}` on a row | `400` `A stock adjustment row needs a product.` |
+| `POST /v1/stock-adjustment-items` without a parent | `400` `A stock adjustment item must be created under a stock adjustment (POST /v1/stock-adjustments/{id}/items) or reference its parent.` |
+| `POST …/items` on a posted adjustment | `409` `Rows can only be added to a stock adjustment that is not posted.` |
+| `PATCH` or `DELETE` of a row of a posted adjustment | `409` `Cannot change a posted stock adjustment.` |
+| A body without `"posted": false` and without `timestamp` | `400` `Timestamp is required` |
+| A body without `"posted": false` and without `items` | `400` `Items are required` |
+
 ### Viewing Transactions
 
 ```bash
@@ -750,6 +960,125 @@ GET /v1/stock-adjustments~orderBy(timestamp:desc)~take(50)
 # Specific adjustment
 GET /v1/stock-adjustments/com.example.adjustmentId=ADJ-001
 ```
+
+---
+
+## Stock Revaluations
+
+A stock revaluation is "a change of the value that stock is carried at, with no change of its quantity". It is posted when it is created, at that moment: a body names no timestamp, and there is no draft. A posted revaluation is not changed or deleted.
+
+`/v1/stock-revaluations` and `/v1/stock-revaluation-items` read under `stock:read` and are written under `stock:write`. The reasons are at `/v1/stock-revaluation-reasons`.
+
+```bash
+# 10 units carried at 20 each are written down to 15 each
+POST /v1/stock-revaluations
+[{"identifiers": {"com.example.revaluationId": "RV-1"},
+  "owner": {"identifiers": {"com.example.storeId": "STORE-NORTH"}},
+  "items": [{"product": {"identifiers": {"com.example.sku": "PHONE-001"}},
+             "unitAfterValue": "15",
+             "reason": {"identifiers": {"com.example.reasonId": "NRV"}},
+             "manualNotes": "Season end"}]}]
+
+# 200
+[{"@type": "stock revaluation", "timestamp": "2026-03-31T16:51:10.067Z", "posted": true,
+  "owner": {"@type": "store", "identifiers": {"key": "<key>", "com.example.storeId": "STORE-NORTH"}, "name": "Store North"},
+  "stock": {"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "MAIN"}, "name": "Main"},
+  "currency": {"@type": "currency", "identifiers": {"key": "<key>", "currencyCode": "SEK"}},
+  "items": [{"@type": "stock revaluation item", "product": {...}, "quantity": "10", "reason": {...},
+             "totalBeforeValue": "200", "unitBeforeValue": "20",
+             "totalDeltaValue": "-50", "unitDeltaValue": "-5",
+             "totalAfterValue": "150", "unitAfterValue": "15",
+             "manualNotes": "Season end"}]}]
+```
+
+The product's row for the stock then reads `"totalStockValue": "150"`, `"unitStockValue": "15"` (see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place)).
+
+### Stock Revaluation Fields
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `identifiers` | object | No | The identifiers of the revaluation |
+| `timestamp` | datetime | No | Read-only. The moment the revaluation was posted |
+| `transactionId` | string | No | Read-only. "A unique identifier for the stock revaluation transaction" |
+| `posted` | boolean | No | Read-only. "Whether the revaluation has been posted to stock" |
+| `owner` | AgentRef | No | "The organization whose stock is revalued. Optional on create: when omitted, the organization the caller is bound to." |
+| `stock` | StockRef | No | "The logical stock that is revalued, one of the owner's. Optional on create: when omitted, the owner's default stock." |
+| `currency` | CurrencyRef | No | "The currency of the values. Optional on create: when omitted, the preferred currency of the owner, or of the nearest organization above it that has one." |
+| `items` | RevaluationItem[] | Yes | "The rows of this stock revaluation, one for each revalued product" |
+
+### Revaluation Item Fields
+
+State exactly one of `totalDeltaValue`, `unitDeltaValue`, `totalAfterValue` and `unitAfterValue` on a row. The row reads all of them back, with the two values before.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `product` | ProductRef | Yes | "The product that is revalued" |
+| `quantity` | decimal | No | "The quantity that is revalued, in base units. Optional on create: when omitted, what the stock holds of the product." |
+| `totalDeltaValue` | decimal | One of four | "The change of the value of the quantity: negative for a write-down" |
+| `unitDeltaValue` | decimal | One of four | "The change of the value of a base unit" |
+| `totalAfterValue` | decimal | One of four | "The value of the quantity after the revaluation. It cannot be below zero." |
+| `unitAfterValue` | decimal | One of four | "The value of a base unit after the revaluation" |
+| `totalBeforeValue` | decimal | No | Read-only. "The value of the quantity before the revaluation, as it was when the revaluation was posted" |
+| `unitBeforeValue` | decimal | No | Read-only. "The value of a base unit before the revaluation" |
+| `reason` | ReasonRef | No | "The reason for the revaluation", one of `/v1/stock-revaluation-reasons` |
+| `manualNotes` | string | No | "A note on the row" |
+| `package` | PackageRef | No | "The package the row is presented in. Quantities and unit values are in base units also when a package is set." |
+| `productInstances` | Instance[] | No | "The units that are revalued, for a product that is tracked by serial number or batch" |
+
+A revaluation also gives a first value to stock that is carried at nothing, such as stock brought in by a stock adjustment: 10 units at `0` with `"unitAfterValue": "20"` read `"totalBeforeValue": "0"`, `"totalDeltaValue": "200"`, `"totalAfterValue": "200"`.
+
+A `PATCH` of a posted revaluation answers `200` and changes nothing. `GET /v1/stock-revaluations/after/{timestamp}` lists the revaluations made after a time.
+
+### What a Revaluation Refuses
+
+| Request | Answer |
+|---------|--------|
+| A body with `timestamp` | `400` `The time of a stock revaluation is the moment it is posted.` |
+| A body with `"posted": false` | `400` `A stock revaluation is posted when it is made.` |
+| A row with two of the four values | `400` `State one of totalDeltaValue, unitDeltaValue, totalAfterValue and unitAfterValue on a row.` |
+| A row with none of them | `400` `A stock revaluation row needs one of totalDeltaValue, unitDeltaValue, totalAfterValue and unitAfterValue.` |
+| No `items`, or an empty list | `400` `A stock revaluation needs at least one row.` |
+| A change that takes the value below zero | `400` `Could not post the stock revaluation: Revaluation would take the carrying value below zero.` |
+| A `stock` of another owner | `400` `The stock of a stock revaluation must be one of the stocks of its owner.` |
+| No `currency`, and no preferred currency on the owner or above it | `400` `A stock revaluation needs a currency: name one in "currency", or give the owner a preferred currency.` |
+| No `owner`, from a key bound to no organization | `400` `A stock revaluation needs an owner: name one in "owner", or call with a credential bound to an organization.` |
+| `DELETE` of a revaluation | `409` `A posted stock revaluation cannot be deleted.` |
+| `POST /v1/stock-revaluation-items` | `409` `A stock revaluation row is created with its stock revaluation.` |
+| A `POST` under `stock:read` alone | `400` `Found no matching 'stock revaluation' using this index. Check identifiers.` Nothing is made |
+
+---
+
+## Logical Stocks and the Default Stock
+
+A logical stock (`/v1/stocks`) says whose the goods are and in what capacity; a stock place says where they are. The stocks of an agent are listed at `/v1/stores/{id}/stocks`, and a stock posted there belongs to that store. An owner has one default stock, and its first stock is its default. A stock adjustment, a stock count or a stock revaluation that names no `stock` uses the default stock of its owner.
+
+```bash
+POST /v1/stores/com.example.storeId=STORE-NORTH/stocks
+[{"identifiers": {"com.example.stockId": "CONSIGNMENT"}, "name": "Consignment"}]
+# 200  [{"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "CONSIGNMENT"}, "name": "Consignment"}]
+```
+
+`default` on a stock is writable under `stock:write`: `true` makes the stock its owner's default in place of the other.
+
+```bash
+PATCH /v1/stocks/com.example.stockId=CONSIGNMENT
+{"default": true}
+# 200  {"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "CONSIGNMENT"}, "name": "Consignment", "default": true}
+
+GET /v1/stores/com.example.storeId=STORE-NORTH/stocks~just(identifiers,name,default)
+# 200
+[{"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "MAIN"}, "name": "Main", "default": false},
+ {"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "CONSIGNMENT"}, "name": "Consignment", "default": true}]
+```
+
+`default` is not in a plain `GET` of a stock: ask with `~with(default)` or `~just(default)`.
+
+| Request | Answer |
+|---------|--------|
+| `{"default": false}` on the default stock | `409` `The default stock of an owner cannot be unset; make another of its stocks the default.` |
+| `{"default": true}` on a stock that belongs to no owner | `400` `A stock without an owner cannot be the default stock; add it to an agent's stocks first.` |
+
+A list of stocks written with `PUT /v1/stocks` is judged as a whole: unsetting the default on one stock and setting it on another stock of the same owner in the same list passes. Read the stocks again after such a request and take the default from that read. Under `stock:read` a `PATCH` of `default` answers `200` and changes nothing.
 
 ---
 
@@ -806,7 +1135,7 @@ GET /v1/stock-places/com.example.stockPlaceId=WAREHOUSE-001/entries
 # Reserved quantity = 100 - 98 = 2
 ```
 
-> **Note:** The `/entries` endpoint exposes `product`, `physicalQuantity`, and `availableQuantity` only. There is no `reservedQuantity` field or `reservations` expansion. Calculate reserved quantity as `physicalQuantity - availableQuantity` if needed.
+> **Note:** The `/entries` endpoint exposes `product`, `physicalQuantity`, and `availableQuantity` only. There is no `reservedQuantity` field or `reservations` expansion on an entry. Calculate reserved quantity as `physicalQuantity - availableQuantity` if needed, or read `reservedQuantity` per logical stock on the product's `stockAccounts` (see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place)).
 
 ---
 
@@ -1213,6 +1542,8 @@ Shipment orders reference a carrier as an `agent` (typically a company). There i
 | Get place | GET | `/v1/stock-places/{id}` | Single location |
 | Create place | POST | `/v1/stock-places` | New location |
 | Upsert place | PUT | `/v1/stock-places/{id}` | Idempotent create |
+| Set the type | PATCH | `/v1/stock-places/{id}` + `{"placeType": "Shelf"}` | Say what kind of place it is |
+| Delete place | DELETE | `/v1/stock-places/{id}` | Remove a place that is not in use |
 | Get entries | GET | `/v1/stock-places/{id}/entries` | Stock levels |
 | Get transactions | GET | `/v1/stock-places/{id}/transactions` | Audit trail |
 | Get children | GET | `/v1/stock-places/{id}/children` | Sub-locations |
@@ -1224,7 +1555,63 @@ Shipment orders reference a carrier as an `agent` (typically a company). There i
 | List adjustments | GET | `/v1/stock-adjustments~take(50)` | Browse adjustments |
 | Get adjustment | GET | `/v1/stock-adjustments/{id}` | Single adjustment |
 | Create adjustment | POST | `/v1/stock-adjustments` | Record stock change |
+| Create draft | POST | `/v1/stock-adjustments` + `"posted": false` | An adjustment that books nothing yet |
+| List drafts | GET | `/v1/stock-adjustments~where(posted=false)` | Drafts waiting to be posted |
+| Add row to draft | POST | `/v1/stock-adjustments/{id}/items` | One more row |
+| Change row of draft | PATCH | `/v1/stock-adjustment-items/{id}` | Product, place, reason, direction, quantity, notes |
+| Delete row of draft | DELETE | `/v1/stock-adjustment-items/{id}` | Take a row out |
+| Post draft | PATCH | `/v1/stock-adjustments/{id}` + `{"actions": {"post": true}}` | Book the rows |
 | Reset stock | POST | `/v1/stock-reset` | Create StockReset adjustments to reconcile owner stock roots (PATCH also accepted) |
+
+### Stock Revaluations
+
+| Operation | Method | Endpoint | Use Case |
+|-----------|--------|----------|----------|
+| List revaluations | GET | `/v1/stock-revaluations~take(50)` | Browse revaluations |
+| Revaluations after a time | GET | `/v1/stock-revaluations/after/{timestamp}` | Incremental read |
+| Get revaluation | GET | `/v1/stock-revaluations/{id}` | Single revaluation with its rows |
+| Create revaluation | POST | `/v1/stock-revaluations` | Change what stock is carried at; posted at once |
+| List rows | GET | `/v1/stock-revaluation-items` | Rows across revaluations |
+| List reasons | GET | `/v1/stock-revaluation-reasons` | Browse reasons |
+
+### Logical Stocks
+
+| Operation | Method | Endpoint | Use Case |
+|-----------|--------|----------|----------|
+| List stocks | GET | `/v1/stocks` | Every logical stock |
+| A store's stocks | GET | `/v1/stores/{id}/stocks` | The stocks of one owner |
+| Add a stock to a store | POST | `/v1/stores/{id}/stocks` | New logical stock of the store |
+| Move the default | PATCH | `/v1/stocks/{id}` + `{"default": true}` | Make a stock its owner's default |
+
+### Stock Counts
+
+Stock counts are worked through in the [Stock & Inventory Guide, Part 4](../../guide/examples/stock-inventory-guide.md#part-4-stock-counts--physical-inventory): creating a count, adding lines, observations, recounts, tolerance, settling the uncounted lines, approval and cancellation, with every refusal.
+
+| Operation | Method | Endpoint | Use Case |
+|-----------|--------|----------|----------|
+| List counts | GET | `/v1/stock-counts~where(status=Ongoing)` | Counts in progress |
+| Get count | GET | `/v1/stock-counts/{id}~with(items)` | One count with its lines |
+| Create count | POST | `/v1/stock-counts` | A count in `New`, with its lines |
+| Add line | POST | `/v1/stock-counts/{id}/items` | One more product and place |
+| Add lines by a scope | POST | `/v1/stock-counts/{id}/actions/addProducts` | Assortment, group, category, label, supplier or place |
+| Move line | PATCH | `/v1/stock-count-items/{id}` | Another `place` or `product` |
+| Delete line | DELETE | `/v1/stock-count-items/{id}` | Remove an uncounted line |
+| Record observation | POST | `/v1/stock-count-items/{id}/observations` | Count a line |
+| Delete observation | DELETE | `/v1/stock-count-observations/{id}` | Take a count back |
+| Line actions | PATCH | `/v1/stock-count-items/{id}` + `{"actions": {…}}` | `reset`, `requestRecount`, `withdrawRecount`, `sendToQueue` |
+| Count actions | PATCH | `/v1/stock-counts/{id}` + `{"actions": {…}}` | `resume`, `complete`, `zeroUncountedItems`, `excludeUncountedItems`, `submitForReview`, `approve`, `approveOutOfTolerance`, `cancel` |
+| Get records | GET | `/v1/stock-counts/{id}/records` | What approval booked |
+
+### Stock Count Queue
+
+The queue is described in the [Stock & Inventory Guide, The Count Queue](../../guide/examples/stock-inventory-guide.md#the-count-queue).
+
+| Operation | Method | Endpoint | Use Case |
+|-----------|--------|----------|----------|
+| List entries | GET | `/v1/stock-count-requests~where(status=Queued)` | What waits to be counted |
+| Queue a product | POST | `/v1/stock-count-requests` | A product at a place, with a note |
+| Put on a count | PATCH | `/v1/stock-count-requests/{id}` + `{"actions": {"createStockCount": {}}}` | A new count, or an open one named in `stockCount` |
+| Take off the queue | DELETE | `/v1/stock-count-requests/{id}` | A queued entry then reads `Removed` |
 
 ### Adjustment Reasons
 
@@ -1771,7 +2158,7 @@ GET /v1/stock-places/com.example.stockPlaceId=WH-STORAGE/entries
 ### Stock Calculation Rules
 
 ```
-# Reserved quantity is derived (not returned by the API):
+# Reserved quantity is derived on a stock entry (a product's stockAccounts rows return it per logical stock):
 reservedQuantity = physicalQuantity - availableQuantity
 
 # Available can never be negative

@@ -17,13 +17,16 @@ This guide is the definitive playbook for pricing in CommerceOS. It covers the p
 9. [Currency Management](#currency-management)
 10. [Price Selection Logic](#price-selection-logic)
 11. [Product-Price Relationships](#product-price-relationships)
-12. [Endpoint Matrix](#endpoint-matrix)
-13. [Finder and Query Patterns](#finder-and-query-patterns)
-14. [Error Handling and Validation](#error-handling-and-validation)
-15. [Integration Playbook: Price Sync](#integration-playbook-price-sync)
-16. [Case Study: Multi-Store Seasonal Pricing](#case-study-multi-store-seasonal-pricing)
-17. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-18. [Related Guides](#related-guides)
+12. [Ending and Deleting a Price](#ending-and-deleting-a-price)
+13. [Reasons for a Price Change](#reasons-for-a-price-change)
+14. [The Period of a Price](#the-period-of-a-price)
+15. [Endpoint Matrix](#endpoint-matrix)
+16. [Finder and Query Patterns](#finder-and-query-patterns)
+17. [Error Handling and Validation](#error-handling-and-validation)
+18. [Integration Playbook: Price Sync](#integration-playbook-price-sync)
+19. [Case Study: Multi-Store Seasonal Pricing](#case-study-multi-store-seasonal-pricing)
+20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+21. [Related Guides](#related-guides)
 
 ---
 
@@ -88,14 +91,18 @@ Prices  ↔  Products (prices apply to one or more products)
 | `sellers` | array | Agents eligible to sell at this price. **Empty array = all sellers** (no restriction). |
 | `buyers` | array | Agents eligible to buy at this price — individual customers or [customer groups](#customer-groups-as-buyers-price-lists). **Empty array = all buyers** (no restriction). |
 | `from` | datetime | Valid from date/time (inclusive) |
-| `to` | datetime | Valid until date/time (exclusive — the instant the price stops applying) |
+| `to` | datetime | Valid until date/time (exclusive — the instant the price stops applying). A price that has ended keeps its end when it is written again, unless the request sets `to`; `null` reopens it. See [Ending and Deleting a Price](#ending-and-deleting-a-price). |
 | `open` | boolean | If true, amount is entered at sale time |
+| `changeReason` | reference | **Write-only.** "The reason for what this request changes of the price, kept in its price history. Reads as empty". A reference to one of `/v1/price-change-reasons`. See [Reasons for a Price Change](#reasons-for-a-price-change). |
+
+`from` and `to` are not in a plain read unless they are set: ask with `~with(from,to)`.
 
 ### Read-Only Fields
 
 | Field | Description |
 |-------|-------------|
 | `identifiers.key` | System-generated UUID |
+| `period` | "The period whose window the price is valid in; null for a price with a validity period of its own. A price is bound to a period through the period's `salesPrices`". Not in a plain read: `~with(period)` or `GET /v1/prices/{id}/period`. See [The Period of a Price](#the-period-of-a-price). |
 
 ---
 
@@ -149,7 +156,7 @@ Read from an order line on a 25 % product (`~with(unitAmountExclVat,unitAmountIn
 | `"amount": "125", "includesTax": true` | `100` | `125` | `25` |
 | `"amount": "100"` | `100` | `125` | `25` |
 
-Existing prices read `includesTax: false`. Prices compete on their net whatever basis each is in; the lowest net wins (see [Price Selection Logic](#price-selection-logic)). The same flag exists on a fixed [surcharge rule](../../guide/examples/surcharge-rules.md). The worked table for packages, surcharges, 0 % products and manual prices is in [Working with VAT → Prices That Include VAT](vat.md#prices-that-include-vat).
+Existing prices read `includesTax: false`. Where the amount decides between two prices, they are compared on their net whatever basis each is in (see [Price Selection Logic](#price-selection-logic)). The same flag exists on a fixed [surcharge rule](../../guide/examples/surcharge-rules.md). The worked table for packages, surcharges, 0 % products and manual prices is in [Working with VAT → Prices That Include VAT](vat.md#prices-that-include-vat).
 
 ### Conversion Formulas
 
@@ -410,7 +417,7 @@ GET /v1/prices~where(buyers/com.example.groupId=wholesale-customers)~with(produc
 
 Put the identifier directly under the relation name — `buyers/com.example.groupId=…`, or `buyers/key=…` for a database key. The form `buyers/identifiers/com.example.groupId=…` answers `200 []` and matches nothing (see [gotcha 56](../common-gotchas.md#56-a-filter-through-an-array-relation-takes-the-identifier-directly-under-the-relation-name)). To replace a list at a season change, give each price a `from`/`to` window ([Validity Periods](#validity-periods)) and list it with the buyer filter; there is no other grouping mechanism, and prices have no `labels` member.
 
-**Which price wins.** Selection picks the **lowest eligible amount** (see [Price Selection Logic](#price-selection-logic)), so a group price takes effect only when it is *lower* than the general price; a group price above the general price simply loses to it. `/v1/prices` has no buyer exclusion, so "group X pays more than everyone else" cannot be expressed through prices today.
+**Which price wins.** A price that names the buyer is taken before a price without `buyers`, whatever the two amounts are (see [Price Selection Logic](#price-selection-logic)). A group price therefore applies to the group's members also when it is *higher* than the general price: "group X pays more than everyone else" is a price with the group in `buyers`. The seller is compared before the buyer, so a store's own price for anybody is taken before a general price for the group.
 
 ---
 
@@ -592,7 +599,7 @@ POST /v1/prices
 
 ## Price Selection Logic
 
-When multiple prices exist for a product, CommerceOS filters to the eligible prices and returns the lowest net amount.
+When several prices exist for a product, CommerceOS filters to the eligible prices and takes the **most specific** one, not the lowest. The amount decides only between prices that are equally specific. The rule is the same wherever a price is looked up: an order line, a POS cart line, the till.
 
 ### Eligibility checks
 
@@ -618,10 +625,35 @@ When multiple prices exist for a product, CommerceOS filters to the eligible pri
 
 ### Selection outcome
 
-- The **lowest net amount** among the eligible prices wins. If two prices share the same amount, the first encountered match is used—avoid equal amounts when you need deterministic overrides.
-- A price with `includesTax: true` competes on the net derived from the product's rate, so mixed-basis prices compare correctly: `100` gross on a 25 % product (80 net) beats `90` net, and the line is priced at `80` net, `100` gross.
-- Empty `sellers`/`buyers` arrays are global, so a cheaper global price can override a more specific seller/buyer price.
-- The same holds for a [customer-group price](#customer-groups-as-buyers-price-lists): it wins only when it is lower than the general price. There is no buyer exclusion on a price, so a group cannot be made to pay *more* than the general price through `/v1/prices`.
+The eligible prices are compared on four criteria, in this order. The first criterion on which two prices differ decides between them:
+
+| # | Criterion | Taken first |
+|---|-----------|-------------|
+| 1 | Fixed before open | A price with an `amount`, before a price with `open: true` |
+| 2 | The nearest product node | A price on the product, before a price on its product group, and so on upwards |
+| 3 | The nearest seller | A price that names the selling store, before a price that names an organization above the store, before a price without `sellers` |
+| 4 | The nearest buyer | A price that names the customer, before a price for a customer group the customer is in, before a price without `buyers` |
+
+- A price with no `sellers` is last on the seller criterion, and a price with no `buyers` is last on the buyer criterion.
+- The seller is compared before the buyer: a store's price for anybody is taken before a general price for this customer.
+- **The lowest amount excluding VAT decides only between prices that are equal on all four criteria.** A cheaper price without sellers or buyers does not undercut a price for the store or for the customer.
+- A price with `includesTax: true` is compared on the net derived from the product's rate, so mixed-basis prices compare correctly: between two prices that tie on the four criteria, `100` gross on a 25 % product (80 net) is taken before `90` net, and the line is priced at `80` net, `100` gross.
+- A price that names another store, or another customer, is not eligible at all (see [Eligibility checks](#eligibility-checks)).
+- A [customer-group price](#customer-groups-as-buyers-price-lists) is taken before the general price whether it is lower or higher.
+
+One product each, sold by a store to a customer in an order of one row; "taken" is the row's `unitAmountExclVat`:
+
+| Prices on the product | Taken | Decided by |
+|---|---|---|
+| no `sellers`, 100; `sellers` the store, 120 | 120 | the seller |
+| no `buyers`, 100; `buyers` the customer, 150 | 150 | the buyer |
+| `sellers` the store, 120; `buyers` the customer, 90 | 120 | the seller, compared before the buyer |
+| on the product, 100; on its product group, 80 | 100 | the product node |
+| two prices without sellers or buyers, 100 and 90 | 90 | the amount: the two tie on all four |
+| `sellers` another store, 70; no `sellers`, 100 | 100 | the 70 is not eligible |
+| no `sellers`, 100; `sellers` the store, `open: true` | 100 | fixed before open |
+
+A price that is valid in a period (see [The Period of a Price](#the-period-of-a-price)) has no rank of its own: a campaign price is taken over the ordinary price only when it is more specific, or equally specific and lower.
 
 ### Example Scenario
 
@@ -654,7 +686,7 @@ GET /v1/products/com.example.sku=PROD-001/prices
 # Get product with prices expanded
 GET /v1/products/com.example.sku=PROD-001~with(prices)
 
-# Replace all prices on product (FULL REPLACE)
+# Send the product's whole price list: the prices left out are ended
 PUT /v1/products/com.example.sku=PROD-001/prices
 [
   {
@@ -666,7 +698,7 @@ PUT /v1/products/com.example.sku=PROD-001/prices
 ]
 ```
 
-> **Warning:** Setting prices via the product replaces ALL existing prices for that product.
+> **Warning:** A list written through the product is the product's whole list. A price that the new list leaves out is **ended**: it stays in the product's `prices` with `to` set to the time of the request, and no sale takes it from then on. `PUT … []` ends every price of the product. A client that shows or sums a product's prices must leave out those whose `to` has passed. See [A product's price list](#a-products-price-list).
 
 ### Via Standalone `/prices` Collection
 
@@ -685,13 +717,198 @@ POST /v1/prices
 PATCH /v1/prices/com.example.priceId=PRICE-B
 {"amount": "189.00"}
 
-# Delete independently
+# End it independently: a price that has started is ended and kept, see "Ending and Deleting a Price"
 DELETE /v1/prices/com.example.priceId=PRICE-B
 ```
 
 ### Recommendation
 
 Use the standalone `/prices` collection for integration scenarios. It's additive and gives you fine-grained control over individual prices.
+
+---
+
+## Ending and Deleting a Price
+
+A price has a history once its creation or a change of it has been recorded (see [What is recorded](#what-is-recorded)). A price made through `/v1/prices` has one from the start. What a `DELETE` does depends on it:
+
+| The price | `DELETE /v1/prices/{id}` |
+|---|---|
+| has a history and has started | **Ends it.** `to` is set to the time of the request. The price stays readable at its address, stays in `/v1/prices` and in its product's `prices`, and no sale takes it from then on |
+| is yet to start (`from` in the future) | Removes it. A `GET` of it answers `200` `null` |
+| is bound to a period (see [The Period of a Price](#the-period-of-a-price)) | Removes it, started or not, and it leaves the period's `salesPrices` |
+
+The answer is `200` and the same in all three cases, so it does not say which happened. Read the price to know: `null` means removed. `DELETE /v1/products/{id}/prices/{price}` does the same to one price of a product. The scope is `prices:write`.
+
+```bash
+DELETE /v1/prices/com.example.priceId=PRICE-B
+```
+
+`200`:
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+```bash
+GET /v1/prices/com.example.priceId=PRICE-B~with(from,to)
+```
+
+`200`, the price with its end:
+
+```json
+{"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.priceId": "PRICE-B"}, "sellers": [], "buyers": [], "amount": "100", "includesTax": false, "currency": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}, "from": null, "to": "2026-12-22T01:50:45.785Z"}
+```
+
+A second `DELETE` answers the same and changes nothing: `to` stays where the first one set it.
+
+### Writing an ended price, and reopening it
+
+An ended price keeps its end when it is written again. A `PATCH` of its `amount`, and a `PUT` of the whole price without `to`, both leave `to` as it was:
+
+```bash
+PATCH /v1/prices/com.example.priceId=PRICE-B
+{"amount": "90"}
+```
+
+`200`; the price reads `"amount": "90"` and the same `to`, and still applies to no sale.
+
+Send `"to": null` to reopen it:
+
+```bash
+PATCH /v1/prices/com.example.priceId=PRICE-B
+{"to": null}
+```
+
+`200`; the price reads `"to": null` and applies again. The identifier of an ended price is not free: a `PUT` at it writes the ended price and makes no new one.
+
+Ended prices are found with a filter on `to`:
+
+```bash
+GET /v1/prices~where(to!=null)~with(from,to)
+```
+
+### A product's price list
+
+`PUT /v1/products/{id}/prices`, and `prices` in a product's `PATCH` or `PUT` body, take the product's whole list.
+
+- **A price that the new list leaves out is ended, not removed,** when it has a history: it stays in the list with `to` set. The answer of the `PUT` lists only the prices that were sent; a `GET` of the list right after shows the ended one too.
+- **Naming an ended price again does not reopen it.** Its amount is written and its end stays. Send `"to": null` on that element to reopen it.
+- **`PUT … []` ends every price of the product.** The answer and the list hold them all, each with `to` set.
+- **Give every element an identifier of your own.** A price in the list is recorded, and so kept, only when the request gives it an external identifier. A list sent without identifiers is removed and made again on every send, with new keys.
+
+```bash
+# The product has two prices, LA and LB. Send a list with LA only
+PUT /v1/products/com.example.sku=SHIRT/prices
+[{"identifiers": {"com.example.priceId": "LA"}, "amount": "100", "currency": {"identifiers": {"currencyCode": "SEK"}}}]
+```
+
+`200`, the price `LA` alone. The list then holds both:
+
+```bash
+GET /v1/products/com.example.sku=SHIRT/prices~just(identifiers,amount,to)
+```
+
+`200`:
+
+```json
+[
+  {"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.priceId": "LA"}, "amount": "100", "to": null},
+  {"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.priceId": "LB"}, "amount": "80", "to": "2026-12-22T01:50:55.840Z"}
+]
+```
+
+An ended price is in the list for good. Read `to` and leave out the prices whose `to` has passed.
+
+---
+
+## Reasons for a Price Change
+
+A change of a price can carry a reason. The reasons are a collection of their own, `/v1/price-change-reasons`, and a price takes one in the write-only member `changeReason`.
+
+### The reasons
+
+| Member | Type | What it is |
+|---|---|---|
+| `identifiers` | object | Namespaced external IDs |
+| `name` | string | The name of the reason |
+| `active` | boolean | `false` unless the request says `true` |
+
+```bash
+POST /v1/price-change-reasons
+[{"identifiers": {"com.example.reasonId": "SUPPLIER"}, "name": "Supplier's price change", "active": true}]
+```
+
+`200`:
+
+```json
+[{"@type": "price change reason", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.reasonId": "SUPPLIER"}, "name": "Supplier's price change", "active": true}]
+```
+
+A reason cannot be deleted: `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the reason stays. Set `active` to `false` instead.
+
+`prices:read` reads the reasons and `prices:write` writes them. Under `prices.sales:read` or `prices.purchase:read` the collection answers `404`.
+
+### Saying why
+
+Send `changeReason` beside the change: in a `PATCH` or `PUT` of the price, in the `POST` that makes it, or on an element of a product's `prices`.
+
+```bash
+PATCH /v1/prices/com.example.priceId=PRICE-001
+{"amount": "120", "changeReason": {"identifiers": {"com.example.reasonId": "SUPPLIER"}}}
+```
+
+`200`, the price with its new amount and without the reason:
+
+```json
+{"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.priceId": "PRICE-001"}, "sellers": [], "buyers": [], "amount": "120", "includesTax": false, "currency": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}}
+```
+
+`changeReason` is write-only. No answer echoes it, `~just(changeReason)` leaves it out, and its own address reads empty:
+
+```bash
+GET /v1/prices/com.example.priceId=PRICE-001/changeReason
+```
+
+`200` `null`.
+
+- **The reason is optional.** The back office has a setting that makes it ask for a reason; that setting does not bind the API. A request without `changeReason`, with `null`, or with a reason whose `active` is `false` is accepted.
+- **A reference by an identifier that names no reason creates one**, as references do elsewhere: the new reason has the identifier, no name and `active` `false`. A typo in a reason code therefore passes unseen. Read `/v1/price-change-reasons` first, or name the reason by its `key`.
+- **A reason named by a `key` that no reason has is refused** with `400`, `@type` `failed indexing`, `Found no matching 'price change reason' using this index. Check identifiers.` Nothing of the request is written, the new amount included.
+
+### What is recorded
+
+A price's history records its creation, and a change of its amount, currency, VAT basis (`includesTax`), sellers or validity period. A change of its buyers or products alone is not recorded.
+
+The history of a price is not read through the API: no member and no collection returns it. It is shown in the back office.
+
+---
+
+## The Period of a Price
+
+A period, a season or a campaign lists the prices that are valid while its sales window is, in its member `salesPrices` (see [Resource Patterns → Periods, seasons and campaigns](../resource-patterns.md#periods-seasons-and-campaigns)). A price in that list has no validity period of its own:
+
+- It reads the window's `start` and `end` as its `from` and `to`, and the period in `period`. When the window is moved, the price's `from` and `to` move with it.
+- `period` is read-only. A price is bound through the period's `salesPrices`, not by a write to the price: a `PATCH` of `period` answers `200` and stores nothing.
+- A bound price is **removed**, not ended, when it is deleted or leaves the period's `salesPrices`. Keep the amount elsewhere if it is needed later.
+- Reading `period` takes `periods:read` beside the price scope; under `prices:read` alone it reads `null`.
+
+```bash
+GET /v1/prices/com.example.priceId=WINTER-BOOT/period
+```
+
+`200`, the campaign:
+
+```json
+{"@type": "campaign", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.periodId": "WINTER"}, "name": "Winter sale", "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "STORE-001"}, "name": "City store"}, "purchaseWindow": {"@type": "period purchase window", "identifiers": {"@type": "common identifiers", "key": "<key>"}}, "salesWindow": {"@type": "period sales window", "identifiers": {"@type": "common identifiers", "key": "<key>"}, "start": "2026-12-15T00:00:00.000Z", "end": "2027-01-15T00:00:00.000Z"}}
+```
+
+```bash
+# The prices of one period, and the prices that are in none
+GET /v1/prices~where(period/identifiers/com.example.periodId=WINTER)~with(from,to)
+GET /v1/prices~where(period=null)
+```
+
+Which price a sale takes is decided as for every price (see [Price Selection Logic](#price-selection-logic)). With an ordinary price of 999 and a campaign price of 799 that both name the store, a sale inside the window takes 799, because the two tie and the lower amount decides; outside the window it takes 999.
 
 ---
 
@@ -707,7 +924,9 @@ Use the standalone `/prices` collection for integration scenarios. It's additive
 | Create price | POST | `/v1/prices` | Returns created price |
 | Create or update | PUT | `/v1/prices/{id}` | Upsert by identifier |
 | Update price | PATCH | `/v1/prices/{id}` | Partial update |
-| Delete price | DELETE | `/v1/prices/{id}` | Hard delete |
+| End or delete price | DELETE | `/v1/prices/{id}` | Ends a price that has started (`to` is set, the price is kept); removes one that is yet to start or is bound to a period. See [Ending and Deleting a Price](#ending-and-deleting-a-price) |
+| Reopen an ended price | PATCH | `/v1/prices/{id}` | `{"to": null}` |
+| Price change reasons | GET, POST, PATCH | `/v1/price-change-reasons` | See [Reasons for a Price Change](#reasons-for-a-price-change) |
 | Product's prices | GET | `/v1/products/{id}/prices` | Prices for product |
 | Product with prices | GET | `/v1/products/{id}~with(prices)` | Inline expansion |
 
@@ -1109,6 +1328,12 @@ POST /v1/prices
 | Number instead of string for amount | Precision loss | Use `"199.00"` not `199.00` |
 | Wrong validity range | Price not applied | Check `from`/`to` timestamps |
 | Expecting sellers=[] to restrict | Price applies to ALL sellers | Use specific seller refs to restrict |
+| Expecting the lowest price to win | The most specific price is taken: a store's 120 before a general 100 | Compare the prices on the four criteria of [Selection outcome](#selection-outcome) |
+| Listing or summing a product's `prices` without reading `to` | Ended prices are counted: they stay in the list for good | Read `~with(from,to)` and leave out the prices whose `to` has passed |
+| Reading `deletedCount: 1` as "the price is gone" | The answer is the same whether the price was ended, removed or already ended | Read the price: `null` means removed |
+| Sending a product's price list without identifiers | New prices with new keys on every `PUT` | Give every element an identifier of your own |
+| A typo in a `changeReason` identifier | A reason with no name and `active` `false` is created | Read `/v1/price-change-reasons` first, or name the reason by `key` |
+| Taking a price out of a period to keep it for later | A bound price is removed, not ended | Keep the amount elsewhere |
 
 ### Currency Considerations
 
@@ -1123,5 +1348,6 @@ POST /v1/prices
 - [Products](products.md) - Product catalog management
 - [VAT](vat.md) - VAT classes, areas and rules; prices that include VAT; net/gross formulas
 - [Orders](orders.md) - Using prices in trade orders
+- [Exchange Rates](exchange-rates.md) - Currency pairs, maintained rates, the rate of an order
 - [Customers](customers.md) - Buyer-specific pricing
 - [Stock](stock.md) - Inventory that prices apply to

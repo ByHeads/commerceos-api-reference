@@ -456,7 +456,7 @@ A `:write` scope has a `:read` twin that exposes the same collections read-only,
 | `supply-chains:write` | `supply-chains:read` | agents, people, companies, stores and systems as references only. Both open `supplier-instructions`, `order-rules`, `replenishment-rules` and `order-proposals`; `/v1/order-proposal-recalculation` answers under `supply-chains:write` only |
 | `calendars:write` | none | `calendars` and `calendar-rules` are read and written under it; see [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md#scopes) |
 | `products:write` | `products:read` | |
-| `prices:write` | `prices:read` | `prices.sales:read` is the narrower choice; `prices.purchase:read` is the buyer-side counterpart |
+| `prices:write` | `prices:read` | `prices.sales:read` is the narrower choice; `prices.purchase:read` is the buyer-side counterpart. `/v1/price-change-reasons` reads under `prices:read` and is written under `prices:write`; under `prices.sales:read` or `prices.purchase:read` it answers `404` |
 | `discounts.system:write` | `discounts.system:read` | |
 | `discounts.manual:write` | `discounts.manual:read` | |
 | `surcharges:write` | `surcharges:read` | |
@@ -498,6 +498,16 @@ One thing a read twin never gets is the member of a write scope that is not a co
 | `stock:read` | stock place: `entries`. Stock adjustment: `identifiers.transactionId` |
 | `integrations:read` | EPI configuration, EPI configuration assignment: `configurationType` |
 
+**A member that points into another area takes that area's scope as well.** Without it the request still answers `200`: a read shows `[]` or `null`, and a list written that way is stored empty, or not at all.
+
+| Member | Its own scope | Also needed |
+|---|---|---|
+| `salesPrices` of a period, season or campaign; `period` of a price | `periods:*`; `prices:*` | `prices:read` to read the prices, `prices:write` to write them; `periods:read` to read a price's `period` |
+| `responsibles` of a period, season or campaign | `periods:*` | a scope that reaches the agents, `users:read` to read them |
+| `supplierPeriods`, `customerPeriods` of a trade order and its rows | `orders.sales:*` | `periods:read` |
+| `ageRestriction` of a discount rule | `discounts.system:*` | `products:read` |
+| `applicableProductGroups` of a discount reason | `discounts.system:*` or `discounts.manual:*` | `products:read`. A list written without it leaves the reason with no groups |
+
 Under `retail:read` or `retail:write` a receipt row asked for `orderItems` answers the order rows when the caller also holds `orders.sales:read`, and `[]` without it. Not read under a read scope: every `actions` member, the `configuration` of an EPI configuration and of its assignment, the `data` of a file and of an image, and the `code` of a wallet.
 
 ##### What each read twin opens
@@ -526,11 +536,12 @@ In the back office's scope picker and in the OpenAPI scopes table each scope in 
 
 | Scope | Collections |
 |---|---|
-| `stock:read` | `stock-places`, `stock-transactions`, `stock-adjustments`, `stock-adjustment-items`, `stock-adjustment-reasons`, `stocks`, `stock-placement-rules`, `stock-entries`, `stock-counts`, `stock-count-items`, `stock-count-observations`, `stock-count-records`, `stock-count-record-items`, `stock-transfers`, `stock-transfer-items`, `stock-transfer-records`, `stock-transfer-record-items` |
+| `stock:read` | `stock-places`, `stock-transactions`, `stock-adjustments`, `stock-adjustment-items`, `stock-adjustment-reasons`, `stocks`, `stock-placement-rules`, `stock-entries`, `stock-counts`, `stock-count-items`, `stock-count-observations`, `stock-count-records`, `stock-count-record-items`, `stock-count-requests`, `stock-revaluations`, `stock-revaluation-items`, `stock-transfers`, `stock-transfer-items`, `stock-transfer-records`, `stock-transfer-record-items` |
 | `logistics:read` | `picking-orders`, `picking-order-items`, `picking-records`, `shipment-orders`, `shipment-order-items`, `supply-routes`, `delivery-terms`, `incoterm-delivery-terms` and the eleven Incoterm code collections from `exw-delivery-terms` to `ddp-delivery-terms`. Under it alone a supply route's `sender`, `receiver`, `carrier` and four calendars read `null`, while its `cycles` and stage windows read: see [Calendars and Supply Routes → Scopes](working-with/calendars-and-supply-routes.md#scopes) |
 | `products:read` | the catalogue, `product-package-classes`, `age-restrictions`, `age-restriction-overrides`, `hazard-classes`, `dangerous-goods`, `commodity-codes`, `hs-codes`, `cn-codes`, `taric-codes`, `hts-codes`, `brands`, `batches`, `gs1-series`, `product-copy-templates`, `fire-permits`, `dangerous-good-limit-overrides` |
 | `pos:read` | terminals, profiles, functions, devices, `pos-tiles`, `pos-tile-sets`, `pos-function-tiles`, `pos-product-tiles`, `templates`, `printers` and the printer type collections (`esc-pos-usb-printers`, `serial-printers`, `verifone-psdk-printers`, …), `barcode-scanners` and its five subtypes (`serial-`, `hid-`, `camera-`, `zebra-`, `dummy-barcode-scanners`), `payment-terminals` and `serial-payment-terminals`, `currency-denominations`, and the `~renderTemplate` operator. Each read twin declares the members its writable resource declares |
 | `customers:read` | customers, and `customer-groups`: the groups of the key's own organization |
+| `retail:read` | `receipts`, `pos-slips`, `payment-methods`, `payment-cards`, `payment-means`, `singleton-payment-means`, `return-reasons`, `mobile-devices`, `mobile-plans`, `x-reports`, `z-reports`, `cash-register-reports`, `cash-transfers`, `cash-float-slips`, `period-reports`, `pos-audit-events`, `pos-audit-reports`, and the methods of `sales-statistics`. `retail:write` writes cash transfers, period reports and a cash register report's notes, counts and actions, and makes POS audit reports: see [Cash](cash.md#scopes), [POS Audit](pos-audit.md#scopes) and [Sales Reports](sales-reports.md#scopes). The `description` of a POS audit event can name the customer and the cashier, and it is read under `retail:read`, so under `read:api` too |
 
 ##### What a request under a read twin answers
 
@@ -591,6 +602,7 @@ GET /v1/apikey-credentials~take(1)~just(identifiers,apiKey,scopes)
 | `/v1/agents`, `/v1/people`, `/v1/companies` | `supply-chains:write` |
 | `/v1/systems` | `supply-chains:write`, `admin`, `admin:read` |
 | `/v1/countries`, `/v1/currencies`, `/v1/cities`, `/v1/places`, `/v1/languages`, `/v1/time-zones` | `geo:write` |
+| `/v1/fx-pairs`, `/v1/fx-rates` | `geo:write` only, for reading too: under `geo:read` both answer `404`. See [Exchange Rates](working-with/exchange-rates.md) |
 | `/v1/stores` | `org:read`: the stores of the key's own organization. `supply-chains:write`: every store |
 | `/v1/suppliers`, `/v1/customers` | `suppliers:read`, `customers:read` |
 

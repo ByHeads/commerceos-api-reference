@@ -210,8 +210,11 @@ time (non-essential)
 
 ```
 status (read-only array), items (required on create),
-supplierInstruction (read-only, non-essential)
+supplierInstruction (read-only, non-essential),
+requestedArrivalTime, confirmedArrivalTime, expectedDepartureTime, expectedArrivalTime,
+underdeliveryPolicy, overdeliveryPolicy, paymentTerm, deliveryTerm (all non-essential)
 ```
+- The four dates, the two delivery policies and the two terms are members of both an order and a row. A date or a policy written on the order is set on every row; a term is set on the rows that held the order's previous term; a row may be given its own. See [Working with Orders → The Four Dates](working-with/orders.md#the-four-dates) and [Policies, Terms and Contacts](working-with/orders.md#policies-terms-and-contacts)
 - `supplierInstruction` is the supplier instruction the order took when it was created, on the order and on each of its rows; a write to it answers `200` and changes nothing. See [Working with Purchasing → Supplier Instructions](working-with/purchasing.md#supplier-instructions)
 
 ## Trade Order Members
@@ -220,9 +223,15 @@ supplierInstruction (read-only, non-essential)
 identifiers, suppliersId, customersId, currency, customer, relationship,
 supplier, sellers, buyers, timestamp, labels, reservedUntil, invoiceAddresses,
 deliveryAddresses, totalAmount, balanceAmount, records, payments, shipments,
-supplierNotifications, customerNotifications, createdBy, manualDiscounts, actions
+supplierNotifications, customerNotifications, createdBy, manualDiscounts, actions,
+supplierContactPerson, customerContactPerson, carrier, projectReference,
+exchangeRate, fixedExchangeRate, diningOption, storeTransfer,
+totalAmountExclVat, totalDiscountAmountInclVat, totalDiscountAmountExclVat,
+totalSurchargeAmountInclVat, totalSurchargeAmountExclVat,
+matchingCustomerOrders, matchingSupplierOrders, costs, totalFreightAmount, totalDutyAmount
 ```
-- Plus inherited: `status`, `items`
+- Plus inherited: `status`, `items`, the four dates, the two delivery policies and the two terms
+- The members from `supplierContactPerson` on are non-essential; the sums, the matching orders, `costs`, `totalFreightAmount` and `totalDutyAmount` are read-only. See [Working with Orders → Field Reference](working-with/orders.md#field-reference)
 
 ## Trade Order Item Members
 
@@ -230,14 +239,18 @@ supplierNotifications, customerNotifications, createdBy, manualDiscounts, action
 identifiers, product, quantity, reservedUntil, classification, seller, buyer,
 statusDetails, totalAmount, unitAmountInclVat, discountAmountInclVat,
 unitAmountExclVat, vatPercentage, package, splitFrom, shipmentItems, instances,
-manualDiscount, discountable
+manualDiscount, discountable,
+suppliersInternalNotes, suppliersExternalNotes, customersInternalNotes,
+customersExternalNotes, manufacturer
 ```
-- Plus inherited: `status`, `items`
+- Plus inherited: `status`, `items`, the four dates, the two delivery policies and the two terms
+- The four notes and `manufacturer` are the row's own and non-essential; `discountable` is taken when the line is created
 
 ## Trade Record Members
 
 ```
-identifiers, items, orders (non-essential), timestamp (non-essential)
+identifiers, items, orders (non-essential), timestamp (non-essential),
+user (read-only, non-essential)
 ```
 - `items` and `orders` are read-only; `identifiers` and any registered dynamic properties are writable under `trade-records:write`
 - See [Trade Records](trade-records.md#member-reference)
@@ -326,10 +339,49 @@ counterpart of the receipt-level `orders`. It is empty for ordinary walk-in sale
 ## Price Members
 
 ```
-identifiers, sellers, buyers, products, amount, includesTax, open, currency, from, to
+identifiers, sellers, buyers, products, amount, includesTax, open, currency, from, to,
+period (read-only, non-essential), changeReason (write-only)
 ```
 
 `includesTax` (boolean, default `false`, essential) says whether `amount` is gross. See [Working with Prices → Prices That Include VAT](working-with/prices.md#prices-that-include-vat).
+
+`from` and `to` are in a plain read only when they are set. `period` is the period, season or campaign whose sales window the price is valid in, `null` for a price with a validity period of its own. `changeReason` is a reference to one of `/v1/price-change-reasons`, sent beside a change and never read back. See [Working with Prices → The Period of a Price](working-with/prices.md#the-period-of-a-price) and [Reasons for a Price Change](working-with/prices.md#reasons-for-a-price-change).
+
+## Price Change Reason Members
+
+```
+identifiers, name, active
+```
+
+## Period Members (period, season, campaign)
+
+```
+identifiers, name, node, purchaseWindow, salesWindow, products (non-essential),
+subperiods (non-essential), responsibles (non-essential), salesPrices (non-essential),
+purchasePrices (read-only, non-essential)
+```
+
+A trade order and each of its rows read the periods they fall in, in `supplierPeriods` and `customerPeriods` (read-only, non-essential). See [Resource Patterns → Periods, Seasons and Campaigns](resource-patterns.md#periods-seasons-and-campaigns).
+
+## Discount Rule Members
+
+```
+identifiers, name, seller, buyer, time, currency, items, itemOrder, where, effects, status,
+reason, phase, includesTax, ignoresProductMaxDiscount, includesAllCurrencies, timeOfDay,
+daysOfWeek, daysOfMonth, labels, coupon, errors (read-only), warnings (read-only), actions,
+ageRestriction (non-essential)
+```
+
+See [Discount Rules → Discount Rule Anatomy](../guide/examples/discount-rules.md#discount-rule-anatomy). A discount reason has `identifiers`, `name`, `active` and `applicableProductGroups`; a manual discount reads `cappedByProductMaxDiscount` (read-only).
+
+## Exchange Rate Members
+
+```
+fx pair: identifiers, base, quote
+fx rate: identifiers, pair, entity, rate, effectiveFrom
+```
+
+A trade order reads and writes `exchangeRate` and `fixedExchangeRate` (non-essential); a return has `exchangeRate`. See [Exchange Rates](working-with/exchange-rates.md).
 
 ## Stock Place Members
 

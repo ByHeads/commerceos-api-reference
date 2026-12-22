@@ -16,7 +16,7 @@ A discount rule defines **when** and **how** discounts apply. Key properties:
 | Property | Purpose |
 |----------|---------|
 | `seller` / `buyer` | Scope the rule to specific sellers or buyer groups. The `buyer` condition accepts **customer group** identifiers (see [Customer Groups and Buyer Conditions](#customer-groups-and-buyer-conditions)). Use `include`/`exclude` arrays with identifier references. |
-| `currency` | Restrict to specific currencies (e.g., `{"currencyCode": "SEK"}`). |
+| `currency` | Restrict to specific currencies (e.g., `{"currencyCode": "SEK"}`). Name the currencies here, or set `includesAllCurrencies`. |
 | `time` | Optional validity window with `start` and `end` dates (ISO format). Both bounds are optional; see [Updating a Rule's Validity Window](#updating-a-rules-validity-window) for the merge and validation rules when changing one. |
 | `phase` | Determines evaluation order. Rules in lower-priority phases apply first; higher-priority phases can stack on top. Include `identifiers`, `name`, and `priority`. |
 | `items` | A **named map** of item groups. Each key (e.g., `"phone"`, `"plan"`) defines a group with `include`/`exclude` arrays, optional `atLeast`/`atMost` quantity constraints, and optional `worthAtLeast`/`worthAtMost` value thresholds. The value thresholds are compared in the rule's own base: with `includesTax: false` against the net value, with `includesTax: true` against the gross value including VAT and surcharges (see [Example 10](#example-10-cart-value-threshold-spend-x-get-discount-on-y)). Set `includeAll: true` to match all products without listing specific groups (see [Using `includeAll` for Cart-Wide Rules](#using-includeall-for-cart-wide-rules)). |
@@ -24,11 +24,19 @@ A discount rule defines **when** and **how** discounts apply. Key properties:
 | `effects` | Array of effect objects. Each effect must include `@type`, which items it targets, and how it applies. |
 | `effects[].@type` | Effect type: `"percentage discount rule effect"`, `"fixed reduction discount rule effect"` ([Example 15](#example-15-fixed-reduction-distributed-across-cart-items)), `"fixed price discount rule effect"` ([Example 18](#example-18-fixed-price-per-unit-each-item-for-799)), or `"package discount rule effect"` ([Example 19](#example-19-package-price-any-3-t-shirts-for-499)). |
 | `effects[].items` | **Must reference keys from the `items` map** (e.g., `["phone"]` or `["item1", "item2"]`). |
-| `effects[].multiplicity` | `"PerUnit"` (applies to each qualifying unit) or `"PerApplication"` (applies once per rule match). Two effect types constrain it: a **fixed price** effect supports `PerUnit` only (`PerApplication` is accepted on write but fails at price recalculation — see [Example 18](#example-18-fixed-price-per-unit-each-item-for-799)); a **package** effect is always one application over the whole match, whatever is stored (see [Example 19](#example-19-package-price-any-3-t-shirts-for-499)). |
+| `effects[].multiplicity` | `"PerUnit"` (applies to each qualifying unit) or `"PerApplication"` (applies once per rule match). Two effect types constrain it: a **fixed price** effect supports `PerUnit` only (with `PerApplication` the rule is stored, reads an entry in `errors` and is skipped when a sale is priced — see [Example 18](#example-18-fixed-price-per-unit-each-item-for-799)); a **package** effect is always one application over the whole match, whatever is stored (see [Example 19](#example-19-package-price-any-3-t-shirts-for-499)). |
 | `effects[].targeting` | `"All"` (affects all matching items), `"LowestValue"` (targets the cheapest item), or `"HighestValue"` (targets the most expensive item). |
 | `effects[].minimumResultingPrice` | Floor price after discount (prevents negative prices). The lowest per-unit value the effect may leave, in the rule's own base. Works alongside the per-product cap `maxDiscountPercentage` — see [Discount Caps and Vouchers](#discount-caps-and-vouchers) and [Products → Maximum Discount Percentage](../../reference/working-with/products.md#maximum-discount-percentage-maxdiscountpercentage). |
 | `includesTax` | Whether the discount applies to tax-inclusive prices (`true`) or pre-tax prices (`false`). The same flag exists on prices and on fixed surcharge rules, where it says whether `amount` is gross — see [Prices That Include VAT](../../reference/working-with/prices.md#prices-that-include-vat) and [Surcharge Rules](./surcharge-rules.md). |
-| `status` | `Active`, `Inactive` or `Pending`. The status decides whether or not the rule fires at price-evaluation time. |
+| `status` | `Active`, `Inactive` or `Pending`. "The status decides whether or not the rule fires at price-evaluation time. Setting Active on a rule that was stored without a validity period gives it the open period, so that it applies; `time` then reads no bounds as before." A rule created without `status` is `Active`. See [Checking a Rule: `errors` and `warnings`](#checking-a-rule-errors-and-warnings). |
+| `timeOfDay` | The hours of the day in which the rule is eligible: a list of `{"start", "end"}` windows in the server's time zone. An empty list means the whole day. See [Example 20](#example-20-a-rule-for-certain-hours-and-weekdays-happy-hour). |
+| `daysOfWeek` | The weekdays on which the rule is eligible, `Monday` to `Sunday`. An empty list means every weekday. See [Example 20](#example-20-a-rule-for-certain-hours-and-weekdays-happy-hour). |
+| `daysOfMonth` | The days of the month on which the rule is eligible, integers 1 to 31. An empty list means every day. See [Example 20](#example-20-a-rule-for-certain-hours-and-weekdays-happy-hour). |
+| `includesAllCurrencies` | Boolean. "Whether the rule applies in every currency. When true, `currency.include` is not consulted; `currency.exclude` still applies." See [Example 21](#example-21-a-rule-in-every-currency). |
+| `ageRestriction` | A reference to one of `/v1/age-restrictions`: "The age restriction the till checks on every line this rule discounts". A rule for seniors can carry its 65 years this way, without an age-restricted product in the cart. `null` clears it. Not in a plain read: `~with(ageRestriction)`, and reading it takes `products:read` beside `discounts.system:read`. |
+| `errors` | Read-only list of sentences. "Why the pricing engine skips this rule, one sentence each. Empty when the rule can apply; a rule with an entry gives no discount." See [Checking a Rule: `errors` and `warnings`](#checking-a-rule-errors-and-warnings). |
+| `warnings` | Read-only list of sentences. "Why this rule may match nothing or be reported wrongly, one sentence each. The rule still applies where it can." |
+| `actions` | One action, `remove`: "Removes the rule with its conditions and effects, as Delete in the back office does. A DELETE of the rule sets it Inactive and keeps it." See [Removing a Rule](#removing-a-rule). |
 | `ignoresProductMaxDiscount` | Boolean. If true, this rule is exempt from the product max discount cap (the rule's own minimum resulting price still applies). See [Discount Caps and Vouchers](#discount-caps-and-vouchers). |
 | `coupon` | Optional precondition. When set, the rule fires only if the cart presents a code that resolves to one of the coupons in `coupon.include` (and not in `coupon.exclude`). Without this field, the rule is automatic — it fires whenever its other conditions match. See [Example 17: Coupon-Bound Rule](#example-17-coupon-bound-rule-activated-only-by-a-code) and [Discount Coupons](./discount-coupons.md) for full coupon mechanics. |
 | `reason` | A reference to explain why the discount was applied (shown on receipts). |
@@ -1049,7 +1057,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/co
 5. **Floors still apply.** The effect's own `minimumResultingPrice` and the product's `maxDiscountPercentage` cap are enforced after the fixed price: a fixed price below the floor is raised to the floor. See [Discount Caps and Vouchers](#discount-caps-and-vouchers).
 6. **Every matched unit gets the price.** Three matched units are three units at 799 — "each item for 799". For "three for 499 in total" use the package effect in [Example 19](#example-19-package-price-any-3-t-shirts-for-499); the [comparison table](./product-packages.md#comparison-with-other-discount-effect-types) on the packages page lines the four effect types up side by side.
 
-> **Warning: `PerApplication` is unsupported on a fixed price effect.** The API accepts `"multiplicity": "PerApplication"` on this effect type without complaint, but price recalculation then fails with a `500` the moment a matching product is in a cart. Always send `"PerUnit"`.
+> **Warning: `PerApplication` is unsupported on a fixed price effect.** The API stores a rule with `"multiplicity": "PerApplication"` on this effect type without complaint, but the rule is skipped: a sale of a matching product is priced without it, and the rule says why in `errors`: `A fixed price effect only supports PerUnit multiplicity — the rule is invalid and will not apply until it is changed.` Always send `"PerUnit"`, and read `errors` in the answer of the write. See [Checking a Rule: `errors` and `warnings`](#checking-a-rule-errors-and-warnings).
 
 The effect type also has a collection of its own, `GET /v1/fixed-price-rule-effects`. Note that the route name has no `discount` in it, unlike `/v1/package-discount-rule-effects` and `/v1/fixed-reduction-discount-rule-effects`. All three sit in the `discounts.system:write` scope together with `/v1/discount-rules`, and read-only under `discounts.system:read`.
 
@@ -1121,6 +1129,293 @@ The split above is made **at sale time** and recorded on the receipt. A return d
 - A partial return of a line with several units splits that line's discount rows proportionally. A one-cent discount split across units can round to nothing on one side.
 
 The per-unit figure to credit is the line's `unitAmountAfterDiscountInclVat` — see [Receipts → The net unit price](../../reference/receipts.md#the-net-unit-price-unitamountafterdiscountinclvat).
+
+---
+
+## Example 20: A Rule for Certain Hours and Weekdays (Happy Hour)
+
+`timeOfDay`, `daysOfWeek` and `daysOfMonth` are three more conditions beside `time`, `seller`, `buyer`, `currency` and `items`. The rule is eligible when all of them hold, and an empty list sets no limit. This rule takes 25 % off a latte between 15:00 and 18:00 from Monday to Friday:
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.id": "happy-hour"},
+    "name": "Happy hour: 25% off coffee",
+    "status": "Active",
+    "includesTax": true,
+    "seller": {"include": [{"identifiers": {"com.example.id": "store1"}}]},
+    "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
+    "phase": {"identifiers": {"com.example.id": "promotions"}, "name": "Promotions", "priority": 300},
+    "timeOfDay": [{"start": "15:00", "end": "17:59:59"}],
+    "daysOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+    "items": {
+      "coffee": {"include": [{"identifiers": {"com.example.id": "latte"}}], "atLeast": 1}
+    },
+    "effects": [{
+      "@type": "percentage discount rule effect",
+      "items": ["coffee"],
+      "percentage": "25",
+      "multiplicity": "PerUnit",
+      "targeting": "All"
+    }],
+    "reason": {"identifiers": {"com.example.id": "campaign-price"}}
+  }'
+```
+
+`201`. The three members are in the answer, and in every plain read of the rule:
+
+```json
+"timeOfDay": [{"start": "15:00:00", "end": "17:59:59"}],
+"daysOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+"daysOfMonth": [],
+```
+
+A latte at 40 SEK sold inside a window reads `totalAmount` `"30"` and `totalDiscountAmountInclVat` `"10"` on the order; sold at another hour, or on a weekday that is not in the list, `"40"` and `"0"`.
+
+### How It Works
+
+| Member | What it takes |
+|---|---|
+| `timeOfDay` | "The windows of the day in which the rule is eligible, as wall-clock times in the server's time zone, both ends inclusive. The rule is eligible inside any one of them; an empty list means the whole day. Write `HH:MM` or `HH:MM:SS`; reads `HH:MM:SS`. Windows may not overlap, and a window that passes midnight is written as two. A write replaces the whole list." |
+| `daysOfWeek` | "The weekdays on which the rule is eligible, Monday first. An empty list means every weekday. A write replaces the whole list." The names are `Monday` to `Sunday`, with the capital. |
+| `daysOfMonth` | "The days of the month on which the rule is eligible, integers 1–31 in ascending order. An empty list means every day. A write replaces the whole list." |
+
+1. **The time is the server's.** What is compared is the time of the sale on the server's clock, in the server's time zone: not the store's zone and not UTC.
+2. **Both ends of a window count,** so two windows may not share a moment. End the first at `11:59:59` when the next starts at `12:00`.
+3. **A window over midnight is two windows:** `{"start": "22:00", "end": "23:59:59"}` and `{"start": "00:00", "end": "02:00"}`.
+4. **A write replaces the list,** in a `PATCH` of the rule and at the member's own address (`PUT …/daysOfMonth`). `[]` or `null` clears it.
+5. **The lists read sorted, without doubles.** Windows read by their start, weekdays Monday first, days ascending; a number sent as a string is taken as the number.
+
+```bash
+# A pay-day rule: the 25th, and the first three days of the month, in the morning and the afternoon
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=happy-hour" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "timeOfDay": [{"start": "15:00", "end": "17:59:59"}, {"start": "08:00", "end": "11:59:59"}],
+    "daysOfWeek": [],
+    "daysOfMonth": [25, 1, 2, 3, 1]
+  }'
+```
+
+`200`, with the lists in order:
+
+```json
+"timeOfDay": [{"start": "08:00:00", "end": "11:59:59"}, {"start": "15:00:00", "end": "17:59:59"}],
+"daysOfWeek": [],
+"daysOfMonth": [1, 2, 3, 25],
+```
+
+### Refusals
+
+All answer `400`, and the rule holds what it held:
+
+| Sent | `details` |
+|---|---|
+| a window with `start` only | `A time-of-day window needs both start and end.` |
+| `{"start": "22:00", "end": "02:00"}`, or a window that ends where it starts | `A time-of-day window must end after it starts; send a window that passes midnight as two windows.` |
+| two windows that overlap, or that share an end point (`12:00` and `12:00`) | `Time-of-day windows must not overlap.` |
+| `"25:00"` | `Invalid hours in time of day: '25'.` |
+| `"noon"` | `Invalid time of day format: 'noon'.` |
+| a day `0`, `32` or `1.5` | `A day of the month is a whole number from 1 to 31, not '0'.` |
+| `"Funday"`, or `"monday"` without the capital | `Invalid value 'Funday' for enum 'IsoDayOfWeek'. Expected 'Friday', 'Monday', 'Saturday', 'Sunday', 'Thursday', 'Tuesday' or 'Wednesday'.` |
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "A time-of-day window must end after it starts; send a window that passes midnight as two windows."
+}
+```
+
+The three members are written under `discounts.system:write`. Under `discounts.system:read` a `PATCH` answers `200` and stores nothing.
+
+---
+
+## Example 21: A Rule in Every Currency
+
+A rule applies in the currencies its `currency.include` names. Set `includesAllCurrencies` to `true` for a rule that applies whatever the currency of the sale:
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.id": "mugs-10"},
+    "name": "10% off mugs, every currency",
+    "status": "Active",
+    "includesTax": true,
+    "includesAllCurrencies": true,
+    "phase": {"identifiers": {"com.example.id": "promotions"}},
+    "items": {
+      "mugs": {"include": [{"identifiers": {"com.example.id": "mug"}}], "atLeast": 1}
+    },
+    "effects": [{
+      "@type": "percentage discount rule effect",
+      "items": ["mugs"],
+      "percentage": "10",
+      "multiplicity": "PerUnit",
+      "targeting": "All"
+    }],
+    "reason": {"identifiers": {"com.example.id": "campaign-price"}}
+  }'
+```
+
+`201`; the rule reads `"includesAllCurrencies": true` with an empty `currency.include`, and no warning about a missing currency. A mug priced at 100 SEK and at 10 EUR is sold at 90 in an order in SEK and at 9 in an order in EUR.
+
+"When true, `currency.include` is not consulted; `currency.exclude` still applies." Take one currency out again with `exclude`:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=mugs-10" \
+  -H "Content-Type: application/json" \
+  -d '{"currency": {"exclude": [{"identifiers": {"currencyCode": "EUR"}}]}}'
+```
+
+`200`. The order in SEK still gets the 10 %; the order in EUR is priced at 10 with `totalDiscountAmountInclVat` `"0"`.
+
+Every rule should either name its currencies in `currency.include` or set `includesAllCurrencies`. `null` writes `false`.
+
+---
+
+## Checking a Rule: `errors` and `warnings`
+
+A rule says why it gives nothing. Both members are in the plain read of a rule and in the answer of every write of one, so read them after each write:
+
+| Member | What it is |
+|---|---|
+| `errors` | "Why the pricing engine skips this rule, one sentence each. Empty when the rule can apply; a rule with an entry gives no discount." |
+| `warnings` | "Why this rule may match nothing or be reported wrongly, one sentence each. The rule still applies where it can." |
+
+```bash
+# A fixed price effect with the multiplicity it does not support
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.id": "jeans-799"},
+    "name": "Jeans for 799",
+    "status": "Active",
+    "includesTax": true,
+    "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
+    "items": {"jeans": {"include": [{"identifiers": {"com.example.id": "jeans"}}], "atLeast": 1}},
+    "effects": [{
+      "@type": "fixed price discount rule effect",
+      "items": ["jeans"],
+      "amount": "799",
+      "multiplicity": "PerApplication",
+      "targeting": "All"
+    }]
+  }'
+```
+
+`201`: the rule is stored, `Active`, and says that it will not apply:
+
+```json
+"status": "Active",
+"errors": ["A fixed price effect only supports PerUnit multiplicity — the rule is invalid and will not apply until it is changed."],
+"warnings": ["No reason selected — set one so the discount is attributed correctly in reports."],
+```
+
+An order of the jeans, priced at 1000 including VAT, answers `200` with `totalAmount` `"1000"` and `totalDiscountAmountInclVat` `"0"`. Write the effect again with `PerUnit`:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=jeans-799" \
+  -H "Content-Type: application/json" \
+  -d '{"effects": [{"@type": "fixed price discount rule effect", "items": ["jeans"], "amount": "799", "multiplicity": "PerUnit", "targeting": "All"}]}'
+```
+
+`200` with `"errors": []`, and the next order of the jeans reads `totalAmount` `"799"` and `totalDiscountAmountInclVat` `"201"`.
+
+```bash
+# Every rule with what it says about itself
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules~just(name,errors,warnings)"
+```
+
+### The sentences
+
+| In | Sentence |
+|---|---|
+| `errors` | `A fixed price effect only supports PerUnit multiplicity — the rule is invalid and will not apply until it is changed.` |
+| `errors` | `An effect is not supported by the pricing engine — the rule is invalid and will not apply.` |
+| `warnings` | `No patterns — this rule will not match anything.` |
+| `warnings` | `No effects — this rule has nothing to apply.` |
+| `warnings` | `Pattern "<name>" has no included products and isn't set to "matches all products" — it will match nothing.` |
+| `warnings` | `An effect has no target patterns — it will silently apply to nothing.` |
+| `warnings` | `Percentage effect value <n>% is outside the valid 0–100 range.` |
+| `warnings` | `No currency selected — without one, the rule applies to no transactions.` |
+| `warnings` | `No validity period is stored — the rule does not apply. Activate it to apply it without a start or stop date, or set one.` |
+| `warnings` | `No reason selected — set one so the discount is attributed correctly in reports.` |
+
+The sentences are in English whatever the caller's language. A "pattern" is one entry of the rule's `items` map.
+
+- **Both are worked out when the rule is read.** A `PATCH` that sends them answers `200` and stores nothing.
+- **An empty list is not null,** so `~where(errors!=null)` selects every rule. Read `~just(name,errors,warnings)` and pick in the client.
+- **A rule that the API creates applies at once.** A rule posted without `status` reads `Active` and `time` without bounds; `Inactive` stops it.
+- **`No validity period is stored`** is read on a rule that was stored with no validity period at all, which the API itself does not make. Such a rule reads `time` without bounds, like a rule that always applies, but no sale takes it. `PATCH {"status": "Active"}` gives it the open period and it applies, also when it already read `Active`. `Inactive`, `Pending` and `null` leave the period alone.
+
+---
+
+## Removing a Rule
+
+`DELETE` does not remove a discount rule. It sets the rule `Inactive` and keeps it:
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=spring-sale"
+```
+
+`200`:
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+The rule then reads `"status": "Inactive"`. A second `DELETE` answers the same, and `PATCH {"status": "Active"}` brings the rule back.
+
+To remove a rule for good, run its `remove` action: "Removes the rule with its conditions and effects, as Delete in the back office does."
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=spring-sale/actions/remove" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+```
+
+`200` `null`. The rule is gone:
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=spring-sale"
+```
+
+`200` `null`, and the identifier can be given to a new rule.
+
+- The same action runs from a `PATCH` of the rule: `{"actions": {"remove": true}}`. Do not read the body that `PATCH` answers: the rule it describes is gone. `false` does nothing.
+- An order that was approved with the rule's discount keeps it.
+- A rule that is not there answers `404`:
+
+```json
+{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/discount-rules/com.example.id=spring-sale/actions/remove"}
+```
+
+- The scope is `discounts.system:write`. Under `discounts.system:read` the request answers `200` and the rule stays.
+
+### Deleting the rule's phase
+
+`DELETE /v1/discount-phases/{id}` removes a phase that no discount rule and no manual discount names. A rule names its phase also while it is `Inactive`, so a `DELETE` of the rule does not free the phase: remove the rule, or point it at another phase, and the phase can go.
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/discount-phases/com.example.id=promotions"
+```
+
+While a rule names it, `409`:
+
+```json
+{
+  "@type": "state conflict",
+  "error": "The request conflicts with the current state of the resource.",
+  "details": "A discount phase that discount rules or manual discounts name cannot be deleted."
+}
+```
+
+After the rules are removed, `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the phase answers `200` `null`.
+
+Every tenant has a Default phase (`name` `Default`, `priority` `0`). A rule or a manual discount that is made without a `phase` gets it, and it cannot be deleted: `409` `The Default discount phase cannot be deleted.` A phase that is not there answers `200` without a body. Under `discounts.system:read` the `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`.
 
 ---
 
@@ -1253,6 +1548,44 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 > **Note:** Manual discounts are set at order creation; the `manualDiscount` field is read-only afterward. Check the `discountable` flag on items before applying.
 
+### The range of a manual discount
+
+A percentage discount takes a `percentage` from 0 to 100, both accepted; a `POST` without it makes 0. A fixed reduction and a fixed price take an `amount` of 0 or more. The check runs wherever the value is written: a `POST` or `PATCH` at `/v1/manual-discounts` or at one of its typed collections, and a discount that an order row brings with it. A refused row refuses the whole request, so no order is made.
+
+| Sent | Answer |
+|---|---|
+| a `percentage` of `150` or `-1`, or `null` | `400` `Percentage must be in the range [0,100].` |
+| a negative `amount` on a fixed reduction or a fixed price | `400` `Amount cannot be negative.` |
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.myapp.orderId": "ORD-002"},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
+    "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
+    "currency": {"identifiers": {"currencyCode": "SEK"}},
+    "items": [
+      {
+        "product": {"identifiers": {"com.heads.id": "iphone16"}},
+        "quantity": 1,
+        "manualDiscount": {"@type": "percentage manual discount", "identifiers": {"com.myapp.discountId": "MD-LINE"}, "percentage": "150"}
+      }
+    ]
+  }'
+```
+
+`400`, and a `GET` of the order answers `200` `null`:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Percentage must be in the range [0,100]."
+}
+```
+
 ---
 
 ## Trade Restrictions
@@ -1312,6 +1645,8 @@ Discounts can be capped at three levels: per product, per rule and per effect. T
 `maxDiscountPercentage` (decimal, optional) is set on a product node: "The maximum discount percentage allowed on this product node. When set, discounts exceeding this percentage are capped." It is inherited down the product hierarchy — a value on a product group or family applies to every product under it that does not set one of its own.
 
 The cap applies to **automatic** discounts, i.e. to what discount rules do. Manual discounts entered at the till are not capped at recalculation — the cap is enforced where the discount is entered. A fixed price or package share that would take a product below its cap is raised to the cap, exactly as `minimumResultingPrice` raises it to the floor.
+
+A manual discount reads whether the till lowered it, in `cappedByProductMaxDiscount` (boolean, read-only, in the plain read): "Whether the till lowered the entered discount to the product's maximum discount. Set by the till only." It reads `false` for a discount made through the API, and a `PATCH` of it answers `200` and stores nothing. The API itself does not cap a manual discount: an order row with a manual discount of 50 percent on a product whose `maxDiscountPercentage` is 20 takes 500 off 1000, and the flag reads `false`.
 
 See [Products → Maximum Discount Percentage](../../reference/working-with/products.md#maximum-discount-percentage-maxdiscountpercentage) for setting it on a product or a group.
 

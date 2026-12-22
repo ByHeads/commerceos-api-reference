@@ -178,6 +178,8 @@ curl -X PUT -u ":banana" \
   }'
 ```
 
+A phase of your own is deleted with `DELETE /v1/discount-phases/{id}` once no discount rule and no manual discount names it: `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. A `DELETE` of a rule only sets it `Inactive`, and an inactive rule still names its phase, so remove the rules first or point them at another phase. Two refusals, both `409`: `A discount phase that discount rules or manual discounts name cannot be deleted.` and, for the phase a rule gets when it is made without one, `The Default discount phase cannot be deleted.` See [Discount Rules → Removing a Rule](./discount-rules.md#removing-a-rule).
+
 ---
 
 ## Examples
@@ -521,7 +523,7 @@ The first three are **coupon-level** failures and surface at code entry. The fou
 
 - **Regex special chars in literal codes.** A code like `SUMMER+2026` (literal `+` from a marketing team) is fine if `pattern: false` — the engine treats the string as-is. But if someone flips `pattern: true` later, the `+` becomes a regex quantifier. Either escape it (`SUMMER\+2026`) or keep `pattern: false`.
 - **Unanchored intent on pattern codes.** Patterns are anchored at both ends — a pattern of `STUDENT` matches **only** the literal string `STUDENT`, not codes containing `STUDENT`. If you want substring behaviour, write the wildcards explicitly: `.*STUDENT.*`.
-- **Forgetting to put coupon-driven rules in a dedicated phase.** Without their own phase, coupon rules compete with automatic promotions in the same phase — the engine's "minimize total price" optimisation can let one suppress the other unexpectedly. Use a dedicated `discount phase` for coupon rules (the seed uses priority 500).
+- **Forgetting to put coupon-driven rules in a dedicated phase.** Without their own phase, coupon rules compete with automatic promotions in the same phase — the engine's "minimize total price" optimisation can let one suppress the other unexpectedly. Use a dedicated `discount phase` for coupon rules (the seed uses priority 500). The phase can be deleted only when no rule and no manual discount names it; see [Where Coupon Rules Sit in the Discount Stack](#where-coupon-rules-sit-in-the-discount-stack).
 - **Reusing a coupon across multiple rules.** This is allowed — the same coupon can appear in many rules' `coupon.include`. Each rule activation increments the coupon's `redemptions` counter. Make the bookkeeping explicit so admins do not double-count.
 - **Writing `redemptions` or `exhausted`.** Both are read-only. Including them in `PUT`/`PATCH` bodies is rejected (or silently ignored — the result is the same: your value is not stored).
 - **Confusing `coupon` (rule field) with `couponUses` (receipt field).** On a [discount rule](./discount-rules.md), `coupon` is a singular condition object with `include`/`exclude` arrays of coupon refs. On a [receipt](../../reference/receipts.md#coupon-uses-on-receipts) item discount, `couponUses` is a read-only array of `{ coupon, enteredCode }` entries identifying the coupon(s) that activated that specific discount line.

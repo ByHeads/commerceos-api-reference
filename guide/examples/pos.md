@@ -67,7 +67,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/pos
 
 A `pos:read` key reads every one of these, printers and templates included, exactly as a `pos:write` key does. A terminal's `receiptSequence` and `receiptCopySequence` are serials, whose root lies outside the `pos:*` scopes: a key holding only `pos:read` or `pos:write` reads both as `null`, which is indistinguishable from a terminal that has none — the admin key, or a key that also holds the scope serving serials, sees them.
 
-A terminal also has an `actions` member with one action, `makeXReport`: `PATCH /v1/pos-terminals/{id}` with `{"actions": {"makeXReport": true}}` makes an X report of the terminal from the start of its report day until the moment of the request, recorded as made by the terminal's assigned device and the caller. It needs `pos:write`, and the report reads at `/v1/x-reports`.
+A terminal also has an `actions` member with one action, `makeXReport`: `PATCH /v1/pos-terminals/{id}` with `{"actions": {"makeXReport": true}}` makes an X report of the terminal from the start of its report day until the moment of the request, recorded as made by the terminal's assigned device and the caller. It needs `pos:write`, and the report reads at `/v1/x-reports`. See [POS Audit → An X Report on Request](../../reference/pos-audit.md#an-x-report-on-request).
 
 ### The register id, `posPrefix`
 
@@ -1206,7 +1206,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
 | `-=0:30` | 30 minutes ago |
 | `-=168` | 1 week ago (168 hours) |
 
-The same `/before/` and `/after/` pattern works for **nine other collections** beyond receipts (trade orders, payment orders, stock adjustments, z-reports, etc.). See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for the full list and the optional `(create)`/`(modify)` qualifier.
+The same `/before/` and `/after/` pattern works for **many other collections** beyond receipts (trade orders, payment orders, stock adjustments, z-reports, x-reports, cash transfers, cash float slips, POS audit events, etc.). See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for the full list and the optional `(create)`/`(modify)` qualifier.
 
 ---
 

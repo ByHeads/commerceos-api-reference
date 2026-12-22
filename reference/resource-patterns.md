@@ -856,7 +856,7 @@ The registry is keyed by the **concept**, not by the endpoint, so a concept reac
 
 The two bolded rows are the ones that bite an integration that already works: `retail:write` and `shipment-records:write` are the scopes their endpoints look like they belong to. They also fail *differently* — the receipts one is a silent `200`, the picking-orders one a `404` — so a deploy that checks only for an error status catches one of them and not the other.
 
-**Some concepts have no writable collection at all, so their registry is read-only for every token**: `z-reports`, `x-reports`, `cash-register-reports`, `payment-cards`, `payment-means`, `singleton-payment-means`, `picking-records` and `trade-record-items`. Registering on one of those is a `200` that registers nothing, even under the broadest scope there is.
+**Some concepts have no writable collection at all, so their registry is read-only for every token**: `z-reports`, `x-reports`, `payment-cards`, `payment-means`, `singleton-payment-means`, `picking-records` and `trade-record-items`. Registering on one of those is a `200` that registers nothing, even under the broadest scope there is. The registry of `cash-register-reports` is read-only in the same way, although `retail:write` writes a report's notes and counts and runs its actions ([Cash → Cash Register Reports](cash.md#cash-register-reports)).
 
 ### Re-registering, and what it costs
 
@@ -1402,9 +1402,9 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 |--------|--------|
 | `tryApprove` | Sets order status to `Committed` if currently `New` or `Reserved` |
 | `tryFulfill` | Fulfills all eligible items (commits new/reserved/unreserved items first as needed) and performs a physical move from each item's source to its destination place for physical product instances. |
-| `tryCancel` | Cancels the order if currently `Committed` — and only then: on a partly received order (`Committed` + `Fulfilled`) it is a `200` that changes nothing |
-| `cancelRemainder` | Cancels the committed, not yet fulfilled part of every item, e.g. the outstanding remainder of a partly received purchase order; a no-op when nothing is outstanding. Refunds what was paid towards the cancelled units; refused (`400`) while the order is in a POS checkout, or when such a payment was taken in a till, through a payment integration or from a wallet |
-| `cancelItems` | Cancels part of an approved order, per item, to a target `cancelledQuantity`; idempotent and monotone |
+| `tryCancel` | Cancels the order if currently `Committed` — and only then: on any other order, a partly received one (`Committed` + `Fulfilled`) included, it is a `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` |
+| `cancelRemainder` | Cancels the committed, not yet fulfilled part of every item, e.g. the outstanding remainder of a partly received purchase order; `400` when nothing is outstanding. Refunds what was paid towards the cancelled units; refused (`400`) while the order is in a POS checkout, or when such a payment was taken in a till, through a payment integration or from a wallet |
+| `cancelItems` | Cancels part of an approved order, per item, to a target `cancelledQuantity`; idempotent and monotone; `400` when the target asks for more and no unit is left to cancel |
 | `reversePayment` | Credits a payment for units released without a refund |
 | `changeInvoiceAddress` | Updates the invoice address (only on `New`/`Reserved` orders) |
 | `changeDeliveryAddress` | Updates the delivery address (only on `New`/`Reserved` orders) |
@@ -1645,7 +1645,7 @@ The stored window is left untouched. This covers the single-bound case: patching
 
 ### Resource-specific notes
 
-**Project references** are a keyed map on the trade relationship (`/v1/trade-relationships/{key}/projectReferences`). A `PATCH` naming a key that is not already present is a silent no-op — it does not create the reference. Only references that already exist can have their `validFrom` / `validTo` updated this way. See [Working with Customers → Project References](working-with/customers.md#project-references).
+**Project references** are a keyed map on the trade relationship (`/v1/trade-relationships/{key}/projectReferences`). A `PATCH` naming a key that is not already present is a silent no-op — it does not create the reference. Only references that already exist can have their `validFrom` / `validTo` updated this way. A reference is given a new number with the relationship's action `renameProjectReference` (`{"number": "…", "newNumber": "…"}`), and an order names one of its relationship's references in `projectReference`. See [Working with Customers → Project References](working-with/customers.md#project-references).
 
 **Period windows** are the two windows on a trade period — `purchaseWindow` (when buying happens) and `salesWindow` (when selling happens). Seasons and campaigns are both periods and carry both windows:
 
@@ -1659,7 +1659,131 @@ Each window is merged and validated independently, so a payload may move `purcha
 
 > **Create periods through `/v1/seasons` or `/v1/campaigns`.** A period created directly through `POST /v1/periods` cannot store window spans, so its `purchaseWindow` / `salesWindow` bounds do not persist.
 
+A read makes no window. A period, season or campaign that the API creates gets both windows when it is created, with or without bounds. A window that is not there reads `null`: `GET /v1/campaigns/{id}/salesWindow` below a campaign that does not exist answers `200` `null`, and so does `purchaseWindow`, below `/v1/periods` and `/v1/seasons` too. The first write to a window that is not there, or to a member below it, makes both windows. The other members of a period are in [Periods, seasons and campaigns](#periods-seasons-and-campaigns).
+
 See [gotcha 27](common-gotchas.md#27-patching-one-validity-window-bound-can-invert-the-window) for the short form.
+
+---
+
+## Periods, Seasons and Campaigns
+
+A period is a span of trading with two windows: `purchaseWindow` (when buying happens) and `salesWindow` (when selling happens). Seasons (`/v1/seasons`) and campaigns (`/v1/campaigns`) are both periods, and `/v1/periods` lists them together. The scopes are `periods:read` and `periods:write`.
+
+| Member | In a plain read | What it is |
+|---|---|---|
+| `identifiers` | yes | Namespaced external IDs |
+| `name` | yes | The name of the period |
+| `node` | yes | "The organizational node where this period is defined": a store or a company |
+| `purchaseWindow`, `salesWindow` | yes | "The time window within this period when purchasing takes place" and "… when selling takes place", each with `start` and `end`. See [Validity Windows](#validity-windows) |
+| `products` | `~with(products)` | "The set of product nodes assigned to this period" |
+| `subperiods` | `~with(subperiods)` | "Subperiods contained within this period (e.g., a campaign within a season)" |
+| `responsibles` | `~with(responsibles)` | "The agents responsible for this period. Each is an agent that holds a user" |
+| `salesPrices` | `~with(salesPrices)` | "The prices that are valid while this period's sales window is." |
+| `purchasePrices` | `~with(purchasePrices)` | "The prices that are valid while this period's purchase window is. Read-only" |
+
+A period cannot be deleted: `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`.
+
+```bash
+POST /v1/campaigns
+[{
+  "identifiers": {"com.example.periodId": "WINTER"},
+  "name": "Winter sale",
+  "node": {"identifiers": {"com.example.storeId": "STORE-001"}},
+  "salesWindow": {"start": "2026-12-15T00:00:00Z", "end": "2027-01-15T00:00:00Z"},
+  "products": [{"identifiers": {"com.example.sku": "BOOT"}}]
+}]
+```
+
+`200`. A plain read of it:
+
+```json
+{"@type": "campaign", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.periodId": "WINTER"}, "name": "Winter sale", "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "STORE-001"}, "name": "City store"}, "purchaseWindow": {"@type": "period purchase window", "identifiers": {"@type": "common identifiers", "key": "<key>"}}, "salesWindow": {"@type": "period sales window", "identifiers": {"@type": "common identifiers", "key": "<key>"}, "start": "2026-12-15T00:00:00.000Z", "end": "2027-01-15T00:00:00.000Z"}}
+```
+
+### A period's prices
+
+A price in `salesPrices` is valid while the period's sales window is. It gives up a validity period of its own: it reads the window's `start` and `end` as its `from` and `to`, and the period in its member `period`. When the window is moved, the price's `from` and `to` move with it. A window without bounds gives `from` and `to` `null`.
+
+```bash
+# Make a price and bind it in one request
+POST /v1/campaigns/com.example.periodId=WINTER/salesPrices
+[{
+  "identifiers": {"com.example.priceId": "WINTER-BOOT"},
+  "products": [{"identifiers": {"com.example.sku": "BOOT"}}],
+  "sellers": [{"identifiers": {"com.example.storeId": "STORE-001"}}],
+  "amount": "799",
+  "currency": {"identifiers": {"currencyCode": "SEK"}}
+}]
+```
+
+`200`, the price with the window as its validity:
+
+```json
+[{"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.priceId": "WINTER-BOOT"}, "sellers": [{"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "STORE-001"}, "name": "City store"}], "buyers": [], "amount": "799", "includesTax": false, "currency": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}, "from": "2026-12-15T00:00:00.000Z", "to": "2027-01-15T00:00:00.000Z"}]
+```
+
+```bash
+# Move the window; the price follows
+PATCH /v1/campaigns/com.example.periodId=WINTER
+{"salesWindow": {"start": "2027-02-01T00:00:00Z", "end": "2027-02-28T00:00:00Z"}}
+
+GET /v1/prices/com.example.priceId=WINTER-BOOT~just(amount,from,to)
+```
+
+`200`:
+
+```json
+{"@type": "price", "amount": "799", "from": "2027-02-01T00:00:00.000Z", "to": "2027-02-28T00:00:00.000Z"}
+```
+
+- **An existing price is bound by reference:** `PATCH /v1/campaigns/{id}` with `{"salesPrices": [{"identifiers": {…}}]}`. The price loses its own `from` and `to` and reads the window's. A `PATCH` adds to the list; a `PUT` of `…/salesPrices` replaces it.
+- **A price leaves the list** with `{"salesPrices": {"remove": [{"identifiers": {…}}]}}` or by a `PUT` that leaves it out. It is then removed altogether: a `GET` of it answers `200` `null`. A `DELETE` of a bound price at `/v1/prices/{id}` removes it too.
+- **`purchasePrices` is read-only.** A write to it answers `400` `The purchase prices of a period are read-only.`
+- **Both areas' scopes are needed.** Writing `salesPrices` takes `periods:write` with `prices:write`; reading it takes `periods:read` with `prices:read`. Under `periods:read` alone `salesPrices` reads `[]`. Under `periods:write` alone a `POST` to `salesPrices` answers `200` `[{}]` and stores nothing.
+- A period's price has no rank of its own when a sale looks for its price. See [Working with Prices → Price Selection Logic](working-with/prices.md#price-selection-logic) and [The Period of a Price](working-with/prices.md#the-period-of-a-price).
+
+### A period's responsibles
+
+`responsibles` is written as a list of references in a `PATCH`, or by a `POST` to `…/responsibles`; `{"responsibles": {"remove": [ … ]}}` takes one out. Each must be an agent that holds a user. An agent without one, a store for example, is refused with `400`:
+
+```bash
+PATCH /v1/campaigns/com.example.periodId=WINTER
+{"responsibles": [{"identifiers": {"com.example.customerId": "CUST-001"}}]}
+```
+
+```json
+{"@type": "bad request", "error": "The request was invalid and could not be processed.", "details": "A responsible of a period must be an agent that holds a user."}
+```
+
+The period scopes do not reach the agents. Under `periods:read` alone the list reads `[]`; with `users:read` beside it the responsibles show. Under `periods:write` alone a write of the list answers `200` and stores nothing: write it with a key that reaches the agents as well.
+
+### The periods of an order
+
+A trade order and each of its rows read the periods they fall in, in two read-only members that are not in a plain read:
+
+| Member | What it is |
+|---|---|
+| `supplierPeriods` | "The seller's periods that the rows fall in: for each row the period that holds its product and whose sales window covers the time of the order." |
+| `customerPeriods` | "The buyer's periods that the rows fall in: for each row the period that holds its product and whose purchase window covers the time of the order." |
+
+A row falls in a period when the period lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order.
+
+```bash
+GET /v1/trade-orders/com.example.orderId=ORD-001~just(supplierPeriods,customerPeriods)
+```
+
+`200`:
+
+```json
+{"@type": "trade order", "supplierPeriods": [{"@type": "campaign", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.periodId": "WINTER"}, "name": "Winter sale", "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "STORE-001"}, "name": "City store"}, "purchaseWindow": {"@type": "period purchase window", "identifiers": {"@type": "common identifiers", "key": "<key>"}}, "salesWindow": {"@type": "period sales window", "identifiers": {"@type": "common identifiers", "key": "<key>"}, "start": "2026-12-15T00:00:00.000Z", "end": "2027-01-15T00:00:00.000Z"}}], "customerPeriods": []}
+```
+
+```bash
+# The orders that fell in a period
+GET /v1/trade-orders~where(supplierPeriods/com.example.periodId=WINTER)
+```
+
+An order made when the sales window does not cover its time reads `"supplierPeriods": []`. Seeing the periods takes `periods:read` beside the order's scope: under `orders.sales:read` alone the lists read `[]`.
 
 ---
 

@@ -212,6 +212,32 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons
     "name": "Employee Discount"
   }'
 
+# A discount reason for certain product groups only. applicableProductGroups is in the plain read:
+# "The product groups this reason applies to. Empty means every product. The till offers the
+# reason for a product in one of the groups or below it."
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.myapp.reasonId": "DAMAGED"},
+    "name": "Damaged",
+    "applicableProductGroups": [{"identifiers": {"com.myapp.groupId": "shoes"}}]
+  }'
+# 201 {"@type":"discount reason","identifiers":{…,"com.myapp.reasonId":"DAMAGED"},"name":"Damaged","active":true,
+#      "applicableProductGroups":[{"@type":"product group","identifiers":{…,"com.myapp.groupId":"shoes"},"name":"Shoes"}]}
+
+# Add one group, take one out. A plain list in a PATCH, or a PUT at
+# /discount-reasons/{id}/applicableProductGroups, replaces the list; [] empties it
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons/com.myapp.reasonId=DAMAGED" \
+  -H "Content-Type: application/json" \
+  -d '{"applicableProductGroups": {"add": [{"identifiers": {"com.myapp.groupId": "outlet"}}]}}'
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons/com.myapp.reasonId=DAMAGED" \
+  -H "Content-Type: application/json" \
+  -d '{"applicableProductGroups": {"remove": [{"identifiers": {"com.myapp.groupId": "shoes"}}]}}'
+# The groups are products' side: reading them takes products:read beside the discount scope
+# (without it the list reads []), and a list written with a key that does not reach the
+# product groups answers 200 and leaves the reason with no groups. A reference to a group
+# that does not exist creates the group.
+
 # List return reasons
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/return-reasons"
 

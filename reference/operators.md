@@ -599,9 +599,9 @@ The collections that support the pattern, and the modes each one accepts, are:
 | `/v1/x-reports` | `create` | — |
 | `/v1/payment-records`, `/v1/shipment-records` | `create` | — |
 | `/v1/picking-orders`, `/v1/picking-records` | `create` | — |
-| `/v1/pos-slips`, `/v1/pos-audit-events` | `create` | — |
+| `/v1/pos-slips`, [`/v1/pos-audit-events`](pos-audit.md#pos-audit-events) | `create` | — |
 | `/v1/stock-transactions`, `/v1/stock-count-records`, `/v1/stock-transfer-records`, `/v1/stock-revaluations` | `create` | — |
-| `/v1/cash-float-slips`, `/v1/cash-transfers` | `create` | — |
+| [`/v1/cash-float-slips`](cash.md#cash-float-slips), [`/v1/cash-transfers`](cash.md#reading-by-time) | `create` | — |
 | `/v1/message-deliveries`, `/v1/notification-skipped-events` | `create` | — |
 | `/v1/wallet-liability-records` | `create` | — |
 

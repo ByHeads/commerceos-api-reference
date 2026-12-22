@@ -42,7 +42,7 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 - Items can track serialized instances (IMEI for mobile devices, phoneImei for plans)
 - Orders support manual discounts at item level (order `manualDiscounts` is derived)
 - Status is read-only and reflects the order's lifecycle
-- Order items are immutable after creation
+- Lines are added, re-priced, replaced and removed through the order while it is unapproved (see [Adding, Replacing and Removing Lines](#adding-replacing-and-removing-lines))
 - Amounts are VAT-inclusive and calculated from product prices
 
 **Order types:**
@@ -122,7 +122,7 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 | `Cancelled` | Order cancelled | (terminal) |
 | `ReturnCommitted` | Return committed | ReturnFulfilled (via `fulfillReturn`), ReturnCancelled (via `cancelReturn`) |
 | `ReturnFulfilled` | Return completed | (terminal) |
-| `ReturnCancelled` | Return called off; the line is neither `Fulfilled` nor `New`, so it cannot be returned again | (terminal) |
+| `ReturnCancelled` | Return called off; units in that state cannot be returned again, while the line's other `Fulfilled` units can | (terminal) |
 
 > **Note:** Orders can have multiple statuses simultaneously. For example, a partially fulfilled order may show both `Committed` and `Fulfilled` statuses for different line items.
 
@@ -221,7 +221,7 @@ Both members are read-only. To see what produced each move — which action, whe
 |-------|------|-------------|
 | `supplierConfirmed` | boolean | The supplier has confirmed the order |
 | `receiverNotes` | string | Notes for whoever receives the goods |
-| `requestedArrivalTime` | datetime | When the goods are wanted |
+| `requestedArrivalTime`, `confirmedArrivalTime`, `expectedDepartureTime`, `expectedArrivalTime` | datetime | The date the buyer wants the goods, the date the seller commits to, when the goods are planned to leave the seller and when they are expected to arrive. On the order and on each row: see [The Four Dates](#the-four-dates) |
 | `suppliersReference` | string | The supplier's own reference for the order |
 | `customersReference` | string | The customer's own reference for the order |
 | `suppliersInternalNotes` | string | The supplier's private notes |
@@ -230,8 +230,167 @@ Both members are read-only. To see what produced each move — which action, whe
 | `customersExternalNotes` | string | The customer's shared notes |
 | `underdeliveryPolicy` | `"LeaveOpen"` \| `"Cancel"` | What approving a short delivery does with the remainder. Reads `"LeaveOpen"` when never set |
 | `overdeliveryPolicy` | `"Accept"` \| `"Warn"` \| `"Reject"` | What approving a surplus delivery does with it. Reads `"Accept"` when never set |
+| `paymentTerm` | payment term reference | "The payment term. A new order takes it from its trade relationship, and a row from its order. Written on an order, it is also set on every row that held the order's previous term; a row that holds another term keeps it." One of `/v1/payment-terms` |
+| `deliveryTerm` | delivery term reference | The delivery term, under the same rule: "The delivery term, of `/v1/delivery-terms` or of one of the Incoterm collections." |
+| `supplierContactPerson` | person reference | "The supplier's contact person for the order. A new order takes the primary supplier contact of its trade relationship." |
+| `customerContactPerson` | person reference | "The customer's contact person for the order. A new order takes the primary customer contact of its trade relationship." |
+| `carrier` | agent reference | "The freight carrier that is to ship the order, if any" |
+| `projectReference` | string | "The number of the order's project reference, one of those of its trade relationship. Another number is a 400. A relationship that has references valid today requires one of them on a new order." `null` clears it. See [Customers → Project References](customers.md#project-references) |
+| `exchangeRate`, `fixedExchangeRate` | decimal, boolean | The exchange rate of the calling organization for the order, and whether it is fixed. See [The Exchange Rate of an Order](#the-exchange-rate-of-an-order) |
+| `diningOption` | `"EatIn"` \| `"TakeAway"` | "How the customer consumes what the order supplies: 'EatIn' (a line whose VAT class names an `asService` class is taxed by that class) or 'TakeAway'; unset for plain retail. Setting it re-prices the lines. Any other value is a 400 naming these." See [Dining Option and Store Transfer](#dining-option-and-store-transfer) |
+| `storeTransfer` | boolean | "Explicitly marks an internal store transfer. Approval requires two stores in one organization and the receiver's configured transport stock and place." Reads `false` when never set |
 
-An unknown value for either policy is a coercion `400`. The trade relationship carries defaults for the two policies in the back office, but they are not exposed on `/v1/trade-relationships` — through the API the order is the only place a policy is set. What the policies actually do at receipt time is in [Working with Purchasing](purchasing.md#delivery-actions).
+An unknown value for either policy is a coercion `400`. Both policies are on the order, on each of its rows and on the trade relationship (`underdeliveryPolicy` and `overdeliveryPolicy` on `/v1/trade-relationships`, written under `supply-chains:write`): see [Policies, Terms and Contacts](#policies-terms-and-contacts). What the policies do at receipt time is in [Working with Purchasing](purchasing.md#delivery-actions).
+
+#### The Four Dates
+
+`requestedArrivalTime`, `confirmedArrivalTime`, `expectedDepartureTime` and `expectedArrivalTime` are members of an order and of each of its rows. They read under `orders.sales:read` and are written under `orders.sales:write`, on create and by `PATCH`, on `Committed`, `Fulfilled` and `Cancelled` orders and rows too. None is in a plain `GET`. All four read `null` until written.
+
+| Member | What it is |
+|---|---|
+| `requestedArrivalTime` | "The requested (desired) arrival date: when the buyer wants to take receipt of the goods." |
+| `confirmedArrivalTime` | "The arrival date the seller commits to." |
+| `expectedDepartureTime` | "When the goods are planned to leave the seller." |
+| `expectedArrivalTime` | "When the goods are expected to arrive. The back office's next delivery of a product, its stock progression and the replenishment statistics read this date." |
+
+One rule holds for each of them: "Written on an order, it is set on every row and replaces the rows' own, unless it is the date the order already reads. A row may be given its own afterwards, or in the same request; the order then reads the earliest of its rows' dates."
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{
+  "requestedArrivalTime": "2027-01-10T08:00:00.000Z",
+  "confirmedArrivalTime": "2027-01-11T08:00:00.000Z",
+  "expectedDepartureTime": "2027-01-12T08:00:00.000Z",
+  "expectedArrivalTime": "2027-01-13T08:00:00.000Z"
+}
+```
+
+Response `200`. The order and both of its rows read the four dates. Then one row is given two dates of its own:
+
+```bash
+PATCH /v1/trade-order-items/com.example.itemId=PO-1-2
+{"expectedArrivalTime": "2027-01-05T08:00:00.000Z", "requestedArrivalTime": "2027-01-20T08:00:00.000Z"}
+
+GET /v1/trade-orders/com.example.orderId=PO-1~just(requestedArrivalTime,expectedArrivalTime,items~just(identifiers,requestedArrivalTime,expectedArrivalTime))
+```
+
+Response `200`. The order reads the earliest date of its rows:
+
+```json
+{
+  "@type": "trade order",
+  "requestedArrivalTime": "2027-01-10T08:00:00.000Z",
+  "expectedArrivalTime": "2027-01-05T08:00:00.000Z",
+  "items": [
+    {"@type": "trade order item", "identifiers": {"@type": "common identifiers", "key": "c6b67fc7e90a83cd1373da75c4563dfa", "com.example.itemId": "PO-1-1"},
+     "requestedArrivalTime": "2027-01-10T08:00:00.000Z", "expectedArrivalTime": "2027-01-13T08:00:00.000Z"},
+    {"@type": "trade order item", "identifiers": {"@type": "common identifiers", "key": "450a2a9eb594c88beb8b43778d334fa2", "com.example.itemId": "PO-1-2"},
+     "requestedArrivalTime": "2027-01-20T08:00:00.000Z", "expectedArrivalTime": "2027-01-05T08:00:00.000Z"}
+  ]
+}
+```
+
+A later `PATCH /v1/trade-orders/com.example.orderId=PO-1 {"expectedArrivalTime": "2027-01-15T08:00:00.000Z"}` sets that date on both rows; the second row keeps its own `requestedArrivalTime`.
+
+- `null` on the order clears the date on every row.
+- A line added later reads the order's dates. An order created with a date and a row with its own keeps the row's.
+- A date without a time is taken as midnight UTC: `"2027-03-01"` reads `2027-03-01T00:00:00.000Z`.
+- The dates filter and sort, on orders and on rows: `/v1/trade-orders~where(expectedArrivalTime>=2027-01-04)~orderBy(expectedArrivalTime:desc)`.
+- A value that is no date, such as `"tomorrow"`, is a `400` `failed coercion` with path `/expectedArrivalTime`, target type `date-time` and the message `The input value was not a valid date-time`.
+- Under `orders.sales:read` a `PATCH` answers `200` and writes nothing.
+
+#### Policies, Terms and Contacts
+
+A new order takes both delivery policies, the payment term, the delivery term and the supplier's contact person from its trade relationship (`underdeliveryPolicy`, `overdeliveryPolicy`, `defaultPaymentTerm`, `defaultDeliveryTerm` and `primarySupplierContact` there), unless the request gives them or an order rule sets them: see [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where). Without a trade relationship that names them, an order and its rows read `LeaveOpen` and `Accept`, and the terms, the contacts and the carrier read `null`.
+
+**Policies.** "Defaults from the trade relationship. Written on an order, it is set on every row and replaces the rows' own. A row may be given its own afterwards, or in the same request; an order whose rows differ reads Cancel." For `overdeliveryPolicy`, an order whose rows differ "reads the first of their policies in the order Accept, Reject, Warn."
+
+```bash
+PATCH /v1/trade-order-items/com.example.itemId=PO-1-2
+{"overdeliveryPolicy": "Reject", "underdeliveryPolicy": "LeaveOpen"}
+
+GET /v1/trade-orders/com.example.orderId=PO-1~just(underdeliveryPolicy,overdeliveryPolicy,items~just(underdeliveryPolicy,overdeliveryPolicy))
+```
+
+Response `200`, for an order whose first row reads `Cancel` and `Warn`:
+
+```json
+{
+  "@type": "trade order",
+  "underdeliveryPolicy": "Cancel",
+  "overdeliveryPolicy": "Reject",
+  "items": [
+    {"@type": "trade order item", "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Warn"},
+    {"@type": "trade order item", "underdeliveryPolicy": "LeaveOpen", "overdeliveryPolicy": "Reject"}
+  ]
+}
+```
+
+With rows `Accept` and `Reject` the order reads `Accept`. `null` on the order sets every row to `null`. The policies are written on `Committed`, `Fulfilled` and `Cancelled` orders too.
+
+**Terms.** A term written on the order goes to the rows that held the order's previous term. A row that holds another term keeps it:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"paymentTerm": {"identifiers": {"com.example.termId": "net-10"}}}
+```
+
+Response `200`. The order and the first row, which held the order's `Net 30`, read `Net 10`; the second row keeps the `Net 60` it was given. `actions.applyHeaderTermsToItems` levels them: "Gives every row the order's own payment term and delivery term, replacing the terms rows hold from order rules or from a write on the row."
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"actions": {"applyHeaderTermsToItems": true}}
+```
+
+Response `200`, and the second row reads `Net 10` too. `false` answers `200` and does nothing.
+
+**Contacts and carrier.** Both contact persons and the carrier are written by reference:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{
+  "customerContactPerson": {"identifiers": {"com.example.personId": "anna-berg"}},
+  "carrier": {"identifiers": {"com.example.companyId": "CARRIER"}}
+}
+
+GET /v1/trade-orders/com.example.orderId=PO-1~just(paymentTerm,carrier,supplierContactPerson,customerContactPerson)
+```
+
+Response `200`:
+
+```json
+{
+  "@type": "trade order",
+  "paymentTerm": {"@type": "payment term", "identifiers": {"@type": "common identifiers", "key": "77393d7b3eb16ebde7014f4f82a559bd", "com.example.termId": "net-10"}, "name": "Net 10", "status": "Active"},
+  "carrier": {"@type": "company", "identifiers": {"@type": "common identifiers", "key": "1e0ef391825ee4bc7bcb441f81d345af", "com.example.companyId": "CARRIER"}, "name": "Carrier AB"},
+  "supplierContactPerson": {"@type": "person", "identifiers": {"@type": "common identifiers", "key": "e63d175793f9e3ceae3e9497ae2d6da7", "com.example.personId": "olle-ek"}, "fullName": "Olle Ek", "givenName": "Olle", "familyName": "Ek"},
+  "customerContactPerson": {"@type": "person", "identifiers": {"@type": "common identifiers", "key": "bea89fc6d17f0888609a9308ed04b19a", "com.example.personId": "anna-berg"}, "fullName": "Anna Berg", "givenName": "Anna", "familyName": "Berg"}
+}
+```
+
+- **Hold `supply-chains:read` beside the order scopes.** The two terms, the two contact persons and the carrier are read under `orders.sales:read` and written under `orders.sales:write`, and both need `supply-chains:read` beside it. Under `orders.sales:read` alone all five read `null` on the order and on its rows, and a payment term written under `orders.sales:write` alone answers `200` and is not stored.
+- **A payment term or a contact person that does not exist is created by the reference.** The answer is `200`, and the order then names a term or a person with nothing but the identifier. Read back what the order names.
+- A `carrier` given as a string is a `400` `failed coercion` with path `/carrier`, target type `agent` and the message `The input value was not a valid agent`.
+
+#### Dining Option and Store Transfer
+
+`diningOption` is stored when the order is created and by `PATCH`, also on a `Committed` order; `null` clears it; `~where(diningOption=EatIn)` filters. Two refusals, both `400` `bad request`: `Invalid value 'Sofa' for enum 'DiningOption'. Expected 'EatIn' or 'TakeAway'.` for a value outside the two, and `The dining option of a fulfilled or cancelled order cannot be changed.` How an `asService` VAT class taxes an `EatIn` line is in [VAT](vat.md).
+
+`storeTransfer: true` is stored on a `New` order, and the check comes at approval. `tryApprove` on such an order from a company to a person:
+
+```json
+PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
+{"tryApprove": true}
+
+400
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Could not approve order. An internal order requires two different stores."
+}
+```
+
+Two stores of different organizations answer `400` `Could not approve order. The stores must belong to the same organization.` A write of the member on an approved order is `400` `Only an editable order can change its internal transport setup.` Picking and receiving an internal order are in [Working with Purchasing](purchasing.md).
 
 ### Order Fields (Read-Only - Set via Actions)
 
@@ -254,6 +413,24 @@ An unknown value for either policy is a coercion `400`. The trade relationship c
 | `deliveryDiscrepancy` | string[] | Non-essential — the summarised difference between what was ordered and what arrived, with the same values as a delivery's `discrepancy` (`ZeroDelivery`, `Underdelivery`, `Overdelivery`, `None`). See [Working with Purchasing](purchasing.md#status-and-discrepancy-values) |
 | `deliveries` | Delivery[] | Non-essential — the goods receipts raised against this order. See [Working with Purchasing](purchasing.md#deliveries) |
 | `returns` | Return[] | Non-essential — the supplier returns raised against this order. See [Working with Purchasing](purchasing.md#returns) |
+| `totalAmountExclVat` | decimal | Non-essential. "The total amount of the trade order, excluding VAT" |
+| `totalDiscountAmountInclVat`, `totalDiscountAmountExclVat` | decimal | Non-essential. "The sum of the discounts on the order's rows", including and excluding VAT |
+| `totalSurchargeAmountInclVat`, `totalSurchargeAmountExclVat` | decimal | Non-essential. "The sum of the surcharges on the order's rows", including and excluding VAT |
+| `matchingCustomerOrders` | TradeOrder[] | Non-essential. "The orders that the buyer of this order sells and that hold some of the same units." `[]` on an order without such a match |
+| `matchingSupplierOrders` | TradeOrder[] | Non-essential. "The orders that the seller of this order buys and that hold some of the same units." `[]` on an order without such a match |
+| `costs` | ManualCost[] | Non-essential. "The freight and duty costs entered on the order. They are entered and removed through its actions." See [Freight and Duty](#freight-and-duty) |
+| `totalFreightAmount`, `totalDutyAmount` | decimal | Non-essential. The sums of the freight costs and of the duty costs "spread over the rows of the order, without VAT" |
+
+The sums are decimals as strings. An order of two rows, 200 and 300 without VAT at 25 %, reads:
+
+```json
+GET /v1/trade-orders/com.example.orderId=PO-1~just(totalAmount,totalAmountExclVat,totalDiscountAmountInclVat,totalDiscountAmountExclVat,totalSurchargeAmountInclVat,totalSurchargeAmountExclVat)
+
+200
+{"@type": "trade order", "totalAmount": "625", "totalAmountExclVat": "500", "totalDiscountAmountInclVat": "0", "totalDiscountAmountExclVat": "0", "totalSurchargeAmountInclVat": "0", "totalSurchargeAmountExclVat": "0"}
+```
+
+A row has none of the five sums: they read `null` there. A write of any of these read-only members answers `200` and changes nothing.
 
 ### Order Item Fields
 
@@ -271,6 +448,28 @@ An unknown value for either policy is a coercion `400`. The trade relationship c
 | `deliveryAddresses` | Address[] (at most one) | Where this line ships to. `[]` means the line is collected in the `seller` store and lands on the buyer's own stock root; one address means it ships there. Inherits the order's delivery address unless set. Writable on `PATCH /v1/trade-order-items/{key}` while the line is `New` or `Reserved`; ignored once `Committed`; two addresses answer `400`. Non-essential — see [Orders placed at the till](#orders-placed-at-the-till-collect-in-store-and-ship-to-customer) |
 | `sellerStock` | stock reference | The seller's logical stock the line is sold from. Defaults to the seller's default stock; `null` selects that default again. Must be one of the seller's stocks. Writable while the line is `New`; afterwards `409`. Non-essential — see [Which logical stock a line uses](#which-logical-stock-a-line-uses-sellerstock-and-buyerstock) |
 | `buyerStock` | stock reference | The buyer's logical stock the line is received into, with the same rules as `sellerStock` applied to the `buyer`. A person has a default stock too (`Main`), so it is never empty on a sales order |
+| `discountable` | boolean | Whether the line accepts discounts. Taken when the line is created only: see [Item Discountability](#item-discountability) |
+| `requestedArrivalTime`, `confirmedArrivalTime`, `expectedDepartureTime`, `expectedArrivalTime` | datetime | The row's own dates. Non-essential. A new row reads its order's: see [The Four Dates](#the-four-dates) |
+| `underdeliveryPolicy`, `overdeliveryPolicy` | as on the order | The row's own delivery policies. Non-essential. See [Policies, Terms and Contacts](#policies-terms-and-contacts) |
+| `paymentTerm`, `deliveryTerm` | term reference | The row's own terms. Non-essential. A new row takes its order's |
+| `suppliersInternalNotes`, `suppliersExternalNotes` | string | "Free-text notes on the row attached by the supplier", for their own use and for the customer's. Non-essential |
+| `customersInternalNotes`, `customersExternalNotes` | string | "Free-text notes on the row attached by the customer", for their own use and for the supplier's. Non-essential |
+| `manufacturer` | agent reference | "The manufacturer that the supplier is to use for the row. A new row takes the primary supplier of its product in the seller's assortment, if it has one." Non-essential |
+
+**Notes and a manufacturer on a row.** The four notes of a row are the row's own: the order's four notes of the same names are separate and are not touched. They and `manufacturer` are written at the line, also on rows of `Committed`, `Fulfilled` and `Cancelled` orders; `null` clears each.
+
+```bash
+PATCH /v1/trade-order-items/com.example.itemId=PO-1-2
+{
+  "suppliersInternalNotes": "Pack in pairs",
+  "suppliersExternalNotes": "Mark each box",
+  "customersInternalNotes": "For the spring window",
+  "customersExternalNotes": "Call before delivery",
+  "manufacturer": {"identifiers": {"com.example.companyId": "FACTORY"}}
+}
+```
+
+Response `200`. The row reads the four notes and the manufacturer, the other row reads `null` for all five, and the order's own `customersExternalNotes` is still `null`. The notes filter: `/v1/trade-order-items~where(customersExternalNotes=Call before delivery)` finds the row. The notes read under `orders.sales:read`; `manufacturer` reads `null` there and needs a scope that reaches the agent. A note that is no string, `"suppliersInternalNotes": 5`, is a `400` `failed coercion` with path `/suppliersInternalNotes` and target type `strict string`.
 
 ### Order Item Fields (Read-Only)
 
@@ -281,7 +480,6 @@ An unknown value for either policy is a coercion `400`. The trade relationship c
 | `discountAmountInclVat` | decimal | Discount amount including VAT |
 | `vatPercentage` | decimal | VAT percentage applied |
 | `classification` | string | `Goods`, `Services`, or `Shipping` |
-| `discountable` | boolean | Whether item accepts discounts |
 | `statusDetails` | array | One row per phase the line is split across — `quantity` and `status` (see [Per-Line Status Breakdown](#per-line-status-breakdown-statusdetails)) |
 | `seller` | agent reference | The store that sells and hands over this line. On an order placed at the till it is the store the cashier picked. The order-level `sellers` is the set of the lines' sellers |
 | `buyer` | agent reference | The customer, per line |
@@ -377,7 +575,7 @@ POST /v1/trade-orders
 }
 ```
 
-Price and quantity are settable while the order is `New`; after `tryApprove` a `PATCH` on either is a silent `200`. Everything specific to buying — the purchase order number in `identifiers.customersId`, the lifecycle, finding open orders, closing a partly received one — is in [Working with Purchasing → Purchase Orders](purchasing.md#purchase-orders).
+The price is settable while the line is `New`; after `tryApprove` a `PATCH` of it is a silent `200`. A line's quantity is not changed after creation: remove the line and add another (see [Adding, Replacing and Removing Lines](#adding-replacing-and-removing-lines)). Everything specific to buying — the purchase order number in `identifiers.customersId`, the lifecycle, finding open orders, closing a partly received one — is in [Working with Purchasing → Purchase Orders](purchasing.md#purchase-orders).
 
 **Receiving and returning.** Once a purchase order is approved, what arrives against it is booked as a **delivery** and what goes back to the supplier as a **return** — both documents in their own right, with their own numbers, their own line counts and their own approval step. See [Working with Purchasing](purchasing.md). The purchasing members a purchase order can carry (references, notes, and the under/overdelivery policies that decide what a short or surplus receipt does to the order) are in [Order Fields (Optional)](#order-fields-optional).
 
@@ -603,7 +801,7 @@ Booking a delivery on `/v1/deliveries` is the alternative, described under [Wher
 
 | Who | Order state | Result |
 |---|---|---|
-| API `{"tryCancel": true}` | `Reserved` (pay later, not picked up) | `200`, **nothing changes** — the order stays `Reserved` and the reservation is kept, as the [`tryCancel` preconditions](#cancel-order-trycancel) say |
+| API `{"tryCancel": true}` | `Reserved` (pay later, not picked up) | **Refused**, `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` The order stays `Reserved` and the reservation is kept, as the [`tryCancel` preconditions](#cancel-order-trycancel) say |
 | Till, cancel the order or a line | `Reserved` | `status ["Unreserved"]`, line `statusDetails` Unreserved, a second trade record with one `Unreserve` action, a POS slip (`slipKind "order"`, action `Unreserve`), the reservation released from the stock level, `balanceAmount "0"` while `totalAmount` stays |
 | API `{"tryCancel": true}` | `Committed`, paid now, not yet shipped | **Refused**, `400`, nothing cancelled: the prepayment was taken in a till, and the refund has to be made where the payment was — `details` `The cancellation would refund a payment taken in a till (<method>); do it in the POS, where the refund is documented.` See [the refund gate](#cancel-order-trycancel) |
 | Till | `Committed`, paid now | The till cancels with a refund, referenced to the original payment where the method supports it and otherwise paid out, documented on a receipt (Sweden) or a `prepayment-refund` slip (Norway) |
@@ -730,15 +928,99 @@ Or with a serialized instance:
 }
 ```
 
-### Item Mutability
+### Adding, Replacing and Removing Lines
 
-Order items are created with the order and are **read-only afterward**. Mutations via `/v1/trade-orders/{id}/items` are currently no-ops—use `/v1/trade-order-items/{id}` or `/v1/trade-order-items/key=...` for the limited updates that are supported (such as `unitAmountExclVat`). To change quantities or products, cancel and recreate the order with updated items.
+The lines of an order are written through the order while it is unapproved. The writes need `orders.sales:write`, and adding a line also needs a scope that reads products (`products:read`): without one the `POST` answers `400` `Could not establish an identity of type product from {"identifiers":{…}}`.
 
-**Why items are immutable:**
-- Preserves audit trail integrity
-- Ensures pricing consistency
-- Maintains stock reservation accuracy
-- Simplifies reconciliation
+| Request | What it does |
+|---|---|
+| `POST /v1/trade-orders/{id}/items` with one object | Adds a line: `201` and the line |
+| `POST /v1/trade-orders/{id}/items` with an array, or `POST /v1/trade-orders/{id}/items/add` with an array | Adds each element: `200` and the lines added |
+| `PUT /v1/trade-orders/{id}/items/{identifier}={value}` at an identifier that names no line | Adds a line with that identifier: `200` and the line. The same `PUT` again adds none |
+| `PATCH /v1/trade-orders/{id}/items` with an array | An element that names a line of the order writes it; an element without identifiers is a new line. `200` and the elements sent |
+| `PATCH /v1/trade-orders/{id}/items` with `{"add": […], "remove": […]}` | Adds and removes by name: `200` and the whole list |
+| `PUT /v1/trade-orders/{id}/items` with an array | Replaces the list: the lines it names stay, new elements are added, the rest are removed |
+| `DELETE /v1/trade-orders/{id}/items/{line}` or `DELETE /v1/trade-order-items/{line}` | Removes the line: `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. The same again answers `200` without a body |
+| `PUT /v1/trade-orders/{id}/items/{line}` with `null` | Removes the line and answers it emptied (`quantity "0"`, no product). The same again answers `204` |
+
+Add a line with a price of its own:
+
+```bash
+POST /v1/trade-orders/com.example.orderId=ORD-001/items
+{
+  "identifiers": {"com.example.itemId": "ORD-001-2"},
+  "product": {"identifiers": {"com.example.sku": "PROD-002"}},
+  "quantity": "2",
+  "unitAmountExclVat": "50"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "@type": "trade order item",
+  "identifiers": {"@type": "common identifiers", "key": "22e9d420121bafb36207c2815e63cdfe", "com.example.itemId": "ORD-001-2"},
+  "product": {"@type": "product", "identifiers": {"@type": "common identifiers", "key": "29df36a50172cdbbc1eb76932a526b60", "com.example.sku": "PROD-002"}, "name": "Product 2", "gtin": [], "status": "Active"},
+  "quantity": "2",
+  "classification": "Goods",
+  "totalAmount": "125",
+  "unitAmountInclVat": "62.5",
+  "discountAmountInclVat": "0",
+  "vatPercentage": "25"
+}
+```
+
+Re-price one line and add another in one request. The first element names a line of the order, the second has no identifiers and is new:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=ORD-001/items
+[
+  {"identifiers": {"com.example.itemId": "ORD-001-1"}, "unitAmountExclVat": "70"},
+  {"product": {"identifiers": {"com.example.sku": "PROD-002"}}, "quantity": "2", "unitAmountExclVat": "20"}
+]
+```
+
+Response `200`: the two lines, the first with `totalAmount "87.5"`, the second new with `totalAmount "50"`.
+
+What holds for every one of these writes:
+
+- **A new line is `New`** and reads the order's dates (see [The Four Dates](#the-four-dates)). Given a `reservedUntil` it is `Reserved`, and the order then reads `["New", "Reserved"]`. `unitAmountExclVat` and `discountable` may be given with it.
+- **The order's own body adds no line.** `PATCH /v1/trade-orders/{id} {"items": [<a new element>]}`, and the whole order sent again with one more line, answer `200` and add nothing. An element there that names a line of the order writes that line's price. Add lines at `/v1/trade-orders/{id}/items`.
+- **A line's `quantity` and `product` are not changed after creation.** A `PATCH` with them answers `200` and the line is unchanged. Remove the line and add another.
+- **Lines are added only while the order is unapproved, and a line is removed only while it is `New`.** A `Reserved` line stays where it is; a line can still be added beside it.
+- **A product that does not exist is created.** A line whose `product` names an identifier no product has creates a product with the name `Unnamed product` and status `Active`, and the line's total is `0`. Read back what the line names.
+- **A manual discount that names a removed line is taken off every line it named.** Two lines under one 10 % discount, one of them removed: the other goes back to its full amount and the discount's `discountedItems` reads `[]`. Read the amounts back and enter the discount again.
+- **The answer shows each line as it stands when the request ends.** The order is priced once for each write of its lines, not once for each line.
+- **Under `orders.sales:read` nothing is written:** a `POST` answers `400` `Found no matching 'trade order item' using this index. Check identifiers.` and a `DELETE` `200` `{"deletedCount": 0, "info": "Nothing happened"}`.
+
+Refusals:
+
+| Request | Answer |
+|---|---|
+| One object `POST`ed that names a line the order has | `409` `conflict`, `This resource, or a resource with these identifiers, already exists.`, with `suggestion` `Try PATCH with array body to modify array elements.` |
+| Any way of adding a line, on an approved order | `409` `state conflict`, `details` `Lines can only be added while the order is unapproved.`, `info.status` `["Committed"]` or `["Fulfilled"]` |
+| `DELETE` at either address, `PUT null`, or a `PUT` of the list that leaves the line out, for a line that is not `New` | `409` `state conflict`, `details` `A line can only be removed while it is New.`, `info.status` `["Reserved"]` or `["Committed"]` |
+| A line with `quantity` `0` or none | `400` `Error on order item: All items must have a quantity greater than zero` |
+| A line without a `product` | `400`: a line needs a `product` |
+| `POST` or `PATCH` of `/v1/trade-order-items` | `400` `An order line is created under its order: POST /v1/trade-orders/{id}/items.` |
+| A line of another order named in a `PATCH` of the list, in the order's own body, or in the order sent again | `400` `Item does not belong to the order.` A `DELETE` of another order's line under this order's list answers `200` and removes nothing |
+| A write of a line that a till cart holds | `400` `A cart's lines are written through its terminal: /v1/pos-terminals/{id}/cart/items.` |
+| Removing a line that a till cart holds | `409` `state conflict`, `Cannot remove a line that is in an active POS checkout (open or parked on a terminal). Complete or clear the sale first.` |
+
+```json
+DELETE /v1/trade-orders/com.example.orderId=ORD-002/items/com.example.itemId=ORD-002-2
+
+409
+{
+  "@type": "state conflict",
+  "error": "The request conflicts with the current state of the resource.",
+  "details": "A line can only be removed while it is New.",
+  "info": {"status": ["Reserved"]}
+}
+```
+
+A worked sequence with curl is in [Order Examples → Changing an Order Before It Is Approved](../../guide/examples/orders.md#changing-an-order-before-it-is-approved).
 
 ### Product Identifier Requirements
 
@@ -995,7 +1277,7 @@ POST /v1/trade-orders
 
 #### Updating an Existing Item
 
-Update the unit amount on an item that's still in an editable status (`New` only). Updates must target the `trade-order-items` resource—`/v1/trade-orders/{id}/items` mutations are no-ops:
+Update the unit amount on an item that's still in an editable status (`New` only). The price is written at three addresses: at the line (`/v1/trade-order-items/{itemId}`), in the order's list (`PATCH /v1/trade-orders/{id}/items` with an array whose element names the line) and in the order's own `items` (`PATCH /v1/trade-orders/{id} {"items": [{"identifiers": {…}, "unitAmountExclVat": "…"}]}`):
 
 ```bash
 PATCH /v1/trade-order-items/{itemId}
@@ -1017,8 +1299,9 @@ PATCH /v1/trade-order-items/key=abc12345678901234567890123456
 
 | Constraint | Description |
 |------------|-------------|
-| **Non-negative** | Value must be ≥ 0; negative amounts are rejected |
-| **Editable items only** | Can only be set on items with `New` status; on a `Committed` line the `PATCH` is a silent `200` that changes nothing |
+| **Non-negative** | Value must be ≥ 0; a negative amount is a `400` `The unitAmountExclVat of a trade order item cannot be negative.` |
+| **Editable items only** | Written while the line is `New`, at all three addresses. On a `Reserved` line another price answers `409` `state conflict` at all three, `details` `The unitAmountExclVat of a trade order item can only be changed while the item is New.`, `info.status` `["Reserved"]`; the price the line already reads answers `200`. On a `Committed` line a price answers `200` and the line is unchanged |
+| **Not cleared by `null`** | `"unitAmountExclVat": null` answers `200` and leaves the price |
 | **Bypasses price rules** | Item no longer participates in price rules; discounts still apply unless `discountable=false` |
 | **Decimal string format** | Use string values (e.g., `"129.00"`, not `129`) |
 
@@ -1057,7 +1340,8 @@ POST /v1/trade-orders
 
 ### Notes
 
-- **Clearing manual amounts:** There is no direct API to clear a manual unit amount. To revert to computed pricing, cancel and recreate the item, or handle it at the domain level.
+- **Clearing manual amounts:** A manual unit amount is not cleared: `null` answers `200` and leaves it. To revert to computed pricing while the line is `New`, remove the line and add it again without the amount.
+- **With a reservation:** An order can be created with a line that has both `reservedUntil` and `unitAmountExclVat`.
 - **VAT calculation:** The VAT percentage comes from the product's VAT class (own or inherited) and the rule for it in the seller's VAT area. `unitAmountExclVat` is the net manual price you write; `unitAmountInclVat` is read-only and derived. See [VAT](vat.md#vat-areas-and-the-reference-pack).
 - **Interaction with discounts:** If you also apply a `manualDiscount` to the item, the discount operates on top of the manual unit amount.
 - **Order recalculation:** Setting `unitAmountExclVat` triggers automatic recalculation of all order totals.
@@ -1121,6 +1405,13 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/items~with(discountable)
 - Pre-discounted items
 - Items with price matching
 
+**`discountable: false` when the line is created.** The flag may be given on a line in a new order or on a line added later, and the line is then priced without discount rules from the start: 1000 where the same line under a 10 % rule reads 900. The flag is taken when the line is created only. A `PATCH` of it on an existing line answers `200` and the line reads what it read:
+
+```bash
+POST /v1/trade-orders/com.example.orderId=ORD-001/items
+{"product": {"identifiers": {"com.example.sku": "PROD-002"}}, "quantity": "1", "discountable": false}
+```
+
 ### Discount Stacking
 
 When multiple discounts apply to an item:
@@ -1146,12 +1437,17 @@ PATCH /v1/trade-orders/{identifier}/actions
 |--------|---------|--------|
 | `tryApprove` | `true` | Commits the order (reserves stock); assigns own GTINs where `autoGtin` asks for them |
 | `tryFulfill` | `true` | Fulfills all eligible items (committing `New`, `Reserved` and `Unreserved` items first as needed) and moves the physical units from each item's source place to its destination place |
-| `tryCancel` | `true` | Cancels a wholly `Committed` order and credits the money paid towards the cancelled units back on their payments; refused when that refund has to be made elsewhere |
-| `cancelRemainder` | `true` | Cancels the committed, not yet fulfilled part of every item — the open remainder of a partly received purchase order; credits as `tryCancel` does |
-| `cancelItems` | `{"items": [...]}` | Cancels part of an approved order, per item, to a target `cancelledQuantity`; credits as `tryCancel` does |
-| `commitReturn` | Return commit object | Commits a return for one or more items (Fulfilled/New → ReturnCommitted) |
-| `fulfillReturn` | Return ref object | Fulfills a previously-committed return (ReturnCommitted → ReturnFulfilled; restocks if `restock=true` at commit); credits the returned units' money on their payments |
-| `cancelReturn` | Return ref object | Cancels a previously-committed return (ReturnCommitted → ReturnCancelled; the line cannot be returned again) |
+| `tryCancel` | `true` | Cancels a wholly `Committed` order and credits the money paid towards the cancelled units back on their payments; `400` on any other order, and when that refund has to be made elsewhere |
+| `cancelRemainder` | `true` | Cancels the committed, not yet fulfilled part of every item — the open remainder of a partly received purchase order; `400` when nothing is outstanding; credits as `tryCancel` does |
+| `cancelItems` | `{"items": [...]}` | Cancels part of an approved order, per item, to a target `cancelledQuantity`; `400` when no unit can be cancelled; credits as `tryCancel` does |
+| `commitReturn` | Return commit object | Commits a return for one or more items, or with `returnedQuantity` for a part of a line (Fulfilled/New → ReturnCommitted) |
+| `fulfillReturn` | Return ref object | Fulfills a previously-committed return, or with `returnedQuantity` a part of it (ReturnCommitted → ReturnFulfilled; restocks if `restock=true` at commit); credits the returned units' money on their payments |
+| `cancelReturn` | Return ref object | Cancels a previously-committed return (ReturnCommitted → ReturnCancelled; units in that state cannot be returned again) |
+| `addManualFreight` | Freight object | Enters a freight cost on the order and spreads it over its rows. See [Freight and Duty](#freight-and-duty) |
+| `addManualDuty` | Duty object | Enters a duty cost on the order |
+| `removeManualCost` | Cost reference | Removes a cost of the order, named by its key or by an identifier |
+| `sendDocumentEmail` | E-mail object | E-mails the order, rendered with a template. See [E-mailing an Order](#e-mailing-an-order) |
+| `applyHeaderTermsToItems` | `true` | Gives every row the order's own payment term and delivery term. See [Policies, Terms and Contacts](#policies-terms-and-contacts) |
 | `createPayment` | Payment object | Records a payment against the order; `amount` defaults to what is still owed |
 | `createWalletPayment` | Wallet payment object | Creates a payment using a wallet (gift card, store credit, voucher). See [Gift Cards & Vouchers](../../guide/examples/wallets.md) for how a wallet is created. |
 | `reversePayment` | Reversal object | Refunds part of a payment recorded on the order, referenced to that payment, for units released without a credit |
@@ -1186,7 +1482,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 {"tryCancel": true}
 ```
 
-> Attempts to cancel the entire order. Refunds the money paid towards the cancelled units by recording a Credit on each of their payments, keyed by the cancellation's trade record (see `reversePayment`); refused (400), cancelling nothing, when such a payment was taken in a till, goes through a payment integration or came from a wallet, since the refund then has to be made where the payment was.
+> Cancels the entire wholly Committed order. A true request that cannot cancel it answers 400; false is inert. Refunds the money paid towards the cancelled units by recording a Credit on each of their payments, keyed by the cancellation's trade record (see `reversePayment`); refused (400), cancelling nothing, when such a payment was taken in a till, goes through a payment integration or came from a wallet, since the refund then has to be made where the payment was.
 
 **Effects:**
 - Sets status to `Cancelled`
@@ -1197,9 +1493,24 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Order must have status `Committed` (only committed orders can be cancelled via this action)
 - Orders in `New` or `Reserved` status cannot be cancelled with this action — that includes a pay-later order placed at the till, which is `Reserved` until it is picked up; the till cancels it (see [Cancelling a till order](#cancelling-a-till-order))
 - Orders in `Fulfilled` status cannot be cancelled (use return flow instead)
-- A **partly fulfilled** order (`["Committed", "Fulfilled"]`) is not cancelled either: the action answers `200` and changes nothing. The open remainder is cancelled with [`cancelRemainder`](#cancel-the-remainder-cancelremainder); single lines with [`cancelItems`](#cancel-items-cancelitems)
+- A **partly fulfilled** order (`["Committed", "Fulfilled"]`) is not cancelled either. The open remainder is cancelled with [`cancelRemainder`](#cancel-the-remainder-cancelremainder); single lines with [`cancelItems`](#cancel-items-cancelitems)
+- A partly cancelled order (`["Cancelled", "Committed"]`) and an order that is already `Cancelled` are not cancelled
 
-In every "cannot" case above the response is still `200` — read `status` back. `DELETE /v1/trade-orders/{id}` answers `200` with `deletedCount: 0`; orders are not deletable.
+In every "cannot" case above the answer is a `400`, whichever way the action is run: in `PATCH …/actions`, as `PUT …/actions/tryCancel` with the body `true`, or in `PATCH /v1/trade-orders/{id} {"actions": {…}}`:
+
+```json
+PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
+{"tryCancel": true}
+
+400
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Cannot cancel order: Only a wholly committed order can be cancelled as a whole."
+}
+```
+
+`{"tryCancel": false}` answers `200` and does nothing. A retry after a lost answer is refused although the first call worked: read `status` before you send the action again. The three cancel actions by order status are tabled under [What the Cancel Actions Answer](#what-the-cancel-actions-answer). `DELETE /v1/trade-orders/{id}` answers `200` with `deletedCount: 0`; orders are not deletable.
 
 **The refund gate.** `tryCancel`, `cancelRemainder`, `cancelItems` and `fulfillReturn` record a Credit on each payment for the money paid towards the released units. When that money has to be refunded where the payment was taken, the action is refused with `400` and moves nothing. The three texts — `<action>` is `cancellation` or `return`, `<method>` the payment method id:
 
@@ -1213,18 +1524,20 @@ The gate is about what can be recorded, not about the method's `supportsReversal
 
 ### Cancel the Remainder (cancelRemainder)
 
-> Cancels the committed, not yet fulfilled part of every item, e.g. the outstanding remainder of a partly received purchase order. Refused (400) while the order is in a POS checkout; a no-op when nothing is outstanding. Refunds the money paid towards the cancelled units by recording a Credit on each of their payments, keyed by the cancellation's trade record (see `reversePayment`); refused (400), cancelling nothing, when such a payment was taken in a till, goes through a payment integration or came from a wallet, since the refund then has to be made where the payment was.
+> Cancels the committed, not yet fulfilled part of every item, e.g. the outstanding remainder of a partly received purchase order. Refused (400) while the order is in a POS checkout; 400 when nothing is outstanding or the delivery history is inconsistent. Refunds the money paid towards the cancelled units by recording a Credit on each of their payments, keyed by the cancellation's trade record (see `reversePayment`); refused (400), cancelling nothing, when such a payment was taken in a till, goes through a payment integration or came from a wallet, since the refund then has to be made where the payment was.
 
 ```bash
 PATCH /v1/trade-orders/com.example.orderId=PO-1/actions
 {"cancelRemainder": true}
 ```
 
-A purchase order of 10 + 5 with 8 of the first line received and approved reads `status ["Committed", "Fulfilled"]`. After `cancelRemainder`: `200`, `status ["Cancelled", "Fulfilled"]`, the first line's `statusDetails` `[{"status": "Cancelled", "quantity": "2"}, {"status": "Fulfilled", "quantity": "8"}]`, the second line `Cancelled 5`, `deliveryDiscrepancy ["None"]`, store stock still 8. One trade record is added, with a `Cancel` action per line (`quantity` 2 and 5). A repeat call, and a call on a `New` order, answer `200` and post no record. A `POST /v1/deliveries` from the order afterwards is `400` `The order has no committed items to deliver.` Compare `tryCancel`, which acts only while the status is `Committed` alone and leaves a partly received order untouched. The `PUT …/actions/cancelRemainder` form with body `true` follows the other actions' pattern. See [Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order).
+The units it cancels are those that are approved and not yet delivered. When there are none, on a `New`, a `Reserved`, a `Fulfilled` or an already cancelled order and on a repeat call, the answer is `400` `Cannot cancel remainder: There are no undelivered committed units to cancel.` `{"cancelRemainder": false}` answers `200` and does nothing.
+
+A purchase order of 10 + 5 with 8 of the first line received and approved reads `status ["Committed", "Fulfilled"]`. After `cancelRemainder`: `200`, `status ["Cancelled", "Fulfilled"]`, the first line's `statusDetails` `[{"status": "Cancelled", "quantity": "2"}, {"status": "Fulfilled", "quantity": "8"}]`, the second line `Cancelled 5`, `deliveryDiscrepancy ["None"]`, store stock still 8. One trade record is added, with a `Cancel` action per line (`quantity` 2 and 5). A repeat call, and a call on a `New` order, answer `400` and post no record. A `POST /v1/deliveries` from the order afterwards is `400` `The order has no committed items to deliver.` Compare `tryCancel`, which acts only while the status is `Committed` alone and refuses a partly received order with `400`. The `PUT …/actions/cancelRemainder` form with body `true` follows the other actions' pattern. See [Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order).
 
 ### Cancel Items (cancelItems)
 
-> Cancels part of an approved order, per item: ensures that at least `cancelledQuantity` units of each listed item are Cancelled, taking the shortfall from the item's Committed units and nothing else. Idempotent and monotone: a target at or below what is already cancelled is a no-op, and nothing is ever un-cancelled. Fulfilled, returned, New and Reserved units are never touched; a target they put out of reach is met as far as the Committed units allow and the call still answers 200. Refused (400) while the order is in a POS checkout. Refunds the money paid towards the cancelled units by recording a Credit on each of their payments, keyed by the cancellation's trade record (see `reversePayment`); refused (400), cancelling nothing, when such a payment was taken in a till, goes through a payment integration or came from a wallet, since the refund then has to be made where the payment was.
+> Cancels part of an approved order, per item: ensures that at least `cancelledQuantity` units of each listed item are Cancelled, taking the shortfall from the item's Committed units and nothing else. Idempotent and monotone: a target at or below what is already cancelled is a no-op, and nothing is ever un-cancelled. Fulfilled, returned, New and Reserved units are never touched; an increase is clamped to the proven undelivered Committed units and answers 200 when at least one unit can be cancelled; a positive increase with no available units answers 400 (`returnedQuantity` on the return actions does not clamp: a target beyond the returnable units answers 400). Refused (400) while the order is in a POS checkout or its delivery history is inconsistent. Refunds the money paid towards the cancelled units by recording a Credit on each of their payments, keyed by the cancellation's trade record (see `reversePayment`); refused (400), cancelling nothing, when such a payment was taken in a till, goes through a payment integration or came from a wallet, since the refund then has to be made where the payment was.
 
 ```bash
 PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
@@ -1240,8 +1553,8 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 | Member of each item | Meaning |
 |---|---|
 | `identifiers` | The trade-order item |
-| `cancelledQuantity` | **A target, not a delta:** the number of units of the item that must be `Cancelled` after the call, counting units cancelled earlier. Omitted, it is the item's quantity — cancel everything still `Committed`. A feed can send its cumulative count on every poll; nothing moves after the first |
-| `productInstance` | Restricts the cancellation to one product instance of a serialised line, in the shape the return actions take (`{identifiers, serialNumber?}`); `cancelledQuantity` is then ignored. The instance is cancelled if it is `Committed` and left alone otherwise; an instance that is not on the item answers `400` |
+| `cancelledQuantity` | **A target, not a delta:** the number of units of the item that must be `Cancelled` after the call, counting units cancelled earlier. Omitted, it is the item's quantity — cancel everything still `Committed`. A target beyond what can be cancelled is clamped to the units that are approved and not yet delivered, and the call answers `200` when at least one unit is cancelled. A target the line has reached, or a lower one, is a `200` that moves nothing. A higher target, or none, when no such unit is left is a `400`. A feed can send its cumulative count on every poll; nothing moves after the first |
+| `productInstance` | Restricts the cancellation to one product instance of a serialised line, in the shape the return actions take (`{identifiers, serialNumber?}`); `cancelledQuantity` is then ignored. "This is an exact request: the instance must be undelivered, uncancelled and Committed on this item. Received, returned, cancelled or foreign identities answer 400 for the entire request, with no partial cancellation." |
 
 Measured on a `Committed` three-unit line paid in full (unit 125 incl. VAT, cash 375):
 
@@ -1250,7 +1563,10 @@ Measured on a `Committed` three-unit line paid in full (unit 125 incl. VAT, cash
 | `cancelledQuantity: "1"` | `200`; line `statusDetails` `[{"status": "Cancelled", "quantity": "1"}, {"status": "Committed", "quantity": "2"}]`, order `status ["Cancelled", "Committed"]`, one new trade record (`Cancel`, `quantity "1"`); the payment order reads `creditedAmount "125"`, `status ["Credited", "Debited"]`; `balanceAmount` stays `"0"` |
 | the same body again | `200`, unchanged, no new trade record, no further credit |
 | `{"identifiers": {…}}` with no target | `200`; the line `Cancelled 3`, the order `["Cancelled"]`, `creditedAmount "375"` |
-| `tryCancel` on the now-cancelled order | `200`, nothing changes |
+| `{"identifiers": {…}}` with no target once more, or `cancelledQuantity: "9"` | `400` `There are no undelivered committed units to cancel.` |
+| `tryCancel` on the cancelled order | `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` |
+
+A target out of reach is clamped while a unit is left. On a `Committed` line of four with one unit cancelled, `cancelledQuantity: "9"` answers `200` and the line reads `Cancelled 4`; the same request again is the `400` above, and `cancelledQuantity: "2"`, a target the line has passed, is a `200` that moves nothing. The same line twice in one request, with targets 1 and 2, cancels 2. Any positive target on a `Fulfilled` or a `New` line is the same `400`.
 
 Read the split back with `GET /v1/trade-orders/{key}~with(items~with(status,statusDetails))`. One trade record per call, none when nothing moves; the order's `status` is the union over its items. Refusals, all `400` with nothing moved — one bad entry fails the whole call:
 
@@ -1258,11 +1574,41 @@ Read the split back with `GET /v1/trade-orders/{key}~with(items~with(status,stat
 |---|---|
 | `items: []` | `cancelItems requires at least one item.` |
 | An item that matches nothing | `Invalid item match — each item must reference an existing trade-order item.` |
-| Another order's item | `Item does not belong to the order.` |
+| Another order's item | `Item does not belong to the order.`, with the item in `info.invalidItem` |
 | A negative target | `Quantity cannot be negative.` |
+| No unit of the item is approved and not yet delivered, and the target asks for more | `There are no undelivered committed units to cancel.` |
 | An instance not on the item | `Invalid productInstance — could not resolve to an instance on this item.` |
+| An instance that is no undelivered, uncancelled `Committed` unit of the item | `Only undelivered, uncancelled committed units can be cancelled.` |
 | The order is in a live or parked POS checkout | the checkout guard's own text |
 | A refund that has to be made elsewhere | the [refund gate](#cancel-order-trycancel) texts |
+
+### What the Cancel Actions Answer
+
+A cancel action that cannot cancel answers `400` and moves nothing. By what the order reads in `status`:
+
+| Order `status` | `tryCancel: true` | `cancelRemainder: true` | `cancelItems` with a higher target |
+|---|---|---|---|
+| `["New"]` | `400` | `400` | `400` |
+| `["Reserved"]` | `400` | `400` | `400` |
+| `["Committed"]` | `200`, the order `["Cancelled"]` | `200`, the order `["Cancelled"]` | `200`, the units cancelled |
+| `["Committed", "Fulfilled"]` (partly delivered) | `400` | `200`, the open units cancelled | `200` on a line with open units |
+| `["Cancelled", "Committed"]` (partly cancelled) | `400` | `200`, the open units cancelled | `200` on a line with open units |
+| `["Fulfilled"]` | `400` | `400` | `400` |
+| `["Cancelled"]` | `400` | `400` | `400` |
+
+The `details` of the three refusals:
+
+| Action | `details` |
+|---|---|
+| `tryCancel` | `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` |
+| `cancelRemainder` | `Cannot cancel remainder: There are no undelivered committed units to cancel.` |
+| `cancelItems` | `There are no undelivered committed units to cancel.` |
+
+- **`false` is inert** for `tryCancel` and `cancelRemainder`: `200`, nothing moves.
+- **A `cancelItems` target the line has reached is a `200`** that moves nothing and makes no trade record.
+- **Each cancellation that moves units makes one trade record.**
+- **Under `orders.sales:read` the three actions answer `200` and do nothing,** also where the write scope is refused with `400`. A `200` under a read scope is no evidence.
+- **Read `status` before a retry.** A second call after a lost answer is refused although the first one cancelled.
 
 ### Create Payment
 
@@ -1376,6 +1722,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Fulfills every eligible item on the order, committing `New`, `Reserved` and `Unreserved` items first as needed
 - For physical product instances, moves the units from each item's source place to its destination place: the sold units leave the seller's stock **and its stock root's place**, and land on the buyer's place. Every line carries both places — an item inherits its order's `source` and `destination`, an item whose seller or buyer changes gets that party's place — and a party's place is its stock root, else the place of its main or delivery address, else a stock root created for it on the spot. A sale of 2 to a person with no address and no stock root therefore reads `physicalQuantity` 7 before and **5** after at the seller's stock root, and the person then has a stock root of their own. `availableQuantity` at the seller moves at approval (7 → 5 for the 2 reserved), `physicalQuantity` at fulfilment
 - Lines that are not eligible are left where they are, so a partly fulfilled order keeps both statuses (see [Status Behavior](#status-behavior))
+- `Cancelled`, `Fulfilled` and returned units are left as they are. After one unit of a `Committed` line of two is cancelled with `cancelItems`, `tryFulfill` answers `200`, the line reads `Cancelled 1` and `Fulfilled 1` and the order `["Cancelled", "Fulfilled"]`; the same call again answers `200` and moves nothing
 - On a **purchase order** it receives everything ordered into the customer store's stock and onto its place with no delivery document — the shortcut for goods that arrived exactly as ordered. See [Working with Purchasing](purchasing.md#receive-everything-without-a-document-tryfulfill)
 - No shipment order is created, and a stock entry that echoes the shelf count afterwards writes nothing — the place already reflects the sale (see [Stock Entries](../stock-entries.md#what-physicalquantity-is-measured-against))
 
@@ -1416,6 +1763,220 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Order status must be `New` or `Reserved` (address changes on other statuses are rejected)
 - Orders with multiple existing invoice/delivery addresses cannot be changed via this action
 
+### Freight and Duty
+
+Freight and duty are entered on an order with three actions and read as `costs`, `totalFreightAmount` and `totalDutyAmount`. The actions run under `orders.sales:write`, in `PATCH /v1/trade-orders/{id} {"actions": {…}}`, in `PATCH /v1/trade-orders/{id}/actions`, in the body of a new order, or at `/v1/trade-orders/{id}/actions/{action}`. The three members read under `orders.sales:read` and are not in a plain `GET`.
+
+| Action | What it does |
+|---|---|
+| `addManualFreight` | "Enters a freight cost on the order and spreads it over the rows it has then. Nothing is entered when a cost of the order already has one of the given identifiers." |
+| `addManualDuty` | Enters a duty cost on the order, a percentage, and spreads it over the rows the same way |
+| `removeManualCost` | "Removes a cost of the order, named by its key or by an identifier." |
+
+| Member of `addManualFreight` | What it is |
+|---|---|
+| `identifiers` | Optional. Your own identifier for the cost; it makes the action safe to repeat |
+| `amount` | A fixed sum, or with `perUnit: true` a sum for each unit |
+| `perUnit` | `true` for a sum for each unit. Takes an `amount` and no `distribution` |
+| `percentage` | A percentage, in place of `amount` |
+| `distribution` | `ByPrice` or `ByQuantity`, for the fixed and the percentage kind. "ByPrice when omitted" |
+
+`addManualDuty` takes `identifiers`, `percentage` and `distribution`.
+
+An order of 2 × 100 and 1 × 300 without VAT, given three freights and a duty:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"actions": {"addManualFreight": {"identifiers": {"com.example.costId": "F1"}, "amount": "250.00", "distribution": "ByQuantity"}}}
+
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"actions": {"addManualFreight": {"identifiers": {"com.example.costId": "P1"}, "percentage": "10"}}}
+
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"actions": {"addManualFreight": {"identifiers": {"com.example.costId": "U1"}, "amount": "1.20", "perUnit": true}}}
+
+PATCH /v1/trade-orders/com.example.orderId=PO-1
+{"actions": {"addManualDuty": {"identifiers": {"com.example.costId": "D1"}, "percentage": "5"}}}
+```
+
+Each answers `200`. Each kind reads as a type of its own in `costs`, with `affectedItems` (the rows it is spread over, each in its plain form) and its `amount` or `percentage`:
+
+```json
+GET /v1/trade-orders/com.example.orderId=PO-1~just(costs,totalFreightAmount,totalDutyAmount,totalAmount,totalAmountExclVat)
+
+200
+{
+  "@type": "trade order",
+  "costs": [
+    {"@type": "percentage manual freight", "identifiers": {"@type": "common identifiers", "key": "ae624511cd97905d1d7c4d087a027580", "com.example.costId": "P1"}, "affectedItems": [ … ], "percentage": "10", "distribution": "ByPrice"},
+    {"@type": "manual duty", "identifiers": {"@type": "common identifiers", "key": "4e9a2b371481301b3817df15fe146f30", "com.example.costId": "D1"}, "affectedItems": [ … ], "percentage": "5", "distribution": "ByPrice"},
+    {"@type": "fixed manual freight", "identifiers": {"@type": "common identifiers", "key": "7dd4f5bad640f5fda6a92360a795add9", "com.example.costId": "F1"}, "affectedItems": [ … ], "amount": "250", "distribution": "ByQuantity"},
+    {"@type": "per unit manual freight", "identifiers": {"@type": "common identifiers", "key": "a5d207d853077581649ce3bfbcc09876", "com.example.costId": "U1"}, "affectedItems": [ … ], "amount": "1.2"}
+  ],
+  "totalFreightAmount": "303.6",
+  "totalDutyAmount": "25",
+  "totalAmount": "625",
+  "totalAmountExclVat": "500"
+}
+```
+
+`totalFreightAmount` is 250 + 50 + 3.6. The order's `totalAmount`, `totalAmountExclVat` and the rows' amounts do not change.
+
+- **The identifiers make the action safe to repeat.** The same identifiers on the same order again answer `200` and enter nothing. An order can be created with a cost in the `actions` of the same `POST`; the same body sent again as a `PUT` enters no second one.
+- **A cost is spread over the rows the order has when it is entered.** A line added afterwards is not in its `affectedItems`. Enter costs when the lines are final.
+- **Costs are entered and removed on `Committed` and `Fulfilled` orders too.**
+- **At the action's own address** (`POST /v1/trade-orders/{id}/actions/addManualFreight`) the answer is `200` `null`; a list there enters one cost for each element.
+- **Under `orders.sales:read` the actions answer `200` and do nothing.** A write of `costs` or of the two sums answers `200` and changes nothing.
+
+`/v1/manual-costs` lists the costs: "The freight and duty costs entered on trade orders. The costs of a delivery are read through the delivery's `costs`." It reads under `orders.sales:read`, addresses a cost by key or identifier (`/v1/manual-costs/com.example.costId=D1`) and filters (`~where(distribution=ByQuantity)`). It does not write: a `PATCH` of a cost answers `200` and leaves it unchanged, and a `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`. Costs are entered and removed through the order's actions.
+
+Refusals:
+
+| Request | Answer |
+|---|---|
+| Identifiers that a cost of another order or delivery has | `409` `state conflict`, `The identifiers name a cost of another document.` |
+| Both `amount` and `percentage`, or neither | `400` `State either percentage or amount.` |
+| `perUnit: true` with a `distribution` | `400` `A per-unit freight takes an amount and no distribution.` |
+| A negative amount | `400` `A cost cannot be negative.` |
+| `addManualDuty` with an `amount` | `400` `A duty takes a percentage.` |
+| A freight percentage outside 0 to 100 | `400` `Could not enter the freight: A freight percentage must be in the range [0,100].` |
+| `removeManualCost` naming no cost of the order | `400` `The document has no such cost.` |
+| A `distribution` outside its two values | `400` `failed coercion`, path `/actions/addManualFreight/distribution` |
+| The action's own address on an order that is not there | `404` |
+
+A delivery takes the same three actions: see [Working with Purchasing](purchasing.md#deliveries).
+
+### The Exchange Rate of an Order
+
+An order reads and fixes the exchange rate of the calling organization: `exchangeRate` and `fixedExchangeRate`, read under `orders.sales:read` and written under `orders.sales:write`. Neither is in a plain `GET`. The rates an order follows are those of the exchange rate journal: see [Exchange Rates](exchange-rates.md).
+
+| Member | What it is |
+|---|---|
+| `exchangeRate` | The exchange rate of the caller's organization for the order: "units of its functional currency per one unit of the order's currency. A number fixes the rate; null or 0 lets the order follow the journal, whose rate of today is then read. Null when the order is in the functional currency or no rate is known." |
+| `fixedExchangeRate` | "Whether the caller's organization has fixed the exchange rate of this order. True fixes the rate in effect; false lets the order follow the exchange rate journal again." |
+
+For a company whose currency is SEK and an order in EUR, with a rate of 11.5 in the journal:
+
+```json
+GET /v1/trade-orders/com.example.orderId=PO-2~just(fixedExchangeRate,exchangeRate)
+
+200
+{"@type": "trade order", "fixedExchangeRate": false, "exchangeRate": "11.5"}
+```
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-2
+{"exchangeRate": "10.25"}
+```
+
+Response `200`, and the order reads `"fixedExchangeRate": true, "exchangeRate": "10.25"`. A later rate of 12 in the journal does not move it. `null` lets the order follow the journal again:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-2
+{"exchangeRate": null}
+```
+
+Response `200`, and the order reads `"fixedExchangeRate": false, "exchangeRate": "12"`.
+
+- `"exchangeRate": "0"` does what `null` does. `"fixedExchangeRate": true` fixes the rate then in effect, and `false` follows the journal again.
+- While no rate is known the order reads `false` and `null`.
+- An order can be created with its rate: `"exchangeRate": "10.5"` in the body of the `POST`.
+- **The rate is the calling organization's.** Another organization that reads the same order reads its own (`false`, `null`). A key bound to no organization reads `null` and cannot write.
+- `~where(fixedExchangeRate=true)` filters.
+
+Refusals, all `400`:
+
+| Request | `details` |
+|---|---|
+| A rate that is negative | `Could not fix the exchange rate: The pinned rate must be positive.` |
+| A rate that is no number (`"abc"`) | a `failed coercion` with path `/exchangeRate` |
+| A write by a key bound to no organization | `The exchange rate is set from the perspective of an organization; this credential is bound to none.` |
+| `"fixedExchangeRate": true` on an order in the organization's own currency, or while no rate is known | `There is no exchange rate to fix for this order.` |
+| A rate on an order in the organization's own currency | `Could not fix the exchange rate: The trade currency is the entity's functional currency; there is no rate to pin.` |
+
+### E-mailing an Order
+
+`sendDocumentEmail` "E-mails the document, rendered with a template, as the back office's Export dialog does. The message is queued; read how it went from `/v1/message-deliveries`." It runs under `orders.sales:write`, as `PATCH /v1/trade-orders/{id}/actions {"sendDocumentEmail": {…}}`, which answers `200`, or as `POST /v1/trade-orders/{id}/actions/sendDocumentEmail {…}`, which answers `204`. One request sends one e-mail.
+
+| Member | What it is |
+|---|---|
+| `templateId` | "A template whose `domainType` is the document's type, for example `SupplierOrder`, and that exports as PDF or Excel." A template for trade orders is taken for a purchase order too |
+| `to` | "Defaults to the e-mail address of the counterparty's contact person on the order, else of the counterparty, when the caller is bound to an organization and that address is a single one." An address that no party of the order has goes out too |
+| `subject` | "Defaults to the document type's title and the document's caption, in the caller's locale. An empty text is refused." |
+| `body` | "The text of the e-mail. Required." |
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=PO-1/actions
+{
+  "sendDocumentEmail": {
+    "templateId": "supplier-order-pdf",
+    "to": "orders@acme.example",
+    "subject": "Purchase order PO-1",
+    "body": "Please confirm the delivery date."
+  }
+}
+```
+
+Response `200`:
+
+```json
+{"@type": "trade order actions"}
+```
+
+`200` means the e-mail was queued, not that it arrived. The queued delivery is in [the message log](../operations.md#the-message-log), with `messageType "EmailMessage"`, `status "Pending"`, the subject, `regardingType "TradeOrder"`, `regarding` (the order's identifiers), the sender (the caller's person), `recipients` and, with `~with(attachments,queued)`, the attachment's `name` and `mediaType` and `queued true`:
+
+```bash
+GET /v1/message-deliveries~orderBy(timestamp:desc)~take(1)~with(attachments,queued)
+```
+
+- **A key that sends cannot read what it queued.** `/v1/message-deliveries` is read under `supply-chains:read` and is a `404` under the order scopes. Hold `supply-chains:read` beside `orders.sales:write`.
+- **Under `orders.sales:read` the action answers `200` and queues nothing.**
+- A delivery and a return take the same action.
+
+Refusals, all `400` unless said:
+
+| Request | `details` |
+|---|---|
+| No `templateId` | `A template is required: name one in "templateId".` |
+| A template nobody has | `No template has the id 'NOPE'.` |
+| A template of another document type | `Template 'GR-SHEET' is for SupplierDelivery documents, not for this document.` |
+| A template that does not export as PDF or Excel | `Template 'PO-TEXT' cannot be exported as PDF or Excel.` |
+| A `to` that is no e-mail address | a `failed coercion` with path `actions/sendDocumentEmail/to` |
+| No `body` | `A text is required: give one in "body".` |
+| `"subject": ""` | `A subject cannot be empty: give one in "subject", or leave it out.` |
+| A list of e-mails | `sendDocumentEmail sends one e-mail for each request: send one object.` |
+| No `to`, and no address to default to | `An address is required: name one in "to".` |
+| An order that is not there | `404` |
+
+### Notifications That Were Not Sent
+
+`/v1/notification-skipped-events` lists the customer notifications the system did not send, and why: "A record that a notification to the customer of an order was not sent, and why. Made by the system; nothing here can be written." It reads under `orders.sales:read` and is a `404` under `supply-chains:read`. An event is addressed by its key: `/v1/notification-skipped-events/{key}`.
+
+| Member | What it is |
+|---|---|
+| `timestamp` | "When the notification was skipped" |
+| `order` | "The order whose customer was not notified" |
+| `kind` | "`OrderPickedSms`: the text message that tells a click and collect customer that the order is picked." |
+| `reason` | A list. "`NoSmsTemplate`: the seller's organization node has no order-picked SMS template. `NoPhoneNumber`: the customer has no phone number. Both can apply." |
+
+```json
+GET /v1/notification-skipped-events
+
+200
+[
+  {
+    "@type": "notification skipped event",
+    "identifiers": {"@type": "common identifiers", "key": "1376…"},
+    "timestamp": "2026-12-05T14:14:48.042Z",
+    "order": {"@type": "trade order", "identifiers": {"@type": "trade order identifiers", "key": "8658…", "com.example.orderId": "ORD-001"}, … },
+    "kind": "OrderPickedSms",
+    "reason": ["NoPhoneNumber", "NoSmsTemplate"]
+  }
+]
+```
+
+A tenant where nothing was skipped reads `[]`. The collection filters: `~where(order/identifiers/com.example.orderId=ORD-001)`, `~where(kind=OrderPickedSms)`. A client only reads here: no write changes anything.
+
 ### Action Error Handling
 
 An action that is refused answers `400` with the reason in `details`, and moves nothing:
@@ -1428,7 +1989,7 @@ An action that is refused answers `400` with the reason in `details`, and moves 
 }
 ```
 
-A `tryApprove`, `tryCancel` or `tryFulfill` whose preconditions are not met answers `200` and changes nothing — read `status` back (see each action above). The refusal texts of `cancelItems`, `createPayment` and `reversePayment` are listed under their sections; the [refund gate](#cancel-order-trycancel) texts apply to every action that credits a payment. A `sellerStock` change on a line that is no longer `New` is a `409` `state conflict` with `info.status`.
+A `tryApprove` or `tryFulfill` whose preconditions are not met answers `200` and changes nothing — read `status` back (see each action above). A cancel action that cannot cancel answers `400`: see [What the Cancel Actions Answer](#what-the-cancel-actions-answer). At an action's own address (`PUT …/actions/tryFulfill` with the body `true`) the answer is `200` `null` or `204`; neither is the outcome, the order is. The refusal texts of `cancelItems`, `createPayment` and `reversePayment` are listed under their sections; the [refund gate](#cancel-order-trycancel) texts apply to every action that credits a payment. A `sellerStock` change on a line that is no longer `New` is a `409` `state conflict` with `info.status`.
 
 ---
 
@@ -1503,6 +2064,23 @@ Common payment method identifiers:
 | `com.heads.giftcard` | Gift card |
 
 > **Note:** Always use `GET /v1/payment-methods` to retrieve valid payment method IDs for your environment. Method IDs are namespaced (e.g., `com.heads.cash`) and may vary by configuration.
+
+**Two flags for the till.** A payment method carries two flags that are not in a plain `GET`, read under `retail:read` and written under `retail:write`:
+
+| Member | What it is |
+|---|---|
+| `requiresCreditApproval` | "Whether a payment with the method needs the customer's credit to be approved" |
+| `requiresProjectReference` | "Whether paying with the payment method requires one of the customer's valid project references (requisition numbers) on the order; a customer without any pays without one" |
+
+```json
+PATCH /v1/payment-methods/methodId=com.example.invoice
+{"requiresCreditApproval": true, "requiresProjectReference": true}
+
+200
+{"@type": "payment method", "identifiers": {"@type": "payment method identifiers", "key": "78d6e5d0c895454c14864e3fbf11ee5e", "methodId": "com.example.invoice"}, "name": "Invoice", "requiresCreditApproval": true, "requiresProjectReference": true}
+```
+
+Both read `false` on a method never given them. They are the till's rules and are not checked by this API's payment action: `createPayment` on an order with a method that has both flags answers `200` and records the payment. A value that is no boolean, `"requiresProjectReference": "yes"`, is a `400` `failed coercion` with path `/requiresProjectReference` and target type `boolean`. The project references themselves are in [Customers → Project References](customers.md#project-references).
 
 ### Split Payments
 
@@ -1739,13 +2317,13 @@ Original Order (Fulfilled)
    ▼           ▼          │
 ┌─────────────────┐       │
 │ ReturnFulfilled │  ┌────┴────────────┐
-└─────────────────┘  │ ReturnCancelled │ (the line is neither Fulfilled nor New: it cannot be returned again)
+└─────────────────┘  │ ReturnCancelled │ (units in that state cannot be returned again)
                      └─────────────────┘
 ```
 
 ### Committing a Return
 
-`commitReturn` is the entry point: it moves one or more items from `Fulfilled` (or `New`) into `ReturnCommitted`, captures the `returnParameters` (reason, restock, complaint, notes, optional replacement), and locks those parameters in for the lifetime of the return. Use it to initiate any return from outside POS — for example, when an integrator processes a return through a web channel.
+`commitReturn` is the entry point: it moves one or more items from `Fulfilled` (or `New`) into `ReturnCommitted`, captures the `returnParameters` (reason, restock, notes, optional replacement), and locks those parameters in for the lifetime of the return. Use it to initiate any return from outside POS — for example, when an integrator processes a return through a web channel.
 
 ```bash
 PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
@@ -1755,7 +2333,6 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
       "identifiers": { "key": "{trade-order-item-key}" },
       "returnParameters": {
         "reason": { "identifiers": { "com.example.id": "defective" } },
-        "complaint": true,
         "restock": true,
         "internalNotes": "Customer reported water damage on day 3",
         "receiptNotes": "Returned per 30-day policy"
@@ -1777,7 +2354,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `reason` | return-reason ref | yes | Reference to a configured `ReturnReason`. |
-| `complaint` | `boolean?` | no (default `false`) | Whether the return is a complaint (Swedish: *reklamation*). |
+| `complaint` | `boolean?` | no | Whether the return is a complaint (Swedish: *reklamation*). Not set by the caller: "A write is accepted and ignored." |
 | `restock` | `boolean?` | no (default `true`) | Whether to restock the returnee's stock at fulfill-time. Only meaningful for `PhysicalObject` product instances. |
 | `replacement` | product ref | no | Optional product issued as a replacement (exchange flows). |
 | `manual` | `boolean?` | no (default `false`) | Whether parameters were chosen manually by a cashier. Integrations should leave this `false`. |
@@ -1794,7 +2371,7 @@ Overrides apply to all items in the batch. If different items need different ret
 
 **Targeting a specific product instance**
 
-Each item entry accepts an optional `productInstance` field for IMEI-tracked or otherwise serialized lines. Resolution honours `identifiers` and `serialNumber`; other product-instance fields (`quantity`, `batch`, `domain`) are accepted in the body but ignored. Omit `productInstance` to return the whole line.
+Each item entry accepts an optional `productInstance` field for IMEI-tracked or otherwise serialized lines. Resolution honours `identifiers` and `serialNumber`; other product-instance fields (`quantity`, `batch`, `domain`) are accepted in the body but ignored. Omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of it (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
 
 ```jsonc
 {
@@ -1832,13 +2409,82 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Each referenced item must currently be in `ReturnCommitted`.
 - Each item must belong to the order in the URL.
 
-The per-item shape supports the same optional `productInstance` selector as `commitReturn`.
+The per-item shape supports the same optional `productInstance` selector as `commitReturn`, and `returnedQuantity` to fulfil a part of the committed return. `POST /v1/trade-orders/{id}/actions/fulfillReturn` answers `200` `null`.
+
+### Returning a Part of a Line
+
+`returnedQuantity` on an item of `commitReturn` or of `fulfillReturn` returns part of a line. It is a target for the line, not a count for the call.
+
+| Action | `returnedQuantity` |
+|---|---|
+| `commitReturn` | "The number of units of the item that must be ReturnCommitted or ReturnFulfilled after the call, counting units returned earlier. The shortfall is taken from the item's Fulfilled units first, then New; a target beyond them answers 400 and nothing moves (unlike `cancelledQuantity`, which clamps). Cannot be combined with `productInstance`. Without it the whole item (or the given instance) must be Fulfilled or New. For a serialised line give `productInstance` instead: with `returnedQuantity` which units are taken is unspecified." |
+| `fulfillReturn` | "the number of units that must be ReturnFulfilled after the call, counting units fulfilled earlier; the shortfall is taken from the item's ReturnCommitted units, a target beyond them answers 400." |
+
+A fulfilled line of three at 125 including VAT, not paid, so the order reads `balanceAmount "-375"`. One unit is returned:
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
+{
+  "commitReturn": {
+    "items": [{
+      "identifiers": {"com.example.itemId": "ORD-001-1"},
+      "returnParameters": {"reason": {"identifiers": {"com.example.id": "defective"}}, "restock": false},
+      "returnedQuantity": "1"
+    }]
+  }
+}
+```
+
+Response `200`. The line reads `ReturnCommitted 1` and `Fulfilled 2`, and the order `["Fulfilled", "ReturnCommitted"]`. The same request again answers `200` and moves nothing: the target is reached.
+
+```bash
+PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
+{"fulfillReturn": {"items": [{"identifiers": {"com.example.itemId": "ORD-001-1"}, "returnedQuantity": "1"}]}}
+
+GET /v1/trade-orders/com.example.orderId=ORD-001~just(status,balanceAmount,items~just(statusDetails))
+```
+
+Response `200`:
+
+```json
+{
+  "@type": "trade order",
+  "status": ["Fulfilled", "ReturnFulfilled"],
+  "balanceAmount": "-250",
+  "items": [
+    {"@type": "trade order item", "statusDetails": [
+      {"@type": "trade order status detail", "quantity": "1", "status": "ReturnFulfilled"},
+      {"@type": "trade order status detail", "quantity": "2", "status": "Fulfilled"}
+    ]}
+  ]
+}
+```
+
+- **A second return on the line is a higher target.** To return one more unit of a line that has one returned, send `"returnedQuantity": "2"`. A line is so returned in parts, and each part is settled when it is fulfilled.
+- **The first part fixes the return parameters.** "A line with a committed or fulfilled return keeps its return parameters: a later commit on it must carry the same reason, restock, replacement and manual (400 otherwise); its notes stay as first committed."
+- **Once part of a line is returned, the whole line is not returned without the member.** A `commitReturn` of it without `returnedQuantity` is a `400`.
+- **A cancelled part does not count.** `cancelReturn` moves the line's `ReturnCommitted` units to `ReturnCancelled`, and those units cannot be returned again. The line's other `Fulfilled` units can: with one unit `ReturnFulfilled`, one `ReturnCancelled` and one `Fulfilled`, `"returnedQuantity": "2"` commits the last unit, and `"3"` is refused.
+- **Under `orders.sales:read` the return actions answer `200` and move nothing.**
+
+Refusals, all `400` `bad request` with nothing moved, most with the item in `info.invalidItem`:
+
+| Request | `details` |
+|---|---|
+| Another `restock`, reason, replacement or `manual` on a later part | `Return parameters cannot be changed after part of the line has been returned.` |
+| The whole line without `returnedQuantity`, once part of it is returned | `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` |
+| A `commitReturn` target beyond the units that can be returned | `Cannot commit return — only 2 units are returnable.` |
+| A `fulfillReturn` target beyond the committed units | `Cannot fulfill return — only 0 units are returnable.` |
+| A negative target | `Quantity cannot be negative.` |
+| `returnedQuantity` beside `productInstance` | `returnedQuantity and productInstance cannot be combined.` |
+| `returnedQuantity` on `cancelReturn` | `cancelReturn takes no returnedQuantity.` |
+| No reason | `returnParameters.reason is required.` |
+| `items: []` | `commitReturn requires at least one item.` |
 
 ### Cancelling a Return
 
 `cancelReturn` calls off a committed return: items move from `ReturnCommitted` to `ReturnCancelled`. Use it when the customer changes their mind before the return is fulfilled, or when the return is rejected at receiving (for example, the goods returned don't match what was committed).
 
-> Cancels a previously-committed return; moves items from ReturnCommitted to ReturnCancelled. A line in that state is neither Fulfilled nor New, so it cannot be returned again.
+> Cancels a previously-committed return: the item's ReturnCommitted units (or the given instance) move to ReturnCancelled. Units in that state cannot be returned again.
 
 ```bash
 PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
@@ -1855,7 +2501,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Each referenced item must currently be in `ReturnCommitted`.
 - Each item must belong to the order in the URL.
 
-The per-item shape supports the same optional `productInstance` selector as `commitReturn`. Afterwards the line reads `statusDetails [{"status": "ReturnCancelled", "quantity": "2"}]` and the order `status ["ReturnCancelled"]`; a second `commitReturn` on it is `400` `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` The seller's place is untouched: the units left it at fulfilment and a cancelled return does not bring them back. `cancelReturn` moves no money.
+The per-item shape supports the same optional `productInstance` selector as `commitReturn`; it takes no `returnedQuantity`. After the return of a whole line of two is cancelled, the line reads `statusDetails [{"status": "ReturnCancelled", "quantity": "2"}]` and the order `status ["ReturnCancelled"]`; a second `commitReturn` on it is `400` `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` The seller's place is untouched: the units left it at fulfilment and a cancelled return does not bring them back. `cancelReturn` moves no money. A line with `Fulfilled` units left beside the cancelled ones can be returned further: see [Returning a Part of a Line](#returning-a-part-of-a-line).
 
 ### Validation and Error Behaviour
 
@@ -1868,6 +2514,7 @@ All preflight checks happen before any state mutation. A bad item in a batch fai
 - `commitReturn`: missing `returnParameters`, or missing `returnParameters.reason`.
 - Invalid `returnee`, `returner`, `reason`, or `replacement` reference (must resolve to exactly one existing entity).
 - `productInstance` does not resolve to exactly one instance on the line.
+- `returnedQuantity`: a target beyond the units that can be returned, a negative target, the member beside `productInstance` or on `cancelReturn`, and other return parameters on a later part of a line. The texts are under [Returning a Part of a Line](#returning-a-part-of-a-line).
 
 ### Refund Processing
 
@@ -1900,8 +2547,17 @@ A negative `createPayment` is still accepted, but it is an **unreferenced payout
 | Get order | GET | `/v1/trade-orders/{id}` | Fetch single order |
 | Create order | POST | `/v1/trade-orders` | New order (generates ID) |
 | Upsert order | PUT | `/v1/trade-orders/{id}` | Idempotent create/update |
-| Order actions | PATCH | `/v1/trade-orders/{id}/actions` | Approve, cancel, pay |
+| Order actions | PATCH | `/v1/trade-orders/{id}/actions` | Approve, cancel, pay, return, enter freight and duty, e-mail the order |
+| One action | POST or PUT | `/v1/trade-orders/{id}/actions/{action}` | The action's argument as the body |
 | Get items | GET | `/v1/trade-orders/{id}/items` | List line items |
+| Add a line | POST | `/v1/trade-orders/{id}/items` | One object (`201`) or an array (`200`), while the order is unapproved |
+| Add a line under an identifier | PUT | `/v1/trade-orders/{id}/items/{identifier}={value}` | Safe to repeat |
+| Write and add lines | PATCH | `/v1/trade-orders/{id}/items` | An array, or `{"add": […], "remove": […]}` |
+| Replace the lines | PUT | `/v1/trade-orders/{id}/items` | Lines left out are removed, while they are `New` |
+| Remove a line | DELETE | `/v1/trade-orders/{id}/items/{line}` or `/v1/trade-order-items/{line}` | While the line is `New` |
+| Write a line | PATCH | `/v1/trade-order-items/{line}` | Price while `New`; dates, policies, terms, notes and `manufacturer` at any time |
+| List freight and duty costs | GET | `/v1/manual-costs` | Read-only; entered through the order's actions |
+| Notifications that were not sent | GET | `/v1/notification-skipped-events` | Read-only; see [Notifications That Were Not Sent](#notifications-that-were-not-sent) |
 | Get payments | GET | `/v1/trade-orders/{id}/payments` | List payments |
 | Get shipments | GET | `/v1/trade-orders/{id}/shipments` | List shipments |
 | Get addresses | GET | `/v1/trade-orders/{id}/deliveryAddresses` | Delivery addresses |
@@ -2038,29 +2694,28 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/items/count
 
 ### Common Validation Errors
 
-| Error Code | Cause | Solution |
-|------------|-------|----------|
-| `MissingRequiredField` | Required field not provided | Add `supplier`, `customer`, `sellers`, `currency`, or `items` |
-| `EmptyArray` | Empty `items` or `sellers` array | Provide at least one item and seller |
-| `InvalidIdentifier` | Bare identifier key | Use namespaced key (`com.example.sku`) |
-| `ProductNotFound` | Referenced product doesn't exist | Create product first |
-| `PriceNotFound` | No price for product/seller/currency | Create matching price |
-| `InvalidInstanceType` | Instance field doesn't match product | Use `imei` for MobileDevice, `phoneImei` for MobilePlan |
-| `InvalidPhoneImeiReference` | `phoneImei` references IMEI not in earlier item | Place device item before plan item |
-| `InvalidInstanceOrder` | MobilePlan before MobileDevice | Reorder items: device before plan |
+A `POST /v1/trade-orders` that cannot make an order answers `400`, and nothing is created:
+
+| Request | `details` |
+|---------|-----------|
+| No `customer` | `Missing or invalid member 'customer' of the input object. Expected object of type agent` |
+| No `currency` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` |
+| No `supplier`, or a supplier given by identifiers that no agent has | `Invalid supplier match. All suppliers must match exactly one existing agent` |
+| No `sellers`, or `"sellers": []` | `No included sellers. An order must have at least one seller` |
+| No `items`, or `"items": []` | `No included items. An order must have at least one order item` |
+| A bare identifier key (`{"sku": "…"}`) | A `failed coercion`: use a namespaced key (`com.example.sku`) |
+| A `projectReference` the trade relationship lacks | `The trade relationship has no project reference "<number>".` |
+| No `projectReference` where the trade relationship has references valid today, or one whose window has passed while a valid one exists | `400`, and the order is not created. See [Customers → Project References](customers.md#project-references) |
+
+What is not refused: a product that does not exist is created with the name `Unnamed product`, and a line without a price reads `0`. The instance rules are under [Instance Tracking Rules](#instance-tracking-rules).
 
 ### Validation Error Response
 
 ```json
 {
-  "error": "ValidationError",
-  "code": "MissingRequiredField",
-  "message": "Field 'customer' is required",
-  "path": "customer",
-  "details": {
-    "field": "customer",
-    "constraint": "required"
-  }
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Missing or invalid member 'customer' of the input object. Expected object of type agent"
 }
 ```
 
@@ -2074,11 +2729,18 @@ All `400`, the text in `details`, nothing moved:
 | `tryCancel`, `cancelRemainder`, `cancelItems`, `fulfillReturn` | `The <cancellation\|return> would refund a payment taken in a till (<method>); do it in the POS, where the refund is documented.` and the two sibling texts | The refund has to be made where the payment was ([refund gate](#cancel-order-trycancel)) |
 | `tryCancel`, `cancelRemainder`, `cancelItems` | the POS checkout guard's text | The order is in a live or parked POS checkout |
 | `cancelItems` | `cancelItems requires at least one item.`, `Item does not belong to the order.`, `Quantity cannot be negative.`, … | See [Cancel Items](#cancel-items-cancelitems) |
+| `tryCancel` | `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` | The order is not wholly `Committed` |
+| `cancelRemainder` | `Cannot cancel remainder: There are no undelivered committed units to cancel.` | Nothing is approved and not yet delivered |
+| `cancelItems` | `There are no undelivered committed units to cancel.` | A higher target, or none, on an item with no unit left to cancel |
+| `commitReturn`, `fulfillReturn` | `Cannot commit return — only <n> units are returnable.`, `Cannot fulfill return — only <n> units are returnable.`, `Return parameters cannot be changed after part of the line has been returned.`, … | See [Returning a Part of a Line](#returning-a-part-of-a-line) |
+| `addManualFreight`, `addManualDuty`, `removeManualCost` | `State either percentage or amount.`, `A duty takes a percentage.`, `The document has no such cost.`, … | See [Freight and Duty](#freight-and-duty) |
+| `sendDocumentEmail` | `A template is required: name one in "templateId".`, `A text is required: give one in "body".`, … | See [E-mailing an Order](#e-mailing-an-order) |
+| `tryApprove` | `Could not approve order. An internal order requires two different stores.`, `Could not approve order. The stores must belong to the same organization.` | `storeTransfer: true` on an order that is no transfer between two stores of one organization |
 | `createPayment` | `Amount exceeds the unpaid amount (<n>).` | Explicit `amount` beyond what is still owed |
 | `createPayment` | `Nothing to pay: nothing is owed on the listed items.` | A bare call on a fully paid order or lines |
 | `createPayment`, `createWalletPayment` | `Currency not found.`, `Order item not found.`, `Item does not belong to the order.` | Unknown currency, an item no lookup finds, or a line of another order. A `POST /v1/trade-orders` whose `actions.createPayment` names a line of the same body finds it, also when the database restarts the transaction after a commit conflict |
 | `reversePayment` | `Nothing to reverse: …`, `Amount exceeds the reversible amount (<n>).`, … | See [Reverse a Payment](#reverse-a-payment-reversepayment) |
-| `commitReturn` | `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` | The line is `ReturnCancelled`, `Committed`, … |
+| `commitReturn` | `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` | The line is `ReturnCancelled`, `Committed`, …, or part of it is returned and the request has no `returnedQuantity` |
 | `POST /v1/trade-orders` | `Could not create order: Several parties given; a trade needs exactly one.`, `Could not create order: <name> has several stock roots; a trade needs exactly one.` | Two sellers, or a seller with several stock roots |
 
 ### Handling Errors
@@ -2602,23 +3264,24 @@ GET /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001~withAll
 | Bare identifier keys | Product not found | Use `com.example.sku` format |
 | Plan before device | Invalid instance order | Place MobileDevice items first |
 | Missing prices | Approval fails | Create prices before orders |
-| Editing items | Items are immutable | Cancel and recreate order |
+| Adding a line in the order's own body | `200`, and no line is added | Add at `/v1/trade-orders/{id}/items` |
+| Writing a line's `quantity` or `product` | `200`, and the line is unchanged | Remove the line and add another, while it is `New` |
+| Sending `returnedQuantity` or `cancelledQuantity` as a count for the call | Both are targets for the line, counting what was returned or cancelled before | Send the cumulative number. A return target out of reach is a `400`; a cancel target out of reach is clamped |
+| Retrying a cancel action after a lost answer | The second call is a `400` | Read `status` first |
+| Reading terms, contacts or the carrier without `supply-chains:read` | They read `null`, and a term written answers `200` and is not stored | Hold `supply-chains:read` beside the order scopes |
 
-### Order Item Immutability
+### Changing an Order
 
-Once created, order items cannot be modified. This ensures:
-- **Audit integrity:** Historical records remain accurate
-- **Price consistency:** Original pricing preserved
-- **Stock accuracy:** Reservations match original order
+Lines are added, re-priced, replaced and removed while the order is unapproved: see [Adding, Replacing and Removing Lines](#adding-replacing-and-removing-lines). After approval the lines are fixed, and what changes an order is an action: `cancelItems` or `cancelRemainder` for units that will not be delivered, the return actions for units that were.
 
-**To change an order:**
-1. Cancel the existing order
-2. Create a new order with correct items
+- **A date or a policy written on the order replaces every row's; a term replaces it on the rows that held the order's previous term.** Write the order first and the rows that differ after it. When rows differ, the order reads the earliest date, `Cancel`, and the first of Accept, Reject, Warn.
+- **A price** is written on a `New` line, refused with `409` on a `Reserved` one, answered `200` and ignored on a `Committed` one, and never cleared by `null`.
+- **A write under a read scope answers `200` and does nothing,** for members and for actions alike.
 
 ### Timing Considerations
 
 1. **Create prices before orders:** Orders without matching prices will have null amounts
-2. **Create products before orders:** References to non-existent products fail
+2. **Create products before orders:** A line that names a product that does not exist creates one, named `Unnamed product`, and the line's total is `0`
 3. **Approve before ship:** Shipments require committed orders
 4. **Pay before or after approve:** Flexible based on business rules
 

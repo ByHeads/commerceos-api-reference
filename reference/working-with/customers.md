@@ -657,6 +657,63 @@ A bound you omit keeps its stored value; a bound sent as `null` is cleared, leav
 
 > **Updates only.** A `PATCH` naming a key that is not already present is a silent no-op — it does not create the project reference.
 
+**One reference** is read by its number: `GET /v1/trade-relationships/com.example.relId=REL-001/projectReferences/REQ-1` answers `200`:
+
+```json
+{"@type": "project reference", "identifiers": {"@type": "common identifiers", "key": "ee92dd948c9ced76090ab9fa830159af"}, "number": "REQ-1", "validFrom": "2026-01-01T00:00:00.000Z", "validTo": "2027-12-31T00:00:00.000Z"}
+```
+
+**Renaming a reference.** The trade relationship has the action `renameProjectReference`: "Gives a project reference a new number; its window and contact person stay. Orders that name the old number are not changed". It runs in `PATCH /v1/trade-relationships/{id} {"actions": {…}}` or at its own address, where it answers `200` `null`:
+
+```bash
+POST /v1/trade-relationships/com.example.relId=REL-001/actions/renameProjectReference
+{"number": "REQ-1", "newNumber": "REQ-2"}
+```
+
+The map then holds `REQ-2` with the window of `REQ-1`. An order that named `REQ-1` still reads `"projectReference": "REQ-1"`.
+
+| Request | Answer |
+|---|---|
+| A `number` the relationship lacks | `400` `The trade relationship has no project reference "NOPE".` |
+| A `newNumber` the relationship already has | `409` `state conflict`, `The trade relationship already has a project reference "REQ-2".` |
+| No `newNumber` | `400` `State the new number in "newNumber".` |
+| No `number` | `400` `State the number of the project reference in "number".` |
+
+The map and the action need `supply-chains:write`; the map reads under `supply-chains:read`. Under `orders.sales:write` alone the relationship is a `404`.
+
+**A reference on an order.** A trade order names one of its relationship's references in `projectReference`, the number as a string: "The number of the order's project reference, one of those of its trade relationship. Another number is a 400. A relationship that has references valid today requires one of them on a new order." It is given when the order is created or by `PATCH`, `null` clears it, and it is not in a plain `GET`:
+
+```bash
+POST /v1/trade-orders
+[{
+  "identifiers": {"com.example.orderId": "ORD-001"},
+  "supplier": {"identifiers": {"com.example.companyId": "OUR-COMPANY"}},
+  "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
+  "sellers": [{"identifiers": {"com.example.storeId": "STORE-001"}}],
+  "currency": {"identifiers": {"currencyCode": "SEK"}},
+  "items": [{"product": {"identifiers": {"com.example.sku": "PROD-001"}}, "quantity": "1"}],
+  "projectReference": "REQ-1"
+}]
+
+GET /v1/trade-orders/com.example.orderId=ORD-001~just(projectReference)
+```
+
+Response `200`:
+
+```json
+{"@type": "trade order", "projectReference": "REQ-1"}
+```
+
+What an order requires of a reference:
+
+- **A relationship that has references valid today requires one of them on a new order.** A new order without `projectReference` is refused with `400` and is not created.
+- **A new order that names a reference whose window has passed, while a valid one exists, is refused with `400`** and is not created.
+- **A number the relationship lacks is a `400`** `The trade relationship has no project reference "NOPE".`, when the order is created and in a `PATCH`.
+- **A relationship whose only reference has passed requires none.**
+- The member reads under `orders.sales:read` and is written under `orders.sales:write` alone.
+
+**At the till.** A payment method's `requiresProjectReference` makes the till ask for one of the customer's valid references before it takes the payment; a customer without any pays without one. The flag is the till's rule and is not checked by `createPayment`: see [Working with Orders → Payment Methods](orders.md#payment-methods).
+
 See [Resource Patterns → Validity Windows](../resource-patterns.md#validity-windows) for the shared start/end-pair rules.
 
 ---

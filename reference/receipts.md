@@ -857,6 +857,57 @@ Combine it with the [`receipt` backlink](#item-to-receipt-navigation-the-receipt
 
 ---
 
+## Names, Notes and Delivery (the Members the Back Office Shows)
+
+A receipt keeps the names of its parties and its products as they were at the sale, and how it was handed to the customer. None of these members is in the plain GET: ask for them with `~with(…)` or `~just(…)`. They are read under `retail:read`, as the receipt is.
+
+On a receipt:
+
+| Member | Type | What it is |
+|---|---|---|
+| `siteName` | `string?` | "The name of the seller (`seller`) as it was when the receipt was posted" |
+| `buyerName` | `string?` | "The name of the buyer (`buyer`) as it was when the receipt was posted" |
+| `userName` | `string?` | "The name of the user who made the receipt, as it was when the receipt was posted" |
+| `posTerminalName` | `string?` | "The name of the POS terminal the receipt was made on, as it was when the receipt was posted" |
+| `deviceName` | `string?` | "The name of the device the receipt was made on, as it was when the receipt was posted" |
+| `projectReference` | `string?` | "The project reference of the first of the receipt's orders that has one" |
+| `manualNotes` | `string[]` | "The notes entered by hand on the receipt's sale" |
+| `deliveryMediums` | `string[]` | "How the receipt was delivered: each of 'Physical', 'Email', 'SMS', 'Link', 'LoyaltyApp' and 'DigitalTrash' that it was delivered by, once, in that order" |
+| `lastPrintError` | `string?` | "The error of the receipt's last failed print, such as 'OutOfPaper'; null when it has none or a later print succeeded" |
+| `diningOption` | `string?` | "How the customer consumed what the receipt supplies, 'EatIn' or 'TakeAway', as the sale stood when it was finalized" |
+
+On a receipt item (`/v1/receipts/{id}/items`):
+
+| Member | Type | What it is |
+|---|---|---|
+| `productName` | `string?` | "The name of the product as it was when the receipt was posted" |
+| `articleNumber` | `string?` | "The article number of the product as it was when the receipt was posted" |
+| `discountReasonName` | `string?` | "The name of the discount reason of the item's automatic discount, as it was when the receipt was posted". `null` when the item has no discount reason |
+| `manualDiscountReasonName` | `string?` | "The name of the reason of the item's manual discount, as it was when the receipt was posted" |
+| `manualWeight` | `boolean` | "Whether the item's weight was entered by hand" |
+| `returnInternalNotes` | `string?` | "The internal notes of the return, if a return" |
+| `manualReturn` | `boolean?` | "Whether the return was made without the sale's receipt, if a return" |
+| `parentItem` | `receipt item?` | "The receipt item this option line belongs to, e.g. the meal a side was sold with, by its identifiers; null for a line of its own" |
+| `option` | `receipt item option?` | "The product option this line was sold as; null for a line of its own" |
+
+```bash
+# The names on an imported receipt
+GET /v1/receipts/receiptID=MPK00000000001~just(siteName,buyerName,posTerminalName,manualNotes,deliveryMediums)
+# 200 {"@type": "receipt", "siteName": "Harbour Street", "buyerName": "Maja Holm", "posTerminalName": "Till 1", "manualNotes": [], "deliveryMediums": []}
+
+# The product names of its lines
+GET /v1/receipts/receiptID=MPK00000000001/items~just(productName,articleNumber,manualWeight)
+# 200 [{"@type": "receipt item", "productName": "Mug", "articleNumber": null, "manualWeight": false},
+#      {"@type": "receipt item", "productName": "Kettle", "articleNumber": null, "manualWeight": false}]
+
+# Filter on a name
+GET /v1/receipts~where(siteName=Harbour Street)~just(identifiers,siteName)
+```
+
+All of them are read-only: a `PATCH` of `siteName` answers `200` and changes nothing.
+
+---
+
 ## Finder and Relative Access
 
 The receipts collection provides utility endpoints for time-based queries.
@@ -1064,4 +1115,7 @@ curl -H "Accept: text/csv;stream=true" \
 - [Operators Catalog](operators-catalog.md) - Complete operator reference
 - [Resource Patterns](resource-patterns.md) - POS and receipt resource patterns
 - [POS Slips](../guide/examples/pos.md#pos-slips) - The till's record of what it did against orders, and the order line each action moved
+- [Sales Reports](sales-reports.md) - Period reports and sales statistics: the figures summed from receipts
+- [POS Audit](pos-audit.md) - The journal of the tills, the audit file of a till, X and Z reports
+- [Cash](cash.md) - Cash transfers, cash float slips and cash register reports
 - [Common Gotchas](common-gotchas.md) - Avoid common mistakes
