@@ -446,10 +446,10 @@ Send `path` with every mutation rule. A rule that names something the type does 
 |---|---|---|
 | `participant` | key | The key of an object whose history the entries are in: as subject, context, user or device |
 | `subject` | key | The key of the object the entries changed |
-| `timestampFrom` | date-time | Finds the entries whose span reaches this time or later |
-| `timestampTo` | date-time | Finds the entries whose span starts before this time |
+| `timestampFrom` | date-time | Finds the entries whose `until` is later than this time. An entry whose `until` is exactly this time is not answered |
+| `timestampTo` | date-time | Finds the entries whose `timestamp` is before this time. An entry whose `timestamp` is exactly this time is not answered |
 
-A period matches the entries whose span overlaps it, so `timestampFrom` alone answers every entry saved at or after that time.
+A period matches the entries whose span overlaps it, so `timestampFrom` alone answers every entry saved after that time.
 
 `participant` and `subject` take a key. An external identifier there, such as `com.example.companyId=S-1`, answers `400`, a `failed coercion`. The entries a user made are found with the user's key as `participant`, not as `subject`.
 

@@ -505,8 +505,6 @@ An administrator changes the key in one of two ways, and a client meets them dif
 
 **A rotation** makes a new key pair and keeps the old public key in the key list.
 
-This example was not run. It changes the signing key of the tenant, and is measured last.
-
 ```
 POST /v1/config/oauth2/actions/rotateKeyPair
 true
@@ -517,15 +515,15 @@ GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 200  { "keys": [ { …, "kid": "<new>" }, { …, "kid": "<old>" } ] }
 ```
 
-- A client that sends its tokens to the API does nothing. The tokens from before the rotation work, introspect active and refresh.
-- A client that verifies tokens itself meets a `kid` it does not hold on the next new token, and reads the key list again (step 11).
-- The old key stays in the list, after the current one, for the longest life a token can have.
+- A client that sends its tokens to the API does nothing. The tokens from before the rotation work, introspect active and refresh. The refresh answers tokens signed with the new key.
+- A client that verifies tokens itself meets a `kid` it does not hold on the next new token, and reads the key list again (step 11). The token's key is the first of the list.
+- The old key stays in the list, after the current one. It stays for the longest life a token can have; that was not run: it takes 30 days on a tenant with default lifetimes.
 
 **A replacement** is a key pair written to the configuration in any other way. It ends every token.
 
-- The API answers `401` to every token from before it.
+- The API answers `401` to every token from before it, at the next request. Introspection answers `{"active": false}` for them, and the key list holds the new key alone.
 - An integration asks for a new token with its id and secret (step 2). This is the retry of step 4.
-- A signed-in person signs in again: the refresh token is dead too.
+- A signed-in person signs in again: the refresh token is dead too. The refresh answers `400` `invalid_request`, `"error_details": "Cannot decrypt the refresh token"`.
 
 The contract of both is in [Signing Keys](../reference/oauth2.md#signing-keys).
 
@@ -550,6 +548,7 @@ The refusals of this guide in one table. The server's errors are JSON objects wi
 | `token`, code | `400` `invalid_request` | `Invalid redirect URI` | Not the text sent to `/authorize` | Send the same text |
 | `token`, refresh | `400` `invalid_request` | `Token has been revoked` | Rotated out by a refresh, or revoked | Use the newest pair, or sign in again |
 | `token`, refresh | `400` `invalid_request` | `Token has expired` | Past the refresh lifetime | Sign in again |
+| `token`, refresh | `400` `invalid_request` | `Cannot decrypt the refresh token` | The server's key pair was replaced after the token was signed | Sign in again |
 | the API | `401` `unauthorized` | | The token is expired, revoked or rotated out; its client is deleted; its user has no `agent` or is `inactive`; it has no API scope | Ask for a new token once (step 4). Then the list of step 3 |
 | the API | `404` `not found` | | The token is good and does not hold the scope of the resource | Give the client the scope, and ask for a new token |
 

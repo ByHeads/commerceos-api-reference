@@ -822,7 +822,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=order-status-push
 
 Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-2024-123457", "status": ["Committed"], "timestamp": "…"}`, and after the `2xx` the order carries the identifier `com.acme.status-synced`, so the next run does not select it again.
 
-> **Important:** Sync webhooks require referencing an existing **active** mapped type. The reference may name it by its database key (`identifiers.key`) or by an identifier of your own (`{"identifiers": {"com.acme.mapped-type": "order-status-map"}}`); the webhook reads back with the mapped type in `map`. Inline `map.body` payloads are ignored.
+> **Important:** Sync webhooks require referencing an existing **active** mapped type. The reference may name it by its database key (`identifiers.key`) or by an identifier of your own (`{"identifiers": {"com.acme.mapped-type": "order-status-map"}}`); the webhook reads back with the mapped type in `map`. Send the reference alone: a `body` inside the webhook's `map` is written to the mapped type it names.
 >
 > Four things decide whether this webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
 >

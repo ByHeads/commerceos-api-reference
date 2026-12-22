@@ -528,6 +528,8 @@ A config panel is a named configuration document an administrator keeps for an i
 
 Deploying a panel, a store and the tenant's settings from files, and checking the result with one request, is walked through in [Configuration as Files: Apply, Then Assert](../configuration-as-files.md).
 
+The panel named `com.heads.i18n` holds a tenant's countries and languages: see [The countries and languages panel](../../reference/working-with/configuration-store.md#the-countries-and-languages-panel-comheadsi18n).
+
 A panel is a concept: `GET /v1/config-panels` lists, `POST` (or `PUT` at `/v1/config-panels/<name>`) with `identifiers.name` creates, `DELETE` removes; a panel is addressed by its name, by its COS key or by an external identifier. The name is a [namespaced key](../../reference/primitives.md#namespaced-key) such as `com.example.carrier`, and one name is a panel or a key-value store, never both.
 
 ```bash
@@ -1059,6 +1061,8 @@ An unknown keyword or type, or a text for `reoccurring` or `interval`, is `400` 
 | `failure` | text | "Why the latest application of the reference pack failed. While it is set the tenant's VAT rules may differ from the pack." |
 | `installedAreas` | list of texts | "The ids of the pack areas the tenant has" |
 | `availableAreas` | list of texts | "The pack areas the tenant does not have." Add one as [VAT Areas and the Reference Pack](../../reference/working-with/vat.md#vat-areas-and-the-reference-pack) shows |
+
+On a tenant that has the Swedish area only:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/tax-reference"

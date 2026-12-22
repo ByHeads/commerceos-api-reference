@@ -485,7 +485,7 @@ Response `200`. The row reads the four notes and the manufacturer, the other row
 | `statusDetails` | array | One row per phase the line is split across — `quantity` and `status` (see [Per-Line Status Breakdown](#per-line-status-breakdown-statusdetails)) |
 | `seller` | agent reference | The store that sells and hands over this line. On an order placed at the till it is the store the cashier picked. The order-level `sellers` is the set of the lines' sellers |
 | `buyer` | agent reference | The customer, per line |
-| `reservedUntil` | datetime or null | When this line's reservation expires. `null` on a pay-later order placed at the till — that reservation does not expire, unlike an API click-and-collect order's |
+| `reservedUntil` | datetime or null | Written when the order is created, to reserve the line until that time. It reads `null`: on a pay-later order placed at the till, whose reservation does not expire, and also on an API click-and-collect order, whose reservation ends at the time that was sent (see [Click-and-Collect Order](#click-and-collect-order)) |
 
 > **`seller`, `buyer`, `deliveryAddresses`, `reservedUntil`, `sellerStock` and `buyerStock` are non-essential on a line.** None of them is in the order's `items` in the default form, with `?fields=all` on the order, or with `~with(items)`. Ask for them by name: `~with(items~with(seller,buyer,deliveryAddresses,statusDetails))`, a `~just(items~just(…))` projection, `GET /v1/trade-orders/{id}/items?fields=all`, or the line itself on `/v1/trade-order-items/{key}`.
 
@@ -674,9 +674,13 @@ POST /v1/trade-orders
 1. Stock is reserved for the order items
 2. Order status moves to `Reserved`
 3. A `PickingOrder` is created for in-store fulfillment (unless `tryApprove` is in the same request)
-4. A scheduled release task automatically unreserves stock when `reservedUntil` expires
+4. When the time has passed the reservation is released: a minute after it the order and its line read `["Unreserved"]`, and the picking order is gone
 
-> **Note:** `reservedUntil` must be a future ISO 8601 timestamp. If stock cannot be reserved, the API returns 400: `"Could not reserve order. Ensure the associated product instances are available in stock."` Item-level `reservedUntil` is also supported for per-item reservation expiry.
+The answer is `201` with the order, `"status": ["Reserved"]`. With `"actions": {"tryApprove": true}` in the same request the order reads `["Committed"]` and has no picking order.
+
+> **Note:** `reservedUntil` is a time in the future. A time in the past is not refused: the answer is `201`, the order reads `["New"]` and nothing is reserved. A `reservedUntil` on a line reserves that line in the same way. A quantity above what the store has available is not refused either: 100 units of a product with 13 available answered `201` and the order reads `["Reserved"]`.
+>
+> **`reservedUntil` does not read back.** The order and its lines read `"reservedUntil": null` from the moment the order is created, also with `~with(reservedUntil)` and on `/v1/trade-order-items/{id}`, and `~withAll` leaves the member out. Keep the time on your side; the order's `status` says whether the reservation still holds.
 
 See the [Orders examples guide](../../guide/examples/orders.md#click-and-collect-orders) for the full workflow including configuration and notification templates.
 

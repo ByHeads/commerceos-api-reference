@@ -2757,7 +2757,7 @@ A scope opens the route. A few writes also ask who the caller is, and a key that
 | `version` of `/v1/config/desktop-client` | `409` `Only a user with the Heads permission can change the desktop client version.` |
 | `macosPath` or `windowsPath` of a local app function | `409` `Only a user with the Heads permission can change the path of a local app function.` |
 
-The status is `409`, not `403`, so it reads as a conflict with the record's state. Give the key a user and the user a role that carries the permission, or leave these writes to the back office.
+The status is `409`, not `403`, so it reads as a conflict with the record's state. Give the key a user and the user a role that carries the permission, or leave these writes to the back office. For `approve` and `revise` of a cash register report that is not enough: the key also needs a `node`, and the user's role assignment must be at that node or at the root organization above it.
 
 Related: [Cash → Report, Approve, Revise](cash.md#report-approve-revise), [Operations → Changing a task](operations.md#changing-a-task), [User Roles → Role assignments](user-roles.md#role-assignments).
 
@@ -4125,6 +4125,42 @@ GET /v1/epi-configurations/EPI1
 An integration is addressed by its key or as `name=<name>`. An EPI configuration is addressed by its key, and by its `contextConfigId` written bare. A script that builds both addresses the same way gets a `404` on one of them, and the integration stays as it was.
 
 Related: [Config Import/Export → Implementation Details](../features/config-import-export.md#implementation-details).
+
+---
+
+## 200. Writing a Key Pair to `/v1/config/oauth2` Is Not Rotating: It Ends Every Token
+
+```bash
+PATCH /v1/config/oauth2
+{"privateKeyPem": "-----BEGIN PRIVATE KEY-----\n…", "publicKeyPem": "-----BEGIN PUBLIC KEY-----\n…"}
+→ 200
+
+# a token from before, at the next request
+GET /v1/scopes                      → 401
+POST /oauth2/v1/introspect          → 200  {"active": false}
+POST /oauth2/v1/token  (refresh)    → 400  {"error": "invalid_request", …, "error_details": "Cannot decrypt the refresh token"}
+```
+
+A `PATCH` of `privateKeyPem`, with or without `publicKeyPem`, answers `200` and ends every access token, refresh token and authorization code the tenant has issued, at the next request. Every integration then has to ask for a token again, and every signed-in user to sign in again. To change the signing key and keep the tokens, write `{"actions": {"rotateKeyPair": true}}`: the old public key stays in the key list and tokens signed under it keep working. The old pair written back makes its unexpired tokens work again.
+
+Related: [OAuth2 → Signing Keys](oauth2.md#signing-keys).
+
+---
+
+## 201. `publicURL` of `/v1/config/oauth2` Names the Issuer, Not Where the Server Answers
+
+```bash
+PATCH /v1/config/oauth2
+{"publicURL": "https://other.example.com"}
+→ 200
+
+GET /oauth2/v1/.well-known/openid-configuration
+→ 200  `issuer`, `token_endpoint` and `jwks_uri` name https://other.example.com
+```
+
+The write applies at the next request. Discovery then names the new host in `issuer` and in every endpoint address, and a new token carries it in `iss`, while the routes still answer where they did. A client that follows discovery asks the host discovery names: read discovery back after the write. The API takes tokens of both issuers, the ones from before the write and the ones after.
+
+Related: [OAuth2 → Setting the Server Up](oauth2.md#setting-the-server-up).
 
 ---
 

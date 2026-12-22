@@ -856,7 +856,7 @@ The URL is relative to the API root. Standard query operators (`~where`, `~take`
 
 The `map` field references an **existing, active mapped type** by key. The webhook looks up the mapped type in the `/v1/mapped-types` collection and uses its body for transformation.
 
-**Important:** Inline `map.body` definitions in webhook payloads are ignored. You must first create the mapped type separately, then reference it.
+**Important:** Create the mapped type separately, then reference it by its identifier alone. The `map` member of a webhook write is a write of the mapped type it names: a `map` with a `body` answers `200` and replaces the body of that mapped type, for every request that maps with it.
 
 **Step 1: Create the mapped type**
 ```bash
@@ -882,9 +882,9 @@ POST /v1/mapped-types
 ```
 
 **Requirements for the mapped type reference:**
-- The mapped type must exist (lookup by `identifiers.key`)
-- The mapped type must have `active: true` — inactive mapped types are skipped
-- Only the key reference is used; any inline body in the webhook `map` field is ignored
+- The mapped type must exist. The write of the webhook does not check it: a `map` that names a mapped type that does not exist answers `200` and creates it, with `"active": false` and no body
+- The mapped type must have `active: true` — inactive mapped types are skipped. The write of the webhook does not check this either: a `map` that names a mapped type that reads `"active": false`, or one without a body, answers `200`. Read the webhook's `map` back and look at `active` and `body`. (`~map(<name>)` in a URL does not look at `active`: see [Mapped Types](mapped-types.md))
+- Send the reference alone. A `body` beside it is written to the mapped type
 
 See [Mapped Types](mapped-types.md) for the full selector language.
 

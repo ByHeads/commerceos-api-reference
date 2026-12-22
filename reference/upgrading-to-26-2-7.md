@@ -55,6 +55,9 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 - **Discovery names less.** `response_types_supported` is `["code"]` and `token_endpoint_auth_methods_supported` is `client_secret_basic`, `client_secret_post` and `none`. `id_token`, `token id_token`, `private_key_jwt` and `token_endpoint_auth_signing_alg_values_supported` are not in the document; they were. A client that picked a flow from discovery uses the code flow. See [OAuth2 → Discovery and the Key List](oauth2.md#discovery-and-the-key-list).
 - **A client that holds a scope outside the catalogue gets `400` `invalid_scope` for a token request with no `scope`**, under a Basic header too. It answered `200`. Take the name off the client's `scopes`, or name the scopes in the request. See [gotcha 91](common-gotchas.md#91-a-client-credentials-token-never-carries-a-scope-its-client-does-not-hold).
 - **A confidential client that sends an empty secret under Basic is `401` `invalid_client`.** It was `400` `invalid_request`. See [OAuth2 → How a Client Authenticates](oauth2.md#how-a-client-authenticates).
+- **A write to `/v1/config/oauth2` applies at the next request.** A key pair, an `algorithm`, a `publicURL` or `requirePKCE` written there applied at the next restart. A key pair written there ends every token at the next request: the API answers `401` to a token from before it, introspection `{"active": false}`, and a refresh `400`. To change the key and end no token, use the action `rotateKeyPair`. See [OAuth2 → Signing Keys](oauth2.md#signing-keys).
+- **A stored signing key that is no key, or that does not fit the `algorithm`, turns the OAuth2 server off.** Every route of `/oauth2/v1` answers `404` `not_found` and the API answers `401` to every token. Such a key answered `500`, or signed tokens that nothing could verify. Write a key pair that fits the algorithm: the tokens signed under it work again. See [OAuth2 → The Server at a Glance](oauth2.md#the-server-at-a-glance).
+- **A token signed under another algorithm than the configured one is refused.** After a change of `algorithm` alone the API answers `401` to the earlier tokens and introspection `{"active": false}`. The clients ask for new tokens. See [OAuth2 → Signing Keys](oauth2.md#signing-keys).
 
 ### G3. Requests and writes
 
@@ -91,6 +94,8 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 - **A secret with `+`, `/`, `=`, `&` or a space works in a form body**, url-encoded. A JSON body that does not parse is `400` `invalid_request`; it was `500`.
 - **An error of `/authorize` for a loopback address sent with a port goes back to that port.**
 - **Every token carries `kid` in its header, an access token carries `iss`, and the key list can hold more than one key.** A client that verifies tokens itself picks the key by the token's `kid`. See [OAuth2 → Discovery and the Key List](oauth2.md#discovery-and-the-key-list).
+- **New: the action `rotateKeyPair` of `/v1/config/oauth2`.** `POST /v1/config/oauth2/actions/rotateKeyPair` with `true` makes a new key pair of the stored algorithm and keeps the old public key in the key list: the tokens from before work on the API, introspect active and refresh. On a configuration with a `publicURL` and no key it makes the first pair. See [OAuth2 → Signing Keys](oauth2.md#signing-keys).
+- **The API goes by the server's record of an access token, not by the token's signed claims**: its scopes, its client and its expiry are the record's. A token as issued is answered as before.
 
 ### G6. What else changed
 
@@ -500,7 +505,7 @@ See [Stock Entries](stock-entries.md#what-physicalquantity-is-measured-against) 
 
 ### A6. One open delivery per order row
 
-`POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are refused while the row already sits on an unapproved delivery; the body's `details` names it (`Order row Widget is already on open delivery #GR-1.`). Two open deliveries on one row used to share the same units. See [gotcha 52](common-gotchas.md#52-a-second-open-delivery-on-an-order-row-is-refused).
+`POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take an order row that already sits on another unapproved delivery: the request fails and nothing is stored, no delivery is made and no row is added. Approve the open delivery first, or pick the free rows with `orderItems`. Two open deliveries on one row used to share the same units. See [gotcha 52](common-gotchas.md#52-a-second-open-delivery-on-an-order-row-is-refused).
 
 ### A7. Own GTINs on approval
 

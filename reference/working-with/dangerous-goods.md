@@ -156,7 +156,7 @@ GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
 |---|---|
 | `None` | No limit |
 | `Soft` | A decision on an order proposal that takes the product past its ceiling needs a reason. Without one, by `decidedQty` or by `actions/decide`, it is refused with `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` and `"info": {"ceilingQty": …, "headroom": …}`. `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` answers `200`, and the proposal reads the reason in `limitOverrideReason`. See [Replenishment → Order Limits](replenishment.md#order-limits). The journal of confirmations is [below](#the-journal-of-confirmed-limit-overrides) |
-| `Hard` | The commit of a purchase order whose lines take a product past its ceiling is refused with `400` `Exceeding the allowed maximum order point is not possible: <product names>` |
+| `Hard` | The commit of a purchase order whose lines take a product past its ceiling is refused with `400` `Exceeding the allowed maximum order point is not possible: <product names>`. A decision on an order proposal above the ceiling is refused too, with or without a `reason`: `400` `Exceeding the allowed maximum order point is not possible.` ([Replenishment → Refusals](replenishment.md#refusals)) |
 
 The chain is built with four writes: the class, the dangerous good with its class, the product with its dangerous good, and a replenishment rule with a `ceilingQty` for the product at the store.
 

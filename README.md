@@ -20,7 +20,7 @@ This is a **high-level reference, example database and cookbook-style guide** fo
 
 The one exception is the payment EPI: CommerceOS calls *your* service there, so no running instance can document it. Its contract ships here as two OpenAPI 3.1 documents, next to a tutorial, a sample integration and a conformance tool. See [Build a payment integration](guide/examples/payment-epi.md).
 
-**Version.** This reference describes the CommerceOS API as of release **26.2.7**. Older releases differ in places; for one of those, use the documentation your tenant serves (`/api/docs` on the instance) and [Upgrading to 26.2.7](reference/upgrading-to-26-2-7.md) for what changed.
+**Version.** This reference describes one release of the CommerceOS API: the one named in the title of [Upgrading to 26.2.7](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api/docs` on the instance), and that page for what changed.
 
 ---
 
@@ -60,6 +60,7 @@ commerceos-api-reference/
 │   │   ├── pos-audit-reports.md  # Guide: the audit file of a till
 │   │   ├── sales-statistics.md   # Guide: sales figures for a dashboard
 │   │   ├── till-hardware.md      # Guide: connect a till's hardware
+│   │   ├── closing-the-till.md   # Guide: a till's cash from the float to the approved report
 │   │   ├── organization.md       # Organization and agent examples
 │   │   ├── products.md           # Product and catalog examples
 │   │   ├── pricing.md            # Pricing and discount examples
@@ -201,7 +202,7 @@ commerceos-api-reference/
 | Purchasing and Replenishment | [`guide/examples/purchase-orders.md`](guide/examples/purchase-orders.md), [`guide/examples/replenishment.md`](guide/examples/replenishment.md), [`guide/examples/calendars-and-supply-routes.md`](guide/examples/calendars-and-supply-routes.md), [`guide/examples/suppliers.md`](guide/examples/suppliers.md) |
 | Stock Counts and Transfers | [`guide/examples/stock-counts.md`](guide/examples/stock-counts.md), [`guide/examples/store-transfers.md`](guide/examples/store-transfers.md) |
 | Campaigns and Variants | [`guide/examples/campaigns.md`](guide/examples/campaigns.md), [`guide/examples/product-variants.md`](guide/examples/product-variants.md) |
-| Tills: Hardware, Audit, Cash, Sales Figures | [`guide/examples/till-hardware.md`](guide/examples/till-hardware.md), [`guide/examples/pos-audit-reports.md`](guide/examples/pos-audit-reports.md), [`reference/cash.md`](reference/cash.md), [`guide/examples/sales-statistics.md`](guide/examples/sales-statistics.md) |
+| Tills: Hardware, Audit, Cash, Sales Figures | [`guide/examples/till-hardware.md`](guide/examples/till-hardware.md), [`guide/examples/pos-audit-reports.md`](guide/examples/pos-audit-reports.md), [`reference/cash.md`](reference/cash.md), [`guide/examples/closing-the-till.md`](guide/examples/closing-the-till.md), [`guide/examples/sales-statistics.md`](guide/examples/sales-statistics.md) |
 | Sign-in, Audit Log, GDPR | [`guide/investigating-sign-in.md`](guide/investigating-sign-in.md), [`reference/sign-in-and-audit.md`](reference/sign-in-and-audit.md), [`guide/gdpr-access-request.md`](guide/gdpr-access-request.md) |
 | OpenAPI Extensions | [`reference/openapi-extensions.md`](reference/openapi-extensions.md) |
 | Streaming | [`features/streaming.md`](features/streaming.md) |

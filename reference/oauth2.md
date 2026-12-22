@@ -43,12 +43,10 @@ The server answers beside the API, not under it. No API key reaches its routes; 
 
 - **Three grants**: `client_credentials`, `authorization_code` (response type `code` only, PKCE by `S256` only) and `refresh_token`. Every other grant type is `400` `unsupported_grant_type`.
 - **The issuer** is the `publicURL` of the server's configuration followed by `/oauth2/v1`. Discovery builds every address it names from the issuer, and every access token and ID token carries it as `iss`. The routes answer on the server's own address whatever `publicURL` says.
-- **On and off.** The server is on when `/v1/config/oauth2` holds a private key, a public key and an algorithm, and the private key signs under that algorithm. While it is off, every route answers `404` `not_found` and the API answers `401` to every bearer token. Start with discovery: a `200` says the server is on and which issuer it names.
+- **On and off.** The server is on when `/v1/config/oauth2` holds a private key, a public key and an algorithm, and the private key signs under that algorithm. A configuration without one of the three, a private key that is no key, and a key that does not fit the algorithm (`RS256` over an Ed25519 key) all leave it off. While it is off, every route answers `404` `not_found` and the API answers `401` to every bearer token; an API key works as before. The same tokens work again when the configuration is written back. Start with discovery: a `200` says the server is on and which issuer it names.
 - **Errors** of the routes are JSON objects with `error` (the OAuth2 code), `error_description` (a general text) and, for most, `error_details` (the specific text). They are not the API's error documents and carry no `@type`. See [Errors](#errors).
 - The routes are in no OpenAPI document. `GET` of `token`, `revoke` or `introspect`, and a path the server does not have, answer `404` with an empty body.
 - The pages a person signs in on, between `/authorize` and the redirect back (sign-in by password, link, one-time code or BankID, and registration), and the back-office page of the server's settings are not part of this reference.
-
-This example was not run. It needs a tenant whose server is off.
 
 ```
 GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
@@ -87,10 +85,13 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
 
 - A configuration never written reads `null`.
 - A change of `publicURL`, `privateKeyPem`, `algorithm` or `requirePKCE` applies to the next request.
+- A token carries the issuer of the moment it was signed. After a change of `publicURL` the API takes the tokens of the earlier issuer and of the new one.
+- An `algorithm` outside the ten names is `400`. One of the ten that the stored key does not sign under is stored with `200`, and the server is off.
 - With `publicURL` written and no key, `rotateKeyPair` makes the first pair, with `EdDSA` when no algorithm is stored. One `PUT` sets a server up.
 - A key pair written by hand is a replacement, not a rotation: it ends every token. See [Signing Keys](#signing-keys).
+- Write both halves of a key pair. A `privateKeyPem` written alone signs from the next request and the key list answers its public half, while `publicKeyPem` keeps the value it had.
 
-This example was not run. It writes the configuration of the tenant, which ends or changes every token.
+On a configuration with a `publicURL` and no key:
 
 ```
 PUT /v1/config/oauth2
@@ -417,7 +418,8 @@ All of these are `400` `invalid_request` unless the row says otherwise; the text
 | `Token has been revoked` | Rotated out, revoked, or its user is inactive |
 | `Token is not linked to client` | Sent by another client |
 | ``Check the `refresh_token` parameter`` | No `refresh_token` |
-| `Cannot decrypt the refresh token`, `Token missing` | A value that is no token; an access token sent as one |
+| `Token has expired` | Past the client's `refreshTokenLifetimeSeconds` |
+| `Cannot decrypt the refresh token`, `Token missing` | A value that is no token; an access token sent as one; a refresh token signed before the key pair was [replaced](#signing-keys) |
 | ``Check the `<name>` scope(s)`` | `error` is `invalid_scope`: a `scope` wider than the token's |
 | (`401` `invalid_client`) | [How a Client Authenticates](#how-a-client-authenticates); a client that does not hold `refresh_token` |
 
@@ -687,8 +689,6 @@ A key is changed in one of two ways, and they differ in what happens to the toke
 
 **Rotation** is the action `rotateKeyPair` (scope `config`). It makes a new pair of the same algorithm and ends no token.
 
-This example was not run. It changes the signing key of the tenant, and is measured last.
-
 ```
 POST /v1/config/oauth2/actions/rotateKeyPair
 true
@@ -699,15 +699,16 @@ GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 200  { "keys": [ { …, "kid": "<new>" }, { …, "kid": "<old>" } ] }
 ```
 
-- New tokens, codes and ID tokens are signed with the new key and carry its `kid`.
-- The old public key stays in the key list, after the current one, and still verifies: a token from before the rotation works on the API, introspects active and refreshes. A refresh gives tokens signed with the new key.
+- New access tokens, refresh tokens and ID tokens are signed with the new key and carry its `kid`. `publicKeyPem` of the configuration reads the new public key.
+- The old public key stays in the key list, after the current one, and still verifies: a token from before the rotation works on the API and at `/userinfo`, introspects active and refreshes, and a code from before is exchanged. A refresh, and the exchange of such a code, give tokens signed with the new key.
+- Several rotations stack: the key list holds the current key first, then the retired keys, the oldest first. A token signed two rotations back works as one signed one rotation back.
+- At the action's path the answer is `200` `null`; in a `PATCH` of the configuration (`{"actions": {"rotateKeyPair": true}}`) it is the configuration with the new `publicKeyPem`. `false` answers the same and does nothing. A body at the action's path that is no boolean is `400` `failed coercion`.
+
+How long a retired key stays was not run: it takes 30 days on a tenant with default lifetimes.
+
 - A retired key verifies until the time of the rotation plus the longest life any token can have: the longest access or refresh lifetime of any client, never less than an hour. With default lifetimes that is 30 days. After that it leaves the key list.
-- Several rotations stack: the key list holds the current key and every retired key whose time has not passed.
-- At the action's path the answer is `200` `null`; in a `PATCH` or `PUT` of the configuration (`{"actions": {"rotateKeyPair": true}}`) it is the configuration with the new `publicKeyPem`. `false` does nothing. A body at the action's path that is no boolean is `400`.
 
 **Replacement** is a key pair written in any other way: `privateKeyPem` and `publicKeyPem` by `PUT` or `PATCH`, or a change of `algorithm` alone.
-
-This example was not run. It ends every token of the tenant, and is measured last.
 
 ```
 PATCH /v1/config/oauth2
@@ -717,7 +718,10 @@ PATCH /v1/config/oauth2
 ```
 
 - Every token signed before it stops at the next request, the tokens under the retired keys included, and the key list holds the new key alone.
+- What a token from before answers: the API `401`; introspection `200` `{"active": false}`; `/userinfo` `401`; a refresh `400` `invalid_request`, `Cannot decrypt the refresh token`; the exchange of a code from before `400` `invalid_request` with `"error_description": "malformed jwt"`. `/revoke` answers `200` as it does for any token.
 - A client gets `401` on the API and must ask for a new token: client credentials at once, a login by signing in again (its refresh token is dead too).
+- A change of `algorithm` alone does the same. With an RSA key under `RS256`, a `PATCH` of `{"algorithm": "RS384"}` keeps the key and its `kid`, the key list reads `"alg": "RS384"`, and the API answers `401` to the `RS256` tokens.
+- The tokens are refused for their signature. They are not removed: when the earlier key pair, or the earlier algorithm, is written back, the tokens signed under it that have not expired work again, and those signed in between stop.
 
 **What a client must do.**
 
@@ -725,7 +729,7 @@ PATCH /v1/config/oauth2
 - A client that verifies tokens itself picks the key by the token's `kid`. When the `kid` is not among the cached keys, it reads the key list again. It does not pin one key.
 - Verifying a signature does not replace the API's answer: a revoked token still verifies.
 
-Once a day expired tokens, expired codes and retired keys past their time are removed. No request answers differently for it.
+Once a day expired tokens, expired codes and retired keys past their time are removed. No request answers differently for it. This was not run: the clean-up cannot be called.
 
 ---
 

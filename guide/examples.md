@@ -32,6 +32,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | [POS Audit Reports](./examples/pos-audit-reports.md) | Guide: the audit events of a till, a report for a period, its file | Tax authority files |
 | [Sales Statistics](./examples/sales-statistics.md) | Guide: figures by dimension, a time series, product rows, period reports | Dashboards, reporting |
 | [Till Hardware](./examples/till-hardware.md) | Guide: a device, scanner, printers, scale, payment terminal, device roles | Store roll-out |
+| [Closing the Till](./examples/closing-the-till.md) | Guide: the float, cash to the safe, the count, the report, its revision and approval | Cash handling |
 | [Investigate a Sign-in Problem](./investigating-sign-in.md) | Guide: credentials, sign-in attempts, lockouts, links and codes, the audit log | Support, security |
 | [Answering a GDPR Access Request](./gdpr-access-request.md) | Guide: find the person, export what is held, hand it over | Privacy requests |
 | [Surcharge Rules](./examples/surcharge-rules.md) | Surcharge rules, surcharge reasons, pant (deposits) | Bottle deposits, environmental fees, tariffs |

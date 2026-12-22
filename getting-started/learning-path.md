@@ -55,7 +55,7 @@ This creates a mapped type that:
 
 - Walk [`../guide/provisioning-users.md`](../guide/provisioning-users.md) end to end: person → user → credentials → permissions → role → assignment.
 - Reference: [`../reference/users.md`](../reference/users.md), [`../reference/credentials.md`](../reference/credentials.md), [`../reference/user-roles.md`](../reference/user-roles.md).
-- Note before you start: this area needs the `admin` scope, and it is **not** described by the generated OpenAPI spec.
+- Note before you start: this area needs the `admin` scope, and the OpenAPI document has only part of it. It describes `/v1/users` and four credential collections (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`); for the other credential collections, roles, permissions and role assignments this documentation is the contract.
 
 ## 5c) Writing and reading for real (when the client goes to production)
 

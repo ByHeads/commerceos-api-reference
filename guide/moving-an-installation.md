@@ -284,7 +284,7 @@ From here every request goes to the new installation. What a body refers to exis
 {
   "@type": "failed indexing",
   "error": "Found no matching 'user role' using this index. Check identifiers.",
-  "usedIndex": { "key": "4cd099d5759b17633fabeac7ee299e62", "userRoleID": "dispatcher" },
+  "usedIndex": { "key": "7c1e5a90b3d24f6e8a0d2b4c6e8f1a35", "userRoleID": "dispatcher" },
   "suggestion": "Check 'usedIndex' above. Ensure that those are the correct identifiers and that an object of type 'user role' exists with those identifiers.",
   "indexerOwner": "user roles",
   "indexType": "'COS database key' or 'user role identifiers'"
@@ -329,18 +329,18 @@ The top company's `parent` is the root organization ([The Root Organization](exa
 
 ```bash
 curl -u ":banana" "https://new.example.app.heads.com/api/v1/root-organization/identifiers/key"
-# → "ee046b32e0926b1d34b642a1896f408d"
+# → "2f9a6c4d8e1b47a3b5c7d9e0f1a2b3c4"
 
 curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/companies/com.example.companyId=C-1" \
   -H "Content-Type: application/json" \
-  -d '{"name": "Nordic AB", "parent": {"identifiers": {"key": "ee046b32e0926b1d34b642a1896f408d"}}}'
+  -d '{"name": "Nordic AB", "parent": {"identifiers": {"key": "2f9a6c4d8e1b47a3b5c7d9e0f1a2b3c4"}}}'
 ```
 ```json
 {
   "@type": "company",
   "identifiers": { "@type": "common identifiers", "key": "…", "com.example.companyId": "C-1" },
   "name": "Nordic AB",
-  "parent": { "@type": "agent", "identifiers": { "@type": "common identifiers", "key": "ee046b32e0926b1d34b642a1896f408d" }, "name": "System" }
+  "parent": { "@type": "agent", "identifiers": { "@type": "common identifiers", "key": "2f9a6c4d8e1b47a3b5c7d9e0f1a2b3c4" }, "name": "System" }
 }
 ```
 

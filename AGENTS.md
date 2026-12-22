@@ -39,6 +39,7 @@ commerceos-api-reference/
 │   │   ├── pos-audit-reports.md  # Guide: the audit file of a till
 │   │   ├── sales-statistics.md   # Guide: sales figures for a dashboard
 │   │   ├── till-hardware.md      # Guide: connect a till's hardware
+│   │   ├── closing-the-till.md   # Guide: a till's cash from the float to the approved report
 │   │   ├── advanced.md           # Advanced query patterns
 │   │   ├── configuration.md      # System configuration examples
 │   │   ├── payment-epi.md        # Build a payment integration: tutorial

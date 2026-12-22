@@ -12,7 +12,7 @@ This reference explains how to integrate with CommerceOS at a practical level. I
 
 **Scope:** This reference covers HTTP usage, authentication, query operators, content negotiation, and common patterns. For endpoint schemas and model definitions specific to your deployment, use your tenant's `/api-docs`.
 
-**Version:** This reference is written for release 26.2.7 and later. If your tenant runs an older release, [Upgrading to 26.2.7](upgrading-to-26-2-7.md) lists what changed.
+**Version:** This reference describes one release of the API, the one that [Upgrading to 26.2.7](upgrading-to-26-2-7.md) names in its title. If your tenant runs an older release, that page lists what changed.
 
 **Navigation ladder:**
 1. **Start here** - This overview for API basics and authentication

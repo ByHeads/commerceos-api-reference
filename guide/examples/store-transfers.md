@@ -248,7 +248,7 @@ curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/co
 }]
 ```
 
-The picking order itself has no identifier a client can read, so it has no address of its own. Its rows have keys.
+Its rows have keys. The picking order itself reads no identifier here, because the company of this guide is not under the root organization: such a picking order has no address of its own, and `GET /v1/picking-orders` lists it with the same empty `identifiers`. Where the sending store is under the root organization, the picking order of a transfer reads a number, `"identifiers": {"@type": "picking order identifiers", "pickingOrderId": "1000005"}`, and is addressed at `/v1/picking-orders/pickingOrderId=1000005`, as in [Order Examples → Picking Orders](orders.md#picking-orders); the transfer order then reads a `suppliersId` and a `customersId` too.
 
 When the goods are off the shelf, the sending store records the pick on the order with `pickInternal`. Each element names an order line and says how many units were picked:
 
@@ -730,7 +730,7 @@ At the end of both transfers Downtown holds 9 widgets and 8 gadgets, and Harbour
 | What | How to remove it |
 |---|---|
 | The transfer orders `TR-1001` and `TR-1002` | Cannot be removed through the API. `DELETE /v1/trade-orders/com.example.orderId=TR-1001` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the order is unchanged. Both read `["Fulfilled"]`, where every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
-| The two picking orders and their rows | Cannot be removed through the API. A picking order carries no identifier, so no request names one, and a `DELETE` of a row that is not `New` answers `409` `Only New picking order items can be removed.`: see [Picking Rows](../../reference/working-with/purchasing.md#picking-rows) |
+| The two picking orders and their rows | Cannot be removed through the API. A picking order without a `pickingOrderId` has no address, so no request names it; one that has a number and is not `New` answers a `DELETE` with `409` `Only New picking orders can be removed.` A `DELETE` of a row that is not `New` answers `409` `Only New picking order items can be removed.`: see [Picking Rows](../../reference/working-with/purchasing.md#picking-rows) |
 | The sending store's deliveries `SHIP-1001`, `SHIP-1002A` and `SHIP-1002B` | Cannot be removed through the API. Each reads `["Delivered"]`, and a `DELETE` of an approved delivery answers `409` `Approved deliveries cannot be removed.`: see [What Can Be Changed, and When](../../reference/working-with/purchasing.md#what-can-be-changed-and-when) |
 | The receiving store's three deliveries | Cannot be removed through the API: the `409` of step 8 |
 | The stock: 11 widgets and 2 gadgets fewer at Downtown, and as many more at Harbour | No request takes a transfer back. A transfer the other way moves the goods to Downtown again, and Downtown then needs the setup of step 1. A `POST /v1/stock-entries` sets a product at a place to a quantity you name: see [Stock Entries](../../reference/stock-entries.md) |
