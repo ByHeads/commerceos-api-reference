@@ -154,9 +154,10 @@ GET /v1/products~where(status!=Discontinued)
 GET /v1/products~where(name=~Phone)
 GET /v1/people~where(languages=~sv)          # languages=~s matches nothing
 
-# A value in digits does not match a list of texts with =~ (gtin=~7312345000017 answers []).
-# = matches a list whose one element is the value: a product whose gtin is ["7312345000017"]
-GET /v1/products~where(gtin=7312345000017)
+# A value in digits does not match a list of texts with =~ (gtin=~7312345000017 answers []),
+# and = compares the whole list (gtin=7312345000017 matches only a gtin of ["7312345000017"]).
+# To match one element, filter the list inside the predicate:
+GET /v1/products~where(gtin~where(=7312345000017))
 
 # Truthy check (field exists and is truthy)
 GET /v1/products~where(hidden)
@@ -443,7 +444,7 @@ A chain is evaluated lazily: items are pulled through it one at a time, and a **
 GET /v1/products~where(status=Active)~take(10)
 
 # Stops at the first match
-GET /v1/products~where(gtin=7312345678901)~first
+GET /v1/products~where(gtin~where(=7312345678901))~first
 
 # Stops after N + M items
 GET /v1/products~skip(100)~take(50)
@@ -519,9 +520,9 @@ Two smaller points:
 - Operators are applied in URL order (pipe semantics). The recommended sequence is filtering → sorting → field selection → expansion → pagination.
 - `~where`, `~either`, `~orderBy`, `~distinctBy`, `~with`, `~just` evaluate selectors (same selector language as mapped types).
 - `~map` resolves a mapped type by name and strips `@type` annotations from output.
-- `~map` always returns one result per source item. For single-result aggregation from a collection, use an array-body mapped type ending with `"$first"` and reference the collection via `$prior`.
+- `~map` always returns one result per source item. For single-result aggregation from a collection, use an array-body mapped type ending with `"~first"` and reference the collection via `$prior`.
 
-> **Note:** `"$first"` limits the mapped stream to the first result, but collection responses still serialize as a single-element array. Use `~first` after `~map(...)` if you need a single object.
+> **Note:** `"~first"` as the last step answers the first entry: one object where the answer would be a list. Without it the answer is a list with one entry for each element. See [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline).
 - Comparisons in `~where` and `~orderBy` use numeric comparison for numeric values.
 
 ---

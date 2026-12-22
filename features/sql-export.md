@@ -101,8 +101,6 @@ Accept: application/sql; batchSize=500
 >
 > In the OpenAPI spec the parameter publishes `"enum": ["insert", "sync", "merge"]` with `"nullable": true` beside it — the token is the nullable flag rather than a fourth enum member, and the property's `description` says so. A generated client typing `mode` as a three-value enum is not contradicting this page.
 
-> **Changed 2026-08-22 — an unusable value used to be silent.** `Accept: application/sql;mode=upsert` previously answered a success status with an empty body and no indication of the cause. It is the `400` above now. If you avoided the `mode` parameter because a typo cost you the whole export, that risk is gone.
-
 **`application/vnd.ms-sqlserver.csv` has a different set.** The two formats do not share their parameters: `batchSize` and `mode` are declared by `application/sql`, and the SQL Server CSV format declares these instead.
 
 | Parameter | Type | Default | Description |

@@ -343,8 +343,6 @@ All data preceding the error object is valid and committed.
 
 The specific type may add its own members on top of those (a `"conflict"` carries `conflictingResource`, for example) — again, the same ones it would carry as a top-level error body.
 
-> **Changed 2026-08-19 — this reverses earlier guidance.** Until this shipped, `innerError` arrived *without* its `@type`: the discriminator was joined to the body only on the HTTP error path, and a mid-stream failure by definition never reaches that path. Earlier versions of this page documented that absence as a rule to parse around. If you wrote a client that matches on `error`/`details` because the type key was missing — or worse, branches on its absence — the key is there now, on every format.
-
 `innerError` is sanitized rather than raw. An unexpected server-side failure surfaces as `{"@type": "internal error", "error": "Internal server error.", "details": "<message>"}` — never a stack trace or an internal frame.
 
 **It is never absent, and it always has a `@type`.** If a cause cannot be sanitized into a body at all, a generic `{"@type": "internal error", "error": "Internal server error."}` goes out in its place rather than the key being dropped — so a discriminated-union parser over `innerError`'s `@type` is safe to write, on every content type, without a fallback branch for a missing key. Only `details` is optional.

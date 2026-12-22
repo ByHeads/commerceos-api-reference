@@ -18,11 +18,21 @@ A mapped type `body` can be:
 
 ### Array Body (Pipeline)
 
-When `body` is an array, each element is resolved sequentially. The output of each stage becomes the input for the next. This enables multi-stage transformations.
+When `body` is an array, its elements are steps. They are applied in order, each to the result of the step before it.
 
-**The `"$first"` sentinel:**
+**The steps over a collection:**
 
-Include `"$first"` as the last element of an array body to return only the **first mapped result** when mapping a collection. This is useful when you want a single representative item rather than the full transformed collection.
+- The first step is applied to each element of the collection. It is an object (a template: output name to selector) or a string (one selector). Its result is a list with one entry for each element.
+- Each later step is applied to the result of the step before it. A string is a selector read on that result as a whole. An object is a template: it is applied to each entry where the result is a list, and to the one value where it is not.
+- `"~first"` as the last step answers the first entry: one object where the answer would be a list.
+- Without `"~first"` the answer is a list, also for an array body of one step.
+- A step that reads nothing ends the steps there, and the map answers `null` with `200`.
+
+**The steps over one element** (`<element>~map(<name>)`): the steps run in order on the element. `"~first"` of one object is that object.
+
+**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. Over a collection that was filtered, read [Aggregation with $root](#aggregation-with-root) for what `$prior` is.
+
+**One object for a whole collection.** Write one template whose members all read `$prior`, then `"~first"`:
 
 ```json
 {
@@ -33,21 +43,14 @@ Include `"$first"` as the last element of an array body to return only the **fir
       "receipts": "$prior~map(com.example.receipt-row)",
       "items": "$prior~just(items~map(com.example.receipt-item-row))/*items~flat"
     },
-    "$first"
+    "~first"
   ]
 }
 ```
 
-**Behavior with `$first`:**
-- Without `$first`: mapping a collection returns an array of all mapped results
-- With `$first`: mapping a collection returns only the first mapped result, but the response is still a single-element array (use `~first` after `~map(...)` for a single object)
+The template is evaluated once for each element and gives the same object each time; `"~first"` keeps one. Over an empty collection the map answers an empty list, not an object.
 
-On this release a `GET` with `~map` of an array body that ends in `"$first"` answers `200` `null` over a collection, and `404` over one object. The same body without `"$first"` answers one mapped object per element.
-
-**Use cases for `$first`:**
-- Extracting a single representative record from a batch
-- Testing mapping transformations on real data without processing entire collections
-- Building aggregate summaries where you only need one output object
+**`"$first"` is not a step.** It is not read as an operator, so it is a step that reads nothing: a `GET` with `~map` of an array body that ends in `"$first"` answers `200` `null` over a collection, and `404` over one object. Write `"~first"`. See [gotcha 146](common-gotchas.md#146-first-in-an-array-body-is-not-read-the-step-is-first).
 
 ---
 
@@ -150,7 +153,7 @@ Each element in the array is resolved independently, producing an array of value
 **Single vs collection**
 - Mapping a **single item** returns one mapped object.
 - Mapping a **collection** returns an array of mapped objects.
-- Use `"$first"` in an array-body to limit the mapped stream to the first result; collection responses still serialize as arrays. Use `~first` after `~map(...)` if you need a single object.
+- An array body that ends in `"~first"` answers one object over a collection; without that step the answer is a list. See [Array Body (Pipeline)](#array-body-pipeline).
 
 ---
 
@@ -421,17 +424,16 @@ Key patterns:
 - **Receipt item CSV export**: `com.heads.receipt-item-csv`
 - **Receipt payment CSV export**: `com.heads.receipt-payment-csv`
 - **Receipt discount line**: `com.heads.receipt-item-discount-line`
-- **Receipt ZIP bundle**: `com.heads.receipts-zip` using `$prior` and `"$first"`
+- **Receipt ZIP bundle**: `com.heads.receipts-zip`, an array body over `$prior`
 
 Examples:
 ```
 GET /v1/receipts~map(com.heads.receipt-csv)
 GET /v1/receipts~just(items~map(com.heads.receipt-item-csv))/*items~flat
 GET /v1/receipts~just(payments~map(com.heads.receipt-payment-csv))/*payments~flat
-GET /v1/receipts~map(com.heads.receipts-zip)
 ```
 
-The ZIP mapping uses an array-body with `"$first"`:
+The body of `com.heads.receipts-zip` ends in `"$first"`, which is not read: `GET /v1/receipts~map(com.heads.receipts-zip)` answers `200` `null`. A bundle of your own takes the same template and ends in `"~first"`:
 ```json
 [
   {
@@ -439,8 +441,6 @@ The ZIP mapping uses an array-body with `"$first"`:
     "items": "$prior~just(items~map(com.heads.receipt-item-csv))/*items~flat",
     "payments": "$prior~just(payments~map(com.heads.receipt-payment-csv))/*payments~flat"
   },
-  "$first"
+  "~first"
 ]
 ```
-
-Note: `$first` limits the mapped stream to one result, but collection responses still serialize as `[ { ... } ]`. Use `~first` after `~map(...)` to return a single object.

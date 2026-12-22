@@ -192,7 +192,7 @@ GET /v1/products~where(status=Active)
 GET /v1/products~where(status!=Discontinued)
 GET /v1/products~where(name=~Phone)
 GET /v1/people~where(languages=~sv)
-GET /v1/products~where(gtin=7312345000017)
+GET /v1/products~where(gtin~where(=7312345000017))
 GET /v1/products~where(hidden)
 GET /v1/products~where(!hidden)
 GET /v1/people~where(addresses/main/countryCode=SE)
@@ -491,14 +491,14 @@ GET /v1/products~map(com.example.export)
 - The name must match the `mappedTypeName` identifier exactly
 - Strips `@type` annotations from output
 - Map always returns **one result per source item**
-- For single-result aggregation (collapsing multiple inputs to one), use an array-body mapped type with `$prior` and a trailing `"$first"` sentinel:
+- For single-result aggregation (collapsing multiple inputs to one), use an array-body mapped type with `$prior` and `"~first"` as its last step:
   ```json
   {
-    "body": [{ "total": "$prior/totalAmount", "items": "$prior/items" }, "$first"]
+    "body": [{ "total": "$prior/totalAmount", "items": "$prior/items" }, "~first"]
   }
   ```
 
-> **Note:** `"$first"` limits the mapped stream to the first result, but collection responses still serialize as a single-element array. Use `~first` after `~map(...)` if you need a single object.
+> **Note:** `"~first"` as the last step answers the first entry: one object where the answer would be a list. Without it the answer is a list with one entry for each element. See [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline).
 
 ---
 
@@ -814,7 +814,7 @@ Return the first item from a collection.
 GET /v1/products~orderBy(name)~first
 
 # Filter first, then reduce — stops at the first match
-GET /v1/products~where(gtin=7312345678901)~first
+GET /v1/products~where(gtin~where(=7312345678901))~first
 ```
 
 **Notes:**

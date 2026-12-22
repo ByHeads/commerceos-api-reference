@@ -17,7 +17,7 @@ Use this as a structured path for building API proficiency.
 
 - Read [`../reference/mapped-types.md`](../reference/mapped-types.md).
 - Exercise: create a mapped type with variables and null coalescing, then `~map(...)` it on `receipts`.
-- Exercise: use an array-body mapped type with `$this` and `"$first"` to build a bundle (receipts + items) from a collection.
+- Exercise: use an array-body mapped type with `$this` and `"~first"` to build a bundle (receipts + items) from a collection.
 
 **Example bundle mapped type:**
 ```json
@@ -30,7 +30,7 @@ Use this as a structured path for building API proficiency.
       "items": "$this/items",
       "payments": "$this/payments"
     },
-    "$first"
+    "~first"
   ]
 }
 ```
@@ -38,7 +38,7 @@ Use this as a structured path for building API proficiency.
 This creates a mapped type that:
 1. Uses `$this` to reference the current receipt being mapped
 2. Uses the array-body pipeline format
-3. Ends with `"$first"` to return a single result instead of an array when mapping a collection
+3. Ends with `"~first"` to return a single result instead of an array when mapping a collection: the first receipt's bundle
 
 **Note on `$this` vs `$root`:** When mapping a collection, `$this` resolves to the current item being mapped (e.g., the individual receipt), while `$root` is the collection being mapped. Use `$root` when you need aggregate data from the collection (e.g., `$root~count`). See [Mapped Types → Aggregation with $root](../reference/mapped-types.md#aggregation-with-root).
 

@@ -904,7 +904,7 @@ A misspelled parameter **name** falls into the same bucket: it is ignored, silen
 >
 > Booleans must be spelled `true` or `false` — `1`, `0`, `yes` and `on` are all rejected. The two enums are strict about their own values but both also accept `null`; see [The literal `null` as a parameter value](#the-literal-null-as-a-parameter-value) below. Any value may be wrapped in double quotes without changing what it means — `;stream="true"` is still the boolean — which is how a value containing a `;` or a `,` is sent at all; see [Three delimiters that must be quoted](#three-delimiters-that-must-be-quoted).
 
-> **Changed 2026-08-22 — this used to be silent.** An unusable value previously failed the whole projection with nothing to report it: the serializer was left with no settings, wrote nothing, and the request answered a **success status with an empty body** — `204 No Content` when buffered. If you carry a check for "an empty response right after I touched the `Accept` header", it can go: a bad value is now a `400` that names itself, and **a `204` has exactly one cause again — the collection was empty**.
+> A value the parameter cannot take is never answered with an empty body on a success status. On a `GET` of a collection in a line-delimited format, a `204` means the collection was empty.
 
 ### The Literal `null` as a Parameter Value
 
@@ -1064,8 +1064,6 @@ Three details worth knowing before you write the switch:
       Related, and the reason a `date-time` shows up here at all: a server-produced date written into a `string` member is stored as its ISO 8601 text rather than refused. Only a date, and only into string members — a JSON body cannot carry a date, so nothing a client sends behaves differently.
 
 **Treat an unrecognized `@type` as a plain error rather than as a parse failure.** New types can be added, so the forward-compatible default branch reports `error` — the one member every type is guaranteed to have — along with `details` when it is present. Two values will never turn up as an HTTP error body: `mid-stream error`, which appears only *inside* a committed `200` (see [Streaming → Error handling](../features/streaming.md#4-error-handling)); and `error` itself, which is the base every type above inherits from rather than something the API emits on its own.
-
-> **Changed 2026-08-19.** An invalid index used to go out as `"invalid index type"`, which is not a type the published schema defines. It is now `"invalid index"`, matching the schema and the client you generate from it. Only relevant if you hard-coded the old string from an observed response — a client that follows the unrecognized-`@type` advice above was already handling it.
 
 ### Format-Specific Behaviors
 

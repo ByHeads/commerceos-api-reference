@@ -1,6 +1,6 @@
 # Retail Integration Template: ERP/Back-Office to Heads
 
-**Scopes:** `products:write` (products), `supply-chains:write` (the company, stores), `pos:write` (POS terminals, payment terminals), `stock:write` (stock places, stock adjustments and their reasons), `geo:read` (the `parent` of a stock place), `prices:write` (prices), `discounts.system:write` (discount rules and reasons), `retail:write` (return reasons; it reads receipts), `advanced` (sync webhooks), `admin` (the OAuth2 clients of the webhooks, and naming a client on a webhook); the tables are in [Credentials](../credentials.md#scope-names).
+**Scopes:** `products:write` (products), `supply-chains:write` (the company, stores), `pos:write` (POS terminals, payment terminals), `stock:write` (stock places, stock adjustments and their reasons), `geo:read` (the `parent` of a stock place), `prices:write` (prices), `discounts.system:write` (discount rules and reasons), `retail:write` (return reasons; it reads receipts), `advanced` (sync webhooks), `admin` (the root organization, the OAuth2 clients of the webhooks, and naming a client on a webhook); the tables are in [Credentials](../credentials.md#scope-names).
 
 This guide provides a practical integration template for connecting an ERP or back-office system (such as BC) to Heads (CommerceOS) in a typical retail rollout.
 
@@ -145,11 +145,15 @@ PATCH /v1/products/com.northwind-retail.bc-id=SKU-001
 **Example:**
 
 ```bash
-# The company that owns the stores comes first
+# The company that owns the stores comes first, with the root organization as its parent
+GET /v1/root-organization/identifiers/key
+# "<root key>"
+
 PUT /v1/companies/com.northwind-retail.org-id=ORG-001
 {
   "identifiers": { "com.northwind-retail.org-id": "ORG-001" },
-  "name": "Northwind Retail AB"
+  "name": "Northwind Retail AB",
+  "parent": { "identifiers": { "key": "<root key>" } }
 }
 
 # Upsert stores in bulk
@@ -171,7 +175,7 @@ PUT /v1/stores
 ]
 ```
 
-Both answer `200`. A store is placed under its company with `owner`; `owner` and `addresses` are not in a plain read of a store, so read them with `~with(owner,addresses)`. The `countryCode` of the address is what gives the store's sales their VAT area.
+The two writes answer `200`. The company's answer has its `parent`, the agent named `System`; `/v1/root-organization` is read under `admin`. A company without `parent` is outside the organization: see [The Root Organization](../../guide/examples/organization.md#the-root-organization). A store is placed under its company with `owner`; `owner` and `addresses` are not in a plain read of a store, so read them with `~with(owner,addresses)`. The `countryCode` of the address is what gives the store's sales their VAT area.
 
 ---
 

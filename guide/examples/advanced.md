@@ -119,8 +119,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
 # Apply the mapped type to a collection
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-summary)~take(5)"
 
-# Bundle receipts + items with array-body and "$first" pattern
-# Note: ~map returns one result per source item; for aggregation use an array body ending with "$first"
+# Bundle receipts + items with an array body whose last step is "~first"
+# Note: ~map returns one result per source item; for aggregation use an array body ending with "~first"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   -H "Content-Type: application/json" \
   -d '{
@@ -131,11 +131,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
         "receipts": "$prior~map(com.heads.receipt-csv)",
         "items": "$prior~just(items~map(com.heads.receipt-item-csv))/*items~flat"
       },
-      "$first"
+      "~first"
     ]
   }'
 
-# Use the bundle (returns a single object due to "$first")
+# Use the bundle (returns a single object due to "~first")
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-bundle)"
 ```
 
@@ -365,7 +365,7 @@ A parameter *name* the serializer does not recognize is ignored instead — `;ch
 
 **Creating custom SQL-producing mapped types:**
 
-SQL mapped types use an array-body with `$prior` and `"$first"` to collect multiple items and emit statement objects. The `~map` operator always returns one result per source item; for aggregation into a single result, use an array body ending with `"$first"`.
+SQL mapped types use an array-body with `$prior` and `"~first"` to collect multiple items and emit statement objects. The `~map` operator always returns one result per source item; for aggregation into a single result, use an array body ending with `"~first"`.
 
 **Example: INSERT mapped type**
 ```json
@@ -377,7 +377,7 @@ SQL mapped types use an array-body with `$prior` and `"$first"` to collect multi
       "INSERT INTO": "@dbo.HeadsReceipt",
       "VALUES": "$prior~map(com.myapp.receipt-sql-row)"
     },
-    "$first"
+    "~first"
   ]
 }
 ```
@@ -411,7 +411,7 @@ SQL mapped types use an array-body with `$prior` and `"$first"` to collect multi
         "ReceiptObjectID": "$prior~just(objectID)/*objectID"
       }
     },
-    "$first"
+    "~first"
   ]
 }
 ```
@@ -427,13 +427,13 @@ SQL mapped types use an array-body with `$prior` and `"$first"` to collect multi
       "ON": ["@ReceiptObjectID"],
       "VALUES": "$prior~map(com.myapp.receipt-sql-row)"
     },
-    "$first"
+    "~first"
   ]
 }
 ```
 
 Key patterns:
-- `["...", "$first"]`: Array body ending with `"$first"` collects all items into a single result
+- `[{...}, "~first"]`: An array body whose template reads `$prior` and whose last step is `"~first"` answers one object for the whole collection
 - A leading `@`: makes the rest a literal string rather than a selector (e.g. `@dbo.HeadsReceipt` is the text `dbo.HeadsReceipt`). This is the mapping language's string literal, not the `@value` write directive — see [Resource Patterns → Write Envelopes](../../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value)
 - `$prior~map(...)`: References the parent collection and maps each item
 - `$prior~just(field)/*field`: Collects all values of a field into an array

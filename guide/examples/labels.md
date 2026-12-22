@@ -277,8 +277,6 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 
 ## Filtering and Querying by Labels
 
-> **Important:** There is no `~any` sub-collection filter operator. The `~where` operator works on flat (scalar) properties only — it cannot filter by nested sub-collection contents like label identifiers. To filter by labels, fetch with `~with(labels)` and filter client-side.
-
 ```bash
 # Get orders with labels expanded, then filter client-side
 curl -X GET -u ":banana" \

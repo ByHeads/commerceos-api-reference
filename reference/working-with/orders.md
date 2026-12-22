@@ -2296,7 +2296,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001~with(labels)
 GET /v1/trade-orders~with(labels)~take(50)
 ```
 
-> **Note:** There is no server-side label filtering operator. Use `~with(labels)` and filter client-side. See the [Labels guide](../../guide/examples/labels.md#filtering-and-querying-by-labels) for details.
+See the [Labels guide](../../guide/examples/labels.md#filtering-and-querying-by-labels) for more examples.
 
 ### Removing Labels
 

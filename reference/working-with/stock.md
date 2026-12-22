@@ -1463,8 +1463,6 @@ GET /v1/ddp-delivery-terms/com.example.termId=T-1
 
 Setting the code a term already has is accepted and changes nothing, so a read-modify-write that echoes `incotermCode` back unchanged is safe.
 
-> **Changed 2026-08-23.** Two things a response used to get wrong here are fixed. It named the collection you addressed rather than the term you got, so the write above answered `cfr delivery term` for a record that was a `ddp delivery term` — the read-back was the only signal there was, and this page said so. And a term created through `/v1/incoterm-delivery-terms` with no code read its code as `INC`, a placeholder taken from the type's own name rather than an Incoterm; it now reads nothing at all, and `INC` is refused on every route like any other code outside the eleven. Nothing you send needs changing, but a client that pinned either response shape, or that branches on `INC`, is reading something that is no longer there.
-
 ### Creating Through the Broader Collections
 
 On `/v1/incoterm-delivery-terms` the code is what selects the subtype, so **send one**. The response names the subtype it selected, so there is nothing to confirm with a second request:
@@ -1501,8 +1499,6 @@ A non-string value never reaches the vocabulary at all. It is refused one step e
 Note the label: the three refusals above carry their message in `details`, and this one carries it in `error` — it is a `failed coercion` and has no `details` member at all. The member is named in the body instead: it carries a `failedCoercions` list whose `path` is `/incotermCode` ([Error Types](../overview.md#error-types)).
 
 **A refused write leaves the term exactly as it was.** A `PATCH` carrying a bad code changes nothing, and a `POST` carrying one creates nothing — there is no half-written term to clean up.
-
-> **Changed 2026-08-23.** These were a `500` until this date — a caller mistake reported as a platform fault. The messages are unchanged; only the status moved. Nothing you send needs changing, but a client that retries on `5xx` was retrying a request that could never succeed, and one that treated the `500` as a bug to report was reporting a bug that was not there.
 
 ### The Code Cannot Be Cleared
 

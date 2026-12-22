@@ -50,9 +50,9 @@ Mapped types provide reusable transformations for data export:
 - Applied via `~map(<name>)` operator
 - Returns one result per source item when mapping collections
 
-### Aggregation with `$prior` and `$first`
+### Aggregation with `$prior` and `~first`
 
-To aggregate multiple source items into a single result, use an array-body mapped type with `"$first"`:
+To aggregate multiple source items into a single result, use an array-body mapped type with `"~first"` as its last step:
 
 ```json
 {
@@ -62,12 +62,12 @@ To aggregate multiple source items into a single result, use an array-body mappe
       "items": "$prior/items",
       "payments": "$prior/payments"
     },
-    "$first"
+    "~first"
   ]
 }
 ```
 
-The `$prior` selector references data from the source context. `"$first"` limits the mapped stream to the first result, but collection responses still serialize as a single-element array (`[ { ... } ]`). Use `~first` after `~map(...)` if you need a single object rather than an array.
+The `$prior` selector reads the collection the mapped element stands in. `"~first"` as the last step answers the first entry: one object where the answer would be a list. Without it the answer is a list with one entry for each element. See [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline).
 
 ### Request Mapping (X-Request-Map)
 

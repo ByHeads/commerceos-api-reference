@@ -300,7 +300,7 @@ POST /v1/companies
 
 ### Company with Subsidiary
 
-> **Important:** The `parent` setter uses `Agent.fromKey()` and only accepts `identifiers.key` (the database key). You must first retrieve the parent's database key, then use it to set the relationship.
+The `parent` is named by external identifier or by database key (`identifiers.key`). The steps below use the key; `{"parent": {"identifiers": {"com.example.companyId": "CORP-001"}}}` names the same company.
 
 ```bash
 # Step 1: Create parent company
@@ -333,7 +333,7 @@ GET /v1/companies~where(parent/identifiers/com.example.companyId=CORP-001)
 
 ### Creating a Store
 
-> **Important:** The `owner` setter uses `Agent.fromKey()` and only accepts `identifiers.key` (the database key). You must first retrieve the owner company's database key, then use it to set the relationship.
+The `owner` is named by external identifier or by database key (`identifiers.key`). The steps below use the key.
 
 ```bash
 # Step 1: Retrieve the owning company's database key
@@ -393,18 +393,18 @@ POST /v1/stores
 
 | Relationship | Used On | Field | Setter Requirement |
 |--------------|---------|-------|-------------------|
-| `owner` | Stores | Links store to owning company | Requires `identifiers.key` (database key) |
-| `parent` | Companies | Links subsidiary to parent company | Requires `identifiers.key` (database key) |
+| `owner` | Stores | Links store to owning company | An external identifier or `identifiers.key` (database key) |
+| `parent` | Companies | Links subsidiary to parent company | An external identifier or `identifiers.key` (database key) |
 
 ```bash
-# Store uses "owner" - must use database key
+# Store uses "owner"
 {"owner": {"identifiers": {"key": "<database-key>"}}}
 
-# Company uses "parent" - must use database key
+# Company uses "parent"
 {"parent": {"identifiers": {"key": "<database-key>"}}}
 ```
 
-> **Note:** Both `owner` and `parent` setters use `Agent.fromKey()`, which only accepts the database key. External identifiers (like `com.example.companyId`) will not work for these setters. Retrieve the key first via `GET /v1/{collection}/{id}/identifiers/key`.
+Both references take an external identifier (`{"identifiers": {"com.example.companyId": "CORP-001"}}`) or the database key. An external identifier that names no agent answers `200` and makes an agent with that identifier: read the reference back after the write.
 
 ---
 
@@ -1636,13 +1636,13 @@ GET /v1/confirmation-attempts/com.example.attemptId=ATT-001~just(success)
    {"contactMethods": {"email": "..."}}
    ```
 
-4. **Stores use `owner`, companies use `parent` (both require database key):**
+4. **Stores use `owner`, companies use `parent`:**
    ```bash
-   # WRONG - external identifiers don't work for owner/parent setters
-   {"owner": {"identifiers": {"com.example.companyId": "..."}}}
+   # WRONG - on a store `parent` is not a member: the write answers 200 and links nothing
    {"parent": {"identifiers": {"com.example.companyId": "..."}}}
 
-   # RIGHT - use database key from GET /{collection}/{id}/identifiers/key
+   # RIGHT - by external identifier or by database key
+   {"owner": {"identifiers": {"com.example.companyId": "..."}}}
    {"owner": {"identifiers": {"key": "<database-key>"}}}
    {"parent": {"identifiers": {"key": "<database-key>"}}}
    ```

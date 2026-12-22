@@ -13,10 +13,13 @@ Products cannot be indexed by GTIN or PLU directly.
 GET /products/gtin=7312345678901
 
 # RIGHT - Use ~where() to filter by GTIN
-GET /products~where(gtin=7312345678901)~first
+GET /products~where(gtin~where(=7312345678901))~first
+
+# The same for a PLU
+GET /products~where(plu~where(=4011))~first
 ```
 
-The filter finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
+`gtin` and `plu` are lists. `~where(gtin=7312345678901)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
 
 ---
 
@@ -35,7 +38,7 @@ GET /agents/{key}/customer-relations  # Will not work
 
 ---
 
-## 3. ~reverse() and ~any() Don't Exist
+## 3. ~reverse() Doesn't Exist
 
 ```bash
 # WRONG - ~reverse() doesn't exist
@@ -43,16 +46,6 @@ GET /v1/products~orderBy(name)~reverse()
 
 # RIGHT - Use :desc suffix
 GET /v1/products~orderBy(name:desc)
-
-# WRONG - ~any() doesn't exist (neither standalone nor inside ~where)
-GET /v1/products~any(status=Active)
-GET /v1/products~where(labels~any(identifiers/labelId=sale))
-
-# RIGHT - Use ~where() for flat property filtering
-GET /v1/products~where(status=Active)~first
-
-# RIGHT - For sub-collection filtering (e.g. labels), expand and filter client-side
-GET /v1/products~with(labels)~take(50)
 ```
 
 ---
@@ -290,11 +283,11 @@ Agent contact information is under `contactMethods`:
 
 ```bash
 # RIGHT
-GET /people/com.test.id=123~with(contactMethods)
-PATCH /people/com.test.id=123 '{"contactMethods": {"email": "new@example.com"}}'
+GET /people/com.example.id=123~with(contactMethods)
+PATCH /people/com.example.id=123 '{"contactMethods": {"email": "new@example.com"}}'
 
 # WRONG - contactPoints doesn't exist
-GET /people/com.test.id=123~with(contactPoints)
+GET /people/com.example.id=123~with(contactPoints)
 ```
 
 Slots: `landlinePhone`, `mobilePhone`, `workPhone`, `email`
@@ -352,9 +345,9 @@ PUT /agents/@find/results~take(5)~just(name,identifiers)
 
 ---
 
-## 17. Single-Result Aggregation with `$prior` + `"$first"`
+## 17. Single-Result Aggregation with `$prior` + `"~first"`
 
-To aggregate collection data into a single result (e.g., bundling all receipts with items/payments), use an array-body mapped type with `$prior` and the `"$first"` sentinel:
+To aggregate collection data into a single result (e.g., bundling all receipts with items/payments), use an array-body mapped type with `$prior` and `"~first"` as its last step:
 
 ```json
 // Mapped type body - aggregates collection into single bundle
@@ -364,7 +357,7 @@ To aggregate collection data into a single result (e.g., bundling all receipts w
     "items": "$prior~flatMap(items)",
     "payments": "$prior~flatMap(payments)"
   },
-  "$first"
+  "~first"
 ]
 ```
 
@@ -376,10 +369,11 @@ GET /receipts~take(100)~map(com.example.receipt-bundle)
 
 **Key points:**
 - `$prior` references the entire source collection within the mapped type body
-- `"$first"` as the final array element triggers single-result extraction
-- Without `"$first"`, `~map` returns one result per source item (array output)
+- `"~first"` as the last step answers the first entry: one object where the answer would be a list
+- Without `"~first"`, `~map` returns one result per source item (array output)
+- Over an empty collection the map answers an empty list, not an object
 
-On this release a `GET` with `~map` of an array body that ends in `"$first"` answers `200` `null`: see [gotcha 146](#146-an-array-body-ending-in-first-makes-map-answer-null).
+The step is `"~first"`, not `"$first"`: see [gotcha 146](#146-first-in-an-array-body-is-not-read-the-step-is-first).
 
 ---
 
@@ -838,7 +832,7 @@ Two related surprises, and the real cost of streaming:
 - **A mid-stream failure cannot change the status code.** Once the first chunk is on the wire the response is `200`, so a failure part-way through is delivered inside the body and the collection is silently short. A streaming client must check for it before treating an export as complete. A buffered request fails cleanly with a proper error status instead.
 - **Where that marker lands depends on the content type.** On the line-delimited formats (`application/x-ndjson`, `text/csv`, `application/sql`) it is one more line at the end. On `application/json` the array closes itself and the marker is its **last element** — so the body still parses, and a client that only checks "did `JSON.parse` succeed?" will load a truncated export as if it were complete. Check `.[-1]["@type"]`.
 - **Key detection on `@type`, not on the other fields.** Both streamed markers carry `@type`, `error` and `innerError`, but `processedCount` is `application/json`-only and `failedAtIndex` is **reserved** — it is declared on the model, so a generated client and a schema browser both show it, but no response carries it on any content type. So `if (last.processedCount !== undefined)` never fires on an NDJSON, CSV or SQL export, and a check on `failedAtIndex` never fires anywhere — either one waves a truncated export through as complete. Test `"@type": "mid-stream error"` and read `innerError` for the cause ([field matrix](../features/streaming.md#which-fields-each-form-carries)).
-- **`innerError` is an ordinary error body** — `@type` discriminator included, identical on every format to what the same failure would have returned as an HTTP error response. Whatever handler you already have for error bodies reads it unchanged. **Changed 2026-08-19:** it previously arrived *without* `@type`, and this page said so; a client written against that (especially one branching on the key's absence) needs revisiting.
+- **`innerError` is an ordinary error body** — `@type` discriminator included, identical on every format to what the same failure would have returned as an HTTP error response. Whatever handler you already have for error bodies reads it unchanged.
 - **A streamed response is not a point-in-time snapshot.** Batches are read in separate transactions, so a concurrent write can be invisible to the rows already sent and visible to the rows still to come. Run an export buffered when two records in the same file will be compared against each other.
 
 Full rules: [Streaming](../features/streaming.md#two-response-differences-when-you-switch-to-streamtrue).
@@ -925,7 +919,7 @@ Booleans must be spelled `true` or `false` — `1`, `0`, `yes` and `on` are all 
 Two related points:
 
 - **A parameter declared as nullable takes the literal `null`; a merely optional one does not.** `;mode=null` and `;numberHandling=null` mean "use the default". `;skipNulls=null` is a `400` — `boolean?` accepts the flag or nothing, never the token — and on a string-valued parameter the token is just text, so `;nullValue=null` sets the six characters as the placeholder rather than unsetting anything.
-- **Changed 2026-08-22 — the loud half used to be silent too.** A bad value previously answered a success status with an **empty body** (`204 No Content` when buffered) and no mention of the parameter. A `204` therefore has exactly one cause again: the collection was empty. If you carry a check for "an empty response right after I touched the `Accept` header", it can go.
+- **A bad value is never an empty body on a success status.** On a `GET` of a collection in a line-delimited format, a `204` means the collection was empty ([gotcha 32](#32-an-empty-streamed-collection-is-200-not-204)).
 
 Full rules: [Accept parameter tolerance](overview.md#accept-parameter-tolerance).
 
@@ -1117,9 +1111,7 @@ The endpoint is in the read scope's graph, so the request routes normally; it ju
 
 A `403` carries `"@type": "forbidden"` and `authorizedScopes`. It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export: see [Refusals](working-with/configuration-store.md#refusals) and [Answering a GDPR Access Request](../guide/gdpr-access-request.md). Everywhere else a missing scope is a `404`, and on a `DELETE` a `200` that removes nothing.
 
-> **Changed 2026-08-22.** A path the token does not reach used to answer something other than `404` in two spellings; both answer `404` now, like every other one. A *write* answered `400` for `PATCH /v1/products/com.example.sku=…`, where the trailing identifier segment was read as a comparison rather than as a lookup — only relevant if you branched on that `400`, and it was never a payload problem. A *read* ending in `~count` answered `200 1`, which made a count unusable as an answer about your own data. It is an ordinary count again, so `~where(...)~take(1)~count` can be read at face value and a gate built on `/v1/scopes~where(…)~count` is sound. Separately, a **`DELETE`** reported `deletedCount: 1` whenever a removal was attempted, whether or not anything could be removed — so the count claimed a deletion for every request in this entry. It counts the removals that reached a setter now, which is what makes the paragraph below a reliable check rather than a warning.
-
-**The surviving `400` is the expensive one**, because it is the status an integrator reads as "my payload is wrong" and never as "my token is wrong" — and this one goes further and blames a specific field. A `POST` for a product that does not exist yet, from a token holding `products:read`:
+**The `400` is the expensive one**, because it is the status an integrator reads as "my payload is wrong" and never as "my token is wrong" — and this one goes further and blames a specific field. A `POST` for a product that does not exist yet, from a token holding `products:read`:
 
 ```bash
 POST /v1/products   [{"identifiers": {"com.example.sku": "NEW-1"}, "name": "New"}]
@@ -1288,8 +1280,6 @@ Accept: text/csv;delimiter=|
 
 **The quotes are the RFC 2045 quoted-string form**, and they are not specific to `delimiter`: every parameter takes them, on `Accept` and `Content-Type` alike, so `;arrayDelimiter=","` and `;nullValue=";"` work the same way. A backslash inside them escapes the next character, so a delimiter of `"` is `;delimiter="\""`.
 
-> **Changed 2026-08-22 — these three used to have no spelling at all.** The quoted form was itself rejected, so this entry previously said a semicolon, a comma and whitespace could not be sent and told you to pick some other separator. If you settled on a pipe or some other separator because of that, the reason is gone. Whatever you already send keeps working; there is nothing to change unless one of the three is what you wanted.
-
 **The semicolon is the one that can tell you when you forget, and only when nothing follows it.** `;delimiter=;` leaves an empty parameter behind the semicolon and is rejected; `;delimiter=;` with another parameter after it leaves nothing empty to reject, so it answers `200` with the delimiter gone. A comma or whitespace is quiet either way.
 
 **The failure is not a broken file, it is a plausible one.** With an empty delimiter every field is quoted, the quotes run together, and a CSV reader takes the whole line as a single column:
@@ -1420,7 +1410,7 @@ Unlike assignability, neither of these is positional: the spelling is checked th
 
 **Read that message rather than assuming which types are safe, because the thing being measured against is where you are writing, not what you are writing.** The same effect sent into a discount rule's own `effects` array is checked against that array's element type instead of the collection's. An array write is measured the same way: `add`, `replace` and `remove` are checked against the element type of the array you are patching, so a `@type` one collection takes can be a `400` on another — see [The Element Type Is Implied](resource-patterns.md#the-element-type-is-implied).
 
-Omitting `@type` altogether lands in the same place as a type that merely fits — the object is built as the target type and the extra members go — so the two mistakes are indistinguishable from the response. `"dynamic"` and `"void"` are two more spellings of it: both are accepted, neither narrows anything, and a write carrying either is identical to one carrying no `@type` at all. Those two and the abstract name are what is left of the quiet cases.
+Omitting `@type` altogether lands in the same place as a type that merely fits — the object is built as the target type and the extra members go — so the two mistakes are indistinguishable from the response. `"dynamic"` and `"void"` are two more spellings of it: both are accepted, neither narrows anything, and a write carrying either is identical to one carrying no `@type` at all. Those two and the abstract name are the quiet cases.
 
 The check is the one [gotcha 46](#46-deprecated-does-not-tell-you-whether-a-member-still-works) and [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200) prescribe, with one addition: **read the object back and compare the `@type` you got against the `@type` you sent**, not just the members. A downgraded write keeps every member the target declares, so a comparison that only checks the fields it can see will pass.
 
@@ -1428,8 +1418,6 @@ Two related points:
 
 - **A generated client cannot warn you either.** `discount rule effect` is a real type with real members, so it is in the spec exactly like the ones that work. What the document does not record is that a write naming it keeps no value — assignability is worked out from the members rather than written down anywhere. It does name the right *element* type for `add`/`replace`/`remove`, which is a narrower promise than it looks: the type is correct, which types are assignable to it still is not written down.
 - **This is not the same as a missing `@type`.** Omitting the discriminator entirely leaves the object as the target type for the same reason, so the symptom matches, but the cause is the one the [POS tile sets](../guide/examples/pos.md#pos-tile-sets) note already covers. Either way the fix is the same: send the subtype the resource actually builds, and verify by reading it back.
-
-**Changed 2026-08-23.** A decorated `@type` used to be accepted rather than refused — a trailing `?` or a `X or Y` union was read down to a single name and the write went through as that name, and this entry said so in as many words. A one-element array was accepted as its element in the same way, so a client that wrapped the discriminator in an array could be working; and it worked only once that type had been looked up for some other reason, so the same payload could go through or not depending on what the process had already served. Both are a `400` now, with the messages above. Nothing that names one type exactly behaves differently, so a payload that was already correct is unaffected.
 
 Related: [gotcha 48](#48-a-member-write-can-move-a-record-to-another-collection) — the same downgrade caused by an ordinary member rather than by `@type`, [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 46](#46-deprecated-does-not-tell-you-whether-a-member-still-works), [POS tile sets](../guide/examples/pos.md#pos-tile-sets).
 
@@ -1464,8 +1452,6 @@ Two related points:
 
 - **This is not the same as a rejected value.** A code that is not three uppercase letters, or that is not one of the eleven, is a `400` naming the value — `Malformed Incoterm code: NOTACODE.` or `Incoterm code not found: ABC.` — and the term is left exactly as it was. It is only a *valid* code for a *different* term that is accepted, and converts the record.
 - **Writing back the value a record already has is safe.** Setting `incotermCode` to the code the term already reads changes nothing, so echoing the member back in a read-modify-write does not move anything.
-
-**Changed 2026-08-23.** The response used to name the collection you addressed rather than the record you got, so the write above answered `cfr delivery term` and the read-back was the only signal there was — this entry said so, in as many words. If you wrote a client that ignores the `@type` on a write because it could not be trusted, it can be trusted now.
 
 Related: [gotcha 47](#47-a-declared-type-key-is-not-always-one-you-can-write), [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [Incoterms](working-with/stock.md#incotermcode-is-the-type-not-a-label).
 
@@ -1764,7 +1750,7 @@ GET /v1/trade-orders~where(!items/deliveryAddresses~first/line1)      # every or
 
 Measured on three till orders (two collected, one shipped): the nested forms split them correctly; every flat form returned `[]` or all of them. For anything but a quick count, project `items~just(deliveryAddresses,seller,statusDetails)` and classify each line in the client.
 
-Related: [Orders → Finding and polling till orders](working-with/orders.md#finding-and-polling-till-orders), [gotcha 3](#3-reverse-and-any-dont-exist).
+Related: [Orders → Finding and polling till orders](working-with/orders.md#finding-and-polling-till-orders), [gotcha 3](#3-reverse-doesnt-exist).
 
 ---
 
@@ -2988,7 +2974,7 @@ GET /v1/order-proposal-recalculation
 → 200  {"@type": "order proposal recalculation", "holdings": 26, "forecasted": 3, "skipped": 23, "failed": 0, "proposals": 0, "computed": 0, "withoutPolicy": 0}
 ```
 
-A `GET` after a run has ended can also answer the counts of the run before it, or all `0` with `"unavailable": "no recalculation has run on this server"`. A client that waits for the counts to change after its `POST`, or reads `unavailable` as "never ran", is misled. Read `/v1/order-proposals` for what a run made.
+Two requests can be answered by two server processes, and each keeps the counts of the whole runs it ran itself, so the counts of one answer need not cover a run that another request started. A `GET` after a run has ended can also answer the counts of the run before it, or all `0` with `"unavailable": "no recalculation has run on this server"`. A client that waits for the counts to change after its `POST`, or reads `unavailable` as "never ran", is misled. Read `/v1/order-proposals` for what a run made.
 
 Related: [Replenishment → The Recalculation](working-with/replenishment.md#the-recalculation).
 
@@ -3073,9 +3059,9 @@ POST /v1/stock-places
 → 400  Found no matching 'agent' using this index. Check identifiers.
 ```
 
-With the store's company as its `node`, the same key reads the store, and the same `POST` answers `200` with the store as the place's owner. `supply-chains:read`, `suppliers:read` or `customers:read` beside `stock:write` resolve the owner without a node, though `GET /v1/stores` is a `404` under `supply-chains:read`. Give a key that holds `org:read` a node, or name owners under one of those scopes.
+With the store's company as its `node`, the same key reads the store, and the same `POST` answers `200` with the store as the place's owner. `supply-chains:read`, `suppliers:read` or `customers:read` beside `stock:write` resolve the owner without a node, though `GET /v1/stores` is a `404` under `supply-chains:read`. Give a key that holds `org:read` a node, or name owners under one of those scopes. The node is the company: a key whose node is the root organization reads no store either.
 
-Related: [Credentials → A read scope on the org or geo side resolves, it does not list](credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
+Related: [Organization Examples → The Root Organization](../guide/examples/organization.md#the-root-organization), [Credentials → A read scope on the org or geo side resolves, it does not list](credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
 
 ---
 
@@ -3147,9 +3133,9 @@ POST /v1/cash-transfers                                       # the same body
 → 200  [{"@type": "cash transfer", "identifiers": {…}, "status": "New", "currencyCode": "SEK", "amount": "200", "sourceOwner": {…}, "destinationOwner": {…}}]
 ```
 
-A company whose `parent` is a company that reads `"parent": null` is refused the same way. Read the `parent` of the company before the first transfer, and set it to the root organization.
+A company whose `parent` is a company that reads `"parent": null` is refused the same way. Read the `parent` of the company before the first transfer (`~with(parent)`: it is not in a plain read), and set it to the root organization.
 
-Related: [Cash → Cash Transfers](cash.md#cash-transfers), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
+Related: [Organization Examples → The Root Organization](../guide/examples/organization.md#the-root-organization), [Cash → Cash Transfers](cash.md#cash-transfers), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
 
 ---
 
@@ -3180,7 +3166,13 @@ GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000031)~ju
 → 200  []
 ```
 
-The lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the lookup answers as for a code nobody has. Keep the codes you scan and the product each belongs to on your side, or look products up by an identifier of your own.
+`~where(gtin=<code>)` finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the filter answers as for a code nobody has. Filter the list inside the predicate instead, which is the lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) and matches a product that has the code among its GTINs:
+
+```bash
+GET /v1/products~where(gtin~where(=7312345000031))~first
+```
+
+See [Products → GTIN Lookup Patterns](working-with/products.md#gtin-lookup-patterns).
 
 Related: [Operators → Filtering](operators.md#filtering).
 
@@ -3210,7 +3202,7 @@ Related: [Operators → Operator Application Order](operators.md#operator-applic
 
 ---
 
-## 146. An Array Body Ending in `"$first"` Makes `~map` Answer `null`
+## 146. `"$first"` in an Array Body Is Not Read; the Step Is `"~first"`
 
 ```bash
 # com.example.first-name: [{"name": "name"}, "$first"]
@@ -3226,7 +3218,7 @@ GET /v1/products~where(identifiers/com.example.sku=WIDGET)~map(com.example.names
 → 200  {"name": "Widget"}
 ```
 
-The simplest body answers `null`, and so does a body that aggregates with `$prior` and ends in `"$first"`. `POST /v1/mapped-types/dry-run` with such a mapping answers `200` without `resolved`. Leave `"$first"` out of the body and take `~first` after the `~map`.
+`"$first"` is not read as a step of an array body: the map answers `null` with `200`. The simplest body answers `null`, and so does a body that aggregates with `$prior` and ends in `"$first"`. `POST /v1/mapped-types/dry-run` with such a mapping answers `200` without `resolved`. The step is `"~first"`: write it as the last step of the body, or leave the step out and take `~first` after the `~map`.
 
 Related: [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline), [Mapped Types Dry Run](mapped-types-dry-run.md).
 

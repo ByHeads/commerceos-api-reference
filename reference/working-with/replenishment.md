@@ -675,7 +675,7 @@ The counts can read `0` while proposals exist. They are those of the last whole 
 
 A whole run removes the proposals that no rule covers any more, the ordered ones included: after the rules are deleted, the next whole run reads `"proposals": 0, "computed": 0` and the collection is empty.
 
-Two `GET`s sent one after the other can answer the counts of two different runs, or `no recalculation has run on this server` after a run has ended. Read the counts as a rough sign that a run ended, and the collection for what it made.
+Two requests can be answered by two server processes, and each process keeps the counts of the whole runs it ran itself. The counts of one answer need not cover a run that another request started: two `GET`s sent one after the other can answer the counts of two different runs, or `no recalculation has run on this server` after a run has ended. Read the counts as a rough sign that a run ended, and the collection for what it made.
 
 | Member | Description |
 |---|---|
@@ -688,7 +688,7 @@ Two `GET`s sent one after the other can answer the counts of two different runs,
 | `withoutPolicy` | "The proposals whose rules state no policy the planner runs" |
 | `unavailable` | "Why the run stopped short; absent when it ran through" |
 
-The counts are those of the last whole run on the server that answers. A run of one holding leaves them as they were.
+The counts are those of the last whole run of the server process that answers the `GET`. A run of one holding leaves them as they were.
 
 | Request | Answer |
 |---|---|
@@ -705,7 +705,7 @@ The counts are those of the last whole run on the server that answers. A run of 
 - **A changed rule moves no proposal until the next recalculation.**
 - **A decision from an earlier day reads as `Decided` and is not ordered.** `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not.
 - **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
-- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run on the server that answers.
+- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run of the server process that answers: a run that another request started can be missing from them.
 - **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
 - **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
 - **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.

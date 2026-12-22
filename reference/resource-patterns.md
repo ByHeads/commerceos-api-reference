@@ -405,8 +405,6 @@ PATCH /v1/products
 
 To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. The response says which happened: `{"deletedCount": 1, …}` when the record went, `{"deletedCount": 0, "info": "Nothing happened"}` when it did not (a product, for instance, is not deletable). See [What a `DELETE` reports](overview.md#what-a-delete-reports).
 
-> **Changed 2026-08-23.** `replace` and `remove` on a root collection used to answer `200` and do nothing, and `add` used to fold every new element in one request into a single record. Both are fixed: `add` now gives each element its own record, and the two unavailable operations say so instead of appearing to succeed. If a client sends `replace` or `remove` at a root collection it will start seeing the `400` above — the request never did anything, but it did report success.
-
 ### What a Write Below a Parent Creates
 
 **A `PUT` by an identifier that nothing holds creates the element with that identifier**, in a list below a parent as in a root collection:
@@ -1256,21 +1254,21 @@ A **plain array** — a list of scalars such as `gtin` or `plu` — supports num
 
 ```bash
 # Access first element (0-indexed)
-GET /products/com.test.sku=ABC/gtin/0
+GET /products/com.example.sku=ABC/gtin/0
 
 # Access last element with -1
-GET /products/com.test.sku=ABC/gtin/-1
+GET /products/com.example.sku=ABC/gtin/-1
 
 # Get array length
-GET /products/com.test.sku=ABC/gtin/count
+GET /products/com.example.sku=ABC/gtin/count
 ```
 
 > **A collection keyed by identifiers does not take a positional index.** Where the elements are addressed by database key or common identifiers — a trade order's `items`, and every collection you reach an element of as `/items/{itemKey}` — a number is just a key that matches nothing, so the request is a `404` rather than the first element:
 >
 > ```bash
-> GET /trade-orders/com.test.orderId=ORD1/items/0        # 404 — 0 is not a key
-> GET /trade-orders/com.test.orderId=ORD1/items~first    # the first element
-> GET /trade-orders/com.test.orderId=ORD1/items~last
+> GET /trade-orders/com.example.orderId=ORD1/items/0        # 404 — 0 is not a key
+> GET /trade-orders/com.example.orderId=ORD1/items~first    # the first element
+> GET /trade-orders/com.example.orderId=ORD1/items~last
 > ```
 >
 > `~first`, `~last`, `~take(n)` and `~skip(n)` work on both kinds. Reach for them whenever you are not naming a specific element, and the question of which kind of collection you are on stops mattering. See [gotcha 42](common-gotchas.md#42-a-positional-index-on-a-keyed-collection-is-a-404).
@@ -1281,16 +1279,16 @@ Collections expose their elements as navigable paths:
 
 ```bash
 # Stock place transactions sub-collection
-GET /stock-places/com.test.placeId=WH1/transactions
+GET /stock-places/com.example.placeId=WH1/transactions
 
 # Product categories sub-collection
-GET /products/com.test.sku=ABC/categories
+GET /products/com.example.sku=ABC/categories
 
 # Category members (products in category)
-GET /product-categories/com.test.catId=ELEC/members
+GET /product-categories/com.example.catId=ELEC/members
 
 # Agent customer relations
-GET /companies/com.test.id=CORP/customerRelations
+GET /companies/com.example.id=CORP/customerRelations
 ```
 
 **Indexing into a member array.** An element of a member array is addressed exactly the way it is in the collection that holds the same records — `/v1/stores/<key>/stocks/<namespace.key>=<value>` resolves the identifier and answers with the stock the store owns:
@@ -1308,13 +1306,13 @@ Navigate through relations to reach deeply nested data:
 
 ```bash
 # Navigate from order to customer's addresses
-GET /trade-orders/com.test.orderId=ORD1/customer/addresses/main
+GET /trade-orders/com.example.orderId=ORD1/customer/addresses/main
 
 # Navigate to count of items in a collection
-GET /trade-orders/com.test.orderId=ORD1/items/count
+GET /trade-orders/com.example.orderId=ORD1/items/count
 
 # Navigate through product to its category's child categories
-GET /products/com.test.sku=ABC/categories~first/category/childCategories
+GET /products/com.example.sku=ABC/categories~first/category/childCategories
 ```
 
 > **Note:** Product categories do not expose a `parent` member. Use `childCategories` for hierarchical navigation downward.
@@ -1358,10 +1356,10 @@ Access and update via PATCH:
 
 ```bash
 # Read main address
-GET /people/com.test.id=123~with(addresses/main)
+GET /people/com.example.id=123~with(addresses/main)
 
 # Update delivery address
-PATCH /people/com.test.id=123
+PATCH /people/com.example.id=123
 {"addresses": {"delivery": {"line1": "123 Main St", "cityName": "Stockholm", "countryCode": "SE"}}}
 ```
 
@@ -1380,10 +1378,10 @@ Contact methods follow the same slot pattern:
 
 ```bash
 # Read contact methods
-GET /people/com.test.id=123~with(contactMethods)
+GET /people/com.example.id=123~with(contactMethods)
 
 # Update email
-PATCH /people/com.test.id=123
+PATCH /people/com.example.id=123
 {"contactMethods": {"email": "new@example.com"}}
 ```
 
@@ -1553,10 +1551,6 @@ An organizational child that trades under a parent's relationship — a chain st
 What such a child has under the parent's relationship is a **buyer sub trade relationship**: a record at `/v1/buyer-sub-trade-relationships` with the supplier's customer number for the buyer and the buyer's delivery address, listed in the relationship's `subRelationships`. It is not a trade relationship and is in neither sub-collection. See [Working with Customers → Buyer Sub Trade Relationships](working-with/customers.md#buyer-sub-trade-relationships).
 
 `/v1/suppliers` and `/v1/customers` list trade relationships too, not agents: the relationships of the caller's organization, under `suppliers:read` and `customers:read`. They read the members of the relationship, the statuses and policies among them, and reach the party through `…/supplierAgent` and `…/customerAgent`. They store nothing: write at `/v1/trade-relationships` and at the agent.
-
-> **Changed 2026-08-19 — these lists got shorter for some agents.** Both sub-collections previously carried one extra row per organizational child of this kind, and the row had nothing behind it: no `customerAgent`, no `supplierAgent`, no `customerId` / `supplierId`, no status and no validity span. Under the default `skipNulls` those members are omitted rather than sent as `null`, so what arrived was a stub carrying little beyond `@type` and `identifiers` — and it appeared in neither the top-level `/v1/trade-relationships` collection nor the counts taken from it, which is why the two views disagreed.
->
-> Those rows are gone. An agent that had them now reports a **smaller `~count`** and a shorter list, so expect the number to move once — nothing real was removed. A client-side filter that skipped rows with no `supplierAgent` still works and is simply no longer necessary.
 
 ### Relationships Created Implicitly by a Trade Order
 

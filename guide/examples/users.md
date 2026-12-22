@@ -441,8 +441,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.
     "accessTokenLifetimeSeconds": 3600
   }'
 
-# Delete OAuth2 client
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients/key=client-key"
+# Delete OAuth2 client: at /v1/oauth2-clients. Read the address afterwards: 200 null says it is gone.
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients/clientID=my-integration-client"
+
+# The same DELETE under the user answers {"deletedCount": 1, ...} and only takes
+# the client off the user: it stays in /v1/oauth2-clients.
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients/clientID=my-integration-client"
 
 # A client-credentials token. Read "scope" in the answer: a requested scope the
 # client lacks is dropped silently, a request naming only unheld scopes gets
@@ -460,6 +464,8 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/introspect" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "token=<access token>"
 ```
+
+A `DELETE` of a client under its user takes the client off the user and does not remove it: it stays in `/v1/oauth2-clients`. Delete it at `/v1/oauth2-clients/clientID=…`. See [gotcha 137](../../reference/common-gotchas.md#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients).
 
 ---
 

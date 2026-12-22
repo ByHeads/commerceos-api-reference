@@ -94,7 +94,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.hea
 # Get company's assortment roots (every product node with its own entry in the assortment, not only categories)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/assortmentRoots"
 
-# Create a company
+# Create a company. One that acts for the tenant also sends "parent": see The Root Organization below
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   -H "Content-Type: application/json" \
   -d '{
@@ -150,6 +150,61 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.m
   -H "Content-Type: application/json" \
   -d '{"name": "Acme Corp International"}'
 ```
+
+---
+
+## The Root Organization
+
+The root organization is one agent at the top of the tenant's organization. A company that acts for the tenant owns stores, buys from suppliers and holds cash, and it names the root organization as its `parent`. A supplier or a customer is a company without `parent`.
+
+```bash
+# Read the root organization. The scope is admin; under a key without it the address answers 404
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/root-organization"
+# {"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>", …}, "name": "System"}
+
+# Its key alone
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/root-organization/identifiers/key"
+# "<root key>"
+
+# Create a company under it. The root organization is named by its key
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.myapp.companyId": "NORDIC-HOME"},
+    "name": "Nordic Home AB",
+    "parent": {"identifiers": {"key": "<root key>"}}
+  }'
+# 201
+# {"@type": "company", "identifiers": {…}, "name": "Nordic Home AB",
+#  "parent": {"@type": "agent", "identifiers": {…}, "name": "System"}}
+
+# parent is in the answer to the write and not in a plain read: ask for it
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=NORDIC-HOME~with(parent)"
+# {"@type": "company", "identifiers": {…}, "name": "Nordic Home AB",
+#  "parent": {"@type": "agent", "identifiers": {…}, "name": "System"}}
+
+# A company created without parent reads "parent": null
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=COMP-001~just(name,parent)"
+# {"@type": "company", "name": "Acme Corporation", "parent": null}
+
+# Put an existing company under the root organization
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=COMP-001" \
+  -H "Content-Type: application/json" \
+  -d '{"parent": {"identifiers": {"key": "<root key>"}}}'
+# 200, the company with its "parent". {"parent": null} takes it out again
+
+# The companies under the root organization
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies~where(parent/identifiers/key=<root key>)~just(name)"
+# [{"@type": "company", "name": "Nordic Home AB"}, …]
+```
+
+A company that reads `"parent": null` is outside the organization, and so are its stores and the companies below it:
+
+- **The supplier owner does not reach its stores.** A store's purchase order is placed under a trade relationship between the supplier and the store, not under the company's. See [A store's order under the company's relationship](suppliers.md#a-stores-order-under-the-companys-relationship).
+- **A cash transfer refuses the company and its stores as owner.** The answer is `400` `Invalid sourceOwner — must match exactly one existing organization node.`, or the same for `destinationOwner`. With the root organization as the company's `parent` the same request answers `200`. See [gotcha 143](../../reference/common-gotchas.md#143-a-cash-transfers-owner-must-be-under-the-root-organization).
+- **The tenant-wide assortment default does not reach it.** See [Working with Assortments](../../reference/working-with/assortments.md#organization-first).
+
+The `parent` does not decide what a key reads. `org:read` reaches the organization of the key's `node`: a key whose node is the company reads the company's stores with or without a `parent`, and a key whose node is the root organization reads no store. Give a key the company as its node. See [gotcha 140](../../reference/common-gotchas.md#140-orgread-on-a-key-without-a-node-reaches-no-store).
 
 ---
 
@@ -282,7 +337,7 @@ The `parent` setter on companies and the `owner` setter on stores accept a refer
 
 - **Read the response back.** A reference whose identifier matches nothing is not refused: the write answers `200`, a nameless agent is created, and the company or store hangs under it. The response then shows a `parent` or `owner` without a name
 - On an older release where an external identifier does not resolve this way, use the database key: `GET /v1/companies/com.myapp.companyId=COMP-001/identifiers/key`
-- The top company's `parent` is the root organization (`GET /v1/agents~where(name=System)`). A company without `parent` and a store without `owner` are outside the organization, and the tenant-wide assortment default does not reach them. See [Working with Assortments](../../reference/working-with/assortments.md#organization-first)
+- The top company's `parent` is the root organization (`GET /v1/root-organization`; see [The Root Organization](#the-root-organization)). A company without `parent` and a store without `owner` are outside the organization, and the tenant-wide assortment default does not reach them. See [Working with Assortments](../../reference/working-with/assortments.md#organization-first)
 
 ### Customer Groups and Trade Relationships
 

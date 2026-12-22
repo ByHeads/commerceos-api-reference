@@ -217,7 +217,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/products~count"
 
 **Step 1: Verify stock place exists and has owner**
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.test.placeId=WAREHOUSE-001~with(owner)"
+curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=WAREHOUSE-001~with(owner)"
 ```
 
 **Step 2: Verify adjustment reason exists**
@@ -232,8 +232,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   -d '{
     "timestamp": "2025-12-20T10:00:00Z",
     "items": [{
-      "product": {"identifiers": {"com.test.sku": "IPHONE-15"}},
-      "place": {"identifiers": {"com.test.placeId": "WAREHOUSE-001"}},
+      "product": {"identifiers": {"com.example.sku": "IPHONE-15"}},
+      "place": {"identifiers": {"com.example.placeId": "WAREHOUSE-001"}},
       "reason": {"identifiers": {"com.heads.id": "returned"}},
       "quantity": 1,
       "instance": {"imei": "352916109123456"}
@@ -284,14 +284,14 @@ Creating order?
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.test.orderId": "ORD-2024-001"},
+    "identifiers": {"com.example.orderId": "ORD-2024-001"},
     "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"identifiers": {"com.test.customerId": "CUST-001"}},
+    "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
-        "product": {"identifiers": {"com.test.sku": "PRODUCT-001"}},
+        "product": {"identifiers": {"com.example.sku": "PRODUCT-001"}},
         "quantity": 2
       }
     ]
@@ -331,13 +331,13 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 ```bash
 # MobileDevice with IMEI
 {
-  "product": {"identifiers": {"com.test.sku": "PHONE-001"}},
+  "product": {"identifiers": {"com.example.sku": "PHONE-001"}},
   "instances": [{"imei": "352916109123456"}]
 }
 
 # MobilePlan referencing device in same order
 {
-  "product": {"identifiers": {"com.test.sku": "PLAN-001"}},
+  "product": {"identifiers": {"com.example.sku": "PLAN-001"}},
   "instances": [{"phoneImei": "352916109123456"}]
 }
 ```
@@ -360,7 +360,7 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 **Via Trade Order Actions (Recommended):**
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.test.orderId=ORD-2024-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001" \
   -H "Content-Type: application/json" \
   -d '{
     "actions": {
@@ -406,12 +406,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
     "ordinal": 1,
     "timestamp": "2025-12-20T10:00:00Z",
     "seller": {"identifiers": {"com.heads.id": "store1"}},
-    "buyer": {"identifiers": {"com.test.customerId": "CUST-001"}},
+    "buyer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "posTerminal": {"identifiers": {"posTerminalName": "Kassa 1"}},
     "currencyCode": "SEK",
     "items": [
       {
-        "product": {"identifiers": {"com.test.sku": "PRODUCT-001"}},
+        "product": {"identifiers": {"com.example.sku": "PRODUCT-001"}},
         "quantity": 1,
         "unitAmount": 159.20,
         "vatPercentage": 25
@@ -482,10 +482,10 @@ Users must be linked to an existing agent (person). First create or identify the
 
 ```bash
 # Step 1: Create the person (if not exists)
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people/com.test.personId=PERSON-001" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=PERSON-001" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.test.personId": "PERSON-001"},
+    "identifiers": {"com.example.personId": "PERSON-001"},
     "givenName": "John",
     "familyName": "Cashier"
   }'
@@ -494,8 +494,8 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people/com.test.p
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.test.userId": "USER-001"},
-    "agent": {"identifiers": {"com.test.personId": "PERSON-001"}}
+    "identifiers": {"com.example.userId": "USER-001"},
+    "agent": {"identifiers": {"com.example.personId": "PERSON-001"}}
   }'
 ```
 
@@ -503,7 +503,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
 
 **Assign Role to User:**
 ```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.userId=USER-001/roleAssignments" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments" \
   -H "Content-Type: application/json" \
   -d '{
     "role": {"identifiers": {"userRoleID": "cashier"}},
@@ -516,7 +516,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.u
 **Attach a credential** — the account cannot be signed in to until it has one:
 
 ```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.userId=USER-001/localCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/localCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"email": "john@example.com"}, "password": "Secret1!"}]'
 ```
@@ -524,7 +524,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.u
 **Verify:**
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.userId=USER-001~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~withAll"
 ```
 
 > **A plain `GET` on a user shows no roles.** `roleAssignments` is not in the default representation, nor are `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode`. Use `~withAll` or `~with(roleAssignments)`, or you will conclude a fully provisioned user has no access at all.
@@ -588,7 +588,7 @@ When referencing another object, use the `identifiers` wrapper:
 ```json
 {
   "product": {
-    "identifiers": {"com.test.sku": "SKU-001"}
+    "identifiers": {"com.example.sku": "SKU-001"}
   }
 }
 ```
@@ -601,7 +601,7 @@ When referencing another object, use the `identifiers` wrapper:
 {
   "customer": {
     "@type": "person",
-    "identifiers": {"com.test.customerId": "CUST-001"}
+    "identifiers": {"com.example.customerId": "CUST-001"}
   }
 }
 ```
@@ -735,7 +735,6 @@ rest answer `200` having done nothing.
 | Wrong Pattern | Correct Alternative |
 |---------------|---------------------|
 | `~reverse()` | `~orderBy(field:desc)` |
-| `~any()` | `~where(cond)~first` for existence checks; for sub-collections use `~with(field)` and filter client-side |
 | `~contains()` | `~where(field=~pattern)` |
 | `~filter()` | `~where()` |
 | `~limit()` | `~take()` |
@@ -919,12 +918,9 @@ Transform data using mapped types:
 ```bash
 # Export receipts as CSV format
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/after/-=24~map(com.heads.receipt-csv)"
-
-# Bundle receipts into a single result using array-body mapped type with $first
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.heads.receipts-zip)"
 ```
 
-> **Note:** `~map` returns **one result per source item**. To aggregate a collection into a single result, use an array-body mapped type ending with `"$first"` (see [Mapped Types Reference](../reference/mapped-types.md)). The legacy `@merge` directive is no longer supported.
+> **Note:** `~map` returns **one result per source item**. To aggregate a collection into a single result, use an array-body mapped type ending with `"~first"` (see [Mapped Types Reference](../reference/mapped-types.md)). The legacy `@merge` directive is no longer supported.
 
 ### 7.5 Bulk Import (NDJSON)
 
