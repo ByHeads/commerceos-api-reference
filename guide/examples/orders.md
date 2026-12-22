@@ -548,7 +548,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-orders"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
 ```
 
-A picking order has a number of its own and no key: it reads `"identifiers": {"@type": "picking order identifiers", "pickingOrderId": "1000003"}`, and its address is `/v1/picking-orders/pickingOrderId=1000003`. The bare number (`/v1/picking-orders/1000003`) answers `404`. A picking order issued by a store that is not under the root organization is the exception: it reads `"identifiers": {"@type": "picking order identifiers"}`, without a number, and has no address. Its rows have keys. Reach the rows through the order, as above, or at `/v1/picking-order-items`.
+A picking order has a number of its own and no key: it reads `"identifiers": {"@type": "picking order identifiers", "pickingOrderId": "1000003"}`, and its address is `/v1/picking-orders/pickingOrderId=1000003`. The bare number (`/v1/picking-orders/1000003`) answers `404`. The number comes from the issuing store's place under the [root organization](organization.md#the-root-organization), as an order's `suppliersId` does. A picking order issued by a store that is not under it is the exception: it reads `"identifiers": {"@type": "picking order identifiers"}`, without a number, and has no address. Its rows have keys. Reach the rows through the order, as above, or at `/v1/picking-order-items`.
 
 ### Picking Rows From an App of Your Own
 
@@ -1130,7 +1130,7 @@ Click-and-collect orders use the `reservedUntil` field to reserve stock for in-s
 - A `PickingOrder` is automatically created for in-store fulfillment (unless the order is immediately approved)
 - A release task is scheduled to automatically unreserve stock when `reservedUntil` expires
 - Item-level `reservedUntil` is also supported for per-item reservation expiry
-- The order and its lines read `"reservedUntil": null` afterwards: the time does not read back, so keep it on your side
+- `reservedUntil` is write-only: the order and its lines read `"reservedUntil": null` afterwards, so keep the time on your side
 
 ```bash
 # Create a click-and-collect order with stock reservation
@@ -1175,7 +1175,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 A cashier's "Add to order" turns cart lines into a customer order that is **collected in a store** or **shipped to the customer**, from a store the cashier picks, **paid now** or **paid later**. It is an ordinary trade order; the delivery mode is on the **line**, in `deliveryAddresses` (`[]` = collected in the line's `seller` store; one address = shipped there), and the order-level `deliveryAddresses` is a union that cannot tell the two apart. See [Working with Orders → Orders Placed at the Till](../../reference/working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
 
 ```bash
-# Every completed till order (and every API-created order) has an order number; the till's open carts do not
+# Every completed till order has an order number, and every API-created order whose supplier is under the
+# root organization; the till's open carts do not
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(identifiers/suppliersId)~take(50)"
 
 # One order by its number
@@ -1263,4 +1264,4 @@ The stores the cashier may pick and the labels the tile applies are configured o
 - **Till orders**: the delivery mode of an order placed at the till is on the line's `deliveryAddresses` (`[]` = collect in the line's `seller` store, one address = ship there), never on the order-level list, which is a union. The till's open carts are `New` orders without a `suppliersId` — filter with `~where(identifiers/suppliersId)`
 - **Payment methods**: Use `methodId` from `/v1/payment-methods` (e.g., `methodId: "com.heads.cash"`, `methodId: "com.heads.card"`)
 - **Click-and-collect**: Use `POST /v1/trade-orders` with `reservedUntil` for in-store pickup orders. The system reserves stock, creates a picking order, and schedules automatic release.
-- **reservedUntil**: A future ISO 8601 timestamp; a time in the past answers `201` and reserves nothing (the order reads `["New"]`). Available at both order level and item level. Reservation expires automatically via a scheduled task, and the order then reads `["Unreserved"]`. The member reads `null` on the order and its lines.
+- **reservedUntil**: A future ISO 8601 timestamp; a time in the past answers `201` and reserves nothing (the order reads `["New"]`). Available at both order level and item level. Reservation expires automatically via a scheduled task, and the order then reads `["Unreserved"]`. The member is write-only: it reads `null` on the order and its lines.

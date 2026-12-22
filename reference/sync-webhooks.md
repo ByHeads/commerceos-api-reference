@@ -27,7 +27,7 @@ Sync webhooks are managed via the `/v1/sync-webhooks` collection. Use your tenan
 
 **Lookup by external identifier:**
 ```bash
-GET /v1/sync-webhooks/com.myapp.hookId=product-sync
+GET /v1/sync-webhooks/com.example.hookId=product-sync
 ```
 
 ---
@@ -175,19 +175,19 @@ The webhook resource exposes a few operator methods callable via POST against th
 ```bash
 # Run immediately (well, ~3 s from now).
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook" \
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
   -d '{"runOnce": true}'
 
 # Run 60 seconds from now.
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook" \
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
   -d '{"runOnce": 60}'
 
 # Stop the run that is currently executing.
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook" \
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
   -d '{"abort": true}'
 ```
@@ -854,7 +854,7 @@ The URL is relative to the API root. Standard query operators (`~where`, `~take`
 
 ### 2. Transform Data (`map`)
 
-The `map` field references an **existing, active mapped type** by key. The webhook looks up the mapped type in the `/v1/mapped-types` collection and uses its body for transformation.
+The `map` field references an **existing, active mapped type** by its name. The webhook looks up the mapped type in the `/v1/mapped-types` collection and uses its body for transformation.
 
 **Important:** Create the mapped type separately, then reference it by its identifier alone. The `map` member of a webhook write is a write of the mapped type it names: a `map` with a `body` answers `200` and replaces the body of that mapped type, for every request that maps with it.
 
@@ -862,10 +862,10 @@ The `map` field references an **existing, active mapped type** by key. The webho
 ```bash
 POST /v1/mapped-types
 {
-  "identifiers": { "key": "product-export" },
+  "identifiers": { "mappedTypeName": "com.example.product-export" },
   "active": true,
   "body": {
-    "sku": "identifiers/com.myapp.sku",
+    "sku": "identifiers/com.example.sku",
     "title": "name",
     "price": "prices/default/amount"
   }
@@ -876,7 +876,7 @@ POST /v1/mapped-types
 ```json
 {
   "map": {
-    "identifiers": { "key": "product-export" }
+    "identifiers": { "mappedTypeName": "com.example.product-export" }
   }
 }
 ```
@@ -917,7 +917,7 @@ After successful delivery, the `then.set` object is applied:
   "then": {
     "set": {
       "identifiers": {
-        "com.myapp.synced": "'true'"
+        "com.example.synced": "'true'"
       }
     }
   }
@@ -953,24 +953,24 @@ A single `then.set` can mix both. The following clears a flag on the source prod
 {
   "then": {
     "set": {
-      "api/v1/stock-entries": "$this~map(com.myapp.inbound-stock-entry)~array",
-      "com.myapp.stockSyncRequested": false
+      "api/v1/stock-entries": "$this~map(com.example.inbound-stock-entry)~array",
+      "com.example.stockSyncRequested": false
     }
   }
 }
 ```
 
 - `api/v1/stock-entries` → starts with the API base, so it is a **side-effect write**: the mapped array is posted to that collection.
-- `com.myapp.stockSyncRequested` → an ordinary key, so it is **patched onto each selected source product**.
+- `com.example.stockSyncRequested` → an ordinary key, so it is **patched onto each selected source product**.
 
 #### Writing back to the source object
 
 **Supported mutation paths:**
-- **External identifiers**: `identifiers.com.myapp.synced` — set custom identifier values
+- **External identifiers**: `identifiers.com.example.synced` — set custom identifier values
 - **Defined members**: Any writable member on the source type (e.g., `name`, `status`)
-- **Pre-defined dynamic properties**: Top-level namespaced keys that have been defined via `properties.dynamic` (e.g., `com.myapp.lastSynced` if that property has been created on the type)
+- **Pre-defined dynamic properties**: Top-level namespaced keys that have been defined via `properties.dynamic` (e.g., `com.example.lastSynced` if that property has been created on the type)
 
-> **Important:** `properties.dynamic.com.example.synced` is **not valid**. The `properties` member exposes metadata about defined properties, not actual values. To set a namespaced dynamic property value, use it as a top-level key (e.g., `"com.myapp.synced": "2024-01-15"`) — but only if the property has been pre-defined via `properties.dynamic`.
+> **Important:** `properties.dynamic.com.example.synced` is **not valid**. The `properties` member exposes metadata about defined properties, not actual values. To set a namespaced dynamic property value, use it as a top-level key (e.g., `"com.example.synced": "2024-01-15"`) — but only if the property has been pre-defined via `properties.dynamic`.
 
 Defining it is a separate deploy-time step with its own scope requirement: `PATCH /v1/{collection}/properties/dynamic` needs that collection's **write** scope, and under a read scope it answers `200` and registers nothing. A webhook whose `then.set` writes an undefined property is silent in the same way — the run succeeds and the value is not stored. See [Dynamic Properties](resource-patterns.md#dynamic-properties) and [gotcha 43](common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
 
@@ -1012,7 +1012,7 @@ api/v1/now/+=24:0:0
 api/v1/now/0_0_*_*_*
 
 # Run at a specific time each day (stored in config)
-api/v1/config/com.myapp.sync-time/value
+api/v1/config/com.example.sync-time/value
 ```
 
 **Supported date-time syntax:**
@@ -1167,7 +1167,7 @@ A long-running webhook — a full catalogue sync started by mistake, a paginated
 
 ```bash
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook" \
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
   -d '{"abort": true}'
 ```
@@ -1219,13 +1219,13 @@ Because an aborted run reschedules normally, aborting alone will not stop a webh
 ```bash
 # 1. Take it off the schedule so nothing new starts.
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook" \
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
   -d '{"when": "never"}'
 
 # 2. Stop the run that is still executing.
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook" \
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
   -d '{"abort": true}'
 ```
@@ -1325,11 +1325,11 @@ If you realise `stableOrder` was set incorrectly, call [`clearProgress`](#operat
 ```bash
 # Inspect a stalled run's resume snapshot
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook~with(resumeState)"
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook~with(resumeState)"
 
 # Force the next run to start from page 1
 curl -X POST -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.id=my-webhook/clearProgress"
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook/clearProgress"
 ```
 
 ### Common Failure Causes
@@ -1558,7 +1558,7 @@ A complete webhook with mapping, retries, and post-sync mutation. First, create 
 ```bash
 POST /v1/mapped-types
 {
-  "identifiers": { "key": "people-export" },
+  "identifiers": { "mappedTypeName": "com.example.people-export" },
   "active": true,
   "body": {
     "externalId": "identifiers/com.example.personId",
@@ -1582,7 +1582,7 @@ POST /v1/mapped-types
     "url": "api/v1/people~with(identifiers,addresses,contactMethods)"
   },
   "map": {
-    "identifiers": { "key": "people-export" }
+    "identifiers": { "mappedTypeName": "com.example.people-export" }
   },
   "out": {
     "http": {
@@ -1611,7 +1611,7 @@ For development and testing, use a request logging service:
 
 ```json
 {
-  "identifiers": { "com.myapp.id": "test-webhook" },
+  "identifiers": { "com.example.id": "test-webhook" },
   "name": "Test Webhook",
   "when": "api/v1/now/+=0:0:10",
   "repeat": false,
@@ -1772,7 +1772,7 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 `error` holds the message of the last failed attempt. `errorDetails` holds the rest: it is set whenever `error` is, and it is not in the default read.
 
 ```bash
-GET /v1/sync-webhooks/com.myapp.id=my-webhook~just(error,lastError,lastFailed,when)~with(errorDetails)
+GET /v1/sync-webhooks/com.example.id=my-webhook~just(error,lastError,lastFailed,when)~with(errorDetails)
 ```
 
 On a webhook that has not failed, both read `null`:
@@ -1815,7 +1815,7 @@ The secrets of a webhook read `********` ([What a read shows of a secret](#what-
 
 ```bash
 # Read it where it works
-GET /v1/sync-webhooks/com.myapp.id=my-webhook
+GET /v1/sync-webhooks/com.example.id=my-webhook
 
 # Create it elsewhere from that body, paused
 POST /v1/sync-webhooks
@@ -1828,13 +1828,13 @@ POST /v1/sync-webhooks
 
 ```bash
 # View webhook configuration and status
-GET /v1/sync-webhooks/com.myapp.id=my-webhook
+GET /v1/sync-webhooks/com.example.id=my-webhook
 
 # Check specific fields
-GET /v1/sync-webhooks/com.myapp.id=my-webhook~just(error,lastError,lastFailed,lastSuccess,attempts,next,when)
+GET /v1/sync-webhooks/com.example.id=my-webhook~just(error,lastError,lastFailed,lastSuccess,attempts,next,when)
 
 # Is a run executing right now, and is an abort pending?
-GET /v1/sync-webhooks/com.myapp.id=my-webhook~just(inFlightSince,abortRequestedAt,error)
+GET /v1/sync-webhooks/com.example.id=my-webhook~just(inFlightSince,abortRequestedAt,error)
 ```
 
 ### Resetting a Failed Webhook
@@ -1843,7 +1843,7 @@ To restart a webhook that stopped due to errors:
 
 ```bash
 # Reset attempts and set a new schedule
-PATCH /v1/sync-webhooks/com.myapp.id=my-webhook
+PATCH /v1/sync-webhooks/com.example.id=my-webhook
 {
   "attempts": 0,
   "when": "api/v1/now/+=0:0:30"

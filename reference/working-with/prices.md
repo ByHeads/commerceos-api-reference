@@ -1008,6 +1008,8 @@ The API applies these defaults when fields are omitted:
 | `amount` | `"0"` | Defaults to zero if not specified |
 | `products` | `[]` | Empty array; price applies to no products |
 
+> **The currency of a price is the member `currency`.** Write it as `"currency": {"identifiers": {"currencyCode": "SEK"}}`. A price has no member `currencyCode`: sent beside `amount`, `"currencyCode": "SEK"` is not refused and not stored, the answer is `201`, and the price reads `USD`. See [gotcha 202](../common-gotchas.md#202-a-prices-currency-is-the-member-currency-not-currencycode).
+>
 > **Recommendation:** Always explicitly set `currency`, `amount`, and `products`. Relying on defaults can cause unexpected behavior (e.g., a price silently defaulting to USD instead of your intended currency).
 
 ### Validation Rules

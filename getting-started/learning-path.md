@@ -67,6 +67,7 @@ This creates a mapped type that:
 - [`../guide/which-server.md`](../guide/which-server.md) and [`../reference/about.md`](../reference/about.md): which build a server runs and what it can do.
 - [`../guide/oauth2.md`](../guide/oauth2.md) and [`../reference/oauth2.md`](../reference/oauth2.md): clients, tokens and the sign-in of a person.
 - [`../guide/moving-an-installation.md`](../guide/moving-an-installation.md): what is carried from one installation to another, and what is not.
+- [`../guide/examples/closing-the-till.md`](../guide/examples/closing-the-till.md) and [`../reference/cash.md`](../reference/cash.md): a till's cash, from the float to the approved report.
 - [`../guide/investigating-sign-in.md`](../guide/investigating-sign-in.md): what a sign-in problem leaves behind, from the attempts to the audit log.
 - [`../guide/gdpr-access-request.md`](../guide/gdpr-access-request.md): answering a GDPR access request.
 

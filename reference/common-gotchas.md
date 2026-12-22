@@ -1686,7 +1686,7 @@ Related: [Orders → Orders Placed at the Till](working-with/orders.md#orders-pl
 
 Each open cart at a till owns a draft trade order, and it is served like any other: by `/v1/trade-orders`, by `/v1/trade-orders/after/…` and by `~where(status=~New)`. It reads `status ["New"]`, no `suppliersId`, `items []` (or the lines still in the cart), `timestamp` = when the cart was opened, `totalAmount "0"`. A poller that treats every `New` order as "order received" acts on carts. With one till in use, a test system listed two of them beside its numbered orders.
 
-Filter on the order number. Every completed till order has one, and so does every order created through the API — even one still `New` — so the filter drops carts and nothing else:
+Filter on the order number. Every completed till order has one, and so does an order created through the API, even one still `New`, when its supplier is one of your own agents under the [root organization](../guide/examples/organization.md#the-root-organization). An order whose supplier is outside it reads no `suppliersId`, and the filter drops it with the carts: give such an order a number of your own (`suppliersId.id`) or tell it from a cart by your own identifier.
 
 ```bash
 # RIGHT
@@ -4161,6 +4161,28 @@ GET /oauth2/v1/.well-known/openid-configuration
 The write applies at the next request. Discovery then names the new host in `issuer` and in every endpoint address, and a new token carries it in `iss`, while the routes still answer where they did. A client that follows discovery asks the host discovery names: read discovery back after the write. The API takes tokens of both issuers, the ones from before the write and the ones after.
 
 Related: [OAuth2 → Setting the Server Up](oauth2.md#setting-the-server-up).
+
+---
+
+## 202. A Price's Currency Is the Member `currency`, Not `currencyCode`
+
+```bash
+# WRONG - a price has no member "currencyCode": the answer is 201 and the price is in USD
+POST /v1/prices
+{"identifiers": {"com.example.priceId": "PRICE-020"}, "amount": "79.00", "currencyCode": "SEK",
+  "products": [{"identifiers": {"com.example.sku": "SKU-020"}}]}
+→ 201  {"@type": "price", …, "amount": "79", "currency": {"@type": "currency", "identifiers": {…, "currencyCode": "USD"}}, …}
+
+# RIGHT
+POST /v1/prices
+{"identifiers": {"com.example.priceId": "PRICE-020"}, "amount": "79.00",
+  "currency": {"identifiers": {"currencyCode": "SEK"}},
+  "products": [{"identifiers": {"com.example.sku": "SKU-020"}}]}
+```
+
+`currencyCode` is the identifier of a currency, not a member of a price. Sent beside `amount` it is not refused and not stored, and a price created without a `currency` is in `USD`. Read `currency` back after the first write of a new integration. A cash transfer is the other way round: its currency is the top-level `currencyCode`.
+
+Related: [Prices → Field Defaults](working-with/prices.md#field-defaults).
 
 ---
 

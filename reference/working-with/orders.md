@@ -212,7 +212,7 @@ Both members are read-only. To see what produced each move — which action, whe
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `reservedUntil` | datetime | Stock reservation expiry (optional) |
+| `reservedUntil` | datetime | Stock reservation expiry (optional). Write-only: it reads `null` |
 | `labels` | Label[] | Assigned labels (add/remove semantics) |
 
 **Purchasing members.** A trade order used as a purchase order carries a further set of optional members. All are non-essential — fetch them with `~with(...)` — and all are settable on create and via `PATCH`.
@@ -485,7 +485,7 @@ Response `200`. The row reads the four notes and the manufacturer, the other row
 | `statusDetails` | array | One row per phase the line is split across — `quantity` and `status` (see [Per-Line Status Breakdown](#per-line-status-breakdown-statusdetails)) |
 | `seller` | agent reference | The store that sells and hands over this line. On an order placed at the till it is the store the cashier picked. The order-level `sellers` is the set of the lines' sellers |
 | `buyer` | agent reference | The customer, per line |
-| `reservedUntil` | datetime or null | Written when the order is created, to reserve the line until that time. It reads `null`: on a pay-later order placed at the till, whose reservation does not expire, and also on an API click-and-collect order, whose reservation ends at the time that was sent (see [Click-and-Collect Order](#click-and-collect-order)) |
+| `reservedUntil` | datetime or null | Write-only. Written when the order is created, to reserve the line until that time. It reads `null`: on a pay-later order placed at the till, whose reservation does not expire, and also on an API click-and-collect order, whose reservation ends at the time that was sent (see [Click-and-Collect Order](#click-and-collect-order)) |
 
 > **`seller`, `buyer`, `deliveryAddresses`, `reservedUntil`, `sellerStock` and `buyerStock` are non-essential on a line.** None of them is in the order's `items` in the default form, with `?fields=all` on the order, or with `~with(items)`. Ask for them by name: `~with(items~with(seller,buyer,deliveryAddresses,statusDetails))`, a `~just(items~just(…))` projection, `GET /v1/trade-orders/{id}/items?fields=all`, or the line itself on `/v1/trade-order-items/{key}`.
 
@@ -680,7 +680,7 @@ The answer is `201` with the order, `"status": ["Reserved"]`. With `"actions": {
 
 > **Note:** `reservedUntil` is a time in the future. A time in the past is not refused: the answer is `201`, the order reads `["New"]` and nothing is reserved. A `reservedUntil` on a line reserves that line in the same way. A quantity above what the store has available is not refused either: 100 units of a product with 13 available answered `201` and the order reads `["Reserved"]`.
 >
-> **`reservedUntil` does not read back.** The order and its lines read `"reservedUntil": null` from the moment the order is created, also with `~with(reservedUntil)` and on `/v1/trade-order-items/{id}`, and `~withAll` leaves the member out. Keep the time on your side; the order's `status` says whether the reservation still holds.
+> **`reservedUntil` is write-only.** It is taken on a write and not served on a read: the order and its lines read `"reservedUntil": null` from the moment the order is created, also with `~with(reservedUntil)` and on `/v1/trade-order-items/{id}`, and `~withAll` leaves the member out. Keep the time on your side; the order's `status` says whether the reservation still holds.
 
 See the [Orders examples guide](../../guide/examples/orders.md#click-and-collect-orders) for the full workflow including configuration and notification templates.
 
@@ -696,7 +696,7 @@ Whether a till order can share its checkout with an ordinary sale is the POS pro
 
 #### What the till writes
 
-- `identifiers.suppliersId` — the order number, assigned when the cart is completed. The till shows it as "Order #1000000". Every completed till order has one, and so does every order created through the API; the only orders without one are the till's open carts (see [Finding and polling till orders](#finding-and-polling-till-orders)).
+- `identifiers.suppliersId` — the order number, assigned when the cart is completed. The till shows it as "Order #1000000". Every completed till order has one. An order created through the API has one when its supplier is one of your own agents under the [root organization](../../guide/examples/organization.md#the-root-organization) (see [the two numbers](#order-fields-essential)); one whose supplier is outside it reads none, as the till's open carts do (see [Finding and polling till orders](#finding-and-polling-till-orders)).
 - `createdBy` — the cashier. `customer`, `buyers` and `relationship` — the customer attached to the cart. `supplier` — the company.
 - `sellers` — the set of stores the cashier picked. Each line's own `seller` is the store that sells and hands over *that* line.
 - `deliveryAddresses` **on each line** — `[]` for a collect-in-store line, the one address the cashier picked (prefilled from the customer's delivery or main address) for a ship-to-customer line.
@@ -834,7 +834,7 @@ The finder answers under `orders.sales:read`, and `seller` needs a scope that re
 
 **Awaiting pickup** — pay later, not yet handed over — is `~where(status=~Reserved)`. **Incremental polling** is `/after/{timestamp}` (last modification, the default) or `/after(create)/{timestamp}` (placement); those are the only two modes, and a `/after(status)/…` is a `404` — see [Time-relative queries](../../guide/examples/orders.md#time-relative-queries).
 
-**Every open cart at a till is a `New` trade order without a number.** It is served by `/v1/trade-orders`, by `/after/…` and by `~where(status=~New)`: `status ["New"]`, no `suppliersId`, `items []` (or the lines still in the cart), `timestamp` = when the cart was opened, `totalAmount "0"`. A poller that treats every `New` order as "order received" acts on carts. Filter on the order number, which every completed till order and every API-created order has:
+**Every open cart at a till is a `New` trade order without a number.** It is served by `/v1/trade-orders`, by `/after/…` and by `~where(status=~New)`: `status ["New"]`, no `suppliersId`, `items []` (or the lines still in the cart), `timestamp` = when the cart was opened, `totalAmount "0"`. A poller that treats every `New` order as "order received" acts on carts. Filter on the order number, which every completed till order has, and every API-created order whose supplier is under the [root organization](../../guide/examples/organization.md#the-root-organization):
 
 ```bash
 GET /v1/trade-orders~where(identifiers/suppliersId)~take(50)
