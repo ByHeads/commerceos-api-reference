@@ -9,6 +9,9 @@ This page gets you from nothing to a working integration in one sitting. The con
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
 `banana` is the administrator key of the local seed. Most partners get a test environment of their
 own from Heads: a CommerceOS at an address such as `https://<name>.app.heads.com`, and an
 administrator API key for it. Use that address and that key wherever this page says

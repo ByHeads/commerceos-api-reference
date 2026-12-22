@@ -1399,11 +1399,11 @@ PATCH /v1/picking-order-items/0061…
 
 | Request | Answer |
 |---|---|
-| `begin` on a row that is not `New` | `409` `The picking row is not New.` |
-| `finish` or `cancel` on a row that is not `Ongoing` | `409` `The picking row is not Ongoing.` |
+| On a row of an ordinary order: `begin` on a row that is not `New` | `409` `The picking row is not New.` |
+| On a row of an ordinary order: `finish` or `cancel` on a row that is not `Ongoing` | `409` `The picking row is not Ongoing.` |
 | A `quantity` on a row of an order that is no transfer | `400` `A quantity can be given for an internal order's picking row only.` |
 | A row of a transfer order, by a key that is not bound to the sending store | `409` `Only the sending store may pick an internal order.` |
-| A row of a transfer order, more than the units the action can take | `400` `The quantity exceeds the units available to pick.` |
+| A row of a transfer order: more than the units the action can take, or an action the row's state does not allow (`finish` on a row that is `New`) | `400` `The quantity exceeds the units available to pick.` |
 | A row of a transfer order, a quantity that is no whole number | `400` `An internal order is picked in whole units.` |
 | `DELETE` of a row that is not `New` | `409` `Only New picking order items can be removed.` |
 | An action under `logistics:read` | `200`, and the row is unchanged |
@@ -1457,7 +1457,7 @@ What the table shows:
 - **A rule's instruction replaces the relationship's.**
 - **The rules are combined value by value.** The order took the payment term of the rule at priority 30 and the address and the instruction of the rule at priority 20.
 - **The rows read the same.** Each order row reads `supplierInstruction` and `paymentTerm` as the order does.
-- **Send `currency` in the request.** The orders above were created with one.
+- **Send `currency` in the request.** An order without `currency` is refused with `400`: nothing supplies it to a `POST`, neither a rule nor the relationship. An order placed from proposals takes the relationship's `defaultCurrency`.
 
 ### Order Rules
 

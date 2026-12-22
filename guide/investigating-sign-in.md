@@ -19,7 +19,7 @@ A user says they cannot sign in. This guide takes support and security staff fro
 | `config` | Reading the lockout policy at `/v1/config/authn-lockout` | 5 |
 | `admin` | The three writes: lifting a lockout, revoking links and codes, issuing a reset code | 4, 6 |
 
-`config` has no read variant and `admin` writes users and credentials, so the examples send those requests with a colleague's key, shown as `CONFIG-KEY` and `ADMIN-KEY`. Give the `admin` key to a user of its own: the name of that user's agent is what a revoked code and a lifted lockout record.
+`config` has no read variant and `admin` writes users and credentials, so the examples send those requests with a colleague's key, shown as `banana-config` and `banana-admin`. Give the `admin` key to a user of its own: the name of that user's agent is what a revoked code and a lifted lockout record.
 
 **A write sent with `banana` does not fail.** Under `admin:read` a `PATCH` answers `200` and changes nothing, and a code issuer answers `204` and issues nothing. Step 6 shows both. Read the object again after a write, or you take a silent answer for a done job.
 
@@ -232,7 +232,7 @@ No lockout, past or present, and nothing blocks her address. Step 5 says why thr
 **Where the list is not empty**, each element is a lockout with the `principal`, the `source`, `from`, `until` and `active`; the members are in [Sign-in Lockouts](../reference/sign-in-and-audit.md#sign-in-lockouts). A lockout with `active` `true` and no `until` ends only when someone lifts it. Lifting needs `admin`:
 
 ```bash
-curl -X PATCH -u ":ADMIN-KEY" "https://example.app.heads.com/api/v1/authn-lockouts/key=LOCKOUT-KEY" \
+curl -X PATCH -u ":banana-admin" "https://example.app.heads.com/api/v1/authn-lockouts/key=LOCKOUT-KEY" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"lift": true}}'
 ```
@@ -260,7 +260,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
 With a key that holds `config` the answer is `200`:
 
 ```bash
-curl -u ":CONFIG-KEY" "https://example.app.heads.com/api/v1/config/authn-lockout"
+curl -u ":banana-config" "https://example.app.heads.com/api/v1/config/authn-lockout"
 ```
 
 ```json
@@ -336,7 +336,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=
 The code is still active. The same request with the key that holds `admin` answers `200` with the credentials, this time with their `actions` member:
 
 ```bash
-curl -X PATCH -u ":ADMIN-KEY" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com" \
+curl -X PATCH -u ":banana-admin" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"revokeLinksAndCodes": true}}'
 ```
@@ -375,7 +375,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=
 **A new code for the user.** Jane is on the phone and has forgotten her password. A reset code is issued at its own address with the body `true`, needs `admin`, and answers `200`. The code is in this answer and nowhere else:
 
 ```bash
-curl -X POST -u ":ADMIN-KEY" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/issueResetCode" \
+curl -X POST -u ":banana-admin" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/issueResetCode" \
   -H "Content-Type: application/json" \
   -d 'true'
 ```
@@ -440,6 +440,20 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/authn-attempts/@f
 ```
 
 `successful` `true`, from her address. A successful sign-in says the name and the password were right. What the user may do after it is a matter of roles: see [User Roles](../reference/user-roles.md).
+
+---
+
+## What this leaves on the tenant
+
+The requests sent with `banana` read, or answer and change nothing. Three requests of this guide write, each with the key that holds `admin`.
+
+| What | How to remove it |
+|---|---|
+| The reset code issued in step 6, while nobody has used it | `PATCH /v1/local-credentials/email=jane.smith@example.com` with `{"actions": {"revokeLinksAndCodes": true}}`, sent with `banana-admin`. Step 6 shows the request with its answer. The grant stays, and reads `active` `false` with `revokedAt` |
+| The grant of the code revoked in step 6, and the grant of every other code, used or not | Cannot be removed through the API. Nothing in the collection of links and codes can be written ([Credentials → The links and codes](../reference/credentials.md#the-links-and-codes)) |
+| A lockout lifted in step 4, on a tenant that had one | Cannot be removed through the API, and the lift is not taken back: a lockout cannot be made, changed or deleted ([Sign-in Lockouts](../reference/sign-in-and-audit.md#sign-in-lockouts)) |
+
+The audit log holds no entry for any of the three: a change made through the API writes none (step 7).
 
 ---
 

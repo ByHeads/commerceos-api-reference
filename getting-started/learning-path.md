@@ -63,6 +63,8 @@ This creates a mapped type that:
 - [`../guide/pulling-changes.md`](../guide/pulling-changes.md): a pull that loses no record.
 - [`../reference/methods-and-actions.md`](../reference/methods-and-actions.md): how finders, methods and actions are called.
 - [`../guide/configuration-as-files.md`](../guide/configuration-as-files.md) and [`../reference/assert.md`](../reference/assert.md): apply, then check what the tenant holds.
+- [`../guide/investigating-sign-in.md`](../guide/investigating-sign-in.md): what a sign-in problem leaves behind, from the attempts to the audit log.
+- [`../guide/gdpr-access-request.md`](../guide/gdpr-access-request.md): answering a GDPR access request.
 
 ## 6) Targeted practice
 

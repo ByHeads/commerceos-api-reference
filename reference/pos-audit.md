@@ -117,7 +117,7 @@ The type of a report follows the jurisdiction of its till: `Swedish POS audit re
 |---|---|---|
 | `posTerminal` | `POS terminal` | "The POS terminal whose journal is exported (required). Its legal jurisdiction decides the format." |
 | `from` | `date-time` | "The start of the period (required)" |
-| `to` | `date-time` | "The end of the period (required): later than `from` and before the start of tomorrow" |
+| `to` | `date-time` | "The end of the period (required): later than `from` and before the start of tomorrow". Tomorrow starts in the server's time zone |
 | `supplier` | `agent?` | "The node the report is made for. Defaults to the caller's node." |
 
 ```bash
@@ -207,7 +207,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 |---|---|---|
 | A POS terminal that is not found | `400` | `Invalid posTerminal — must match exactly one existing POS terminal.` |
 | No `from` or no `to` | `400` | `from and to are required.` |
-| `to` on or after the start of tomorrow | `400` | `The end of the period is in the future.` |
+| `to` on or after the start of tomorrow in the server's time zone | `400` | `The end of the period is in the future.` |
 | `to` not later than `from` | `400` | `to must be later than from.` |
 | A `supplier` whose identifier names nobody | `400` | `Invalid supplier — must match exactly one existing agent.` |
 | No `supplier`, and a caller without an organization node | `400` | `A supplier is required: the caller has no organization node.` |

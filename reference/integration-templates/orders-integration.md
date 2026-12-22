@@ -2,6 +2,8 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with order-placing systems (e-commerce platforms, EDI systems, B2B portals). It covers order creation, payment attachment, shipment handling, status tracking, webhooks, idempotency patterns, and production operations.
 
+**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+
 ---
 
 ## Executive Summary
@@ -696,6 +698,55 @@ GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456~with(status)
 # Get multiple orders with status
 GET /v1/trade-orders~where(identifiers/com.acme.channel=webshop)~with(status)~take(100)
 ```
+
+### Before the Webhooks
+
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the three clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope. Give each client a secret of its own.
+
+This example was not run.
+
+```bash
+POST /v1/users/com.acme.user-id=ORDER-SYNC/oauth2Clients
+Content-Type: application/json
+
+[
+  {
+    "identifiers": {"clientID": "order-status-push"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["orders.sales:write"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  },
+  {
+    "identifiers": {"clientID": "order-created-webhook"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["orders.sales:read", "customers:read", "products:read"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  },
+  {
+    "identifiers": {"clientID": "shipment-completed-webhook"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["logistics:write", "orders.sales:read"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  }
+]
+```
+
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
+| Client | Scopes | What each scope is for |
+|--------|--------|------------------------|
+| `order-status-push` | `orders.sales:write` | Reads the trade orders and writes the `then.set` marker on each |
+| `order-created-webhook` | `orders.sales:read`, `customers:read`, `products:read` | `orders.sales:read` reads the trade orders and their items. `customers:read` reads the `customer` of each order, `products:read` the `product` of each item |
+| `shipment-completed-webhook` | `logistics:write`, `orders.sales:read` | `logistics:write` reads the shipment orders and writes the `then.set` marker on each. `orders.sales:read` reads the `orders` of each shipment order |
+
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does takes `me` as well: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ### Status Webhook (Push Model)
 

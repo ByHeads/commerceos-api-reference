@@ -9,6 +9,26 @@ Load a product that comes in several colours and sizes without posting each vari
 
 ---
 
+## Before You Start
+
+| To do this | The credential needs |
+|---|---|
+| Define properties and write the values of their lists (steps 1 and 2) | `elements`. There is no read scope for elements: a key without `elements` gets `404` at `/v1/elements` |
+| Create the group and the family, make the variants, write identifiers and attributes, register the series and issue GTINs (steps 3 to 9) | `products:write` |
+
+`write:api` carries everything on this page. Steps 4 and 7 name a company as an owner: a key that is to do the same without `write:api` also needs `supply-chains:read`, the scope under which it reads that company.
+
+**What must exist:**
+
+| What | In the examples |
+|---|---|
+| The company whose assortment the family goes into. The key is bound to it | `com.example.companyId=COMPANY-A` |
+| A GS1 company prefix of your own, for step 7 | `7350022` |
+
+The names of properties are the tenant's: `Product::xColour` is one property for every product of the tenant. Read `GET /v1/elements/properties/Product::xColour` first. `null` means the name is free.
+
+---
+
 ## What Makes a Variant
 
 A variant is a product in a product family. The family says in which dimensions its variants differ and which values each dimension takes, and everything a made variant carries comes from four places:
@@ -23,26 +43,6 @@ A variant is a product in a product family. The family says in which dimensions 
 | `gtin` | A GS1 series of your organization | [7](#step-7-the-gtins), [8](#step-8-later-variants-get-their-gtin-when-they-are-made) |
 
 The order of the steps follows from the table: codes and titles are read when a variant is made, so they are set before the family makes any.
-
----
-
-## Before You Start
-
-| To do this | The credential needs |
-|---|---|
-| Define properties and write the values of their lists (steps 1 and 2) | `elements`. There is no read scope for elements: a key without `elements` gets `404` at `/v1/elements` |
-| Create the group and the family, make the variants, write identifiers and attributes, register the series and issue GTINs (steps 3 to 9) | `products:write` |
-
-`write:api` carries everything on this page. Steps 4 and 7 name a company as an owner: a key that is to do the same without `write:api` also needs a scope under which it reads that company.
-
-**What must exist:**
-
-| What | In the examples |
-|---|---|
-| The company whose assortment the family goes into. The key is bound to it | `com.example.companyId=COMPANY-A` |
-| A GS1 company prefix of your own, for step 7 | `7350022` |
-
-The names of properties are the tenant's: `Product::xColour` is one property for every product of the tenant. Read `GET /v1/elements/properties/Product::xColour` first. `null` means the name is free.
 
 ---
 
@@ -490,6 +490,24 @@ Response `200`, two of seven shown:
 All seven read `Organic cotton`. A variant that has been given a material of its own keeps it: see [Working with Products → A family's attributes](../../reference/working-with/products.md#a-familys-attributes).
 
 The family is loaded. Its variants are products like any other: they take prices, stock and labels by their SKU.
+
+---
+
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The seven variants, each with its SKU and its GTIN (steps 5 to 8). `Tee Navy XL` has a SKU only if you gave it one | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged: see [What a `DELETE` Reports](../../reference/overview.md#what-a-delete-reports). Retire each one: `PATCH /v1/products/com.example.sku=TEE-NAVY-S` with `{"status": "Inactive"}` |
+| `autoGtin` on the family (step 8) | `PATCH /v1/product-families/com.example.familyId=TEE` with `{"autoGtin": null}` clears the family's own setting: see [Getting a GTIN from your own series](../../reference/working-with/products.md#getting-a-gtin-from-your-own-series) |
+| The family `TEE` (step 4), with the material of step 9 | `DELETE /v1/product-families/com.example.familyId=TEE` |
+| The product group `TOPS` (step 3) | `DELETE /v1/product-groups/com.example.groupId=TOPS` |
+| The GS1 series `main-gtin13` (step 7), seven codes further on | `DELETE /v1/gs1-series/com.example.seriesId=main-gtin13` |
+| The value `XL` that step 8 added to `xSizeEnum` | `PATCH /v1/elements/types/xSizeEnum` with `{"values": ["S", "M", "L"]}` retires it. A product that carries a retired value keeps it: see [Defining a property](../../reference/working-with/products.md#defining-a-property) |
+| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property) |
+
+A row that gives a `DELETE` and nothing more says nothing about its outcome. Read the record afterwards: `200` `null` says it is gone. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 

@@ -156,7 +156,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/stocks/com.example.stock
 
 ## Step 2: The Transfer Order
 
-A transfer is a trade order with `storeTransfer: true`, the sending store as `supplier` and only seller, and the receiving store as `customer`. Harbour asks Downtown for five widgets and two gadgets. `tryApprove` goes in the same request:
+A transfer is a trade order with `storeTransfer: true`, the sending store as `supplier` and only seller, and the receiving store as `customer`. The API's messages call a transfer order an internal order. Harbour asks Downtown for five widgets and two gadgets. `tryApprove` goes in the same request:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
@@ -722,6 +722,26 @@ And the `approve` under `banana-downtown` answers `400`:
 ```
 
 At the end of both transfers Downtown holds 9 widgets and 8 gadgets, and Harbour 11 widgets and 2 gadgets, all of them available.
+
+---
+
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The transfer orders `TR-1001` and `TR-1002` | Cannot be removed through the API. An order is not deletable, and both read `["Fulfilled"]`, where every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
+| The two picking orders and their rows | Cannot be removed through the API. A picking order has no address of its own, and a `DELETE` of a row that is not `New` answers `409` `Only New picking order items can be removed.`: see [Picking Rows](../../reference/working-with/purchasing.md#picking-rows) |
+| The sending store's deliveries `SHIP-1001`, `SHIP-1002A` and `SHIP-1002B` | Cannot be removed through the API. Each reads `["Delivered"]`, and a `DELETE` of an approved delivery answers `409` `Approved deliveries cannot be removed.`: see [What Can Be Changed, and When](../../reference/working-with/purchasing.md#what-can-be-changed-and-when) |
+| The receiving store's three deliveries | Cannot be removed through the API: the `409` of step 8 |
+| The stock: 11 widgets and 2 gadgets fewer at Downtown, and as many more at Harbour | No request takes a transfer back. A transfer the other way moves the goods to Downtown again, and Downtown then needs the setup of step 1. A `POST /v1/stock-entries` sets a product at a place to a quantity you name: see [Stock Entries](../../reference/stock-entries.md) |
+| `transportStock` on Harbour Store | `DELETE /v1/stores/com.example.storeId=HARBOUR/transportStock` |
+| `transportPlace` on the stock `HB-TRANSIT` | `DELETE /v1/stocks/com.example.stockId=HB-TRANSIT/transportPlace` |
+| The stock `HB-TRANSIT` | `DELETE /v1/stocks/com.example.stockId=HB-TRANSIT` |
+| The stock place `TO-HARBOUR` | `DELETE /v1/stock-places/com.example.placeId=TO-HARBOUR`. Which places a `DELETE` removes and which it refuses is in [Deleting a Stock Place](../../reference/working-with/stock.md#deleting-a-stock-place) |
+
+Read the store and the stock after each `DELETE` on `transportStock`, `transportPlace` and the stock: what a `DELETE` does differs by resource ([gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
 
 ---
 

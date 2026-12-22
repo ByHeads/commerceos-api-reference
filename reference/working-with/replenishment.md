@@ -658,12 +658,14 @@ The `POST` answers `[]` for a whole run as well. The counts are read with the `G
   "unavailable": "no recalculation has run on this server" }
 ```
 
-After a whole run:
+After a whole run on a tenant where no holding had a rule:
 
 ```json
 { "@type": "order proposal recalculation", "holdings": 4, "forecasted": 4, "skipped": 0, "failed": 0,
   "proposals": 0, "computed": 0, "withoutPolicy": 0 }
 ```
+
+The counts can read `0` while proposals exist. They are those of the last whole run: proposals made later by a run of one holding are not in them, and a restart of the server empties them. Count the proposals with `GET /v1/order-proposals~count`.
 
 | Member | Description |
 |---|---|

@@ -221,6 +221,18 @@ After the erasure there is nothing to export. The request of step 3 for a person
 
 ---
 
+## What this leaves on the tenant
+
+Nothing. Steps 1 and 2 read. The export of steps 3 and 4 is asked for with a `PATCH` and stores nothing, and the requests that were refused changed nothing.
+
+| What | How to remove it |
+|---|---|
+| Nothing is created or changed by the requests of this guide | There is nothing to remove |
+
+The erasure is not sent in this guide.
+
+---
+
 ## What can go wrong
 
 | Status | Message | Cause |

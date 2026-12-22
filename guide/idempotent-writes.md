@@ -377,7 +377,7 @@ The answer is `200` with the adjustment, posted:
 ]
 ```
 
-Send the same request again, two seconds later. The answer is `200` with the adjustment as it stands: the same `key` in its `identifiers` and the same `timestamp`, `2026-12-22T02:36:15.672Z`, not the time of the second request. Nothing was created. The stock place shows that the stock moved once:
+Send the same request again, two seconds later. The answer is `200` with the adjustment as it stands: the same adjustment, with the same `timestamp`, `2026-12-22T02:36:15.672Z`, not the time of the second request. Nothing was created. The stock place shows that the stock moved once:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=north-floor/entries"
@@ -723,6 +723,42 @@ Three more rules for a load, each in the reference:
 - A `PUT` at an identifier nothing holds creates the object, and a `PATCH` there answers `404` (step 2, and [Overview → What a `PUT` Creates](../reference/overview.md#what-a-put-creates)).
 - Some lists take no new element by naming an existing object: an order's `sellers`, `buyers`, `shipments` and `payments`, a delivery's `items`. See [Resource Patterns → An Existing Object Named in a List That Takes No New Elements](../reference/resource-patterns.md#an-existing-object-named-in-a-list-that-takes-no-new-elements).
 - The text `null` as an identifier value names nothing. `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "…"}]` answers `200` `[null]` and creates nothing, so a source row whose identifier column holds the word is not loaded.
+
+---
+
+## What this leaves on the tenant
+
+The requests of this section were not run.
+
+The setup and the steps leave these objects behind. Take them away in the order of the table: the stock place is deleted only when it holds no stock.
+
+| What | How to remove it |
+|---|---|
+| The labels `outlet`, `new`, `acme-range`, `fragile`, `batch-1`, `batch-2`, `batch-3` and `heavy` | `DELETE /v1/labels/com.example.labelId=<value>`, one request for each. A deleted label is taken off everything it was applied to ([Labels → Delete a label](examples/labels.md#delete-a-label)) |
+| The two labels titled `No identifier` (step 1) | They carry no identifier of yours. Read the keys with `GET /v1/labels~just(identifiers,title)`, then `DELETE /v1/labels/key=<key>` for each |
+| The brands `acme`, `bolt` and `cog` | `DELETE /v1/brands/com.example.brandId=<value>` |
+| The products `W-1` to `W-5` | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged ([Overview → What a `DELETE` Reports](../reference/overview.md#what-a-delete-reports)) |
+| The 12 units of `W-1` at `north-floor` (step 6) | A stock entry that sets the quantity to 0, below |
+| The stock adjustment `ADJ-1` | `DELETE /v1/stock-adjustments/com.example.adjustmentId=ADJ-1`. A row of a posted adjustment is not deleted: `409` `Cannot change a posted stock adjustment.` ([Working with Stock → Draft Adjustments](../reference/working-with/stock.md#draft-adjustments)) |
+| The stock adjustment reason `restock` | `DELETE /v1/stock-adjustment-reasons/com.example.reasonId=restock` |
+| The stock place `north-floor` | `DELETE /v1/stock-places/com.example.placeId=north-floor`, with a key that holds `geo:write`. It removes a stock place of an organization that is not in use, and answers `409` while the place holds stock ([Working with Stock → Deleting a Stock Place](../reference/working-with/stock.md#deleting-a-stock-place)) |
+| The store `north` | `DELETE /v1/stores/com.example.storeId=north` |
+
+The stock entry names a target, and the server writes the difference ([Stock Entries](../reference/stock-entries.md)):
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.example.entryId": "ENT-1"},
+        "timestamp": "2026-12-22T03:00:00Z",
+        "entries": [{"product": {"identifiers": {"com.example.sku": "W-1"}},
+                     "place": {"identifiers": {"com.example.placeId": "north-floor"}},
+                     "physicalQuantity": 0}]}]'
+```
+
+It is a stock adjustment of its own, so it leaves one more adjustment on the tenant.
+
+Where a row gives a `DELETE` and nothing more, no page of this reference says what a `DELETE` does to that kind of object. Read the object after the request: `200` `null` says it is gone ([Common Gotchas → 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
 
 ---
 

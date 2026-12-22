@@ -5,6 +5,9 @@ Curl examples for agents, people, companies, and stores.
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
 > **See also:** [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
 ---

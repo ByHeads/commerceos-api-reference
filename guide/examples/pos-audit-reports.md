@@ -148,7 +148,7 @@ Making the report wrote an event in the journal, `MSA-XReport-2`. Its `key` is t
 
 ## Step 4: Make the Audit Report
 
-`PATCH` or `POST /v1/pos-audit-reports/create` makes the export of one till's journal over a period and answers the report. `to` is later than `from` and before the start of tomorrow; send the moment of the request for a file that reaches up to the present.
+`PATCH` or `POST /v1/pos-audit-reports/create` makes the export of one till's journal over a period and answers the report. `to` is later than `from` and before the start of tomorrow in the server's time zone; send the moment of the request for a file that reaches up to the present.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports/create" \
@@ -189,7 +189,7 @@ The request is refused with `400` and these `details`:
 | `Invalid posTerminal — must match exactly one existing POS terminal.` | No till has that name. Also the answer to a key with `retail:write` that reads no POS terminals |
 | `from and to are required.` | One of the two is missing |
 | `to must be later than from.` | |
-| `The end of the period is in the future.` | `to` is on or after the start of tomorrow. `2026-12-23T00:00:00Z` sent on 22 December is refused |
+| `The end of the period is in the future.` | `to` is on or after the start of tomorrow in the server's time zone |
 | `A supplier is required: the caller has no organization node.` | The key has no node and the body no `supplier` |
 
 A key with `retail:read` and not `retail:write` gets `200` and the body `null`, and no report is made. Look for `reportId` in the answer, not at the status.
@@ -354,6 +354,18 @@ Response `200`:
 
 ---
 
+## What This Leaves on the Tenant
+
+Steps 1, 2, 5, 6 and 7 store nothing. Steps 3 and 4 do:
+
+| What | How to remove it |
+|---|---|
+| The X report `MSAPXR0000000002` of step 3 | Cannot be removed through the API: `/v1/x-reports` is read-only |
+| The audit event `MSA-XReport-2` that the X report wrote in the journal | Cannot be removed through the API: `/v1/pos-audit-events` is read-only |
+| The audit report `MSASPR0000000001` of step 4, and the report number it took | Cannot be removed through the API. `DELETE /v1/pos-audit-reports/reportId=MSASPR0000000001` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the report stays |
+
+---
+
 ## What Can Go Wrong
 
 | Step | Status | `details` or body | Cause |
@@ -364,7 +376,7 @@ Response `200`:
 | 4 | `400` | `Invalid posTerminal — must match exactly one existing POS terminal.` | A name no till has, or a key with `retail:write` that reads no POS terminals |
 | 4 | `400` | `from and to are required.` | `from` or `to` is missing |
 | 4 | `400` | `to must be later than from.` | |
-| 4 | `400` | `The end of the period is in the future.` | `to` is on or after the start of tomorrow |
+| 4 | `400` | `The end of the period is in the future.` | `to` is on or after the start of tomorrow in the server's time zone |
 | 4 | `400` | `A supplier is required: the caller has no organization node.` | The key has no node and the body no `supplier` |
 | 4 | `400` | `Invalid supplier — must match exactly one existing agent.` | A `supplier` that names nobody, or that the key does not read |
 | 4 | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` | A till in a jurisdiction without an audit report |

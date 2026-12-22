@@ -330,7 +330,7 @@ A window whose `end` is not after its `start` is refused with `400` and nothing 
 
 ## Step 6: The Orders That Fell in the Campaign
 
-An order and each of its rows read the periods they fall in, in `supplierPeriods`. A row falls in the campaign when the campaign lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order. Neither member is in a plain read:
+An order and each of its rows read the periods they fall in, in `supplierPeriods`. A row falls in the campaign when the campaign lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order. This is decided when the row is made, against the windows as they were then; moving a window later changes no order. Neither member is in a plain read:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=SALE-2~just(supplierPeriods,customerPeriods)"
@@ -456,13 +456,28 @@ Response `200`:
 {"@type": "trade order", "supplierPeriods": [], "customerPeriods": []}
 ```
 
-The three sales made while the window was open still read the campaign. The request of step 6 answers `SALE-1`, `SALE-2` and `SALE-3` after the window was closed, although the new end is before the time of all three.
+The three sales made while the window was open still read the campaign: whether a row falls in a campaign is decided when the row is made, against the windows as they were then, and moving a window later changes no order. The request of step 6 answers `SALE-1`, `SALE-2` and `SALE-3` after the window was closed. The new end is before the time of all three.
 
 The campaign itself stays. A period cannot be deleted: `DELETE /v1/campaigns/com.example.periodId=WINTER` answers `200` and removes nothing:
 
 ```json
 {"deletedCount": 0, "info": "Nothing happened"}
 ```
+
+---
+
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The campaign `WINTER`, with its `products` and its sales window, ended | Cannot be removed through the API: the `DELETE` of step 8 |
+| Anna Berg in the campaign's `responsibles` | `PATCH /v1/campaigns/com.example.periodId=WINTER` with `{"responsibles": {"remove": [{"identifiers": {"com.example.personId": "ANNA"}}]}}` (step 2) |
+| The price `BOOT-WINTER` | `DELETE /v1/prices/com.example.priceId=BOOT-WINTER`, or the `PATCH` of step 7 with its identifier. A price that is bound to a campaign is removed, not ended (step 7) |
+| The price `GLOVE-WINTER` | Step 7 removed it |
+| The orders `SALE-1` to `SALE-4` | Cannot be removed through the API. An order is not deletable, and on an order that reads `["New"]` every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
+| The campaign in `supplierPeriods` of `SALE-1`, `SALE-2` and `SALE-3` | Cannot be removed through the API: moving a window later changes no order (step 6) |
 
 ---
 

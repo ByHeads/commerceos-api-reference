@@ -1,5 +1,7 @@
 # PIM Integration Guide: Product Catalog Synchronization
 
+**Scopes:** `products:write` (products, families, groups, categories, VAT areas), `prices:write` (prices), `media:write` (images and files), `labels:write` (labels), `elements` (properties of products), `supply-chains:write` (companies, stores), `geo:write` (currencies), `advanced` (the sync webhook); the tables are in [Credentials](../credentials.md#scope-names).
+
 This guide provides a comprehensive template for integrating CommerceOS with a Product Information Management (PIM) system. It covers full and incremental catalog sync, category hierarchies, pricing, media handling, multi-channel assortments, and operational patterns for production deployments.
 
 ---
@@ -725,6 +727,26 @@ PATCH /v1/products/com.acme.pim-id=PIM-PROD-00002
 }
 ```
 
+### Before the Webhook
+
+The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. Create it on the integration's user, as [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) does: `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
+
+This example was not run.
+
+```bash
+POST /v1/users/com.acme.user-id=U-1/oauth2Clients
+[{
+  "identifiers": {"clientID": "pim-product-pull"},
+  "secret": "generate-a-long-random-value-here",
+  "grants": ["client_credentials"],
+  "scopes": ["products:write"],
+  "isConfidential": true,
+  "node": {"identifiers": {"com.acme.company-id": "COMPANY-STOCKHOLM"}}
+}]
+```
+
+`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company.
+
 ### Sync Webhook for PIM → CommerceOS
 
 Configure CommerceOS to pull changes from your PIM:
@@ -1396,7 +1418,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain scopes: `products:read`, `products:write`, `prices:read`, `prices:write`, and `media:write` for images and files; `GET /v1/scopes` lists what a key holds
+- [ ] **OAuth scopes** — The writes of this guide take `products:write` (products, families, groups, categories, VAT areas), `prices:write` (prices), `media:write` beside `products:write` (images and files), `labels:write` (labels), `elements` (the properties under `/v1/elements`), `supply-chains:write` (companies and stores), `geo:write` (currencies) and `advanced` (the sync webhook); a key that only reads takes `products:read` and `prices:read`. `GET /v1/scopes` lists what a key holds
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Batch sizing** — Determine optimal batch size (100-500 products)
 - [ ] **Error handling** — Implement retry logic and dead letter queue

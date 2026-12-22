@@ -954,6 +954,31 @@ The store and the company's relationship stay. See [Buyer Sub Trade Relationship
 
 ---
 
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The companies `ACME`, `MAKER`, `DNV` and `BRASS` | Cannot be removed through the API. No agent is deleted: see [GDPR Considerations](../../reference/working-with/customers.md#gdpr-considerations) |
+| The contact `ACME-JANE` | `DELETE /v1/contact-person-relationships/com.example.contactId=ACME-JANE`. The person stays: see [Contact Persons](../../reference/working-with/customers.md#contact-persons) |
+| The person `JANE` | Cannot be removed through the API. `PATCH /v1/people/com.example.personId=JANE` with `{"gdprForgotten": true}` erases the person's data and cannot be undone: see [GDPR Considerations](../../reference/working-with/customers.md#gdpr-considerations) |
+| The trade relationships `ACME-NORDIC` and `BRASS-NORDIC` | Cannot be removed through the API: the `409` of step 11. Set `supplierStatus` to `Inactive`, or write an `intervalEnd` |
+| The trade relationship `MAKER-ACME` | Step 11 removed it |
+| The manufacturer relationship `NORDIC-MAKER` | Cannot be removed through the API: see [Manufacturer Relationships](../../reference/working-with/supplier-compliance.md#manufacturer-relationships) |
+| The label `audited` on the manufacturer relationship | `PATCH /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` with `{"labels": {"remove": [{"identifiers": {"com.example.labelId": "audited"}}]}}` (step 4c) |
+| The label `audited` itself | `DELETE /v1/labels/com.example.labelId=audited`. It also takes the label off everything that carries it: see [Delete a label](labels.md#delete-a-label) |
+| The certification standard `iso-9001` | Cannot be removed through the API: see [Certification Standards](../../reference/working-with/supplier-compliance.md#certification-standards) |
+| The certification `maker-iso-9001` | `DELETE /v1/certifications/com.example.certificationId=maker-iso-9001`. The standard and the factory stay: see [Certifications](../../reference/working-with/supplier-compliance.md#certifications) |
+| The certificate, the file `maker-iso-9001` | `DELETE /v1/companies/com.example.companyId=MAKER/attachments/com.example.fileId=maker-iso-9001`, as in the [Organization examples](organization.md) |
+| The site audit `maker-audit-2026` | `DELETE /v1/site-audits/com.example.auditId=maker-audit-2026`: see [Site Audits](../../reference/working-with/supplier-compliance.md#site-audits) |
+| The trade restriction `maker-audit-hold`, revoked | `DELETE /v1/trade-restrictions/com.example.restrictionId=maker-audit-hold` (step 8) |
+| The purchase orders `PO-1` and `PO-2` | Cannot be removed through the API. An order is not deletable, and on an order that reads `["New"]` every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
+| The store record `ACME-STORE-12` | `DELETE /v1/buyer-sub-trade-relationships/com.example.subRelId=ACME-STORE-12`, as step 15 does for Store 14 |
+| The store record `ACME-STORE-14` | Step 15 removed it |
+
+---
+
 ## What Can Go Wrong
 
 | Status | Message | Cause |

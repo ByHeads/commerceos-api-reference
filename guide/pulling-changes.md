@@ -46,7 +46,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 ```
 
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
 The first two answer `200`, the order `201`. `SO-1002` (one unit) and `SO-1003` (four units) go in one request, as an array of two bodies of the same shape; it answers `200`, and both orders carry the same `timestamp`, to the millisecond. [Step 3](#step-3--page-the-window-to-its-end) comes back to that.
+
+A user, for the second half: step 7 creates the webhook's OAuth2 client on the user `com.example.userId=U-1`. [Provisioning Users and Access → Step 2](provisioning-users.md#step-2--the-user-account) creates that user.
 
 In this guide the integration goes live at `2026-12-22T02:41:10.782Z`, and the three orders are made in the two seconds after it.
 
@@ -434,6 +439,25 @@ It asked from `02:40:40.128`, a minute before the last successful start, however
 **A webhook that marks what it has sent.** This guide's webhook writes nothing back. One that does, with `then.set`, has a case of its own: when the receiver answered `2xx` and the write of `then.set` failed, the next run does not send that element again and applies `then.set` from the answer it stored; `reset` makes it send again. This guide did not run that case. It is described in [Sync Webhooks → Apply Post-Sync Actions](../reference/sync-webhooks.md#4-apply-post-sync-actions-then).
 
 To end the feed, pause it with `{"when": "never"}` (`200`), or remove it: `DELETE /v1/sync-webhooks/com.example.hookId=order-feed` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`.
+
+---
+
+## What this leaves on the tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The sync webhook `order-feed` | `DELETE /v1/sync-webhooks/com.example.hookId=order-feed`. Step 10 shows it with its answer |
+| The OAuth2 client `order-feed` on the user `U-1` | Read its key with `GET /v1/users/com.example.userId=U-1/oauth2Clients`, then `DELETE /v1/users/com.example.userId=U-1/oauth2Clients/key=<key of the client>`. A `DELETE` of a credentials record purges it ([Credentials → Removing a credential](../reference/credentials.md#removing-a-credential)) |
+| The orders `SO-1001` to `SO-1005` and their lines | Cannot be removed through the API. `DELETE /v1/trade-orders/{id}` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` on any order ([Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](../reference/working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order)), and an order that reads `["New"]` is not cancelled by a cancel action ([Working with Orders → What the Cancel Actions Answer](../reference/working-with/orders.md#what-the-cancel-actions-answer)) |
+| The product `ROPE-10` | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged ([Overview → What a `DELETE` Reports](../reference/overview.md#what-a-delete-reports)) |
+| The company `C-1` (Brygga AB) | `DELETE /v1/companies/com.example.customerId=C-1` |
+| The store `quay` | `DELETE /v1/stores/com.example.storeId=quay` |
+
+Where a row gives a `DELETE` and nothing more, no page of this reference says what a `DELETE` does to that kind of object. Read the object after the request: `200` `null` says it is gone ([Common Gotchas → 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
+
+The user `U-1` is not made by this guide: see [Users → Deactivating a user](../reference/users.md#deactivating-a-user).
 
 ---
 

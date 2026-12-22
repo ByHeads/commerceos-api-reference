@@ -161,7 +161,7 @@ The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}
 
 "Sales figures from the read model the sales reports use. The figures lag the receipts by the time the read model takes to load them. Dimension ids are the read model's own: read them with `dimensionValues`. Each method is called with a PUT of its parameters; it answers 409 when the read model has not been built on this server."
 
-`GET /v1/sales-statistics` lists the five methods with their descriptions:
+`GET /v1/sales-statistics` lists the five methods:
 
 | Method | What it answers |
 |---|---|
@@ -357,7 +357,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 |---|---|
 | `nodeId`, `nodeName` | "The node's id", "The node's name" |
 | `parentId` | "The parent node's id; null for a root node" |
-| `nodeType` | "category, subcategory, product_group or product" |
+| `nodeType` | "category, subcategory, product_group or product". A product group read `group`, not `product_group` |
 | `depth` | "The depth in the tree; 0 for a root node" |
 | `hasChildren` | "Whether the node has children". Send the `nodeId` of such a row as `parent` to read the level below |
 

@@ -568,8 +568,8 @@ A write can be addressed correctly, parsed, accepted — and still reach nothing
 Same route, adjacent leaf, same request shape:
 
 ```bash
-PATCH /v1/products/properties/dynamic/com.example.probe/description    "Edited"   # 200  "Edited"
-PATCH /v1/products/properties/dynamic/com.example.probe/propertyType   "number"   # 204  no body
+PATCH /v1/products/properties/dynamic/com.example.shelfLife/description    "Edited"   # 200  "Edited"
+PATCH /v1/products/properties/dynamic/com.example.shelfLife/propertyType   "number"   # 204  no body
 ```
 
 The first leaf is writable and says so by handing the value back; the second is read-only for every caller, a full-scope key included, and re-reading the registry after that call still shows `"propertyType": "string"`. A declared member answers the same way — `PATCH /v1/products/properties/declared/name/type` with `"number"` is a `204`.

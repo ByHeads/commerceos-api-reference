@@ -9,21 +9,6 @@ Run a store's purchasing from your own system: say who supplies a product and by
 
 ---
 
-## How a Proposal Comes About
-
-An order proposal is for one product at one store. Four things must be in place before it proposes an order, and each is a step below:
-
-| What | Where it is written | Without it |
-|---|---|---|
-| The product is in the assortment the store uses, and its `primarySupplier` there names the supplier | the product's assortment context ([step 1](#step-1-name-the-supplier-of-each-product)) | The proposal has no `supplier` and no ordering occasion: `NothingDue` |
-| A supply route from that supplier to the store that can be scheduled | `/v1/supply-routes` ([step 3](#step-3-the-route-from-the-supplier-to-the-store)) | The proposal has a `supplier` and no ordering occasion: `NothingDue` |
-| A replenishment rule that gives the product a policy at the store | `/v1/replenishment-rules` ([steps 4 and 5](#step-4-a-rule-for-the-category)) | No proposal at all |
-| A recalculation | `/v1/order-proposal-recalculation` ([step 7](#step-7-recalculate)) | Nothing moves: rules and stock change no proposal by themselves |
-
-The package of [step 2](#step-2-the-terms-the-supplier-sells-on) is not needed for a proposal. It puts the proposal, and every decision on it, in whole packages.
-
----
-
 ## Before You Start
 
 | To do this | The credential needs |
@@ -48,6 +33,21 @@ An integration that only works with proposals (steps 7 to 9, 11 and 12) needs `s
 | Stock | 4 milk, 3 butter and 2 cheese on Store 1's default stock |
 
 The answers below were read on Tuesday 22 December 2026, at about 02:50 UTC.
+
+---
+
+## How a Proposal Comes About
+
+An order proposal is for one product at one store. Four things must be in place before it proposes an order, and each is a step below:
+
+| What | Where it is written | Without it |
+|---|---|---|
+| The product is in the assortment the store uses, and its `primarySupplier` there names the supplier | the product's assortment context ([step 1](#step-1-name-the-supplier-of-each-product)) | The proposal has no `supplier` and no ordering occasion: `NothingDue` |
+| A supply route from that supplier to the store that can be scheduled | `/v1/supply-routes` ([step 3](#step-3-the-route-from-the-supplier-to-the-store)) | The proposal has a `supplier` and no ordering occasion: `NothingDue` |
+| A replenishment rule that gives the product a policy at the store | `/v1/replenishment-rules` ([steps 4 and 5](#step-4-a-rule-for-the-category)) | No proposal at all |
+| A recalculation | `/v1/order-proposal-recalculation` ([step 7](#step-7-recalculate)) | Nothing moves: rules and stock change no proposal by themselves |
+
+The package of [step 2](#step-2-the-terms-the-supplier-sells-on) is not needed for a proposal. It puts the proposal, and every decision on it, in whole packages.
 
 ---
 
@@ -633,6 +633,27 @@ Response `200`:
 A proposal is not deleted either: `DELETE /v1/order-proposals/<cheese>` answers `400` `An order proposal cannot be deleted; the recalculation removes the proposals of holdings that are no longer replenished.` Delete the rule, and the next daily run removes the proposal.
 
 **A decision holds for the day it was made.** If the cheese is decided today and not ordered until tomorrow, it still reads `Decided` then, and `placeOrders` counts it under `earlierDecision` instead of ordering it. See [Deciding](../../reference/working-with/replenishment.md#deciding) for how to make it tomorrow's.
+
+---
+
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The three products in Store 1's assortment (step 1) | `DELETE /v1/products/com.example.sku=MILK-1L/assortmentOwners/com.example.storeId=STORE-1`, and the same for `BUTTER` and `CHEESE`: see [Removing a Product from an Assortment](../../reference/working-with/assortments.md#removing-a-product-from-an-assortment). The context keeps its values: a product that is added again reads its `primarySupplier` again |
+| `primarySupplier` on each of the three contexts (step 1) | `PATCH /v1/products/com.example.sku=MILK-1L/assortmentContexts/com.example.storeId=STORE-1` with `{"primarySupplier": null}`, before the product is taken out of the assortment. `null` clears the member: see [Editing a Context](../../reference/working-with/assortments.md#editing-a-context) |
+| The supply relation of each product (step 2) | `DELETE /v1/products/com.example.sku=MILK-1L/supplyRelations/com.example.relationshipId=SUPPLIER-STORE-1`, and the same for `BUTTER` and `CHEESE` |
+| The route `SUPPLIER-STORE-1` (step 3) | Cannot be removed through the API. `PATCH /v1/supply-routes/com.example.routeId=SUPPLIER-STORE-1` with `{"untilDate": "<date>"}` ends it: see [Supply Routes → Refusals, and `DELETE`](../../reference/working-with/calendars-and-supply-routes.md#refusals-and-delete) |
+| The two rules `dairy-minmax` and `milk-at-store-1` (steps 4 and 5) | `DELETE /v1/replenishment-rules/com.example.ruleId=dairy-minmax` and `DELETE /v1/replenishment-rules/com.example.ruleId=milk-at-store-1`. The rule is removed: see [Replenishment Rules](../../reference/working-with/replenishment.md#replenishment-rules) |
+| The three order proposals (step 7) | Cannot be removed through the API. With the rules deleted, the next daily run removes them ([step 12](#step-12-the-order-and-the-proposals-afterwards)) |
+| The decisions on the milk and the butter (step 9) | Both were ordered in step 11, and an ordered proposal takes no decision that day. A decision that is not ordered is withdrawn with `PATCH /v1/order-proposals/<key>` and `{"decidedQty": null}` ([step 9](#step-9-decide)) |
+| The supplier instruction `standard` (step 10) | Cannot be removed through the API. `DELETE /v1/supplier-instructions/com.example.instructionId=standard` keeps it, with `"active": false`: see [Supplier Instructions](../../reference/working-with/purchasing.md#supplier-instructions) |
+| `defaultSupplierInstruction` on the trade relationship (step 10) | `PATCH /v1/trade-relationships/com.example.relationshipId=SUPPLIER-STORE-1` with `{"defaultSupplierInstruction": null}`. `null` clears it: see [Supplier Instructions](../../reference/working-with/purchasing.md#supplier-instructions) |
+| The purchase order of step 11 | Cannot be removed through the API: see [Cancelling, and Closing the Rest of a Partly Received Order](../../reference/working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order) |
+
+A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 

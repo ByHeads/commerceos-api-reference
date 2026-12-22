@@ -2,6 +2,8 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with a Customer Relationship Management (CRM) system. It covers bidirectional customer data sync, identifier strategies, conflict resolution, GDPR compliance, and operational patterns for production deployments.
 
+**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `retail:read` for the receipt feed, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+
 ---
 
 ## Executive Summary
@@ -122,8 +124,8 @@ Store both your CRM's internal ID and any business identifiers:
 ```json
 {
   "identifiers": {
-    "com.yourcompany.crm-id": "CRM-CUST-00001234",
-    "com.yourcompany.email": "john.doe@example.com"
+    "com.acme.crm-id": "CRM-CUST-00001234",
+    "com.acme.email": "john.doe@example.com"
   }
 }
 ```
@@ -495,6 +497,64 @@ PUT /v1/people/com.acme.crm-id=CRM-CUST-00001234
   }
 }
 ```
+
+### Before the Webhooks
+
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the four clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope. Give each client a secret of its own.
+
+This example was not run.
+
+```bash
+POST /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients
+Content-Type: application/json
+
+[
+  {
+    "identifiers": {"clientID": "crm-receipt-feed"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["retail:read", "customers:read"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  },
+  {
+    "identifiers": {"clientID": "crm-gdpr-sync"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["supply-chains:write"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  },
+  {
+    "identifiers": {"clientID": "crm-customer-export"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["supply-chains:write", "labels:read"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  },
+  {
+    "identifiers": {"clientID": "crm-new-pos-customers"},
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["supply-chains:write"],
+    "isConfidential": true,
+    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+  }
+]
+```
+
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
+| Client | Scopes | What each scope is for |
+|--------|--------|------------------------|
+| `crm-receipt-feed` | `retail:read`, `customers:read` | `retail:read` reads the receipts. `customers:read` reads the `buyer` of each receipt, an agent read as a reference |
+| `crm-gdpr-sync` | `supply-chains:write` | Lists the people: `/v1/people` lists under `supply-chains:write` only |
+| `crm-customer-export` | `supply-chains:write`, `labels:read` | `supply-chains:write` lists the people and writes the `then.set` marker on each. `labels:read` reads the `labels` of each person |
+| `crm-new-pos-customers` | `supply-chains:write` | Lists the people |
+
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does takes `me` as well: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ### CommerceOS → CRM: Transaction Events
 
@@ -915,17 +975,18 @@ The request carries `Authorization: Basic …` and one person in the body. The s
 ### Initial Full Sync with Pagination
 
 ```bash
-# Page 1: First 500 customers
-GET /v1/people~orderBy(name)~take(500)
+# First page: 500 customers, sorted on identifiers/key
+GET /v1/people?orderby=identifiers/key&limit=500
 
-# Page 2: Skip first 500
-GET /v1/people~orderBy(name)~skip(500)~take(500)
+# Next page: the X-Cursor-Next header of the answer, passed as after
+GET /v1/people?orderby=identifiers/key&limit=500&after=<X-Cursor-Next>
 
-# Page 3: Skip first 1000
-GET /v1/people~orderBy(name)~skip(1000)~take(500)
-
-# Continue until response has fewer than 500 items
+# Continue while the answer carries X-Cursor-Next.
+# X-Has-More: false is the last page.
+# X-Has-More: true without X-Cursor-Next is a walk that stopped before the end.
 ```
+
+The sort is on `identifiers/key` because it is unique and always present. See [Walking a collection](../pagination.md#walking-a-collection).
 
 ### Delta Sync Using Timestamp
 
@@ -961,7 +1022,7 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 >
 > **Sort on `identifiers/key` for a full walk, not on `fullName`.** The resume idiom above carries its position in the last value it saw, so it inherits the same two requirements as a [cursor walk](../pagination.md#requirements-and-notes): the sort field must be **unique** — two people sharing a `fullName` at a page boundary means one of them is skipped — and **always populated**, or the walk has nothing to resume from. `identifiers/key` satisfies both. Being read-only does not matter here; you are sorting on it, not writing it. Sort on a user-facing field only when the *order itself* is the point, and accept that such a walk can drop records.
 >
-> **The requirements are shared with the `after` token form; the consequence of breaking them is not.** You are writing the `~where(fullName><last>)` predicate yourself, so nothing checks it: a run of equal values at a page boundary is skipped and the sync completes normally. The token form refuses to skip — a page whose last item shares its sort value with the next one mints no token and reports `X-Has-More: true`, so the same mistake stops the walk instead of quietly shortening it. That makes uniqueness something you have to establish up front here, rather than something the API will tell you about.
+> **The requirements are shared with the `after` token form; the consequence of breaking them is not.** You are writing the `~where(<field>><last value>)` predicate yourself, so nothing checks it: sorted on a field that is not unique, a run of equal values at a page boundary is skipped and the sync completes normally. The token form refuses to skip — a page whose last item shares its sort value with the next one mints no token and reports `X-Has-More: true`, so the same mistake stops the walk instead of quietly shortening it. That makes uniqueness something you have to establish up front here, rather than something the API will tell you about.
 >
 > On `people` the presence half is easy to underestimate, because a person with neither a `givenName` nor a `familyName` has no `fullName` at all. Such a record has nothing for the walk to resume from, so the page it ends on comes back with no continuation and the sync reports success part-way through the collection. Nothing about the earlier pages hints at it, which is why the requirement is worth honouring up front rather than testing for — and why `identifiers/key` is the recommendation even on a dataset where every person happens to be named today.
 >
@@ -1052,7 +1113,7 @@ For records that fail after all retries:
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain required scopes: `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `retail:read` for the receipt feed, and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
+- [ ] **OAuth scopes** — Obtain required scopes: `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `retail:read` for the receipt feed, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks, and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Initial load** — Run full customer export/import
 - [ ] **Webhook endpoints** — Configure and test sync webhooks

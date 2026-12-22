@@ -2641,7 +2641,7 @@ A `PUT` keeps what it leaves out, as a `PATCH` does. A member is cleared by send
 
 The other end of a document's life has its own trap: a document nobody has written reads `200` `null`, defaults included, and a `PATCH` of it answers `404` `The requested resource was not found.` The first write is a `PUT`, of the document (`{}` is enough) or of one member at its path. A deployment script that patches settings works on the tenant it was written against and fails on a new one.
 
-Related: [Configuration examples → Config API (System Settings)](../guide/examples/configuration.md#config-api-system-settings), [Configuration as Files → A tenant setting](../guide/configuration-as-files.md#7-a-tenant-setting).
+Related: [Configuration examples → Config API (System Settings)](../guide/examples/configuration.md#config-api-system-settings), [Configuration as Files → A tenant setting](../guide/configuration-as-files.md#step-7--a-tenant-setting).
 
 ---
 
@@ -2679,7 +2679,7 @@ An empty text is a value. `""` written to a secret member of a config panel answ
 
 This is the secret of a config panel. The secret of a credential (an API key, a PIN, a password) is not covered by this entry: see [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
 
-Related: [Configuration as Files → A secret written once, and the mask after](../guide/configuration-as-files.md#4-a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
+Related: [Configuration as Files → A secret written once, and the mask after](../guide/configuration-as-files.md#step-4--a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 

@@ -686,6 +686,16 @@ Response `200`, the report with its summary summed again: here the same figures.
 
 ---
 
+## What This Leaves on the Tenant
+
+Steps 1 to 9 store nothing. Step 10 does:
+
+| What | How to remove it |
+|---|---|
+| The period report `MARKET-SQUARE-NOV-12-14` of step 10, with the summary that `actions.recalculate` summed again | Cannot be removed through the API. `DELETE /v1/period-reports/com.example.periodReport=MARKET-SQUARE-NOV-12-14` answers `400` `A period report cannot be deleted.` |
+
+---
+
 ## What Can Go Wrong
 
 | Step | Status | `details` or body | Cause |

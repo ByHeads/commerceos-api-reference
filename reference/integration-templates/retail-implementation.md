@@ -1,5 +1,7 @@
 # Retail Integration Template: ERP/Back-Office to Heads
 
+**Scopes:** `products:write` (products), `supply-chains:write` (the company, stores), `pos:write` (POS terminals, payment terminals), `geo:write` (stock places), `stock:write` (stock adjustments and their reasons), `prices:write` (prices), `discounts.system:write` (discount rules and reasons), `retail:write` (return reasons; it reads receipts), `advanced` (sync webhooks); the tables are in [Credentials](../credentials.md#scope-names).
+
 This guide provides a practical integration template for connecting an ERP or back-office system (such as BC) to Heads (CommerceOS) in a typical retail rollout.
 
 ---
@@ -476,6 +478,34 @@ PUT /v1/stock-adjustment-reasons
 
 ## Heads → BC Flows
 
+### Before the Webhooks
+
+The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. Create them on the integration's user, as [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) does. `bc-receipt-export` holds `retail:read` to read the receipts, and `org:read` and `customers:read` to reach the agents a receipt names as `seller` and `buyer`. `bc-stock-sync` holds `stock:read` to read the stock adjustments.
+
+This example was not run.
+
+```bash
+POST /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients
+[
+  {
+    "identifiers": { "clientID": "bc-receipt-export" },
+    "secret": "generate-a-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["retail:read", "org:read", "customers:read"],
+    "isConfidential": true,
+    "node": { "identifiers": { "com.northwind-retail.org-id": "ORG-001" } }
+  },
+  {
+    "identifiers": { "clientID": "bc-stock-sync" },
+    "secret": "generate-another-long-random-value-here",
+    "grants": ["client_credentials"],
+    "scopes": ["stock:read"],
+    "isConfidential": true,
+    "node": { "identifiers": { "com.northwind-retail.org-id": "ORG-001" } }
+  }
+]
+```
+
 ### Receipt Data
 
 **Business purpose:** Financial reporting and accounting. Receipts are the source of truth for sales transactions.
@@ -518,7 +548,7 @@ GET /v1/receipts~orderBy(timestamp:desc)~take(100)
 
 Send it with `PUT /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export`; it answers `200`. Each receipt is sent as one `POST` of its own. Three things in this body decide whether the webhook runs at all:
 
-- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and a scope that reaches agents (`org:read`, `customers:read`) if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without one. The client belongs to a user and has a `node`. A webhook without a client is saved and sends nothing: a run of it ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and a scope that reaches agents (`org:read`, `customers:read`) if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without one. The client belongs to a user and has a `node`. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
 - **`out.http`.** The target is written inside `http`. A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, runs, and sends nothing.
 - **`in.url` starts with `api/v1/`**, without a leading slash.
 
@@ -593,21 +623,21 @@ The client holds `stock:read`. The rules of the [receipt webhook](#receipt-data)
 ### Namespace Convention
 
 Use a reverse-domain prefix based on your real domain to avoid clashes:
-- If your integrator domain is `test-integrator.com`, use `com.test-integrator.*`
-- Example product ID key: `com.test-integrator.bc-id`
+- If your integrator domain is `northwind-retail.com`, use `com.northwind-retail.*`
+- Example product ID key: `com.northwind-retail.bc-id`
 
 Keep the same namespace across all entities (products, price lists, discount rules, stores) so references stay consistent.
 
 ### Common Identifier Strategies
 
-- **BC-native ID:** `com.test-integrator.bc-id` for internal ERP keys
-- **GTIN/EAN as common ID:** `com.test-integrator.gtin` when barcodes are the primary identifier
+- **BC-native ID:** `com.northwind-retail.bc-id` for internal ERP keys
+- **GTIN/EAN as common ID:** `com.northwind-retail.gtin` when barcodes are the primary identifier
 - **Dual identifiers:** store both BC IDs and GTIN/EAN so you can look up by either
 
 ### Cross-Entity Referencing
 
 Use the same namespace keys everywhere you reference entities. For example, if product IDs are stored as
-`com.test-integrator.bc-id`, then price rules, discount rules, and stock adjustments should reference
+`com.northwind-retail.bc-id`, then price rules, discount rules, and stock adjustments should reference
 products using that same key.
 
 ### Why It Matters
@@ -620,17 +650,17 @@ products using that same key.
 
 ```bash
 # Create or update a product by external ID
-PUT /v1/products/com.test-integrator.bc-id=SKU-001
+PUT /v1/products/com.northwind-retail.bc-id=SKU-001
 {
   "name": "Phone",
   "identifiers": {
-    "com.test-integrator.bc-id": "SKU-001",
-    "com.test-integrator.gtin": "0731234567890"
+    "com.northwind-retail.bc-id": "SKU-001",
+    "com.northwind-retail.gtin": "0731234567890"
   }
 }
 
 # Look up the same product later
-GET /v1/products/com.test-integrator.bc-id=SKU-001
+GET /v1/products/com.northwind-retail.bc-id=SKU-001
 ```
 
 ---
@@ -706,7 +736,7 @@ Use this checklist to track integration progress:
 
 ### Phase 1: Foundation
 - [ ] Obtain OAuth scopes for org/products/stock/orders/prices/pos/retail/users
-- [ ] Establish identifier namespace conventions (e.g., `com.test-integrator.*`)
+- [ ] Establish identifier namespace conventions (e.g., `com.northwind-retail.*`)
 - [ ] Document identifier mapping for products, stores, people
 
 ### Phase 2: Catalog & Pricing
@@ -754,7 +784,7 @@ For more detail on specific topics:
 
 This guide uses "BC" as a placeholder for your back-office system. The patterns apply to any ERP or master data source:
 
-- Replace `com.test-integrator.*` with your organization's namespace
+- Replace `com.northwind-retail.*` with your organization's namespace
 - Adjust cadence to match your business requirements
 - Add or remove data types based on your integration scope
 

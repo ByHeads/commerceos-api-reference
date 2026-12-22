@@ -69,7 +69,7 @@ GET /v1/hazard-classes~where(orderLimitMode=Hard)~just(name,code)
 |---|---|---|
 | `identifiers` | object | `key`, `unNumber` ("The four-digit UN number identifying this dangerous good (e.g., '1090', '1203')") and external identifiers |
 | `properShippingName` | string | "The proper shipping name for this dangerous good" |
-| `hazardClass` | reference | "The hazard class for this dangerous good" |
+| `hazardClass` | reference, read-only on this release | "The hazard class for this dangerous good". A value written to it is not stored |
 | `packingGroup` | `I`, `II` or `III` | "The packing group for this dangerous good (I, II, or III)" |
 | `limitedQuantityThreshold` | decimal | "Maximum quantity per inner packaging for limited quantity exemptions" |
 | `limitedQuantityUnit` | `Liter`, `Milliliter`, `Kilogram` or `Gram` | "Unit for the limited quantity threshold" |
@@ -150,7 +150,7 @@ GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
 
 ## The Order Limit of a Hazard Class
 
-`orderLimitMode` says how a stock ceiling is enforced when an article of the class is ordered past it. The ceiling is that of the replenishment rule in effect for the product at the buying site (`ceilingQty`), and it is held against the site's stock position: what is on hand plus what is on open supplier orders.
+`orderLimitMode` says how a stock ceiling is enforced when an article of the class is ordered past it. The class is the `hazardClass` of the product's dangerous good, a member that is read-only on this release. The ceiling is that of the replenishment rule in effect for the product at the buying site (`ceilingQty`), and it is held against the site's stock position: what is on hand plus what is on open supplier orders.
 
 | Mode | Through the API |
 |---|---|

@@ -5,6 +5,9 @@ Curl examples for discount rules, manual discounts, and trade restrictions.
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
 > **See also:** [Examples Index](../examples.md) | [Discount Coupons](./discount-coupons.md) | [Orders & Fulfillment](./orders.md) | [Customer Groups](../../reference/working-with/customers.md#customer-groups) | [Reference Documentation](../../reference/)
 
 ---

@@ -18,7 +18,7 @@ Every object on this page is configuration: it is created, read, changed and del
 | Key | Scopes | What it does here |
 |---|---|---|
 | `banana` | `pos:write`, `supply-chains:read`, `retail:read` | Steps 1 to 6, and the payment terminal of step 8. `supply-chains:read` reaches the store that a till, a printer and a payment terminal name. `retail:read` reaches the payment method that a payment terminal names |
-| `banana-admin` | `admin`, `pos:read`, `supply-chains:read` | The device role of step 7 and its end in step 8. `pos:read` reaches the device that an assignment names, `supply-chains:read` the store |
+| `banana-admin` | `admin`, `pos:read`, `supply-chains:read` | The device role of step 7 and its end in step 9. `pos:read` reaches the device that an assignment names, `supply-chains:read` the store |
 
 Ask each key what it holds before the first request:
 
@@ -105,10 +105,10 @@ A barcode scanner is an object of its own, and a device names it in `barcodeScan
 ```json
 {"@type": "bad request",
  "error": "The request was invalid and could not be processed.",
- "details": "A barcode scanner needs a concrete @type: 'serial barcode scanner', 'HID barcode scanner', 'camera barcode scanner', 'Zebra barcode scanner', 'dummy barcode scanner'."}
+ "details": "A barcode scanner needs a concrete @type: '…', '…'."}
 ```
 
-The kinds, with the members and the defaults of each, are the rows of the table in [Scanners and the read-only device collections](pos.md#scanners-and-the-read-only-device-collections). The counter's scanner is a `USB HID POS barcode scanner`, created with its USB ids and with one prefix that it puts in front of every code:
+The six kinds, with the members and the defaults of each, are the rows of the table in [Scanners and the read-only device collections](pos.md#scanners-and-the-read-only-device-collections). The counter's scanner is a `USB HID POS barcode scanner`, created with its USB ids and with one prefix that it puts in front of every code:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners" \
@@ -579,9 +579,7 @@ The model behind the three collections is in [Device roles](pos.md#device-roles)
 
 ---
 
-## Step 8: Retire a Payment Terminal and a Role
-
-### 8a. The payment terminal
+## Step 8: Retire a Payment Terminal
 
 The card terminal at the counter is taken out of the store. `DELETE` removes a payment terminal, and it takes `pos:write`. Sent with `banana-admin`, which holds `pos:read`, the request answers `200` and removes nothing:
 
@@ -607,7 +605,9 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 
 Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals).
 
-### 8b. One assignment, then the role
+---
+
+## Step 9: Retire One Assignment, Then the Role
 
 The opening week is over, and the counter's device gives the role back. `DELETE` of an assignment revokes the role for that device at that node:
 
@@ -634,6 +634,26 @@ curl -X DELETE -u ":banana-admin" "https://example.app.heads.com/api/v1/device-r
 ```
 
 Afterwards `GET /v1/device-roles/deviceRoleID=example.kiosk` and `GET /v1/device-role-assignments/com.example.assignmentId=TABLET-1-kiosk` both answer `200` `null`, and the list of step 7 reads `[]`.
+
+---
+
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The payment terminal `CARD-1` (step 5) | Removed in step 8 |
+| The device role `example.kiosk` and its two assignments (step 7) | Removed in step 9 |
+| The device permission `com.example.kiosk` (step 7) | `DELETE /v1/device-permissions/permissionName=com.example.kiosk`, with `banana-admin` |
+| The tills `Harbour 1` and `Harbour floor` (steps 1 and 3), each with its `posPrefix` | `DELETE /v1/pos-terminals/posTerminalName=Harbour%201` and `DELETE /v1/pos-terminals/posTerminalName=Harbour%20floor` |
+| The scale `SCALE-1` (step 4) | `DELETE /v1/scales/com.example.scaleId=SCALE-1`. `DELETE` removes a scale: see [Scales](pos.md#scales) |
+| The scanner `SCAN-1` (step 2) | `DELETE /v1/barcode-scanners/com.example.scannerId=SCAN-1` |
+| The label printer `LABEL-1` and the Bluetooth printer `BT-1` (step 3) | `DELETE /v1/epson-label-usb-printers/com.example.printerId=LABEL-1` and `DELETE /v1/star-bluetooth-printers/com.example.printerId=BT-1`. `DELETE` removes a printer of these kinds: see [Label printers and Bluetooth printers](pos.md#label-printers-and-bluetooth-printers) |
+| The receipt printer `RECEIPT-1` (step 3) | `DELETE /v1/epson-epos-printers/com.example.printerId=RECEIPT-1` |
+| The devices `COUNTER-1` and `TABLET-1` (step 1), the first with the scanner and the scale that steps 2 and 4 named on it | `DELETE /v1/devices/com.example.deviceId=COUNTER-1` and `DELETE /v1/devices/com.example.deviceId=TABLET-1` |
+
+A row that gives a `DELETE` and nothing more says nothing about its outcome. Read the record afterwards: `200` `null` says it is gone. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 

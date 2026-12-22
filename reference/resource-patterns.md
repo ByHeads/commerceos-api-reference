@@ -1811,7 +1811,7 @@ A trade order and each of its rows read the periods they fall in, in two read-on
 | `supplierPeriods` | "The seller's periods that the rows fall in: for each row the period that holds its product and whose sales window covers the time of the order." |
 | `customerPeriods` | "The buyer's periods that the rows fall in: for each row the period that holds its product and whose purchase window covers the time of the order." |
 
-A row falls in a period when the period lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order.
+A row falls in a period when the period lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order. This is decided when the row is made, against the windows as they were then: moving a window later changes no order.
 
 ```bash
 GET /v1/trade-orders/com.example.orderId=ORD-001~just(supplierPeriods,customerPeriods)

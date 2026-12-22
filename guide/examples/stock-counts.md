@@ -643,6 +643,23 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-reque
 
 ---
 
+## What This Leaves on the Tenant
+
+The requests of this section were not run.
+
+| What | How to remove it |
+|---|---|
+| The two tolerances on the product group `APPAREL` | `PATCH /v1/product-groups/com.example.groupId=APPAREL` with `{"stockCountShortageTolerancePercentage": null, "stockCountOverageTolerancePercentage": null}`. A `null` clears the group's own value: see [Stock count tolerances](../../reference/working-with/products.md#stock-count-tolerances) |
+| The queue entry `JEANS-SHELF`, `Counted` | `DELETE /v1/stock-count-requests/com.example.requestId=JEANS-SHELF`. A `DELETE` of an entry that is `Queued` or `OnCount` keeps the entry and changes its status: see [Taking an entry off the queue](stock-inventory-guide.md#taking-an-entry-off-the-queue) |
+| The count `DOWNTOWN-W51`, `Approved` | `DELETE /v1/stock-counts/com.example.countId=DOWNTOWN-W51`. An `Approved` count is final (step 10) |
+| The five lines of the count | Cannot be removed through the API. A `DELETE` of a line of a count that is not `New` or `Ongoing` answers `409` `Rows can only be removed while the stock count is New or Ongoing.`: see [What a create or a line refuses](stock-inventory-guide.md#what-a-create-or-a-line-refuses) |
+| The four observations | Cannot be removed through the API. A `DELETE` of an observation of a count that is not `New` or `Ongoing` answers `409` `Observations cannot be removed in this state.`: see [Recording Observations](stock-inventory-guide.md#42-recording-observations) |
+| The stock count record | Cannot be removed through the API. `/v1/stock-count-records` is read-only: see [Stock Count Records](stock-inventory-guide.md#45-stock-count-records--the-source-of-truth) |
+| The stock: two red T-shirts fewer in the backroom | A stock adjustment that brings two in at `BACKROOM`: see [Stock Adjustments](stock-inventory-guide.md#part-3-stock-adjustments--changing-inventory-levels) |
+| `lastCountedAt` on the stock rows of the counted products | Cannot be removed through the API. `stockAccounts` and `stockPlaceAccounts` are read-only: see [A Product's Stock per Stock and per Place](../../reference/working-with/stock.md#a-products-stock-per-stock-and-per-place) |
+
+---
+
 ## What Can Go Wrong
 
 | Step | Status | Message | Cause |

@@ -1,5 +1,7 @@
 # BI Integration Guide: Receipts and Sales Analytics
 
+**Scopes:** `retail:read` (receipts, payment methods), `org:read` and `customers:read` (a receipt's `seller` and `buyer`; `org:read` lists the stores), `advanced` (mapped types, sync webhooks), `geo:write` (exchange rates), `products:read` (products), `supply-chains:write` (the lists of people and companies); the tables are in [Credentials](../credentials.md#scope-names).
+
 This guide provides a comprehensive template for integrating CommerceOS receipt and sales data with Business Intelligence (BI) and analytics systems. It covers incremental data extraction, data shaping for analytics, handling returns and voids, currency normalization, late-arriving data, and streaming options.
 
 ---
@@ -248,8 +250,8 @@ Start each window a little before the end of the one before it and write what yo
 For very large datasets, use NDJSON streaming. The `;stream=true` parameter is what makes it incremental — lines are built as the collection advances, so a warehouse loader can begin writing rows immediately rather than waiting for the full export to be assembled:
 
 ```bash
-curl -H "Accept: application/x-ndjson;stream=true" \
-  "https://your-tenant.api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
+curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+  "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 ```
 
 `;stream=true` works on every collection format, so a loader that wants one well-formed JSON document can use `Accept: application/json;stream=true` and get the same head start — but NDJSON stays the better choice here, because a JSON array only parses once the whole thing has landed, while NDJSON parses a line at a time.
@@ -270,8 +272,8 @@ See [Streaming](../../features/streaming.md) for the full contract.
 For simple tabular export:
 
 ```bash
-curl -H "Accept: text/csv" \
-  "https://your-tenant.api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
+curl -u ":banana" -H "Accept: text/csv" \
+  "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 
 Two things to settle before this feeds a warehouse loader. **An array-valued member is always quoted and its elements are joined with `[+]`** — a flat projection like the one above has none, but widen it and `gtin` or `labels` arrive as one field rather than several, with `;arrayDelimiter=` deciding the separator inside it. And **a semicolon delimiter has to be quoted**: `;delimiter=";"` is semicolon-separated CSV, while the plain `;delimiter=;` and `;delimiter=,` both answer `200` with every field run together, which a CSV reader loads as a single column rather than rejecting. Count the columns of the first row you load. See [CSV serializer parameters](../../reference/overview.md#csv-serializer-parameters) and [Gotcha 45](../../reference/common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header).
@@ -361,7 +363,7 @@ GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=50
 POST /v1/receipts/@find
 {
   "timestampFrom": "2024-12-15T10:00:00.000Z",
-  "seller": { "identifiers": { "com.example.storeId": "STORE-001" } }
+  "seller": { "identifiers": { "com.acme.store-id": "STORE-001" } }
 }
 ```
 
@@ -927,6 +929,27 @@ WHERE COALESCE(s.source_count, 0) != COALESCE(d.dw_count, 0)
 
 ## Webhook and Streaming Options
 
+### Before the Webhooks
+
+The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. Create it on the integration's user, as [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) does: `retail:read` reads the receipts, `org:read` and `customers:read` reach the agents a receipt names as `seller` and `buyer`.
+
+This example was not run.
+
+```bash
+POST /v1/users/com.acme.user-id=U-1/oauth2Clients
+[{
+  "identifiers": {"clientID": "bi-receipt-export"},
+  "secret": "generate-a-long-random-value-here",
+  "grants": ["client_credentials"],
+  "scopes": ["retail:read", "org:read", "customers:read"],
+  "isConfidential": true,
+  "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+}]
+```
+
+> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `GET /v1/companies~just(identifiers,name)` and use one of them.
+
 ### Webhook: Receipt Created
 
 Configure CommerceOS to push receipts to your endpoint:
@@ -967,7 +990,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=receipt-to-bi
 
 `200`. Each receipt of the selection is mapped and sent as one `POST` of its own, with the flat object of [Mapped Type for Transformation](#mapped-type-for-transformation) as its body. Before you rely on it:
 
-- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read`, and a scope that reaches agents (`org:read`, `customers:read`): without one the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null`. The client belongs to a user and has a `node`. A webhook without a client sends nothing: a run of it ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read`, and a scope that reaches agents (`org:read`, `customers:read`): without one the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null`. The client belongs to a user and has a `node`. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
 - **The target is written inside `out.http`.** A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, its runs succeed, and nothing is sent.
 - **`in.url` and `when` start with `api/v1/`.**
 - **This selection is the latest hundred receipts on every run.** For a webhook that sends what is new since its last run, select on `/after/{api/v1/context/webhook/lastStart}`: see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook). Keep the receiver an upsert on `receipt_key` either way.
@@ -978,8 +1001,8 @@ For real-time streaming to data pipelines:
 
 ```bash
 # Stream receipts as newline-delimited JSON
-curl -N -H "Accept: application/x-ndjson" \
-  "https://your-tenant.api/v1/receipts~orderBy(timestamp:desc)~take(10000)"
+curl -N -u ":banana" -H "Accept: application/x-ndjson" \
+  "https://example.app.heads.com/api/v1/receipts~orderBy(timestamp:desc)~take(10000)"
 ```
 
 ### Integration with Common BI Platforms
@@ -1325,12 +1348,12 @@ GET /v1/receipts~with(payments)~orderBy(timestamp:desc)~take(500)
 
 ```bash
 # NDJSON stream for large exports
-curl -H "Accept: application/x-ndjson" \
-  "https://your-tenant.api/v1/receipts~orderBy(timestamp)~take(10000)"
+curl -u ":banana" -H "Accept: application/x-ndjson" \
+  "https://example.app.heads.com/api/v1/receipts~orderBy(timestamp)~take(10000)"
 
 # CSV export for flat data
-curl -H "Accept: text/csv" \
-  "https://your-tenant.api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
+curl -u ":banana" -H "Accept: text/csv" \
+  "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 
 ### Webhook Configuration
