@@ -707,7 +707,7 @@ Configure CommerceOS to push status changes. First, create a mapped type for the
 PUT /v1/mapped-types/com.acme.mapped-type=order-status-map
 {
   "identifiers": {
-    "mappedTypeName": "order-status-map",
+    "mappedTypeName": "com.acme.order-status-map",
     "com.acme.mapped-type": "order-status-map"
   },
   "active": true,
@@ -949,7 +949,7 @@ To track fulfillment, monitor shipment orders rather than trade order status. Fi
 PUT /v1/mapped-types/com.acme.mapped-type=shipment-completed-map
 {
   "identifiers": {
-    "mappedTypeName": "shipment-completed-map",
+    "mappedTypeName": "com.acme.shipment-completed-map",
     "com.acme.mapped-type": "shipment-completed-map"
   },
   "active": true,

@@ -77,7 +77,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents~without(ad
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(status=Active)"
 
 # Equality check
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents~where(@type=person)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people~where(givenName=Ann)"
+
+# @type cannot be filtered on: ~where(@type=person) answers 200 [] whatever the data holds.
+# Read the typed collection instead: /people, /companies, /stores, /product-families
 
 # Not equal
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(status!=Inactive)"
@@ -99,7 +102,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationshi
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(!hidden)"
 
 # Nested path filter
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(customer/@type=person)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(customer/identifiers/com.example.customerId=C-1)"
 
 # ~either(...) - OR semantics: rows matching any predicate
 # (~where AND-combines predicates; ~either OR-combines them)
@@ -141,6 +144,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/*givenName
 # ~map(mappedTypeName) - Transform using a pre-defined mapped type
 # NOTE: ~map ONLY accepts mapped type names, not field selectors!
 # Use path navigation or ~just to extract fields instead
+# com.heads.receipt-csv is there on a tenant set up with the default mapped types;
+# GET /v1/mapped-types/mappedTypeName=com.heads.receipt-csv tells (null when it is not)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.heads.receipt-csv)"
 
 # To read one member of one element, use path navigation:
@@ -173,8 +178,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/name//=-"
 
 # Split, then keep one piece — the usual way to pull the tail off a composite identifier
+# If name is "AB CD EF" → "EF"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/name//=%20~last"
+
+# An operator does not chain onto a separator that ends in "-": park the split in an alias
 # If name is "AB-CD-EF" → "EF"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/name//=-~last"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC~with(parts:name//=-)/parts~last"
 
 # Response: { "tail": "wdajdi21jdj2j123" }
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)"
@@ -187,8 +196,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
 # (a raw "/" would be read as the next path step, leaving an empty separator)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/name//=%2F~count"
 
-# A bare "+" or space is never read as a separator — send those encoded
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/name//=%2B~last"
+# A bare space is never read as a separator — send it encoded
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=ABC/name//=%20~last"
 ```
 
@@ -310,9 +318,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/new~with(id:'Brod
 # Response: {"shortCode":5,"version":42}
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/new~with(shortCode:'hello'/upper/length,version:'42'/num)"
 
-# A comma inside a literal must be percent-encoded, or it splits the argument list
-# Response: {"label":"BROD, MELK"}
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/new~with(label:'Brod%2C Melk'/upper)"
+# A literal that holds "," or "&" cannot be written inside ~with(…): the argument list is split
+# at the character, bare or percent-encoded
 
 # What this key is allowed to do
 # Response: ["products:read","products:write","stock:read"]

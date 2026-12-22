@@ -446,7 +446,7 @@ Label entities for targeted exports, then combine with `~map()` for custom forma
 ```bash
 # Export products with labels, then filter client-side for "export-ready"
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/products~with(labels)~map(product-export)~take(100)"
+  "https://example.app.heads.com/api/v1/products~with(labels)~map(com.myapp.product-export)~take(100)"
 # → Client-side: filter for products with the "export-ready" label
 ```
 

@@ -36,6 +36,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `field!~value` - Not contains
 - `field` - Truthy check
 - `!field` - Falsy check
+- `@type` cannot be filtered on: `~where(@type=person)` and `~where(customer/@type=person)` answer `200` `[]` whatever the data holds. Read the typed collection instead (`/people`, `/companies`, `/stores`, `/product-families`). The queries 39, 44, F19, F20, F26 to F28, 201 to 204 and 215 filtered on `@type` and are left out; the numbers of the others are unchanged
 - Multiple: `cond1,cond2` or `cond1&cond2`. Write no space after the separator: in `~where(status=Active, hidden=false)` the space becomes part of the key and the answer is a `400` (`Invalid where key ' hidden': field not found`). A space after a comma in `~just(...)` and `~with(...)` is ignored
 - `<` and `>` may be percent-encoded: `~where(name%3E=N)` is `name>=N`. Encode the comparator only, never the `=`
 - A field that no type of the collection declares is a `400` (`Invalid where key '<key>': field not found`)
@@ -123,7 +124,6 @@ Note: Query 19 corrected - people don't have `createdAt` (only product nodes do)
 36. GET /companies~with(customerRelations~take(5))~take(5)
 37. GET /companies~with(supplierRelations~just(customerAgent/name, customerId))
 38. GET /companies~just(name, relationCount:customerRelations~count)
-39. GET /companies~with(customerRelations~where(customerAgent/@type=person))~take(10)
 40. GET /companies~with(supplierRelations~orderBy(customerId)~take(3))~take(5)
 ```
 Note: Queries 36-40 corrected - companies don't have a `stores` member. To find stores by owner, use `/stores~where(owner/identifiers/key=...)`.
@@ -133,7 +133,6 @@ Note: Queries 36-40 corrected - companies don't have a `stores` member. To find 
 41. GET /companies~with(customerRelations)~take(5)
 42. GET /companies~with(supplierRelations~just(customerAgent/name))
 43. GET /companies~just(name, customers:customerRelations~count)
-44. GET /companies~with(customerRelations~where(customerAgent/@type=person))
 45. GET /companies~with(manufacturerRelations)~take(5)
 ```
 
@@ -476,8 +475,6 @@ F15. GET /product-families~with(variants~where(stockLevels~count>0))~take(5)
 F16. GET /product-families~with(parentGroup~just(name, identifiers))~take(20)
 F17. GET /product-families~just(name, groupName:parentGroup/name)~take(50)
 F18. GET /product-families~where(parentGroup/name=~Apparel)~take(20)
-F19. GET /product-groups~with(members~where(@type=product family))~take(10)
-F20. GET /product-groups~just(name, families:members~where(@type=product family)~count)
 ```
 Note: Product groups can contain families, which in turn contain variant products.
 
@@ -493,9 +490,6 @@ Note: `variantDimensions` is a comma-separated string (e.g., `"Apparel::size, Ap
 
 ### Products as Variants (via parentGroup)
 ```
-F26. GET /products~where(parentGroup/@type=product family)~take(50)
-F27. GET /products~with(parentGroup)~where(parentGroup/@type=product family)~take(20)
-F28. GET /products~just(name, familyName:parentGroup/name)~where(parentGroup/@type=product family)
 F29. GET /products~where(instanceType=Apparel)~take(50)
 F30. GET /products~where(instanceType)~just(name, instanceType)~take(50)
 ```
@@ -523,12 +517,8 @@ Note: Variants are products with `parentGroup` pointing to a product family. Use
 200. GET /trade-relationships~just(supplier:supplierAgent~just(name,@type), customer:customerAgent~just(name,@type))
 ```
 
-### Filtering by Agent Type
+### Filtering by Agent
 ```
-201. GET /trade-relationships~where(customerAgent/@type=person)~take(20)
-202. GET /trade-relationships~where(customerAgent/@type=company)~take(20)
-203. GET /trade-relationships~where(supplierAgent/@type=company)~take(20)
-204. GET /trade-relationships~where(customerAgent/@type=store)~take(20)
 205. GET /trade-relationships~where(supplierAgent/name=~AB)~take(20)
 ```
 
@@ -547,7 +537,6 @@ Note: Variants are products with `parentGroup` pointing to a product family. Use
 212. GET /trade-relationships~with(customerAgent~with(addresses/main))~take(5)
 213. GET /trade-relationships~just(supplierAgent~just(name,identifiers), customerAgent~just(name,identifiers))~take(20)
 214. GET /trade-relationships~with(supplierAgent~with(assortmentRoots~just(name)~take(3)))~take(5)
-215. GET /trade-relationships~where(customerAgent/@type=person)~with(customerAgent~just(givenName, familyName))
 ```
 Note: Query 211, 214 corrected - agents don't have `stores`, using `assortment`/`assortmentRoots` instead.
 

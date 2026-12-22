@@ -1267,7 +1267,9 @@ GET /v1/receipts~orderBy(timestamp:desc)~take(100)
 # Get receipts with all details
 GET /v1/receipts~orderBy(timestamp:desc)~take(100)~withAll
 
-# Get receipts for specific store
+# Get receipts for specific store. A filter on an identifier path adds one member named after
+# the path to each receipt ("seller/identifiers/com.acme.store-id": "STORE-001"):
+# add ~just(…) or let the loader ignore it
 GET /v1/receipts~where(seller/identifiers/com.acme.store-id=STORE-001)~orderBy(timestamp:desc)~take(100)
 
 # Get receipts for date range

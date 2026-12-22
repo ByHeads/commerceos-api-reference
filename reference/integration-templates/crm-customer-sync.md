@@ -783,7 +783,7 @@ Sync webhooks require a two-step setup: first create a mapped type to transform 
 PUT /v1/mapped-types/com.acme.mapped-type=crm-customer-export
 {
   "identifiers": {
-    "mappedTypeName": "crm-customer-export",
+    "mappedTypeName": "com.acme.crm-customer-export",
     "com.acme.mapped-type": "crm-customer-export"
   },
   "active": true,
@@ -817,7 +817,7 @@ GET /v1/mapped-types/com.acme.mapped-type=crm-customer-export
 # {
 #   "identifiers": {
 #     "key": "abc123def456...",   <-- use this value
-#     "mappedTypeName": "crm-customer-export",
+#     "mappedTypeName": "com.acme.crm-customer-export",
 #     "com.acme.mapped-type": "crm-customer-export"
 #   },
 #   ...

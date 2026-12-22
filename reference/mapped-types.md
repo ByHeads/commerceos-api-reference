@@ -123,7 +123,7 @@ Each element in the array is resolved independently, producing an array of value
 ## Storage and Lookup
 
 **Identifiers**
-- `identifiers.mappedTypeName` is the canonical name used by `~map(...)` and `X-Request-Map`.
+- `identifiers.mappedTypeName` is the canonical name used by `~map(...)` and `X-Request-Map`. Write it with a dot (`com.example.product-export`): see Lookup below.
 
 **Body storage**
 - `body` is stored as a JSON string.
@@ -131,7 +131,7 @@ Each element in the array is resolved independently, producing an array of value
 - Within object bodies, array values in properties are treated as collections to resolve.
 
 **Lookup**
-- `~map(<name>)` resolves the mapped type by name.
+- `~map(<name>)` resolves the mapped type by name. The name needs a dot: `~map` finds no mapped type whose `mappedTypeName` has none and answers `404`. Give every mapped type a reverse-domain name of your own (`com.example.product-export`).
 - If the mapped type has no body, `NotFound` is thrown with: `There is no active mapped type with name '<name>'`.
 - Note: The `active` flag is purely metadata; the lookup only checks for presence of a body.
 

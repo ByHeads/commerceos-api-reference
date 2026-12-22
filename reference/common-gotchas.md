@@ -698,15 +698,17 @@ Full rules: [Resource Patterns → Validity Windows](resource-patterns.md#validi
 
 ## 28. Commas Inside String Literals Split Operator Arguments
 
-A single-quoted [string literal](primitives.md#string-literals-as-a-starting-point) can be used as a selector and continued with members (`'Brød & Melk'/ld`). But the URL is parsed before the literal is: a bare `,` inside the quotes still ends the current `~with(...)` argument, and a bare `?` still starts the query string.
+A single-quoted [string literal](primitives.md#string-literals-as-a-starting-point) can be used as a selector and continued with members (`'catalog'/upper`). But the URL is parsed before the literal is: a `,` or an `&` inside the quotes still ends the current `~with(...)` argument, bare or percent-encoded, and a bare `?` still starts the query string.
 
 ```bash
 # WRONG - the comma splits the argument list; 'Melk' is read as a second selector
 GET /v1/new~with(label:'Brød, Melk'/upper)
 
-# RIGHT - percent-encode the comma
+# No better - the encoded comma splits the list as well
 GET /v1/new~with(label:'Brød%2C Melk'/upper)
 ```
+
+A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release. Build the value from parts that hold neither, or in a mapped type body.
 
 Same for `?` in a ternary — write `%3F`:
 
@@ -775,9 +777,9 @@ Full rules: [Resource Patterns → The `@value` Write Envelope](resource-pattern
 
 ## 31. A Split Separator the URL Syntax Eats
 
-`/={separator}` [splits a string into an array](primitives.md#splitting-a-string-into-an-array) — written `//=` in a path, because the member follows the usual `/`. The array operators chain onto the result, so `//=-~last` keeps the part after the last hyphen.
+`/={separator}` [splits a string into an array](primitives.md#splitting-a-string-into-an-array) — written `//=` in a path, because the member follows the usual `/`. The array operators chain onto the result, so `//=%20~last` keeps the part after the last space.
 
-Most separators can be written bare. Four cannot, because the surrounding syntax consumes them before the separator is read:
+Some separators cannot be written bare, because the surrounding syntax consumes them before the separator is read:
 
 ```bash
 # WRONG - the "/" ends the segment, so this splits on nothing (an empty
@@ -791,17 +793,16 @@ GET /v1/products/com.example.sku=ABC/name//=%2F~last
 | Separator | Write it as | Otherwise it is read as |
 |-----------|-------------|-------------------------|
 | `/` | `%2F` | The start of the next path step |
-| `+` | `%2B` | String concatenation |
 | space | `%20` | Expression syntax |
 | `?` | `%3F` | The start of the query string |
 
-Inside an operator's argument list, `,` and `:` need `%2C` and `%3A` as well. Everything else — `-`, `=`, `<`, `!`, `~`, `.`, `_`, `|` — works bare or encoded, and encoding a character that did not need it is harmless.
+Inside an operator's argument list, `:` needs `%3A` as well. A `-` is written bare, and no operator chains onto it: `//=-` splits, and `//=-~last` answers the whole string in a one-element array, because `-~` is read as a member token. Park the split in an alias and navigate to it: `~with(parts:name//=-)/parts~last`.
 
 **Why it is quiet:** a separator that never occurs in the string is not an error — the split returns a **one-element array holding the whole, unsplit string**, with a `200`. A mis-encoded separator therefore produces a well-formed array that looks like a successful split until you notice it has exactly one element. If a split "worked" but handed back the original value, suspect the separator before the data.
 
 Two related points:
 
-- **A literal `~` in a *member* operand still needs `%7E`** — `name/+=%7Ev2` appends `~v2`. The separator position is exempt: `//=~~last` splits on tildes and chains normally.
+- **A literal `~` in a *member* operand needs `%7E`** — `name/+=%7Ev2` appends `~v2`.
 - **`/=` divides numbers and splits strings.** One token, two behaviours, chosen by the type of the value it lands on: `price/amount//=2` halves a price, `name//=-` splits a name.
 
 Full rules: [Primitives → Splitting a String into an Array](primitives.md#splitting-a-string-into-an-array).

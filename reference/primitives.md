@@ -141,8 +141,8 @@ The result is a real array, so the [array operators](operators-catalog.md) apply
 "Split, then keep one piece" is the usual reason to reach for the member at all — pulling the tail off a composite external identifier, for example:
 
 ```
-GET /products/com.example.sku=ABC/name//=-~last
-# If name is "AB-CD-EF" → returns: "EF"
+GET /products/com.example.sku=ABC/name//=%20~last
+# If name is "AB CD EF" → returns: "EF"
 
 GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)
 # Returns: { "tail": "wdajdi21jdj2j123" }
@@ -157,7 +157,7 @@ GET /products/com.example.sku=ABC/name//=%3A~join(_)
 
 The pieces are reachable only through the `~` operators — an array index is not a member of the result, so `//=%3A/0` does not return the first piece. (`/length` does work, and equals `~count`.)
 
-Chaining works for every separator. An integrator who hit an older release may still be carrying a workaround for it — a two-request split, or the split parked in a `~with(parts:name//=-)/parts~last` alias — and both still work, they are simply no longer necessary.
+An operator does not chain onto a separator that ends in `-`: `//=-` splits, and `//=-~last` answers the whole string in a one-element array, because `-~` is read as a member token ([Escaping a Tilde in an Operand](#escaping-a-tilde-in-an-operand)). Park the split in an alias and navigate to it: `~with(parts:name//=-)/parts~last`.
 
 #### Encoding the separator
 
@@ -166,16 +166,13 @@ The separator sits inside a URL, and the URL is parsed before the separator is r
 | Separator | Write it as | Why |
 |-----------|-------------|-----|
 | `/` | `%2F` | A raw `/` ends the segment — see the empty-separator note below |
-| `+` | `%2B` | A bare `+` is read as string concatenation, never as a separator |
 | space | `%20` | Whitespace is expression syntax, never a separator |
 | `?` | `%3F` | A bare `?` starts the query string |
 | `(` / `)` | `%28` / `%29` | Closes an operator's argument list |
 | `,` | `%2C` | Inside `~with(...)` / `~just(...)`, ends the current argument |
 | `:` | `%3A` | Inside `~with(...)` / `~orderBy(...)`, separates the alias from the selector |
 
-Everything else — including `-`, `=`, `<`, `!` and `~` — works either bare or encoded, and encoding it does not change the result. In the separator position a `~` needs no escaping: `//=~~last` splits on tildes and keeps the last piece. (In an ordinary member operand it still does — see [Escaping a Tilde in an Operand](#escaping-a-tilde-in-an-operand).)
-
-When in doubt, percent-encode: the segment is URL-decoded before the separator is read, so encoding a character that did not need it is harmless. `//=%2D` and `//=-` split identically.
+A `-` is written bare: `//=-` splits on hyphens. A split on `+` or on `~` is not described here: neither splits and chains as written on this release.
 
 An **empty** separator splits the string into individual characters, and that is what a raw `/` degrades into rather than an error: in `//=/` the separator ends at the second `/` and the rest is read as the next path step, so `"AB-CD"` comes back as `["A","B","-","C","D"]`. Write `//=%2F` to split on a slash.
 
@@ -192,7 +189,7 @@ GET /products/com.example.sku=ABC/name/+=%7Ev2
 
 The same rule decides where an operand ends, so it also blocks an operator from chaining onto a member whose operand ends in one of those six characters. In `/+=z-~count` the `-~` is read as a member token and `~count` becomes operand text rather than an operator. The way round it is to park the member in a `~with(...)` alias and navigate to it — the `/` before the alias name ends the segment, so the operator that follows is read as an operator (`~with(b:name/+=z-)/b~count`).
 
-This applies to **member operands only**. The `//={separator}` position is exempt: a separator ending in any character, `~` included, is followed by an operator in the normal way.
+The `//={separator}` position follows the same rule: an operator does not chain onto a separator that ends in one of those characters, so `//=-~last` does not keep the last piece. Use the alias form above.
 
 ### Printf Formatting
 
@@ -216,8 +213,8 @@ GET /products/com.example.sku=ABC/name/%.10s
 Everything above works on a value you navigated to. It also works on a **string literal** — a value you write inline, wrapped in single quotes. A literal can be followed by a `/` path or a `~` operator pipe exactly like any other string:
 
 ```
-GET /v1/new~with(slug:'Brød & Melk'/ld)
-# Returns: { "slug": "brød-melk" }
+GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)
+# Returns: { "tail": "wdajdi21jdj2j123" }
 ```
 
 Literals are accepted anywhere a selector is: `~with(...)` and `~just(...)` arguments, [mapped type](mapped-types.md#2-literals) bodies, and sync-webhook `body` / `url` selectors. (`/v1/new` above is the [utility endpoint](overview.md#utility-endpoints) that builds an object out of whatever selectors you hand it — handy for trying a literal in isolation.)
@@ -228,7 +225,6 @@ Literals are accepted anywhere a selector is: `~with(...)` and `~just(...)` argu
 |----------|--------|
 | `'hello'/upper/length` | `5` |
 | `'42'/num` | `42` (a number, not the string `"42"`) |
-| `'Brød & Melk'/ld` | `"brød-melk"` |
 | `'a/b'/upper` | `"A/B"` |
 
 Two properties are worth stating explicitly:
@@ -247,7 +243,6 @@ Two properties are worth stating explicitly:
 
 | Character in the literal | Write it as | Why |
 |--------------------------|-------------|-----|
-| `,` | `%2C` | A bare comma splits the `~with(...)` / `~just(...)` argument list, even inside quotes |
 | `?` | `%3F` | A bare `?` starts the query string |
 
 A ternary therefore reads `~with(v:cond %3F 'A'/ld : 'B')`. See [gotcha 28](common-gotchas.md#28-commas-inside-string-literals-split-operator-arguments).

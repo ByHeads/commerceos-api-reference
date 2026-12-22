@@ -223,10 +223,12 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stores/com.myap
 # List all agents (people, companies, stores combined)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents"
 
-# Filter agents by type. A customer group is an agent too, and reads with "@type": "customer group"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents~where(@type=person)"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents~where(@type=company)"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents~where(@type=store)"
+# Agents of one type: read the typed collection. @type cannot be filtered on
+# (~where(@type=person) answers 200 [] whatever the data holds).
+# A customer group is an agent too, and reads with "@type": "customer group"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.myapp.groupId=wholesale~just(identifiers,name,memberMoniker)"
 # {"@type": "customer group", "identifiers": {…}, "name": "Wholesale", "memberMoniker": "Wholesaler"}
 

@@ -296,9 +296,9 @@ The SQL serializer accepts `SqlStatement[]` as input, not raw API objects. To pr
 
 **Important:** Raw API resources like `/receipts` return receipt objects, not SQL statements. Requesting `Accept: application/sql` against raw resources will fail because the serializer expects `SqlStatement[]` input.
 
-**Built-in CSV Mapped Types:**
+**Default CSV Mapped Types:**
 
-The following CSV-producing mapped types are available in `seed/default-mapped-types/seed-config.json`:
+The following CSV-producing mapped types are there on a tenant set up with the default mapped types. `GET /v1/mapped-types/mappedTypeName=com.heads.receipt-csv` tells: it answers the mapped type, or `null` when the tenant has none, and `~map(com.heads.receipt-csv)` then answers `404`.
 
 | Mapped Type | Description |
 |-------------|-------------|
@@ -307,9 +307,9 @@ The following CSV-producing mapped types are available in `seed/default-mapped-t
 | `com.heads.receipt-payment-csv` | Flattens receipt payments to CSV rows |
 | `com.heads.receipts-zip` | Bundles receipts, items, and payments into a single ZIP-ready export |
 
-> **Note:** SQL-producing mapped types (INSERT, DELETE, MERGE) are **not included by default** and must be created manually using the custom mapped type examples below. The built-in seed provides only CSV export formats.
+> **Note:** SQL-producing mapped types (INSERT, DELETE, MERGE) are **not included by default** and must be created manually using the custom mapped type examples below. The default mapped types are CSV export formats only.
 
-**Usage examples with built-in CSV types:**
+**Usage examples with the default CSV types:**
 
 ```bash
 # Export receipts as CSV

@@ -702,7 +702,7 @@ The operator's full entry is in the [Operators Catalog](../reference/operators-c
 | `~count` | Count elements | `~count` | Returns number, not object; always scans everything |
 | `~with(field)` | Expand field | `~with(items)` | Multiple: `~with(a,b)` |
 | `~just(fields)` | Project only | `~just(name,key:identifiers/key)` | Clears ALL other fields |
-| `~map(type)` | Transform | `~map(com.heads.receipt-csv)` | **Only accepts mapped type names** |
+| `~map(type)` | Transform | `~map(com.heads.receipt-csv)` | **Only accepts mapped type names**, and the name needs a dot. `com.heads.receipt-csv` is there on a tenant set up with the default mapped types: `GET /v1/mapped-types/mappedTypeName=com.heads.receipt-csv` tells |
 | `~flat` | Flatten arrays | `/orders~with(items)/items~flat` | NO parentheses |
 | `~distinct` | Unique values | `/people/{key}/languages~distinct` | NO parentheses; needs a collection that already holds scalars |
 

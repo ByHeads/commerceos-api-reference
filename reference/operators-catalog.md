@@ -34,7 +34,7 @@ GET /v1/products~with(prices,categories)
 - Multiple fields are comma-separated
 - Use for expanding relations without fetching all fields
 - **A name the resource does not declare comes back as `null` rather than as an error**, so `"X": null` is not evidence that `X` exists. Same for `~just` and for a `~where` predicate. To settle it, [sort on the name](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)
-- A selector may be a single-quoted **string literal**, optionally continued with a `/` member chain or a `~` pipe: `~with(slug:'Brød & Melk'/ld)` → `"brød-melk"`. Percent-encode `,` as `%2C` and `?` as `%3F` inside the quotes — the URL is split before the literal is read. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point)
+- A selector may be a single-quoted **string literal**, optionally continued with a `/` member chain or a `~` pipe: `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release: the argument list is split at the character, bare or percent-encoded. Percent-encode `?` as `%3F` inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point)
 
 ---
 
@@ -834,7 +834,7 @@ Return the last item from a collection.
 GET /v1/products~orderBy(name)~last
 
 # Split a composite value and keep the tail
-GET /v1/products/com.example.sku=ABC/name//=-~last
+GET /v1/products/com.example.sku=ABC/name//=%20~last
 GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)
 ```
 

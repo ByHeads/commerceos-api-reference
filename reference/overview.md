@@ -169,10 +169,10 @@ See [Query Operator Examples](../guide/examples/query-operators.md#system-resour
 `GET /v1/new` returns an empty object. Add `~with(...)` selectors to fill it in; each argument uses the usual `alias:selector` form, and the selector can be a [string literal](primitives.md#string-literals-as-a-starting-point), a cross-fetch into the API root, or any operator pipe.
 
 ```
-GET /v1/new~with(id:'Brød & Melk'/ld,at:api/v1/now)
+GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last,at:api/v1/now)
 ```
 ```json
-{ "id": "brød-melk", "at": "2026-08-12T09:00:00.000Z" }
+{ "tail": "wdajdi21jdj2j123", "at": "2026-08-12T09:00:00.000Z" }
 ```
 
 `PUT /v1/new` accepts the object template in the request body instead of the URL, and behaves the same way.

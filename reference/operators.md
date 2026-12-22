@@ -115,7 +115,7 @@ GET /v1/products~without(createdAt,updatedAt,createdBy)
 GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
 ```
 
-> **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(slug:'Brød & Melk'/ld)`. Percent-encode any `,` (`%2C`) or `?` (`%3F`) inside the quotes — the URL is split before the literal is read. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
+> **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release: the argument list is split at the character, bare or percent-encoded. Percent-encode a `?` (`%3F`) inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
 
 ### Filtering
 - `~where(predicates)` - Filter by predicates (AND).
@@ -124,6 +124,7 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
   - A key that no type of the collection declares is refused with `400` `Invalid where key '<key>': field not found` ([what is admitted](operators-catalog.md#wherepredicates))
   - Truthy/falsy: `field` (truthy check) / `!field` (falsy check, matches null/undefined/false/0/empty string)
   - No path at all: an expression opening with a comparison operator compares the piped value — `~where(=Martin)` ([details](#a-predicate-may-open-with-its-operator))
+  - A filter on an identifier path (`~where(seller/identifiers/com.example.storeId=S-1)`) adds one member named after the path to each element of the answer (`"seller/identifiers/com.example.storeId": "S-1"`): add `~just(…)` or ignore it
   - Predicate separators: `,` or `&` within `~where(...)` - both are AND
   - Multiple `~where` clauses: Each additional `~where` adds more AND conditions (they combine as AND)
   - **Value parsing rules:**
@@ -299,7 +300,7 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 - `~toString` - Convert value to string via `.toString()`.
 - `~repeat(N)` - Repeat input N times.
 
-> **Operators also consume arrays produced by a path member.** Navigating to a string and splitting it with `/={separator}` yields a real `string[]`, so `~first`, `~last`, `~count`, `~take(N)`, `~skip(N)`, `~flat` and `~join(...)` all chain onto it — `name//=-~last` keeps the part after the last hyphen. Percent-encode a separator that the surrounding syntax already uses (`%2F` for `/`, `%3F` for `?`, `%2B` for `+`, `%20` for a space); every other separator, `-` included, works bare or encoded. See [Splitting a String into an Array](primitives.md#splitting-a-string-into-an-array).
+> **Operators also consume arrays produced by a path member.** Navigating to a string and splitting it with `/={separator}` yields a real `string[]`, so `~first`, `~last`, `~count`, `~take(N)`, `~skip(N)`, `~flat` and `~join(...)` all chain onto it — `name//=%20~last` keeps the part after the last space. Percent-encode a separator that the surrounding syntax already uses (`%2F` for `/`, `%3F` for `?`, `%20` for a space). An operator does not chain onto a separator that ends in `-`: write `~with(parts:name//=-)/parts~last`. See [Splitting a String into an Array](primitives.md#splitting-a-string-into-an-array).
 
 ---
 
