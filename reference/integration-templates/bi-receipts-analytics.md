@@ -229,15 +229,19 @@ GET /v1/receipts~count
 
 ### Paginated Full Export
 
+Cut the history into closed windows, a day or a month each, and walk each window to its end on `identifiers/key`, as in [Cursor-Based Pagination](#cursor-based-pagination). Every page sorts its whole window again, so a walk of the whole history in one window costs more with every page; a window of a day does not.
+
+This example was not run:
+
 ```bash
-# Page 1: Oldest receipts first
-GET /v1/receipts~orderBy(timestamp)~take(500)~withAll
+# One window: the receipts of 1 December 2024
+GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00:00.000Z)?orderby=identifiers/key&limit=500&fields=all
 
-# Page 2: Skip first 500
-GET /v1/receipts~orderBy(timestamp)~skip(500)~take(500)~withAll
-
-# Continue until response has fewer than 500 items
+# Next page: the same request with &after=<X-Cursor-Next>, until X-Has-More: false
+# Then the next window
 ```
+
+Start each window a little before the end of the one before it and write what you read by `identifiers/key`: a receipt stamped at the boundary of two windows is then in one of them, and a receipt read twice is stored once.
 
 ### Streaming Export (Large Datasets)
 
@@ -345,13 +349,13 @@ GET /v1/receipts/after/{startDate}~with(items~with(unitAmountInclVat,unitAmountA
 
 ### Time-Based Incremental Pull
 
-Track the last sync timestamp and fetch only newer receipts:
+Keep the start time of the last pull and fetch the receipts after it, less a margin ([Incremental Sync Algorithm](#incremental-sync-algorithm)):
 
 ```bash
-# Store last sync timestamp: 2024-12-15T10:00:00.000Z
+# Start of the last pull, less 60 seconds: 2024-12-15T10:00:00.000Z
 
-# Fetch receipts after that timestamp
-GET /v1/receipts/after/2024-12-15T10:00:00.000Z~take(500)~withAll
+# The window after that time, paged as under Cursor-Based Pagination below
+GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500&fields=all
 
 # Or use the finder: every receipt from that time on, optionally of one seller
 POST /v1/receipts/@find
@@ -439,25 +443,23 @@ def sync_with_recovery():
 
 ### Keeping the Poll Window Tight
 
-Every pull above is a `/after/{timestamp}` window with a `~take(N)` limiter on the end. The limiter short-circuits — the request stops scanning as soon as it has N receipts, so a page never costs more than the page ([details](../operators.md#limiters-stop-the-scan-early)) — but the *window* still has to be walked to return its records in time order. Window width, not page size, is what a poll costs.
+Every pull above is a `/after/{timestamp}` window walked on `identifiers/key`. Each page sorts the whole window before it is cut, and the next page sorts it again: a page costs the window, not the page. Window width is what a poll costs, so keep the window narrow, and cut a backfill into closed windows ([Paginated Full Export](#paginated-full-export)).
 
-That makes the cursor timestamp in your state store the thing to get right:
+That makes the start time in your state store the thing to get right:
 
 ```bash
-# Good: resume from the start of the previous run, less the safety margin
-GET /v1/receipts/after/2024-12-15T10:04:32.123Z~take(500)~withAll
+# Good: ask from the start of the previous run, less the safety margin
+GET /v1/receipts/after/2024-12-15T10:04:32.123Z?orderby=identifiers/key&limit=500&fields=all
 
 # Wasteful: a fixed lookback re-reads the same history on every poll and
 # discards nearly all of it. -= is in HOURS, so this is ~83 days.
-GET /v1/receipts/after/-=2000~take(500)~withAll
+GET /v1/receipts/after/-=2000?orderby=identifiers/key&limit=500&fields=all
 ```
 
 Two things to watch:
 
 - **Relative offsets are hours** (`-=h[:m[:s]]`), so `-=24` is a day and `-=720` is 30 days. A number chosen as if it were days or minutes silently produces a window orders of magnitude off.
-- **Overlap deliberately, not accidentally.** The safety margin in [Handling Gaps and Retries](#handling-gaps-and-retries) is a minute or so on top of the cursor — that is cheap. Replacing the cursor with a blanket "last 90 days" lookback is not, and it grows with the tenant.
-
-If a poll must combine the time window with another condition, keep `~where` to the left of `~take` — the reverse order truncates before it filters and returns the wrong rows.
+- **Overlap deliberately, not accidentally.** The safety margin in [Handling Gaps and Retries](#handling-gaps-and-retries) is a minute or so before the saved start — that is cheap. Replacing the saved start with a blanket "last 90 days" lookback is not, and it grows with the tenant.
 
 ### Sync Frequency Recommendations
 
@@ -1284,17 +1286,17 @@ GET /v1/receipts/abc123def456~withAll
 ### Incremental Sync Queries
 
 ```bash
-# Incremental pull from timestamp
-GET /v1/receipts/after/2024-12-15T10:00:00.000Z~take(500)~withAll
+# First page of the window
+GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500
+
+# Next page: the same request with the token of X-Cursor-Next, until X-Has-More: false
+GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500&after=<token>
 
 # Using finder with timestampFrom
 POST /v1/receipts/@find
 {
   "timestampFrom": "2024-12-15T10:00:00.000Z"
 }
-
-# With pagination cursor
-GET /v1/receipts~where(timestamp>2024-12-15T10:00:00.000Z)~orderBy(timestamp)~take(500)
 ```
 
 ### Analytics Queries

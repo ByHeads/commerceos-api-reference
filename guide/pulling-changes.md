@@ -1,6 +1,6 @@
 # Pulling Changes Without Losing Any
 
-An integration that polls asks the same question again and again: what changed after my last pull? This guide takes one order feed from its first request to its last. At the end you have a pull that pages a time window to its end, starts each window 60 seconds before the start of the pull before it, and writes what it reads by key so that a record read twice is stored once. The second half sets up the same pull as a sync webhook that pushes the orders to an address of yours.
+An integration that polls asks the same question again and again: what changed after my last pull? This guide takes one order feed from its first request to its last. At the end you have a pull that pages a time window to its end, starts each window 60 seconds before the start of the pull before it, and writes what it reads by key so that a record read twice is stored once. The feed carries the changes that move an order's modify time, and not every write does: [step 1](#step-1--pick-the-route-and-its-mode) says which. The second half sets up the same pull as a sync webhook that pushes the orders to an address of yours.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)
@@ -84,6 +84,8 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-
 
 **The mode decides which time the route compares.** Trade orders have two: written without a mode, the route goes by the time an order was last modified, and `/after(create)/<time>` goes by the time it was created. Take the route without a mode for a feed of changes, and `after(create)` when you only want the orders placed in a window. [Step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start) shows the two apart. Each collection has its own modes and its own default; the table is in [Operators → Mode parameter](../reference/operators.md#mode-parameter).
 
+**Not every write moves an order into the window.** A trade order's modify time is moved by its lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone does not move it: the order answers `200`, stores the change and is not in the next window. This is a limit of this release, not a rule to build on. A pull that needs those members reads the open orders in full at an interval beside the feed (`GET /v1/trade-orders~where(status=~Committed)`, paged on `identifiers/key`) and compares them with its copy.
+
 Three answers of this route are not a list of records, and a poller must tell them apart:
 
 | Request | Answer | What it means |
@@ -158,7 +160,7 @@ curl -i -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/20
 X-Has-More: true
 ```
 
-There is more (`SO-1003`, which carries the time of `SO-1002`) and no `X-Cursor-Next` to reach it with. Repeating the request changes nothing. `identifiers/key` is unique and always there, so a walk sorted on it does not stop this way. If a page ever does answer `X-Has-More: true` without a cursor, the pull has failed: do not save its start time. See [Pagination → Walking a collection](../reference/pagination.md#walking-a-collection).
+There is more (`SO-1003`, which carries the time of `SO-1002`) and no `X-Cursor-Next` to reach it with. Repeating the request changes nothing. `identifiers/key` is unique and always there, so a walk sorted on it does not stop this way, except in the rare case of a key of digits only: change `limit` and pull again. If a page ever does answer `X-Has-More: true` without a cursor, the pull has failed: do not save its start time. See [Pagination → Walking a collection](../reference/pagination.md#walking-a-collection).
 
 ---
 
@@ -232,6 +234,7 @@ The loop, whole:
 2. Ask `/after/<last start minus 60 s>?orderby=identifiers/key&limit=100`; on the first pull, from the time the feed begins.
 3. Follow `X-Cursor-Next` until `X-Has-More: false`, upserting every record by `identifiers/key`.
 4. Save the start time of 1 as the last start. On any failure, save nothing.
+5. For the members whose write does not move an order (step 1), read the open orders in full at an interval and compare.
 
 ---
 
@@ -375,7 +378,7 @@ POST /orders   SO-1005
 
 Two of the five are the changes. The other three were created or changed in the minute before the first run, and the window reaches back over them. A third run nine seconds later, with nothing changed in between, sends the same five again: its window still covers them. A run whose window holds no change sends nothing: at the end of this guide a run starts at `02:44:30.925`, asks from `02:42:18.965`, after the last change, and the receiver gets no request.
 
-So the receiver sees every change at least once and most changes more than once, exactly as the pull of step 5 does. It needs the rule of step 6: upsert by `identifiers/key`, replace and do not skip.
+So the receiver sees every change that moves an order (step 1) at least once and most of them more than once, exactly as the pull of step 5 does. It needs the rule of step 6: upsert by `identifiers/key`, replace and do not skip.
 
 The webhook reads `"lastStart": "2026-12-22T02:41:31.228Z"` after this run. Each successful run moves it to that run's own start.
 

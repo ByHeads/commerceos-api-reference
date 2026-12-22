@@ -308,7 +308,7 @@ Response `200`. The order reads the earliest of its rows' dates:
 }
 ```
 
-A later write of a date on the order replaces the rows' own, so write the order first and the rows after it. The dates stay writable after the approval. `supplierConfirmed` is a flag for people and changes nothing about receiving. The rule in full, with the refusal for a value that is no date, is in [The Four Dates](../../reference/working-with/orders.md#the-four-dates).
+A later write of a date on the order replaces the rows' own, so write the order first and the rows after it. The dates stay writable after the approval. `supplierConfirmed` is a flag for people and changes nothing about receiving. A write of the dates, `suppliersReference` and `supplierConfirmed` alone does not move the order in `/v1/trade-orders/after/<time>` or in the finder's `modifiedTag`: a system that follows orders by time does not see this step ([gotcha 128](../../reference/common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). The rule in full, with the refusal for a value that is no date, is in [The Four Dates](../../reference/working-with/orders.md#the-four-dates).
 
 ---
 

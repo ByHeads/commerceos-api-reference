@@ -181,18 +181,18 @@ See the [Operators Reference](operators.md#query-parameter-normalization) for de
 
 ### Incremental Pulls by Timestamp
 
-For ongoing BI synchronization, use timestamp-based incremental pulls:
+For ongoing BI synchronization, pull a time window and page it to its end, sorted on `identifiers/key`:
 
 ```bash
-# Initial full export (oldest first for stable ordering)
-GET /v1/receipts~orderBy(timestamp)~take(1000)
+# The receipts after the start of your last pull, less 60 seconds
+GET /v1/receipts/after/2025-02-13T09:19:32.710Z?orderby=identifiers/key&limit=500
+# → 200, X-Cursor-Next: <token>, X-Has-More: true
 
-# Subsequent pulls: receipts after your last sync timestamp
-GET /v1/receipts/after/2025-02-13T09:20:32.710Z~take(1000)
-
-# Or use the where operator for timestamp filtering
-GET /v1/receipts~where(timestamp>2025-02-13T09:20:32.710Z)~orderBy(timestamp)~take(1000)
+# Next page: the same request with the token, until X-Has-More: false
+GET /v1/receipts/after/2025-02-13T09:19:32.710Z?orderby=identifiers/key&limit=500&after=<token>
 ```
+
+Note the start of each pull before its first page, save it when the walk has ended, and write what you read by `identifiers/key`. Do not move the time in the path to the last `timestamp` read, and do not build on what the route answers for a receipt stamped exactly at the time: pull from a little before the last time seen and drop repeats by key. The whole loop is in [Pulling Changes Without Losing Any](../guide/pulling-changes.md); the first load of a history is in [BI Receipts Analytics → Full Historical Export](integration-templates/bi-receipts-analytics.md#full-historical-export).
 
 ---
 

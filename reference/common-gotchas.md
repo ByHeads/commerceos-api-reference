@@ -2785,6 +2785,25 @@ Related: [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-s
 
 ---
 
+## 128. A Write of an Order's Dates or References Alone Does Not Move It in `/after/`
+
+`/v1/trade-orders/after/<time>` and the `modifiedTag` of the trade order finder follow an order's modify time. That time is moved by the order's lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone answers `200`, is stored, and does not move it:
+
+```bash
+PATCH /v1/trade-orders/{key}
+{"supplierConfirmed": true, "suppliersReference": "SO-88213", "confirmedArrivalTime": "2027-01-12T07:00:00.000Z"}
+→ 200
+
+GET /v1/trade-orders/after/<a time before the PATCH>~just(identifiers)
+→ 200  []
+```
+
+A system that follows purchase orders by time never learns that the supplier confirmed or moved a date. This is a limit of this release, not a rule to build on: a pull that needs these members reads the open orders in full at an interval, paged on `identifiers/key`, and compares them with its copy.
+
+Related: [Pulling Changes Without Losing Any → Pick the route and its mode](../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode), [Operators → Mode parameter](operators.md#mode-parameter), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
+
+---
+
 ## API Response Behaviors
 
 ### Empty Collection Results

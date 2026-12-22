@@ -557,12 +557,15 @@ GET /v1/receipts/after/-=0:30~take(100)
 For an incremental sync, keep the **start time of each pull** in your own state store and ask for a **tight** window each time, rather than a fixed generous lookback:
 
 ```bash
-# Good: the last pull started at 10:03:00.124Z — ask from that start minus a 60 s overlap
-GET /v1/trade-orders/after/2025-02-01T10:02:00.124Z~take(500)
+# Good: the last pull started at 10:03:00.124Z — ask from that start minus a 60 s overlap,
+# and page the window to its end (X-Cursor-Next until X-Has-More: false)
+GET /v1/trade-orders/after/2025-02-01T10:02:00.124Z?orderby=identifiers/key&limit=100
 
 # Wasteful: re-reads ~83 days of history on every poll, then throws almost all of it away
-GET /v1/trade-orders/after/-=2000~take(500)
+GET /v1/trade-orders/after/-=2000?orderby=identifiers/key&limit=100
 ```
+
+A `~take(500)` on the end of the window is not a page: it cuts the window at 500 and gives no way on to the rest. The paged walk is in [Pulling Changes Without Losing Any → Page the window to its end](../guide/pulling-changes.md#step-3--page-the-window-to-its-end).
 
 **Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable. A receipt's `timestamp` is taken when its sale begins to commit, and the receipt can be read only after the commit: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. Sort the walk on `identifiers/key` and not on `timestamp`: elements written in one request share a timestamp, and a page that ends between two of them answers `X-Has-More: true` without an `X-Cursor-Next`, so the rest of the window cannot be reached. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run.
 
@@ -577,7 +580,7 @@ The optional `(create)` or `(modify)` qualifier between the operator name and th
 | Mode | What it filters on |
 |---|---|
 | `(create)` | The time the underlying event happened (when the order was placed, the receipt was rung up, the stock movement was recorded). |
-| `(modify)` | The time the resource last changed. Adding a line to a trade order moves the order into the window. Do not count on every write doing so: check, for the members your integration follows, that a write to them brings the resource back. |
+| `(modify)` | The time the resource last changed. A trade order's modify time is moved by its lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone does not move it. On other collections, check for the members your integration follows that a write to them brings the resource back. |
 | _(omitted)_ | The collection's default — `(modify)` for resources that record a last-modified time, `(create)` otherwise. |
 
 The collections that support the pattern, and the modes each one accepts, are:
@@ -618,12 +621,9 @@ GET /v1/receipts/after(modify)/2026-02-01T00:00:00Z
 
 ### Inclusivity and chaining
 
-The endpoint returns a half-open time range:
+`/after/{timestamp}` answers the items after the time and `/before/{timestamp}` the items before it. Do not build on what happens to an item stamped exactly at the time, or within a few milliseconds of it: the boundary is not the same on every collection. Pull from a little before the last time seen, and drop repeats by `identifiers/key`.
 
-- `/after/{timestamp}` — items with timestamp `>= {timestamp}` (inclusive start)
-- `/before/{timestamp}` — items with timestamp `< {timestamp}` (exclusive end)
-
-Results are returned as an ordinary collection, so any operator can be chained: `~orderBy(...)`, `~take(N)`, `~skip(N)`, `~with(...)`, `~just(...)`, `~map(...)`. See [`pagination.md`](pagination.md#resuming-from-the-last-sort-key-without-a-cursor-token) for the "resume from last seen timestamp" pattern, and [`pagination.md`](pagination.md#cursor-pagination) for the `after` cursor token.
+Results are returned as an ordinary collection, so any operator can be chained: `~orderBy(...)`, `~take(N)`, `~skip(N)`, `~with(...)`, `~just(...)`, `~map(...)`. To page a window, see [`pagination.md`](pagination.md#cursor-pagination) for the `after` cursor token and [Pulling Changes Without Losing Any](../guide/pulling-changes.md) for the walk.
 
 ---
 

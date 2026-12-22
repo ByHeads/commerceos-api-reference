@@ -126,7 +126,8 @@ reporting `X-Has-More: true` means stop and treat the walk as incomplete.** It i
 will not help — nothing about the request will change.
 
 Sorting on a field that is unique *and* always present — `identifiers/key` — avoids the first two causes, which is the
-same recommendation the two requirements below make. It does not avoid the third: `~just(name)` alongside
+same recommendation the two requirements below make. A walk sorted on it does not stop this way, except in the rare
+case of a key of digits only: change `limit` and pull again. It does not avoid the third: `~just(name)` alongside
 `orderby=identifiers/key` stalls on page one. That cause is a property of what the request rendered rather than of the
 field you sorted on, so the fix for it is to add a `fields=` parameter rather than to change the sort.
 
@@ -518,26 +519,23 @@ GET /v1/receipts/after/2025-02-01T00:00:00.000Z~take(200)
 GET /v1/receipts/before/2025-02-01T00:00:00.000Z~take(200)
 ```
 
-These endpoints return items within a half-open time range:
-- `/after/{timestamp}` — items with `timestamp >= {timestamp}` (inclusive start)
-- `/before/{timestamp}` — items with `timestamp < {timestamp}` (exclusive end)
+`/after/{timestamp}` answers the items after the time and `/before/{timestamp}` the items before it. Do not build on what happens to an item stamped exactly at the time, or within a few milliseconds of it: the boundary is not the same on every collection. Pull from a little before the last time seen, and drop repeats by `identifiers/key`.
 
-**Paging through a closed time window** (works for any supported collection — receipts shown). Note that the `/after/`
-*path segment* here is unrelated to the `after` *query parameter* of [cursor pagination](#cursor-pagination) — this
-pattern carries its position in the timestamp itself rather than in a token:
+**Paging through a time window** (works for any supported collection — receipts shown). Page with `limit` and `orderby`, sorted on `identifiers/key`, and follow the cursor. The `/after/` *path segment* is unrelated to the `after` *query parameter* of [cursor pagination](#cursor-pagination), which carries the token:
 
 ```bash
 # First page
-GET /v1/receipts/after/2025-01-01T00:00:00.000Z~take(100)
-# → Returns receipts, note the last timestamp (e.g., 2025-01-15T14:30:00.000Z)
+GET /v1/receipts/after/2025-01-01T00:00:00.000Z?orderby=identifiers/key&limit=100
+# → 200, X-Cursor-Next: <token>, X-Has-More: true
 
-# Next page: use last timestamp + 1ms to avoid overlap
-GET /v1/receipts/after/2025-01-15T14:30:00.001Z~take(100)
+# Next page: the same request with the token
+GET /v1/receipts/after/2025-01-01T00:00:00.000Z?orderby=identifiers/key&limit=100&after=<token>
+# → continue until X-Has-More: false
 ```
 
-The same approach applies to other collections — substitute `/v1/trade-orders/after/...`, `/v1/payment-orders/after/...`, etc., and order by whichever timestamp field that resource exposes.
+The same walk applies to the other collections: substitute `/v1/trade-orders/after/...`, `/v1/payment-orders/after/...`, and so on. Do not page by moving the time in the path to the last timestamp read: the records that share that timestamp and did not fit in the page are then in neither page. A window that lies in the past is walked the same way.
 
-**A live pull needs an overlap.** Resuming from the last timestamp plus a millisecond is right for a window that lies in the past. It loses records in a pull that follows the collection as it grows: the timestamp a record carries is the start of the transaction that wrote it, and the record becomes readable only after that transaction has committed, so a record can appear behind the point the pull has already passed. Keep the start time of each pull, ask from the last start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next`, and deduplicate by `identifiers/key`. A walk sorted on `timestamp` stops where several elements share a timestamp (`X-Has-More: true` and no `X-Cursor-Next`); `identifiers/key` is unique, so a walk sorted on it does not. See [Operators → Polling efficiently](operators.md#polling-efficiently), and [Pulling Changes Without Losing Any](../guide/pulling-changes.md) for the loop request by request.
+**A live pull needs an overlap.** A pull that follows the collection as it grows loses records when it resumes from the last time it saw: the timestamp a record carries is the start of the transaction that wrote it, and the record becomes readable only after that transaction has committed, so a record can appear behind the point the pull has already passed. Keep the start time of each pull, ask from the last start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next`, and deduplicate by `identifiers/key`. A walk sorted on `timestamp` stops where several elements share a timestamp (`X-Has-More: true` and no `X-Cursor-Next`); `identifiers/key` is unique, so a walk sorted on it does not. See [Operators → Polling efficiently](operators.md#polling-efficiently), and [Pulling Changes Without Losing Any](../guide/pulling-changes.md) for the loop request by request.
 
 A time that does not parse answers `200 null` (`GET /v1/receipts/after/not-a-time`), not an error. A mode the collection does not accept answers `404` with `details` naming the modes it has (`Supported modes: create`), and a collection without the routes answers a plain `404`.
 

@@ -343,7 +343,7 @@ GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,sta
 
 The three dates in it are when the goods are wanted, the arrival date the supplier commits to and when they are expected to arrive. The fourth, `expectedDepartureTime`, is when they are planned to leave the supplier.
 
-The finder returns `{ "modifiedTag": …, "results": […] }` like every finder; pass the tag back to get only what changed since. See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
+The finder returns `{ "modifiedTag": …, "results": […] }` like every finder; pass the tag back to get the orders whose tag has moved since. A trade order's modify time is moved by its lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone does not move it, so a supplier's confirmation written as dates and a reference is not in a pull by tag or by `/after/`. This is a limit of this release: read the open orders in full at an interval for those members ([gotcha 128](../common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
 
 ### Cancelling, and Closing the Rest of a Partly Received Order
 
