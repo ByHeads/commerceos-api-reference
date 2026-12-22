@@ -321,6 +321,7 @@ A certificate or an audit report is kept as a file among the organization's `att
 ## Related Guides
 
 - [Customers](customers.md) - Companies, contact persons, trade relationships and the `DELETE` of a relationship with a manufacturer
+- [Suppliers End to End](../../guide/examples/suppliers.md) - One story, request by request: a supplier's factory with its manufacturer relationship, a certification, a verified certificate and a site audit
 - [Purchasing](purchasing.md) - Purchase orders, and the manufacturer of an order row
 - [Assortments](assortments.md#suppliers-and-manufacturers-as-owners) - Suppliers and manufacturers as assortment owners
 - [Products → Files](products.md#files) - The members of a file

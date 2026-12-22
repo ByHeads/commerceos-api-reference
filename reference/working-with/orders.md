@@ -390,7 +390,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 }
 ```
 
-Two stores of different organizations answer `400` `Could not approve order. The stores must belong to the same organization.` A write of the member on an approved order is `400` `Only an editable order can change its internal transport setup.` Picking and receiving an internal order are in [Working with Purchasing → Store Transfers](purchasing.md#store-transfers).
+Two stores of different organizations answer `400` `Could not approve order. The stores must belong to the same organization.` A write of the member on an approved order is `400` `Only an editable order can change its internal transport setup.` Picking and receiving an internal order are in [Working with Purchasing → Store Transfers](purchasing.md#store-transfers); a transfer from the setup of the stores to the receipt is in [A Store Transfer from Setup to Receipt](../../guide/examples/store-transfers.md).
 
 ### Order Fields (Read-Only - Set via Actions)
 
@@ -431,6 +431,8 @@ GET /v1/trade-orders/com.example.orderId=PO-1~just(totalAmount,totalAmountExclVa
 ```
 
 A row has none of the five sums: they read `null` there. A write of any of these read-only members answers `200` and changes nothing.
+
+An order and each of its rows also read the periods, seasons and campaigns they fall in, in the read-only, non-essential members `supplierPeriods` and `customerPeriods`: see [Resource Patterns → The periods of an order](../resource-patterns.md#the-periods-of-an-order).
 
 ### Order Item Fields
 

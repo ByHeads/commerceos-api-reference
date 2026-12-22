@@ -1603,7 +1603,7 @@ Shipment orders reference a carrier as an `agent` (typically a company). There i
 
 ### Stock Counts
 
-Stock counts are worked through in the [Stock & Inventory Guide, Part 4](../../guide/examples/stock-inventory-guide.md#part-4-stock-counts--physical-inventory): creating a count, adding lines, observations, recounts, tolerance, settling the uncounted lines, approval and cancellation, with every refusal.
+Stock counts are worked through in the [Stock & Inventory Guide, Part 4](../../guide/examples/stock-inventory-guide.md#part-4-stock-counts--physical-inventory): creating a count, adding lines, observations, recounts, tolerance, settling the uncounted lines, approval and cancellation, with every refusal. One count from a queue entry to its record, request by request, is in [A Stock Count from Queue to Approval](../../guide/examples/stock-counts.md).
 
 | Operation | Method | Endpoint | Use Case |
 |-----------|--------|----------|----------|

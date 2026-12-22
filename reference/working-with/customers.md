@@ -1993,5 +1993,7 @@ Erasure also clears the national ID, nationality, every email address, phone num
 - [Prices](prices.md) - Buyer-specific pricing
 - [Orders](orders.md) - Customer/supplier in trade orders
 - [Supplier Compliance](supplier-compliance.md) - Manufacturer relationships, certification standards, certifications and site audits
+- [Suppliers End to End](../../guide/examples/suppliers.md) - One story, request by request: a supplier with its contact lists, contact person and trade relationship, its factory with a certification and a site audit, a trade restriction, the first purchase orders, and a chain's stores under the company's relationship
+- [Answering a GDPR Access Request](../../guide/gdpr-access-request.md) - One story, request by request: the scopes, finding the customer, the export and its parts, and a person's own export at `/v1/me`
 - [Stock](stock.md) - Agent stock roots
 - [Receipts](../receipts.md) - Transaction history

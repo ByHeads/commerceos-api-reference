@@ -1711,7 +1711,7 @@ See [gotcha 27](common-gotchas.md#27-patching-one-validity-window-bound-can-inve
 
 ## Periods, Seasons and Campaigns
 
-A period is a span of trading with two windows: `purchaseWindow` (when buying happens) and `salesWindow` (when selling happens). Seasons (`/v1/seasons`) and campaigns (`/v1/campaigns`) are both periods, and `/v1/periods` lists them together. The scopes are `periods:read` and `periods:write`.
+A period is a span of trading with two windows: `purchaseWindow` (when buying happens) and `salesWindow` (when selling happens). Seasons (`/v1/seasons`) and campaigns (`/v1/campaigns`) are both periods, and `/v1/periods` lists them together. The scopes are `periods:read` and `periods:write`. The guide [Run a Campaign](../guide/examples/campaigns.md) takes one campaign from its first request to its end.
 
 | Member | In a plain read | What it is |
 |---|---|---|

@@ -157,6 +157,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 See [Working with Prices → Price Selection Logic](../../reference/working-with/prices.md#price-selection-logic).
 
+A campaign's price is compared in the same way and has no rank of its own. For campaigns see [Resource Patterns → Periods, Seasons and Campaigns](../../reference/resource-patterns.md#periods-seasons-and-campaigns) and the guide [Run a Campaign](campaigns.md).
+
 ---
 
 ## Change a Price and Say Why

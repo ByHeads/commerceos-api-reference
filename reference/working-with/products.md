@@ -525,7 +525,7 @@ Instance types that the examples of this reference use:
 
 ### Creating Variant Products
 
-A product family makes its own variants. The family names its dimensions in `variantDimensions` and the values it comes in in `variantValues`; `ensureVariants` then makes one product for each combination of values, named, numbered and placed in the family's assortments. The call is `PATCH` or `POST /v1/product-families/{id}/ensureVariants` under `products:write`; under `products:read` it answers `200` `null` and makes nothing.
+A product family makes its own variants. The whole job, from the properties to the GTINs, is walked through in [From a Family to Its Variants](../../guide/examples/product-variants.md). The family names its dimensions in `variantDimensions` and the values it comes in in `variantValues`; `ensureVariants` then makes one product for each combination of values, named, numbered and placed in the family's assortments. The call is `PATCH` or `POST /v1/product-families/{id}/ensureVariants` under `products:write`; under `products:read` it answers `200` `null` and makes nothing.
 
 The body is `{}` or `{"variants": […]}`:
 
@@ -1098,7 +1098,7 @@ Eight members say how far a stock count line of a product may be off. They are o
 | `stockCountHitMissTolerancePercentage` | "How far a stock count line of this product may be off, either way, before it scores as a miscount, as a percentage (0 to 100) of the expected quantity. With this and stockCountHitMissToleranceQuantity empty the approval tolerances apply." |
 | `stockCountHitMissToleranceQuantity` | The same as a quantity, "whatever the percentage works out to. Not negative." |
 
-Each is a decimal. Read, it is the value in effect: the node's own, else that of the nearest node above that has one, `null` when none has. Written, it is the node's own; `null` clears the node's own and the value from above shows again. `~where` goes by the value in effect.
+Each is a decimal. Read, it is the value in effect: the node's own, else that of the nearest node above that has one, `null` when none has. Written, it is the node's own; `null` clears the node's own and the value from above shows again. `~where` goes by the value in effect. What a tolerance does to a count is shown in [A Stock Count from Queue to Approval](../../guide/examples/stock-counts.md#step-10-approve-or-submit-for-review).
 
 ```bash
 PATCH /v1/product-groups/com.example.groupId=TOOLS
@@ -2118,6 +2118,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 
 ## Related Guides
 
+- [From a Family to Its Variants](../../guide/examples/product-variants.md) - Dimensions, a family, `ensureVariants`, SKUs and GTINs, step by step
 - [Prices](prices.md) - Price creation, validity periods, seller/buyer scoping
 - [VAT](vat.md) - VAT classes, areas and rules, prices including VAT, net/gross formulas
 - [Orders](orders.md) - Using products in trade orders, IMEI tracking

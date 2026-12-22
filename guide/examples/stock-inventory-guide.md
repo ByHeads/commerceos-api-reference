@@ -973,6 +973,8 @@ A count runs end to end through the API: `POST /v1/stock-counts` makes it, lines
 
 Only the step from `New` to `Ongoing` happens by itself. Every other step is an action, see [4.4](#44-approving-a-stock-count).
 
+One count taken from a queue entry to its record, request by request, is in [A Stock Count from Queue to Approval](stock-counts.md).
+
 Counts and their lines are written under `stock:write`. A reference to the owner needs `org:read` beside it, to a product `products:read`, to a place `geo:read`.
 
 ### 4.1 Creating a Stock Count
@@ -2020,7 +2022,9 @@ Action types:
 
 ### 5.4 Inter-Store Transfers
 
-**Transfers between different agents are not supported.** A `POST /v1/stock-transfers` whose `receiver` names a different agent from `sender` — store to store, warehouse to store, store to warehouse — is refused:
+**Goods move between two stores of one organization as a store transfer**: a trade order with `storeTransfer: true` that the sending store picks and sends with a delivery and the receiving store takes in, with the goods on the way kept apart from what can be sold. [A Store Transfer from Setup to Receipt](store-transfers.md) walks through it request by request; the reference is [Purchasing → Store Transfers](../../reference/working-with/purchasing.md#store-transfers).
+
+**A stock transfer is not the document for it.** A `POST /v1/stock-transfers` whose `receiver` names a different agent from `sender` — store to store, warehouse to store, store to warehouse — is refused:
 
 ```json
 {
@@ -2030,13 +2034,11 @@ Action types:
 }
 ```
 
-A transfer moves **logical** stock inside one agent. Rewrite any store-to-store transfer as a same-agent transfer between two of that agent's stocks (sales stock → display stock, a warehouse's main stock → its returns stock) — see [5.1 Creating a Stock Transfer](#51-creating-a-stock-transfer).
+A stock transfer moves **logical** stock inside one agent, between two of that agent's stocks (sales stock → display stock, a warehouse's main stock → its returns stock) — see [5.1 Creating a Stock Transfer](#51-creating-a-stock-transfer).
 
-> **Note:** Transfers between agents are not supported yet. To move goods from one agent to another, use a **stock adjustment on each side** — a decrease at the sending agent and an increase at the receiving one. For goods moving to or from a supplier, use [deliveries and returns](../../reference/working-with/purchasing.md) instead, which book the movement against the purchase order.
+> **Note:** For goods moving to or from a supplier, use [deliveries and returns](../../reference/working-with/purchasing.md), which book the movement against the purchase order.
 
-Goods that move between two stores of one organization can be ordered, picked, sent and received as a store transfer, a trade order with `storeTransfer: true`: see [Purchasing → Store Transfers](../../reference/working-with/purchasing.md#store-transfers).
-
-To move physical stock between two of your own stores today:
+Where a store transfer does not fit — the two agents are not two stores of one organization — book the movement as a **stock adjustment on each side**:
 
 1. Create a **decrease adjustment** at the sending store (reason: "Transfer Out")
 2. Create an **increase adjustment** at the receiving store (reason: "Transfer In")

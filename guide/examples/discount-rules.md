@@ -1590,6 +1590,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 ## Trade Restrictions
 
+A restriction on a supplier's factory, from the failed audit to the revoke, is in [Suppliers End to End](suppliers.md#step-8-a-trade-restriction-and-its-revoke).
+
 ```bash
 # List trade restrictions
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions"

@@ -885,7 +885,7 @@ The history of a price is not read through the API: no member and no collection 
 
 ## The Period of a Price
 
-A period, a season or a campaign lists the prices that are valid while its sales window is, in its member `salesPrices` (see [Resource Patterns → Periods, seasons and campaigns](../resource-patterns.md#periods-seasons-and-campaigns)). A price in that list has no validity period of its own:
+A period, a season or a campaign lists the prices that are valid while its sales window is, in its member `salesPrices` (see [Resource Patterns → Periods, seasons and campaigns](../resource-patterns.md#periods-seasons-and-campaigns); the guide [Run a Campaign](../../guide/examples/campaigns.md) takes one campaign from its first request to its end). A price in that list has no validity period of its own:
 
 - It reads the window's `start` and `end` as its `from` and `to`, and the period in `period`. When the window is moved, the price's `from` and `to` move with it.
 - `period` is read-only. A price is bound through the period's `salesPrices`, not by a write to the price: a `PATCH` of `period` answers `200` and stores nothing.

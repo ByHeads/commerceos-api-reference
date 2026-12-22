@@ -1171,7 +1171,7 @@ A store transfer moves goods from one store to another store of the same organiz
 | Send | the sending store | A delivery created from the order, counted and approved |
 | Receive | the receiving store | `receiveInternal` on the order, or the receiving store's own delivery, counted and approved |
 
-"The sending store" and "the receiving store" are meant literally: the pick and the receipt are refused for a key that is not bound to that store.
+"The sending store" and "the receiving store" are meant literally: the pick and the receipt are refused for a key that is not bound to that store. [A Store Transfer from Setup to Receipt](../../guide/examples/store-transfers.md) runs the five steps in order, with the three keys and every answer.
 
 ### Setting Up the Stores
 
@@ -1698,6 +1698,7 @@ The full order field reference is in [Working with Orders → Field Reference](o
 
 - [Orders](orders.md) — the trade order itself, the purchasing fields, and the record-level return actions
 - [A Purchase Order from Draft to Goods Receipt](../../guide/examples/purchase-orders.md) — one story, request by request: two orders, the supplier's dates, freight, duty, a fixed exchange rate, one delivery for both orders and its approval
+- [A Store Transfer from Setup to Receipt](../../guide/examples/store-transfers.md) — one story, request by request: the receiving store set up, a transfer ordered, picked, sent and received through the order, and a second one sent in parts and received on the receiving store's deliveries
 - [Replenishment and Order Proposals](replenishment.md) — replenishment rules, the order proposals computed from them, and the purchase orders placed from a buyer's decisions
 - [From Replenishment Rule to Purchase Order](../../guide/examples/replenishment.md) — one story, request by request: a product's supplier and route, the rules, the proposals, the decision and the placed order
 - [Calendars and Supply Routes](calendars-and-supply-routes.md) — time zones, calendars, and the schedule of a supply route
@@ -1706,6 +1707,7 @@ The full order field reference is in [Working with Orders → Field Reference](o
 - [Methods and Actions](../methods-and-actions.md) — the three ways to run an action, and what a call at an action's own address answers
 - [Assortments](assortments.md) — suppliers as assortment owners, the supplier's article number and `primarySupplier` on an assortment context
 - [Supplier Compliance](supplier-compliance.md) — manufacturer relationships, certification standards, certifications and site audits
+- [Suppliers End to End](../../guide/examples/suppliers.md) — one story, request by request: the supplier, its contact person, the trade relationship, the factory and its compliance records, the first purchase orders, and the stores under the company's relationship
 - [Trade Records](../trade-records.md) — the ledger's log of each move a delivery or return caused on the order; one record per `approve`, and the records do not name the delivery
 - [Configuration Examples → Order Numbering Serials](../../guide/examples/configuration.md#order-numbering-serials-v1configroot-order) — the serials that number purchase orders, goods receipts and returns
 - [Credentials → Scopes](../credentials.md#scope-names)

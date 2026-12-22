@@ -609,7 +609,7 @@ What to know before you build on it:
 - **A write under `logistics:read` is a silent `200`.** An action answers `200` and the row is unchanged; a `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}`.
 - **`/v1/picking-records` is read under `logistics:read`.** Under `logistics:write` alone it answers `404`: a picking app that reads the records holds both scopes.
 
-The actions' descriptions, the rows of a store transfer and every refusal are in [Working with Purchasing → Picking Rows](../../reference/working-with/purchasing.md#picking-rows).
+The actions' descriptions, the rows of a store transfer and every refusal are in [Working with Purchasing → Picking Rows](../../reference/working-with/purchasing.md#picking-rows). The rows of a store transfer picked in parts are in [A Store Transfer from Setup to Receipt](store-transfers.md#step-7-a-transfer-sent-in-parts).
 
 ---
 

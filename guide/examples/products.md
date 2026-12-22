@@ -796,61 +796,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 
 ## Complete Variant Creation Workflow
 
-This example shows the complete flow for creating a product group, family, and variants:
-
-```bash
-# Step 1: Create the product group
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "identifiers": {"com.myapp.groupId": "apparel"},
-    "name": "Apparel",
-    "instanceType": "Apparel"
-  }'
-
-# Step 2: Create the product family with variant dimensions
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "identifiers": {"com.myapp.familyId": "tshirt-basic"},
-    "name": "Basic T-Shirt",
-    "parentGroup": {"identifiers": {"com.myapp.groupId": "apparel"}},
-    "instanceType": "Apparel",
-    "variantDimensions": "Apparel::size, Apparel::color"
-  }'
-
-# Step 3: Create variant products
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "identifiers": {"com.myapp.sku": "tshirt-basic-s-red"},
-    "name": "Basic T-Shirt S Red",
-    "parentGroup": {"identifiers": {"com.myapp.familyId": "tshirt-basic"}},
-    "instanceType": "Apparel",
-    "instanceProperties": {
-      "Apparel::size": "S",
-      "Apparel::color": "Red"
-    },
-    "status": "Active"
-  }'
-
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "identifiers": {"com.myapp.sku": "tshirt-basic-m-blue"},
-    "name": "Basic T-Shirt M Blue",
-    "parentGroup": {"identifiers": {"com.myapp.familyId": "tshirt-basic"}},
-    "instanceType": "Apparel",
-    "instanceProperties": {
-      "Apparel::size": "M",
-      "Apparel::color": "Blue"
-    },
-    "status": "Active"
-  }'
-
-# Step 4: Verify the family with its variants
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants)"
-```
+The whole flow, from the properties that are the dimensions to variants with article numbers, SKUs and GTINs, is a guide of its own: [From a Family to Its Variants](./product-variants.md). It defines the dimensions and their values, sets up the product group and the family, makes the variants with one `ensureVariants` and gives them codes from a GS1 series, with the answer to every request.
 
 ---
 
