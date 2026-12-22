@@ -19,12 +19,13 @@ This guide is the definitive playbook for customer management in CommerceOS. It 
 11. [Agent Finder](#agent-finder)
 12. [Customer Groups and Labels](#customer-groups-and-labels)
 13. [Timeline and History](#timeline-and-history)
-14. [Endpoint Matrix](#endpoint-matrix)
-15. [Error Handling and Validation](#error-handling-and-validation)
-16. [Integration Playbook: Customer Sync](#integration-playbook-customer-sync)
-17. [Case Study: B2B Customer Onboarding](#case-study-b2b-customer-onboarding)
-18. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-19. [Related Guides](#related-guides)
+14. [Confirmation Attempts](#confirmation-attempts)
+15. [Endpoint Matrix](#endpoint-matrix)
+16. [Error Handling and Validation](#error-handling-and-validation)
+17. [Integration Playbook: Customer Sync](#integration-playbook-customer-sync)
+18. [Case Study: B2B Customer Onboarding](#case-study-b2b-customer-onboarding)
+19. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+20. [Related Guides](#related-guides)
 
 ---
 
@@ -713,8 +714,7 @@ POST /v1/trade-relationships
   "customerAgent": {"identifiers": {"com.example.companyId": "WHOLESALE-CUST"}},
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
-  "acceptedMembershipTerms": true,
-  "intervalEnd": "2024-12-31T23:59:59Z"
+  "acceptedMembershipTerms": true
 }
 ```
 
@@ -727,7 +727,7 @@ POST /v1/trade-relationships
 | `defaultCurrency` | reference | Default transaction currency |
 | `creditAllowed` | boolean | Allow credit purchases |
 | `intervalStart` | datetime | Validity start. Reads the time the relationship was created; a value sent in a write is answered `200` and not kept |
-| `intervalEnd` | datetime | Validity end |
+| `intervalEnd` | datetime | Validity end. Reads the open end, `"+275760-09-13T00:00:00.000Z"`; a value sent in a write (`POST`, `PATCH`, or `PUT` at the member) is answered `200` and not kept |
 | `supplierId` | string | Supplier's local reference ID |
 | `customerId` | string | Customer's local reference ID |
 | `acceptedMembershipTerms` | boolean | Membership flag |
@@ -829,7 +829,7 @@ For a relationship with a manufacturer it answers `200`:
 
 After it, a `GET` at the relationship's identifier answers `200` `null`, a `PATCH` there is `404`, and neither the customer's `supplierRelations` nor the supplier's `customerRelations` lists it. The two agents stay, and the identifier is free again.
 
-No request removes a relationship whose supplier is no manufacturer. To mark such a relationship as ended, set `intervalEnd` or the statuses.
+No request removes a relationship whose supplier is no manufacturer. To mark such a relationship as ended, set the statuses.
 
 ### Querying Relationships
 
@@ -1007,7 +1007,8 @@ POST /v1/buyer-sub-trade-relationships
 - **`customerId` and `deliveryAddress` are changed by `PATCH`.** A `deliveryAddress` is written whole: the members the body leaves out are gone.
 - **A buyer may have a sub relationship under each of several suppliers.**
 - **`DELETE /v1/buyer-sub-trade-relationships/{id}`** answers `{"deletedCount": 1, "info": "Deleted 1 items"}`. After it a `GET` at the identifier answers `200` `null` and a `PATCH` is `404`. The buyer and the parent stay.
-- **An order placed under a relationship of the store's own reads nothing of the sub relationship.** When no supplier owner is set on `/v1/config/root-trade-relationship`, a purchase order whose `customer` is the store makes a trade relationship between the supplier and the store itself. The order's `relationship` is that one, its `deliveryAddresses` is empty, and its delivery policies are those of the store's own relationship (`LeaveOpen` and `Accept` on a new one), whatever the company's relationship has. See [Working with Purchasing → What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+- **An order placed under a relationship of the store's own reads nothing of the sub relationship.** When no supplier owner reaches the store, a purchase order whose `customer` is the store makes a trade relationship between the supplier and the store itself. The order's `relationship` is that one, its `deliveryAddresses` is empty, and its delivery policies are those of the store's own relationship (`LeaveOpen` and `Accept` on a new one), whatever the company's relationship has.
+- **An order placed under the company's relationship reads the sub relationship's `deliveryAddress`.** A supplier owner reaches the store when `supplierOwner` is set on `/v1/config/root-trade-relationship` and the store's parents end at the root organization: the store's `owner`, that company's `parent`, up to the agent of `GET /v1/root-organization`. A purchase order whose `customer` is the store is then placed under the relationship between the supplier and the owner and makes none for the store. The order's `relationship` is the owner's, its `buyers` is the store, its `deliveryAddresses` holds the `deliveryAddress` of the store's sub relationship (`[]` when the store has none), and its delivery policies are those of the owner's relationship. A store whose company reads `"parent": null` is not reached. See [Working with Purchasing → What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
 
 | Request | Answer |
 |---|---|
@@ -1080,7 +1081,7 @@ Under `supply-chains:read` a `POST` of a new contact answers `400` `Found no mat
 
 ## Agent Finder
 
-The agent finder provides heuristic lookup across agent types. It looks up by `email`, `phone` and `nationalId`; a name only narrows what those found. The rules every finder follows — an empty filter answers everything, a filter of nulls nothing, a call without a body is a `400` — are in [Resource Patterns → Finders](../resource-patterns.md#finders).
+The agent finder provides heuristic lookup across agent types. It looks up by `email`, `phone` and `nationalId`, and by `search`, a text that finds an agent by its name, its email address, its phone number or the value of an identifier; `givenName` and `familyName` only narrow what `email` or `phone` found. It answers under `supply-chains:write`: under `supply-chains:read` or `customers:read` alone it is a `404`, as `/v1/agents` is. The rules every finder follows — an empty filter answers everything, a filter of nulls nothing, a call without a body is a `400` — are in [Resource Patterns → Finders](../resource-patterns.md#finders).
 
 > **Important:** The agent finder is a **method**: send the filter as the body of a `PUT`. `POST` answers as `PUT` does. A `GET` carries no body and does not call it.
 
@@ -1100,6 +1101,8 @@ PUT /v1/agents/@find
 
 ### Find by National ID
 
+This example was not run.
+
 ```bash
 PUT /v1/agents/@find
 {"nationalId": "1990010112345"}
@@ -1107,14 +1110,14 @@ PUT /v1/agents/@find
 
 ### Narrow by Name
 
-A name alone finds nobody: `{"name": "John Doe"}`, `{"givenName": "John"}` and `{"familyName": "Doe"}` each answer an empty `results`. Beside `email`, `phone` or `nationalId`, a name narrows what that member found:
+A name alone finds nobody: `{"name": "John Doe"}`, `{"givenName": "John"}` and `{"familyName": "Doe"}` each answer an empty `results`. Beside `email` or `phone`, `givenName` and `familyName` narrow what that member found:
 
 ```bash
 PUT /v1/agents/@find
 {"email": "john@example.com", "givenName": "John"}
 ```
 
-Name matching uses metaphone (phonetic) for approximate name search. To list people by name without an email, phone number or national ID, filter the collection instead: `GET /v1/people~where(familyName=Doe)`.
+`givenName` and `familyName` are matched by sound (metaphone): `"givenName": "Jon"` finds John Doe as well, and `"givenName": "Mary"` finds nobody. A filter with `name` finds nobody, beside `email` too: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. To list people by name without an email, phone number or national ID, filter the collection instead: `GET /v1/people~where(familyName=Doe)`.
 
 ### What Finds Nobody, and What Finds Everybody
 
@@ -1128,15 +1131,17 @@ PUT /v1/agents/@find/results
 
 ### Finder Response
 
-The finder returns an object with `modifiedTag` and `results`. On this finder `modifiedTag` is the time of the call: sent back in the next call it filters nothing.
+The finder returns an object with `modifiedTag` and `results`. On this finder `modifiedTag` is the time of the call, also when nobody is found. It is not a tag to pull agents by: sent back beside another member it filters nothing, and sent back alone (`{"modifiedTag": "2026-12-22T15:47:07.864Z"}`) the finder answers no agent.
 
 ```json
 {
-  "modifiedTag": "2024-01-15T10:30:00Z",
+  "@type": "agent finder results",
+  "modifiedTag": "2026-12-22T15:47:07.864Z",
   "results": [
     {
       "@type": "person",
-      "identifiers": {"com.example.customerId": "CUST-001", "key": "..."},
+      "identifiers": {"@type": "common identifiers", "key": "...", "com.example.customerId": "CUST-001"},
+      "fullName": "John Doe",
       "givenName": "John",
       "familyName": "Doe"
     }
@@ -1223,7 +1228,7 @@ POST /v1/agents
   "memberMoniker": "Staffer", "owner": {"identifiers": {"com.example.companyId": "OUR-COMPANY"}}}]
 ```
 
-Scopes are unchanged: `supply-chains:write` to write; `supply-chains:read` or `customers:read` to read (a `PATCH` under a read scope answers `200` and changes nothing).
+Scopes are unchanged: `supply-chains:write` to write; `supply-chains:read` or `customers:read` to read (a `PATCH` under a read scope answers `200` and changes nothing). `customers:read` reads the groups whose `owner` is the organization of the key: a key bound to no organization reads `[]` there, and its `PATCH` of a group is a `404`.
 
 Common group patterns:
 
@@ -1520,6 +1525,52 @@ GET /v1/deliveries/com.example.deliveryId=GR-3~just(awaitingCustomerOrders,await
 ```
 
 The read takes `deliveries:read` with `orders.sales:read`. Under those two alone the orders are listed without their `customer`: as on any order, the member is filled only when the key also reaches the customer. The members, and what they read once the delivery is approved, are in [Purchasing → The Customer Orders That Wait for a Delivery](purchasing.md#the-customer-orders-that-wait-for-a-delivery).
+
+---
+
+## Confirmation Attempts
+
+A confirmation attempt is "a record of an attempt to verify something – like confirming an email address, phone number, or identity. Each attempt stores whether it succeeded, the value being verified, and when it happened." The attempts are listed at `/v1/confirmation-attempts`, and those of one agent in the agent's `confirmationAttempts`, which is not in a plain read.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `identifiers` | object | Namespaced external IDs |
+| `success` | boolean | "Indicates whether the confirmation attempt was successful" |
+| `holder` | reference | "The agent responsible for this confirmation attempt" |
+| `valueType` | string | "Specifies the type of value being confirmed", such as `email` or `phone` |
+| `value` | string | "The value of the identifier that is being confirmed" |
+| `timestamp` | date-time | "The date and time when the confirmation attempt occurred" |
+
+The collection answers under `supply-chains:read` and is written under `supply-chains:write`. Under `customers:read` alone it answers `404`. A `PATCH` under `supply-chains:read` alone answers `200` and changes nothing.
+
+```bash
+# Record an attempt
+POST /v1/confirmation-attempts
+{
+  "identifiers": {"com.example.attemptId": "ATT-001"},
+  "valueType": "phone",
+  "value": "+46701234567",
+  "success": false,
+  "holder": {"identifiers": {"com.example.customerId": "CUST-001"}},
+  "timestamp": "2026-12-22T10:30:00Z"
+}
+# -> 201 {"@type": "confirmation attempt", "identifiers": {…, "com.example.attemptId": "ATT-001"}, "success": false,
+#         "holder": {"@type": "person", "identifiers": {…, "com.example.customerId": "CUST-001"}, "fullName": "John Doe", "givenName": "John", "familyName": "Doe"},
+#         "valueType": "phone", "value": "+46701234567", "timestamp": "2026-12-22T10:30:00.000Z"}
+
+# The attempts of one person
+GET /v1/people/com.example.customerId=CUST-001/confirmationAttempts
+# -> [{"@type": "confirmation attempt", "identifiers": {…, "com.example.attemptId": "ATT-001"}, "success": false, "holder": {…}, "valueType": "phone", "value": "+46701234567", "timestamp": "2026-12-22T10:30:00.000Z"}]
+
+# Change one
+PATCH /v1/confirmation-attempts/com.example.attemptId=ATT-001
+{"success": true}
+
+GET /v1/confirmation-attempts/com.example.attemptId=ATT-001~just(success)
+# -> {"@type": "confirmation attempt", "success": true}
+```
+
+`DELETE` removes an attempt: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the attempt then answers `200` `null`.
 
 ---
 

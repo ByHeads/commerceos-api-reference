@@ -468,8 +468,6 @@ The campaign itself stays. A period cannot be deleted: `DELETE /v1/campaigns/com
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The campaign `WINTER`, with its `products` and its sales window, ended | Cannot be removed through the API: the `DELETE` of step 8 |

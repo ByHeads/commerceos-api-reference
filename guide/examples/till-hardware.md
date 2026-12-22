@@ -108,7 +108,7 @@ A barcode scanner is an object of its own, and a device names it in `barcodeScan
  "details": "A barcode scanner needs a concrete @type: '…', '…'."}
 ```
 
-The six kinds, with the members and the defaults of each, are the rows of the table in [Scanners and the read-only device collections](pos.md#scanners-and-the-read-only-device-collections). The counter's scanner is a `USB HID POS barcode scanner`, created with its USB ids and with one prefix that it puts in front of every code:
+The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. The six kinds, with the members and the defaults of each, are the rows of the table in [Scanners and the read-only device collections](pos.md#scanners-and-the-read-only-device-collections). The counter's scanner is a `USB HID POS barcode scanner`, created with its USB ids and with one prefix that it puts in front of every code:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners" \
@@ -603,7 +603,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals).
+Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). That refusal was not run: the terminal of this guide, which names the counter's device in `connectedDevice`, is removed.
 
 ---
 
@@ -639,21 +639,19 @@ Afterwards `GET /v1/device-roles/deviceRoleID=example.kiosk` and `GET /v1/device
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The payment terminal `CARD-1` (step 5) | Removed in step 8 |
 | The device role `example.kiosk` and its two assignments (step 7) | Removed in step 9 |
-| The device permission `com.example.kiosk` (step 7) | `DELETE /v1/device-permissions/permissionName=com.example.kiosk`, with `banana-admin` |
-| The tills `Harbour 1` and `Harbour floor` (steps 1 and 3), each with its `posPrefix` | `DELETE /v1/pos-terminals/posTerminalName=Harbour%201` and `DELETE /v1/pos-terminals/posTerminalName=Harbour%20floor` |
-| The scale `SCALE-1` (step 4) | `DELETE /v1/scales/com.example.scaleId=SCALE-1`. `DELETE` removes a scale: see [Scales](pos.md#scales) |
-| The scanner `SCAN-1` (step 2) | `DELETE /v1/barcode-scanners/com.example.scannerId=SCAN-1` |
-| The label printer `LABEL-1` and the Bluetooth printer `BT-1` (step 3) | `DELETE /v1/epson-label-usb-printers/com.example.printerId=LABEL-1` and `DELETE /v1/star-bluetooth-printers/com.example.printerId=BT-1`. `DELETE` removes a printer of these kinds: see [Label printers and Bluetooth printers](pos.md#label-printers-and-bluetooth-printers) |
-| The receipt printer `RECEIPT-1` (step 3) | `DELETE /v1/epson-epos-printers/com.example.printerId=RECEIPT-1` |
-| The devices `COUNTER-1` and `TABLET-1` (step 1), the first with the scanner and the scale that steps 2 and 4 named on it | `DELETE /v1/devices/com.example.deviceId=COUNTER-1` and `DELETE /v1/devices/com.example.deviceId=TABLET-1` |
+| The device permission `com.example.kiosk` (step 7) | Cannot be removed through the API. `DELETE /v1/device-permissions/permissionName=com.example.kiosk`, with `banana-admin`, answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the permission is unchanged, also after its role is removed |
+| The tills `Harbour 1` and `Harbour floor` (steps 1 and 3), each with its `posPrefix` | Cannot be removed through the API. `DELETE /v1/pos-terminals/posTerminalName=Harbour%201`, with `banana`, answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the till is unchanged. Retire each one: `PATCH /v1/pos-terminals/posTerminalName=Harbour%201` with `{"status": "Inactive"}`, and the till reads `"status": "Inactive"` |
+| The scale `SCALE-1` (step 4) | `DELETE /v1/scales/com.example.scaleId=SCALE-1`, with `banana`, answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards the scale reads `200` `null` and the device `COUNTER-1` reads `"scale": null`. See [Scales](pos.md#scales) |
+| The scanner `SCAN-1` (step 2) | `DELETE /v1/barcode-scanners/com.example.scannerId=SCAN-1`, with `banana`, answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards the scanner reads `200` `null` and the device `COUNTER-1` reads `"barcodeScanner": null` |
+| The label printer `LABEL-1` and the Bluetooth printer `BT-1` (step 3) | `DELETE /v1/epson-label-usb-printers/com.example.printerId=LABEL-1` and `DELETE /v1/star-bluetooth-printers/com.example.printerId=BT-1`, with `banana`, each answer `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards each printer reads `200` `null`, and a till that named the Bluetooth printer reads `"receiptPrinter": null`. See [Label printers and Bluetooth printers](pos.md#label-printers-and-bluetooth-printers) |
+| The receipt printer `RECEIPT-1` (step 3) | `DELETE /v1/epson-epos-printers/com.example.printerId=RECEIPT-1`, with `banana`, answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards the printer reads `200` `null` and the till `Harbour 1` reads `"receiptPrinter": null` |
+| The devices `COUNTER-1` and `TABLET-1` (step 1), the first with the scanner and the scale that steps 2 and 4 named on it | Cannot be removed through the API. `DELETE /v1/devices/com.example.deviceId=COUNTER-1`, with `banana`, answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the device is unchanged, whether a till names it or not. Retire each one: `PATCH /v1/devices/com.example.deviceId=COUNTER-1` with `{"status": "Inactive"}`, and the device reads `"status": "Inactive"` |
 
-A row that gives a `DELETE` and nothing more says nothing about its outcome. Read the record afterwards: `200` `null` says it is gone. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
+A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 
@@ -662,7 +660,7 @@ A row that gives a `DELETE` and nothing more says nothing about its outcome. Rea
 | Step | Status | Message | Cause |
 |---|---|---|---|
 | 1, 3 | `400` | `Could not establish an identity of type agent from the data included in the "associatedNode" member of the input object` | The key does not reach the store: it lacks `supply-chains:read` |
-| 2 | `400` | `A barcode scanner needs a concrete @type: ` and the kinds | A scanner without `@type`, or with the abstract `barcode scanner` |
+| 2 | `400` | `A barcode scanner needs a concrete @type: ` and five of the six kinds | A scanner without `@type`, or with the abstract `barcode scanner` |
 | 2 | `400` | `Duplicate prefixes.symbology 'qr_code'` | The same symbology twice in `prefixes` |
 | 3 | `400` | `device must be a hexadecimal VID:PID pair as printed by lsusb, e.g. '04b8:0e2d'` | A label printer's `device` that is not a `VID:PID` pair |
 | 4 | `400` | `A scale needs a concrete @type: 'serial scale', 'dummy scale'.` | A scale without `@type`. A device's `scale` that names no existing scale answers the same |
@@ -670,7 +668,7 @@ A row that gives a `DELETE` and nothing more says nothing about its outcome. Rea
 | 5 | `400` | `Found no matching 'payment method' using this index. Check identifiers.` | A `methodId` that no payment method has, under a key with `retail:read` |
 | 7 | `404` | `The requested resource was not found.` | The device role collections under a key without `admin`. `admin:read` does not open them |
 | 7 | `400` | `Found no matching 'device' using this index. Check identifiers.` | An assignment for a device identifier that no device has, under a key with `pos:read` |
-| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using |
+| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. Not run |
 
 Five things answer `200` and still go wrong:
 

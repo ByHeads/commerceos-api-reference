@@ -54,7 +54,7 @@ The ways to write a secret:
 | `"********"` | Nothing. A secret that is set is kept; one that is not stays empty |
 | Nothing (the member left out) | The secret is kept |
 | `null` | The secret is cleared, and the member is left out of the next read |
-| An empty text | On a credential's secret: cleared, as `null`. Not measured for a panel here: on a config panel's secret an empty text is stored ([gotcha 120](common-gotchas.md#120--written-to-a-secret-stores-an-empty-text-and-only-null-removes-it)) |
+| An empty text | On the secret of a credential, each of the five members above: cleared, as `null`, in a body and at the member's own path. The member is left out of the next read, and an API key cleared this way no longer authenticates. On a config panel's secret an empty text is stored instead ([gotcha 120](common-gotchas.md#120--written-to-a-secret-stores-an-empty-text-and-only-null-removes-it)) |
 | `PUT` of `null`, or `DELETE`, at the member's own path | The secret is cleared |
 
 A value that is no text is `400` `failed coercion`, with `"targetType": "secret"` and `"message": "The input value was not a valid secret"` in its `failedCoercions` entry.
@@ -490,7 +490,7 @@ A `:write` scope has a `:read` twin that exposes the same collections read-only,
 
 `me`, `advanced`, `config`, `elements`, `pos.supervisor:write` and `calendars:write` have no read variant. `org:read`, `suppliers:read`, `customers:read`, `users:read` and `payment-means:read` are read-only families with no write scope of their own. `deliveries:*` and `returns:*` are pairs too; they are covered in [Working with Purchasing → Scopes](working-with/purchasing.md#scopes).
 
-One thing a read twin never gets is the member of a write scope that is not a collection: `/v1/stock-reset` under `stock:write`. The [`~renderTemplate`](operators-catalog.md#rendertemplateparameters) operator is under `pos:read` and `pos:write` alike, as `templates` is. The object it renders must be within the caller's scopes too: `retail:read` with `pos:read` renders a receipt, and `retail:read` alone answers `404`.
+One thing a read twin never gets is the member of a write scope that is not a collection: `/v1/stock-reset` under `stock:write`. The [`~renderTemplate`](operators-catalog.md#rendertemplateparameters) operator is under `pos:read` and `pos:write` alike, as `templates` is. The object it renders must be within the caller's scopes too: `retail:read` with `pos:read` renders a receipt. Under `retail:read` alone the operator at the end of the path (`<receipt>~renderTemplate(...)`) answers `404`, and written as a member (`~with(text:~renderTemplate(...))`) it answers `200` with the member as `null`.
 
 **A read twin reads the members its write scope reads.** Under the read scope of its collection each member below answers the stored value, as under the write scope:
 
@@ -557,7 +557,7 @@ In the back office's scope picker and in the OpenAPI scopes table each scope in 
 | `payment-means:read` | `payment-means`, `payment-cards`, `singleton-payment-means` |
 | `deliveries:read` | `deliveries`, `delivery-items`; see [Working with Purchasing → Scopes](working-with/purchasing.md#scopes) |
 | `returns:read` | `returns`, `return-items` |
-| `wallet:read` | `wallets`, `wallet-liability-records`, and `readonly-wallets`, which answers under `wallet:read` only |
+| `wallet:read` | `wallets`, `wallet-liability-records` |
 | `labels:read` | `labels` |
 | `media:read` | `images` |
 | `retail:read` | `receipts`, `pos-slips`, `payment-methods`, `payment-cards`, `payment-means`, `singleton-payment-means`, `return-reasons`, `mobile-devices`, `mobile-plans`, `x-reports`, `z-reports`, `cash-register-reports`, `cash-transfers`, `cash-float-slips`, `period-reports`, `pos-audit-events`, `pos-audit-reports`, and the methods of `sales-statistics`. `retail:write` writes cash transfers, period reports and a cash register report's notes, counts and actions, and makes POS audit reports: see [Cash](cash.md#scopes), [POS Audit](pos-audit.md#scopes) and [Sales Reports](sales-reports.md#scopes). The `description` of a POS audit event can name the customer and the cashier, and it is read under `retail:read`, so under `read:api` too |
@@ -804,6 +804,8 @@ DELETE /v1/local-credentials/email=ada@example.com
 ```
 
 That is the way to stop one specific login working while leaving the account and its other credentials intact — revoking an API key, retiring a lost QR card, removing an ex-employee's PIN.
+
+Under the user, a `DELETE` takes the record off the user and leaves it in the root collection. An OAuth2 client deleted at `/v1/users/{id}/oauth2Clients/clientID=…` answers `deletedCount: 1`, the user's list reads `[]`, and `/v1/oauth2-clients/clientID=…` still reads the client; `DELETE /v1/oauth2-clients/clientID=…` removes it. An API key deleted under its user answers `401` from then on, and its record still reads at `/v1/apikey-credentials` until it is deleted there.
 
 A record that was removed is made again under its user, not at the root collection: a new record written there is refused with `400`. See [Addressing a credential](#addressing-a-credential).
 

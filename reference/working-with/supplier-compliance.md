@@ -150,7 +150,7 @@ A standard is renamed by `PATCH`. `DELETE /v1/certification-standards/com.exampl
 | `certifyingBody` | agent reference | "The organization that issued the certification". `null` clears it |
 | `validFrom` | datetime | "The start of the period the certification is valid for" |
 | `validTo` | datetime | "The end of the period the certification is valid for" |
-| `status` | string (read-only) | Where the period stands today: `Active` when it holds now, `Expired` when it has ended, `Pending` when it has not started. A certification without `validFrom` and `validTo` reads `Active` |
+| `status` | string (read-only) | Where the period stands today: `Active` when it holds now, `Expired` when it has ended, `Pending` when it has not started. A certification with neither `validFrom` nor `validTo` reads `"status": null`; with one of the two, the status is computed from that one |
 
 A plain `GET` holds every member. `POST /v1/certifications` answers `200`:
 

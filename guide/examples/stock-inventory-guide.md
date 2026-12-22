@@ -328,7 +328,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places~wher
 
 #### Deleting a stock place
 
-`DELETE` removes a stock place of an organization that is not in use, under `geo:write`:
+`DELETE` removes a stock place of an organization that is not in use, under `stock:write`. Under `geo:write` the `DELETE` answers `200` with an empty body and the place stays:
 
 ```bash
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.id=stockholm-shelf-a3"
@@ -756,7 +756,7 @@ Response `200` to the second request:
 | `unitStockValue` | decimal, read-only, `~with` | "What the stock carries one unit of the product at, as totalStockValue values it; 0 when the balance is zero. Null when the owner has no functional currency." |
 | `productInstances` | product instances, `~with` | "The individually tracked units of the product in the stock" |
 
-The rows read under `products:read`. The two values need `stock:read` or `stock:write` beside it and read `null` without; `stock` and `owner` are left out for a key without `stock:read` and `org:read`. Stock brought in by a stock adjustment is carried at `0`; a [stock revaluation](#revaluing-stock) gives it a value.
+The rows read under `products:read`. The two values need `stock:read` or `stock:write` beside it and read `null` without; `stock` is left out for a key without `stock:read` or `stock:write`, and `owner` for a key without a scope that reads agents (`suppliers:read`, `customers:read`). A `stockPlaceAccounts` row leaves out its `place` for a key without `geo:read`. Stock brought in by a stock adjustment is carried at `0`; a [stock revaluation](#revaluing-stock) gives it a value.
 
 ```bash
 # The product at each place, with the open count queue entries there

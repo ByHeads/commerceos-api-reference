@@ -124,7 +124,7 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
   - A key that no type of the collection declares is refused with `400` `Invalid where key '<key>': field not found` ([what is admitted](operators-catalog.md#wherepredicates))
   - Truthy/falsy: `field` (truthy check) / `!field` (falsy check, matches null/undefined/false/0/empty string)
   - No path at all: an expression opening with a comparison operator compares the piped value — `~where(=Martin)` ([details](#a-predicate-may-open-with-its-operator))
-  - A filter on an identifier path (`~where(seller/identifiers/com.example.storeId=S-1)`) adds one member named after the path to each element of the answer (`"seller/identifiers/com.example.storeId": "S-1"`): add `~just(…)` or ignore it
+  - A filter on a path of more than one step, such as an identifier path (`~where(seller/identifiers/com.example.storeId=S-1)`) or `~where(supplier/name=City)`, adds one member named after the path to each element of the answer (`"seller/identifiers/com.example.storeId": "S-1"`): add `~just(…)` after the `~where` or ignore it
   - Predicate separators: `,` or `&` within `~where(...)` - both are AND
   - Multiple `~where` clauses: Each additional `~where` adds more AND conditions (they combine as AND)
   - **Value parsing rules:**
@@ -150,8 +150,13 @@ GET /v1/products~where(status=Active)
 # Not equals
 GET /v1/products~where(status!=Discontinued)
 
-# Includes (contains in array or string)
-GET /v1/products~where(gtin=~7312345)
+# Includes: a part of a text, or an element of a list equal to the value
+GET /v1/products~where(name=~Phone)
+GET /v1/people~where(languages=~sv)          # languages=~s matches nothing
+
+# A value in digits does not match a list of texts with =~ (gtin=~7312345000017 answers []).
+# = matches a list whose one element is the value: a product whose gtin is ["7312345000017"]
+GET /v1/products~where(gtin=7312345000017)
 
 # Truthy check (field exists and is truthy)
 GET /v1/products~where(hidden)
@@ -568,7 +573,7 @@ GET /v1/trade-orders/after/-=2000?orderby=identifiers/key&limit=100
 
 A `~take(500)` on the end of the window is not a page: it cuts the window at 500 and gives no way on to the rest. The paged walk is in [Pulling Changes Without Losing Any → Page the window to its end](../guide/pulling-changes.md#step-3--page-the-window-to-its-end).
 
-**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable. A receipt's `timestamp` is taken when its sale begins to commit, and the receipt can be read only after the commit: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. Sort the walk on `identifiers/key` and not on `timestamp`: elements written in one request share a timestamp, and a page that ends between two of them answers `X-Has-More: true` without an `X-Cursor-Next`, so the rest of the window cannot be reached. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run.
+**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable, and a record can be read only after that transaction has committed: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. Sort the walk on `identifiers/key` and not on `timestamp`: elements written in one request share a timestamp, and a page that ends between two of them answers `X-Has-More: true` without an `X-Cursor-Next`, so the rest of the window cannot be reached. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run. A receipt is placed differently: by its own `timestamp`, the time of the sale given when it is imported, not by when it was written: a receipt imported with a sale time older than the window is not in it, whatever the overlap.
 
 The whole loop, request by request, is in [Pulling Changes Without Losing Any](../guide/pulling-changes.md).
 
@@ -581,7 +586,7 @@ The optional `(create)` or `(modify)` qualifier between the operator name and th
 | Mode | What it filters on |
 |---|---|
 | `(create)` | The time the underlying event happened (when the order was placed, the receipt was rung up, the stock movement was recorded). |
-| `(modify)` | The time the resource last changed. A trade order's modify time is moved by its lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone does not move it. On other collections, check for the members your integration follows that a write to them brings the resource back. |
+| `(modify)` | The time the resource last changed. A trade order's modify time is moved by a line added, a line's price changed and a line removed, by `tryApprove`, `tryCancel` and `tryFulfill`, by `changeDeliveryAddress` and `changeInvoiceAddress`, and by `createPayment` on a `Committed` order. A write of the order's dates, its references, its notes or `supplierConfirmed` does not move it, and neither does a date or a note written on one of its lines ([gotcha 128](common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). On other collections, check for the members your integration follows that a write to them brings the resource back. |
 | _(omitted)_ | The collection's default — `(modify)` for resources that record a last-modified time, `(create)` otherwise. |
 
 The collections that support the pattern, and the modes each one accepts, are:
@@ -611,7 +616,7 @@ The collections that support the pattern, and the modes each one accepts, are:
 | `/v1/message-deliveries`, `/v1/notification-skipped-events` | `create` | — |
 | `/v1/wallet-liability-records` | `create` | — |
 
-Asking for a mode the collection does not accept returns a `404` whose `details` lists the modes that collection does accept — `Supported modes: create`, for instance. A collection that records no last-modified time accepts `create` and nothing else. A collection without the routes answers a plain `404` (`/v1/products/after/<time>`).
+Asking for a mode the collection does not accept returns a `404` whose `details` lists the modes that collection does accept — `Supported modes: create`, for instance. A collection that records no last-modified time accepts `create` and nothing else. `/v1/trade-records` is the exception to the `details`: its `after(modify)` and `before(modify)` answer a plain `404`. A collection without the routes answers a plain `404` (`/v1/products/after/<time>`).
 
 ```jsonc
 GET /v1/receipts/after(modify)/2026-02-01T00:00:00Z

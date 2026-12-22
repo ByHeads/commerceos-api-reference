@@ -186,11 +186,13 @@ For ongoing BI synchronization, pull a time window and page it to its end, sorte
 ```bash
 # The receipts after the start of your last pull, less 60 seconds
 GET /v1/receipts/after/2025-02-13T09:19:32.710Z?orderby=identifiers/key&limit=500
-# → 200, X-Cursor-Next: <token>, X-Has-More: true
+# → 200, X-Cursor-Next: <token>, X-Has-More: true while the window holds more than 500
 
 # Next page: the same request with the token, until X-Has-More: false
 GET /v1/receipts/after/2025-02-13T09:19:32.710Z?orderby=identifiers/key&limit=500&after=<token>
 ```
+
+The route places a receipt by its `timestamp` member, the time of the sale given when the receipt is imported, not by the time it was written. A receipt imported late with an older sale time lands before the window of the pull that follows, and that pull does not read it.
 
 Note the start of each pull before its first page, save it when the walk has ended, and write what you read by `identifiers/key`. Do not move the time in the path to the last `timestamp` read, and do not build on what the route answers for a receipt stamped exactly at the time: pull from a little before the last time seen and drop repeats by key. The whole loop is in [Pulling Changes Without Losing Any](../guide/pulling-changes.md); the first load of a history is in [BI Receipts Analytics → Full Historical Export](integration-templates/bi-receipts-analytics.md#full-historical-export).
 
@@ -950,7 +952,7 @@ GET /v1/receipts/after/2025-02-13T00:00:00.000Z~take(100)
 
 | Member | Type | What it is |
 |--------|------|------------|
-| `timestampFrom` | date-time | The earliest timestamp of the receipts to be found. `{"timestampFrom": null}` answers every receipt |
+| `timestampFrom` | date-time | Finds the receipts whose `timestamp` is later than this; a receipt at exactly this time is not answered. `{"timestampFrom": null}` answers every receipt |
 | `seller` | agent | The agent that sold the goods or services: a reference by an identifier of the agent's own or by `identifiers.key`. A reference nobody has answers `[]` |
 | `prefix` | text | The receipt's own `prefix` |
 | `ordinal` | number | The receipt's own `ordinal`, written as a number: `{"ordinal": 2}` |
@@ -974,7 +976,7 @@ PUT /v1/receipts/@find/results~just(identifiers,timestamp)
 ]
 ```
 
-The `seller` filter looks the agent up, so the caller needs a scope that reaches agents beside the retail scope (`customers:read`, for one).
+The `seller` filter looks the agent up, so the caller needs a scope that reaches agents beside the retail scope: `customers:read`, `suppliers:read` or `supply-chains:read`. Under `retail:read` alone the other members work, and each receipt is answered without `seller`, `buyer` and the `product` of its lines. The answer has no `modifiedTag`, and a `modifiedTag` in the filter is left out: `timestampFrom` is the member to pull by.
 
 | Request body | Response |
 |--------------|----------|

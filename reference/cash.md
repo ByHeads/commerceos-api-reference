@@ -28,7 +28,7 @@ Three collections hold the cash of the tills. `/v1/cash-transfers` moves cash be
 
 `read:api` carries `retail:read`. Under `pos:read` alone the three collections answer `404`.
 
-**References follow the scopes of what they refer to.** A POS terminal on a transfer, a slip or a report is read and written under a scope that reaches POS terminals, such as `pos:read`; an organization node under a scope that reaches agents, such as `org:read`; a user under a scope that reaches users; a currency denomination under a scope that reaches currency denominations, such as `pos:read`. Under `retail:read` alone a completed transfer reads without its two ends:
+**References follow the scopes of what they refer to.** A POS terminal on a transfer, a slip or a report is read and written under a scope that reaches POS terminals, such as `pos:read`; an organization node under a scope that reaches agents, such as `supply-chains:read` (under `org:read` on a key without a `node` it is not found); a user under a scope that reaches users; a currency denomination under a scope that reaches currency denominations, such as `pos:read`. Under `retail:read` alone a completed transfer reads without its two ends:
 
 ```json
 {
@@ -63,7 +63,7 @@ Three collections hold the cash of the tills. `/v1/cash-transfers` moves cash be
 | `user` | `user?`, read-only | — | "The user who completed the transfer" |
 | `actions` | `cash transfer actions` | — | `complete` |
 
-A member that is not set is left out of the plain GET. An owner is an organization node: a company or a store of the organization tree. A store whose company has no place under the root organization is refused as an owner.
+A member that is not set is left out of the plain GET. An owner is an organization node: a company or a store whose parents end at the root organization (`GET /v1/root-organization`). A company of the tenant is not enough. A store is accepted when its company's `parent` is the root organization; a store whose company reads `"parent": null`, or whose company's `parent` is a company that reads `"parent": null`, is refused with `400` `Invalid destinationOwner — must match exactly one existing organization node.`
 
 ### Making and completing a transfer
 
@@ -150,7 +150,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cash-transfers/af
 | An `amount` of 0 or less | `400` | `The amount of a cash transfer must be positive.` |
 | Both `sourcePosTerminal` and `sourceOwner` | `400` | `Name the source by sourcePosTerminal or by sourceOwner, not both.` The same for the destination |
 | A POS terminal that is not found | `400` | `Invalid sourcePosTerminal — must match exactly one existing POS terminal.` |
-| An owner that is no organization node, such as a customer | `400` | `Invalid destinationOwner — must match exactly one existing organization node.` |
+| An owner that is no organization node, such as a customer, or a store whose company is not under the root organization | `400` | `Invalid destinationOwner — must match exactly one existing organization node.` |
 | An owner whose identifier names nobody | `400` | `Invalid destinationOwner — must match exactly one existing agent.` |
 | `complete` on a transfer that is completed | `409` | `Only a new cash transfer can be completed.` |
 | `complete` on a transfer that lacks a member | `400` | The first that applies of `The cash transfer has no currency.`, `The cash transfer has no amount.`, `The cash transfer has no source.`, `The cash transfer has no destination.` |

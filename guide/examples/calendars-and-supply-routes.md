@@ -405,15 +405,33 @@ With `"transitTime": "P2D"` written again, `cyclesUnavailable` reads `null` and 
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The `timeZone` of Store 1 and of Supplier AB (step 1) | `PATCH /v1/stores/com.example.storeId=STORE-1` and `PATCH /v1/companies/com.example.companyId=SUPPLIER`, each with `{"timeZone": null}`. `null` clears the agent's own zone, and a store without one reads its company's: see [An agent's `timeZone`](../../reference/working-with/calendars-and-supply-routes.md#an-agents-timezone) |
-| The time zones `Europe/Stockholm` and `Europe/Helsinki`, where the writes of step 1 were the first to name them | Cannot be removed through the API. A `DELETE` of a time zone answers `200` with `"deletedCount": 0`, and the zone stays: see [Time Zones](../../reference/working-with/calendars-and-supply-routes.md#time-zones) |
+| The time zones `Europe/Stockholm` and `Europe/Helsinki`, where the writes of step 1 were the first to name them | Cannot be removed through the API. `DELETE /v1/time-zones/tzId=Europe%2FHelsinki` answers `200` with `"deletedCount": 0`, and the zone stays: see [Time Zones](../../reference/working-with/calendars-and-supply-routes.md#time-zones) |
 | The rule `No orders on 31 December` on `order-days` (step 8) | `DELETE /v1/calendars/com.example.calendarId=order-days/rules/<key>`, with the rule's `key` from the answer of step 8. The rule is removed. It also goes with its calendar |
-| The four calendars `goods-reception`, `order-days`, `dispatch` and `transit-days`, with their rules (steps 2 and 4) | `DELETE /v1/calendars/com.example.calendarId=goods-reception`, and the same for the other three. The calendar and its rules are removed: see [Changing and Deleting](../../reference/working-with/calendars-and-supply-routes.md#changing-and-deleting). While the route names a calendar the answer is `409` ([What Can Go Wrong](#what-can-go-wrong)), so take the four off the route first: `PATCH /v1/supply-routes/com.example.routeId=supplier-store-1` with `{"orderingCalendar": null, "sendingCalendar": null, "transitCalendar": null, "receivingCalendar": null}` |
+| The four calendars `goods-reception`, `order-days`, `dispatch` and `transit-days`, with their rules (steps 2 and 4) | `DELETE /v1/calendars/com.example.calendarId=goods-reception`, and the same for the other three. The calendar and its rules are removed: see [Changing and Deleting](../../reference/working-with/calendars-and-supply-routes.md#changing-and-deleting). While the route names a calendar the answer is `409` ([What Can Go Wrong](#what-can-go-wrong)), so take the four off the route first, with the request below the table |
 | The route `supplier-store-1` (step 5) | Cannot be removed through the API. `PATCH /v1/supply-routes/com.example.routeId=supplier-store-1` with `{"untilDate": "<date>"}` ends it: see [Refusals, and `DELETE`](../../reference/working-with/calendars-and-supply-routes.md#refusals-and-delete) |
+
+Take the four calendars off the route before you delete them. `null` clears each member:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/supply-routes/com.example.routeId=supplier-store-1" \
+  -H "Content-Type: application/json" \
+  -d '{ "orderingCalendar": null, "sendingCalendar": null, "transitCalendar": null, "receivingCalendar": null }'
+
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-routes/com.example.routeId=supplier-store-1~just(orderingCalendar~just(name),sendingCalendar~just(name),transitCalendar~just(name),receivingCalendar~just(name),transitTime,cyclesUnavailable)"
+```
+
+Response `200` to the read:
+
+```json
+{ "@type": "supply route",
+  "orderingCalendar": null, "sendingCalendar": null, "transitCalendar": null, "receivingCalendar": null,
+  "transitTime": "P2D", "cyclesUnavailable": null }
+```
+
+The route keeps its transit time and can still be scheduled. Each `DELETE` of a calendar then answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the calendar answers `200` `null`.
 
 Step 9 ends with `transitTime` written back to `P2D`, as step 5 set it. The requests that were refused stored nothing.
 

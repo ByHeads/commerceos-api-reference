@@ -61,22 +61,46 @@ PUT /agents/@find/results
 PUT /agents/@find/results
 {"phone": "+46701234567"}
 
-# Find by national ID
-PUT /agents/@find/results
-{"nationalId": "1990010112345"}
-
 # Navigate to first result's name
 PUT /agents/@find/results/0/name
 {"email": "john@example.com"}
 ```
 
-Name filtering uses metaphone (phonetic) matching for approximate name search. A name only narrows what `email`, `phone` or `nationalId` found: `{"givenName": "John"}` or `{"name": "John Doe"}` alone finds nobody. The rules every finder follows are in [Finders](#finders).
+This example was not run.
+
+```bash
+# Find by national ID
+PUT /agents/@find/results
+{"nationalId": "1990010112345"}
+```
+
+`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email` or `phone` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. A filter with `name` finds nobody, beside `email` too: `{"email": "john@example.com", "name": "John Doe"}` answers `[]`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
 
 ---
 
 ## Finders
 
 A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`.
+
+### Each finder's scope, tag and members
+
+| Finder | Answers under | `modifiedTag` sent back | Members |
+|--------|---------------|-------------------------|---------|
+| `agents` | `supply-chains:write`. No read scope reaches it: under `supply-chains:read`, `customers:read`, `suppliers:read`, `org:read` or `users:read` alone the finder is a `404`, as `/v1/agents` is | The member in the answer is the time of the call. Beside another member it is ignored. Sent alone (`{"modifiedTag": "<time>"}`) it answers no agent | `search`, `email`, `phone`, `nationalId`, `givenName`, `familyName`, `name` |
+| `trade-orders` | `orders.sales:read` | The orders modified after it: `results` is empty when there are none. A new order comes back, and so does an order that got a line or was approved; a write of `customersReference` alone does not bring it back | `supplier`, `customer`, `seller`, `buyer`, `keywords`, `payment`, `shipment` |
+| `trade-relationships` | `supply-chains:write`. Under `supply-chains:read` alone the collection reads and the finder answers `200` `null` | The relationships made or modified after it. A write of `creditAllowed` brings the relationship back; a write of `customersNotes` alone does not | `supplierAgent`, `customerAgent` |
+| `deliveries` | `deliveries:read` | The deliveries modified after it. `registerArrival` and a counted line bring the delivery back; a write of `sendersId` alone does not | `sender`, `receiver`, `order` |
+| `payment-orders` | `orders.payments:read` | The payment orders whose payment was made after it. A payment order posted to the collection with no payment has no `timestamp`: `{}` answers it, a call with a tag does not | none: `payer`, `payee` and `method` are refused |
+| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A call after a change to a shipment order was not run. A shipment order posted to the collection has no modify time: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
+| `receipts` | `retail:read` | It has none. `timestampFrom` answers the receipts whose `timestamp` is later | `timestampFrom`, `seller`, `prefix`, `ordinal` |
+| `authn-attempts` | `admin:read` | It has none. `timestampFrom` answers the attempts made at that time or later, `timestampTo` those made before it | `participant`, `principal`, `source`, `successful`, `timestampFrom`, `timestampTo` |
+| `audit-log-entries` | `admin:read` | It has none. `timestampFrom` and `timestampTo` bound the period | `participant`, `subject`, `timestampFrom`, `timestampTo` |
+
+- **The write scope of each collection reaches its finder too**: `orders.sales:write`, `deliveries:write`, `orders.payments:write`, `logistics:write`, `retail:write` and `receipts:write`, and `admin` for the last two. Under a scope of another area (`stock:read`, `products:read`) each of the nine is a `404`.
+- **Under the read scope alone a result lacks the members that point into another area.** A trade order is answered without `supplier`, `customer`, `currency` and the `product` of its lines; a delivery without `sender`, `receiver`, `currency` and the `product` of its lines; a payment order without `payer`, `payee`, `method` and `currency`; a receipt without `seller`, `buyer` and the `product` of its lines; a sign-in attempt without `provider`. Add the scope of the other area to read them ([Credentials → What each read twin opens](credentials.md#what-each-read-twin-opens)).
+- **A filter by an agent needs a scope that reaches agents**: `customers:read`, `suppliers:read` or `supply-chains:read` beside the finder's own. Without one the receipt finder answers `400` `The filter 'seller' cannot be used: the caller's scopes reach no agents.`, and the trade order finder and the delivery finder answer `200` with no results. The delivery finder's `order` needs `orders.sales:read` in the same way: without it the answer is `200` with no results.
+- **`modifiedTag` is a date-time written as a text**, the one the last answer held. An object (`{"modifiedTag": {"tag": "…"}}`) answers `400 failed coercion` with `path` `find/modifiedTag`.
+- The members of the audit log entry finder were not run on a tenant that holds entries: each answered `200` with empty `results`.
 
 ### The filter
 
@@ -87,6 +111,7 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 | A `null` beside a member that has a value: `{"sender": {…}, "receiver": null}` | The `null` is left out: filtered by the sender |
 | A lone `{"modifiedTag": null}` (on receipts `{"timestampFrom": null}`) | Everything: it means "from the start" |
 | `{"modifiedTag": null, "email": null}` | Nothing |
+| A member the finder does not have: `{"keywords": "x"}` on `agents`, `{"search": "x"}` on `trade-orders`, `{"modifiedTag": "…"}` on `receipts` or `authn-attempts` | The member is left out: the answer is that of `{}` |
 | No body | `400` |
 
 Leave a member out when it has no value. Sent as `null`, alone or beside other nulls, it makes the finder answer nothing.
@@ -132,8 +157,8 @@ A reference written as a text (`{"sender": "text"}`) answers `400 failed coercio
 }
 ```
 
-- On the payment order finder and the delivery finder, `modifiedTag` is the value to send as `modifiedTag` in the next call, which then answers what was modified after it. On the agent finder the member is the time of the call, and sending it back filters nothing: every call answers every agent the filter finds. For a trade order, see which writes move the tag in [Operators → Mode parameter](operators.md#mode-parameter). The receipt finder has no `modifiedTag`: its answer is `@type` and `results`, and `timestampFrom` does that work.
-- A trade order, trade relationship, payment order, shipment order or delivery finder that answers nothing leaves `modifiedTag` out (`{"@type":"delivery finder results","results":[]}`): keep the tag you have. The agent finder keeps the member.
+- On the trade order, trade relationship, delivery, payment order and shipment order finders, `modifiedTag` is the value to send as `modifiedTag` in the next call, which then answers what was modified after it. Which writes bring an object back is in [the table above](#each-finders-scope-tag-and-members); for a trade order see also [Operators → Mode parameter](operators.md#mode-parameter). On the agent finder the member is the time of the call: beside another member it filters nothing, and sent alone it answers no agent, so it is not a tag to pull agents by. The receipt, sign-in attempt and audit log entry finders have no `modifiedTag`: their answer is `@type` and `results`, and `timestampFrom` does that work.
+- A trade order, trade relationship, payment order, shipment order or delivery finder that answers nothing leaves `modifiedTag` out (`{"@type":"delivery finder results","results":[]}`): keep the tag you have. So does an answer whose results have no modify time, such as shipment orders posted to the collection. The agent finder keeps the member.
 - A path after the method reads into the answer: `/@find/results`, `/@find/results/0/name`, `/@find/results~take(5)`. A filter there is judged by the type of the results: `PUT /v1/agents/@find/results~where(givenName=Ada)` filters, and a key no type declares is [refused](operators-catalog.md#wherepredicates).
 - A projection on the whole answer reaches into `results`: `PUT /v1/agents/@find~with(results~just(identifiers))` answers each result as `@type` and `identifiers`, `@find~with(results~with(addresses))` adds `addresses` to each result, `@find~just(results)` drops `modifiedTag`, and `@find~typeless` drops every `@type`.
 
@@ -163,15 +188,17 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 
 | Finder | Member | Type | What it is |
 |--------|--------|------|------------|
-| `agents` | `search` | text | A text to search the agents for, as in the examples of [Methods and Actions → Calling a Method](methods-and-actions.md#calling-a-method) |
+| `agents` | `search` | text | A text to search the agents for. It finds an agent by its name, its email address, its phone number or the value of an identifier. Examples in [Methods and Actions → Calling a Method](methods-and-actions.md#calling-a-method) |
 | | `email` | text | The email address of the agent to search for |
 | | `phone` | text | The phone number of the agent to search for |
-| | `nationalId` | text | The national identification number of the agent to search for |
-| | `name`, `givenName`, `familyName` | text | A name. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody |
-| | `modifiedTag` | modified tag | A tag indicating the last modification to search for. Sent to this finder it filters nothing |
+| | `nationalId` | text | The national identification number of the agent to search for. Not run on an agent that has one |
+| | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email` or `phone` found; alone it finds nobody |
+| | `name` | text | A filter with `name` finds nobody, alone or beside `email` |
+| | `modifiedTag` | modified tag | Beside another member it filters nothing; alone it answers no agent |
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
-| | `payment` | payment order | The payment associated with the trade order |
-| | `shipment` | shipment order | The shipment associated with the trade order |
+| | `keywords` | text | Words to search the orders for. It finds an order by the value of an identifier of the order, by the name of an agent on it (supplier, customer, buyer) and by the name of a product on its lines. It does not find by `customersReference`, by an identifier of a line or by an identifier of a product |
+| | `payment` | payment order | The payment associated with the trade order. An order paid with `createPayment` was not found by its payment order: the answer was `200` with no results |
+| | `shipment` | shipment order | The shipment associated with the trade order. Not run on an order that has one |
 | | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
 | `trade-relationships` | `customerAgent` | agent | The agent representing the customer in the relationship |
 | | `supplierAgent` | agent | The agent representing the supplier in the relationship |
@@ -182,12 +209,14 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
 | `payment-orders` | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
 | `shipment-orders` | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
-| `receipts` | `timestampFrom` | date-time | The earliest timestamp of the receipts to be found |
+| `receipts` | `timestampFrom` | date-time | The receipts whose `timestamp` is later than this. A receipt at exactly this time is not answered |
 | | `seller` | agent | The agent that sold the goods or services |
+| | `prefix` | text | The receipt's own `prefix` |
+| | `ordinal` | number | The receipt's own `ordinal`, written as a number |
 
 Two finders refuse members their type declares. A payment order finder with `payer`, `payee` or `method` answers `400` `Querying by payer, payee or method not implemented.`, and a shipment order finder with `sender`, `receiver` or `carrier` answers `400` `Querying by sender, receiver or carrier not implemented.`
 
-The table holds the members described so far. Each finder is on its resource's page: [Customers → Agent Finder](working-with/customers.md#agent-finder), [Purchasing → Finding Purchase Orders](working-with/purchasing.md#finding-purchase-orders), [Purchasing → Querying Deliveries](working-with/purchasing.md#querying-deliveries), [Stock → Shipment Finder](working-with/stock.md#shipment-finder-incremental-sync), [Sign-In Attempts and the Audit Log](sign-in-and-audit.md#finding-attempts). The receipt finder has rules of its own: see [Receipts → Receipt Finder](receipts.md#receipt-finder).
+The members of the sign-in attempt finder and of the audit log entry finder are on their page. Each finder is on its resource's page: [Customers → Agent Finder](working-with/customers.md#agent-finder), [Purchasing → Finding Purchase Orders](working-with/purchasing.md#finding-purchase-orders), [Purchasing → Querying Deliveries](working-with/purchasing.md#querying-deliveries), [Stock → Shipment Finder](working-with/stock.md#shipment-finder-incremental-sync), [Sign-In Attempts and the Audit Log](sign-in-and-audit.md#finding-attempts). The receipt finder has rules of its own: see [Receipts → Receipt Finder](receipts.md#receipt-finder).
 
 ---
 
@@ -1541,6 +1570,8 @@ What such a child has under the parent's relationship is a **buyer sub trade rel
 | `supplier` | The supplier's **customer owner** (the agent that acts as supplier towards customers), or the supplier itself when none is configured |
 
 The root-level owners are readable and writable at `GET /v1/config/root-trade-relationship` (`supplierOwner`, `customerOwner`); both are unset by default, in which case every agent owns its own relationships and the order's two agents are used verbatim. The same resource carries a third sibling, `assortmentOwner`: the tenant-wide default for whose assortment a store or company uses, resolved through the same hierarchy. See [How a Store Finds Its Assortment](working-with/assortments.md#how-a-store-finds-its-assortment).
+
+**A supplier owner reaches an agent whose parents end at the root organization.** The chain is a store's `owner`, then a company's `parent`, upwards to the agent of `GET /v1/root-organization`. A company that reads `"parent": null` is not reached, and neither are its stores: their orders are placed under a relationship with the agent named on the order. See [What a New Purchase Order Takes, and from Where](working-with/purchasing.md#what-a-new-purchase-order-takes-and-from-where).
 
 ```bash
 # STORE-01 is configured to buy under COMPANY. Post an order for the store:

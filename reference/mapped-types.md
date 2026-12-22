@@ -42,6 +42,8 @@ Include `"$first"` as the last element of an array body to return only the **fir
 - Without `$first`: mapping a collection returns an array of all mapped results
 - With `$first`: mapping a collection returns only the first mapped result, but the response is still a single-element array (use `~first` after `~map(...)` for a single object)
 
+On this release a `GET` with `~map` of an array body that ends in `"$first"` answers `200` `null` over a collection, and `404` over one object. The same body without `"$first"` answers one mapped object per element.
+
 **Use cases for `$first`:**
 - Extracting a single representative record from a batch
 - Testing mapping transformations on real data without processing entire collections
@@ -156,7 +158,7 @@ Each element in the array is resolved independently, producing an array of value
 
 Use `$root` when a mapping needs a figure of the whole collection it maps, such as the number of elements. `$root` is the input of the `~map`: see [`$root`: the input of the `~map`](#root-the-input-of-the-map).
 
-**Example: Including collection count** (this example was not run)
+**Example: Including collection count**
 ```json
 {
   "name": "name",
@@ -167,22 +169,6 @@ Use `$root` when a mapping needs a figure of the whole collection it maps, such 
 When mapped over a collection, each result includes the number of elements mapped.
 
 `$prior` is one step back from the element in the path that led to it. Over a top-level collection that was filtered, that is the collection before its `~where`, so `$prior~count` counts more than was mapped.
-
-**Example: Building a receipt bundle with `$first`**
-```json
-[
-  {
-    "receipt": "$this",
-    "items": "$this/items",
-    "payments": "$this/payments"
-  },
-  "$first"
-]
-```
-
-This array-body format:
-1. Uses `$this` to reference the current receipt being mapped
-2. Limits output to a single result (due to `"$first"`), though the response still serializes as a single-element array
 
 **Note:** Use `$this` for the current item and `$root` for the collection being mapped (e.g., `$root~count` for collection totals).
 

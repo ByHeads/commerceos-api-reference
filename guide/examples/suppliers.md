@@ -778,7 +778,7 @@ The relationship with Acme Supplies itself cannot be removed. `DELETE /v1/trade-
 }
 ```
 
-To mark that your company has stopped buying from a supplier, set `supplierStatus` to `Inactive` or write an `intervalEnd`. See [Deleting a Trade Relationship](../../reference/working-with/customers.md#deleting-a-trade-relationship).
+To mark that your company has stopped buying from a supplier, set `supplierStatus` to `Inactive`. A write of `intervalEnd` to a trade relationship answers `200` and is not stored. See [Deleting a Trade Relationship](../../reference/working-with/customers.md#deleting-a-trade-relationship).
 
 ---
 
@@ -845,6 +845,110 @@ Two refusals are met here:
   "details": "The customer already has a trade relationship of its own with this supplier."
 }
 ```
+
+### A store's order under the company's relationship
+
+A purchase order whose `customer` is a store is placed under the company's relationship when two things hold: the store's parents end at the root organization, and the company is the tenant's supplier owner. A store's parent is its `owner`, and a company's is its `parent`. Without the two, the order makes a trade relationship between the supplier and the store itself, and reads nothing of the records above.
+
+The first three requests here were sent with a key that also holds `admin` and `config`. `admin` reads `/v1/root-organization`, and `config` reads and writes `/v1/config/root-trade-relationship`. Under the key of this page both addresses answer `404`.
+
+**The root organization.** It is one agent, and its key is what a company names as `parent`:
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/root-organization"
+```
+
+Response `200`:
+
+```json
+{"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>"}, "name": "System"}
+```
+
+**The company under it.** Nordic Home AB reads `"parent": null`. Give it the root organization:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=NORDIC-HOME" \
+  -H "Content-Type: application/json" \
+  -d '{"parent": {"identifiers": {"key": "<root key>"}}}'
+```
+
+Response `200`:
+
+```json
+{
+  "@type": "company",
+  "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"},
+  "name": "Nordic Home AB",
+  "parent": {"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>"}, "name": "System"}
+}
+```
+
+**The supplier owner.** `supplierOwner` names the agent that is the customer towards suppliers for every store and company under the root organization:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/root-trade-relationship" \
+  -H "Content-Type: application/json" \
+  -d '{"supplierOwner": {"identifiers": {"com.example.companyId": "NORDIC-HOME"}}}'
+```
+
+Response `200`:
+
+```json
+{
+  "@type": "root trade relationship config",
+  "supplierOwner": {"@type": "company", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"}, "name": "Nordic Home AB"}
+}
+```
+
+**The order.** Store 12 orders from Acme Supplies:
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.example.orderId": "PO-3"},
+    "supplier": {"identifiers": {"com.example.companyId": "ACME"}},
+    "sellers": [{"identifiers": {"com.example.companyId": "ACME"}}],
+    "customer": {"identifiers": {"com.example.storeId": "STORE-12"}},
+    "currency": {"identifiers": {"currencyCode": "SEK"}},
+    "items": [
+      {"identifiers": {"com.example.itemId": "PO-3-1"}, "product": {"identifiers": {"com.example.sku": "WIDGET"}}, "quantity": "10", "unitAmountExclVat": "40.00"}
+    ]
+  }]'
+```
+
+Response `200` with the order in status `["New"]`. What it took:
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-3~just(relationship,buyers,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy)"
+```
+
+Response `200`. The order is on the company's relationship, the store is its buyer, the delivery address is the one on the store's record, and the two policies are those of step 3:
+
+```json
+{
+  "@type": "trade order",
+  "relationship": {
+    "@type": "trade relationship",
+    "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.relId": "ACME-NORDIC"},
+    "supplierAgent": {"@type": "company", "identifiers": {…}, "name": "Acme Supplies"},
+    "customerAgent": {"@type": "company", "identifiers": {…}, "name": "Nordic Home AB"}
+  },
+  "buyers": [{"@type": "store", "identifiers": {…}, "name": "Store 12"}],
+  "deliveryAddresses": [{"@type": "address", "line1": "Lagergatan 4", "postalCode": "431 37", "cityName": "Mölndal", "countryCode": "SE"}],
+  "underdeliveryPolicy": "Cancel",
+  "overdeliveryPolicy": "Reject"
+}
+```
+
+The order made no relationship for the store: `GET /v1/stores/com.example.storeId=STORE-12/supplierRelations` answers `200` `[]`.
+
+What to know before you rely on it:
+
+- **A store with no record under the relationship** orders under the company's relationship too. Its order reads the relationship and the policies as above, and `"deliveryAddresses": []`.
+- **A company whose `parent` is `null` is not reached.** With the supplier owner set, the first order of a store of such a company makes a trade relationship between the supplier and the store. That order reads the store's relationship in `relationship`, `"deliveryAddresses": []` and the policies of a new relationship, `LeaveOpen` and `Accept`, and `supplierRelations` of the store then lists the new relationship.
+- **The supplier owner is one agent for the tenant.** A store of another company under the root organization orders under Nordic Home AB's relationship with the supplier as well.
+- **An order finds its relationship when it is read.** After `{"supplierOwner": null}` is written to `/v1/config/root-trade-relationship`, `PO-3` reads `"relationship": null`, or the store's own relationship with the supplier once the store has one. The delivery address and the policies it took stay on the order.
 
 ---
 
@@ -956,26 +1060,28 @@ The store and the company's relationship stay. See [Buyer Sub Trade Relationship
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The companies `ACME`, `MAKER`, `DNV` and `BRASS` | Cannot be removed through the API. No agent is deleted: see [GDPR Considerations](../../reference/working-with/customers.md#gdpr-considerations) |
 | The contact `ACME-JANE` | `DELETE /v1/contact-person-relationships/com.example.contactId=ACME-JANE`. The person stays: see [Contact Persons](../../reference/working-with/customers.md#contact-persons) |
-| The person `JANE` | Cannot be removed through the API. `PATCH /v1/people/com.example.personId=JANE` with `{"gdprForgotten": true}` erases the person's data and cannot be undone: see [GDPR Considerations](../../reference/working-with/customers.md#gdpr-considerations) |
-| The trade relationships `ACME-NORDIC` and `BRASS-NORDIC` | Cannot be removed through the API: the `409` of step 11. Set `supplierStatus` to `Inactive`, or write an `intervalEnd` |
+| The person `JANE` | Stays. `DELETE /v1/people/com.example.personId=JANE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the person reads as before. Erasing a person's data is not a clean-up: it is final, and it is described in [GDPR Considerations](../../reference/working-with/customers.md#gdpr-considerations) |
+| The trade relationships `ACME-NORDIC` and `BRASS-NORDIC` | Cannot be removed through the API: the `409` of step 11. Set `supplierStatus` to `Inactive` |
 | The trade relationship `MAKER-ACME` | Step 11 removed it |
-| The manufacturer relationship `NORDIC-MAKER` | Cannot be removed through the API: see [Manufacturer Relationships](../../reference/working-with/supplier-compliance.md#manufacturer-relationships) |
+| The manufacturer relationship `NORDIC-MAKER` | Cannot be removed through the API. `DELETE /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the relationship stays: see [Manufacturer Relationships](../../reference/working-with/supplier-compliance.md#manufacturer-relationships) |
 | The label `audited` on the manufacturer relationship | `PATCH /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` with `{"labels": {"remove": [{"identifiers": {"com.example.labelId": "audited"}}]}}` (step 4c) |
 | The label `audited` itself | `DELETE /v1/labels/com.example.labelId=audited`. It also takes the label off everything that carries it: see [Delete a label](labels.md#delete-a-label) |
-| The certification standard `iso-9001` | Cannot be removed through the API: see [Certification Standards](../../reference/working-with/supplier-compliance.md#certification-standards) |
+| The certification standard `iso-9001` | Cannot be removed through the API. `DELETE /v1/certification-standards/com.example.standardId=iso-9001` answers `400` `A certification standard cannot be deleted.`: see [Certification Standards](../../reference/working-with/supplier-compliance.md#certification-standards) |
 | The certification `maker-iso-9001` | `DELETE /v1/certifications/com.example.certificationId=maker-iso-9001`. The standard and the factory stay: see [Certifications](../../reference/working-with/supplier-compliance.md#certifications) |
 | The certificate, the file `maker-iso-9001` | `DELETE /v1/companies/com.example.companyId=MAKER/attachments/com.example.fileId=maker-iso-9001`, as in the [Organization examples](organization.md) |
 | The site audit `maker-audit-2026` | `DELETE /v1/site-audits/com.example.auditId=maker-audit-2026`: see [Site Audits](../../reference/working-with/supplier-compliance.md#site-audits) |
 | The trade restriction `maker-audit-hold`, revoked | `DELETE /v1/trade-restrictions/com.example.restrictionId=maker-audit-hold` (step 8) |
-| The purchase orders `PO-1` and `PO-2` | Cannot be removed through the API. An order is not deletable, and on an order that reads `["New"]` every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
+| The purchase orders `PO-1`, `PO-2` and `PO-3` | Cannot be removed through the API. `DELETE /v1/trade-orders/com.example.orderId=PO-1` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the order stays. On an order that reads `["New"]` every cancel action answers `400`; approved with `tryApprove` first, `tryCancel` leaves it `["Cancelled"]`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
+| The supplier owner (step 12) | `PATCH /v1/config/root-trade-relationship` with `{"supplierOwner": null}`. The orders placed under the company's relationship for a store then read another `relationship`, or `null`: see step 12 |
+| The root organization as `parent` of the company (step 12) | `PATCH /v1/companies/com.example.companyId=NORDIC-HOME` with `{"parent": null}`. The company reads `"parent": null` again |
 | The store record `ACME-STORE-12` | `DELETE /v1/buyer-sub-trade-relationships/com.example.subRelId=ACME-STORE-12`, as step 15 does for Store 14 |
 | The store record `ACME-STORE-14` | Step 15 removed it |
+
+A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 

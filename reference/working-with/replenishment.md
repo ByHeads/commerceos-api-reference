@@ -526,10 +526,12 @@ PATCH /v1/order-proposals/{key}
 
 ### Order Limits
 
-Where the product's hazard class limits orders, the `ceilingQty` of its replenishment is the allowed maximum order point, and stock on hand counts against it.
+Where the product's hazard class limits orders, the `ceilingQty` of its replenishment is the allowed maximum order point, and stock on hand and on open supplier orders counts against it.
 
-- A hard limit refuses a decision above it.
-- A soft limit takes it with a `reason` through `actions/decide`:
+- A hard limit refuses the commit of a purchase order past it: `tryApprove` answers `400` `Exceeding the allowed maximum order point is not possible: <product name>` with `info.breaches[]` of `product`, `ceilingQty` and `headroom`. The request and its answer are in [Dangerous Goods → The Order Limit of a Hazard Class](dangerous-goods.md#the-order-limit-of-a-hazard-class).
+- A soft limit takes a decision above it with a `reason` through `actions/decide`:
+
+This example was not run.
 
 ```json
 POST /v1/order-proposals/{key}/actions/decide
@@ -565,6 +567,8 @@ Response `200` `null`. The proposal then reads:
 | A decision while `warningSummary` is `Blocking` | `409` `A warning must be acknowledged before changing the decision.` |
 | A decision above a hard limit, with or without a reason | `400` `Exceeding the allowed maximum order point is not possible.` with `"info": {"ceilingQty": "20", "headroom": "20"}` |
 | A decision above a soft limit without a reason | `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` with the same `info` |
+
+The last two rows were not run. The refusal of a hard limit that was measured is at the commit of a purchase order: see [Dangerous Goods → The Order Limit of a Hazard Class](dangerous-goods.md#the-order-limit-of-a-hazard-class).
 
 ---
 
@@ -658,14 +662,20 @@ The `POST` answers `[]` for a whole run as well. The counts are read with the `G
   "unavailable": "no recalculation has run on this server" }
 ```
 
-After a whole run on a tenant where no holding had a rule:
+After a whole run on a tenant where the rules give four products of one store a policy:
 
 ```json
-{ "@type": "order proposal recalculation", "holdings": 4, "forecasted": 4, "skipped": 0, "failed": 0,
-  "proposals": 0, "computed": 0, "withoutPolicy": 0 }
+{ "@type": "order proposal recalculation", "holdings": 7, "forecasted": 4, "skipped": 3, "failed": 0,
+  "proposals": 4, "computed": 4, "withoutPolicy": 0 }
 ```
 
-The counts can read `0` while proposals exist. They are those of the last whole run: proposals made later by a run of one holding are not in them, and a restart of the server empties them. Count the proposals with `GET /v1/order-proposals~count`.
+Three of the four proposals were there before the run, made by runs of one holding, and the run made the fourth.
+
+The counts can read `0` while proposals exist. They are those of the last whole run: proposals made by a run of one holding are not in them, and a restart of the server empties them. Count the proposals with `GET /v1/order-proposals~count`.
+
+A whole run removes the proposals that no rule covers any more, the ordered ones included: after the rules are deleted, the next whole run reads `"proposals": 0, "computed": 0` and the collection is empty.
+
+Two `GET`s sent one after the other can answer the counts of two different runs, or `no recalculation has run on this server` after a run has ended. Read the counts as a rough sign that a run ended, and the collection for what it made.
 
 | Member | Description |
 |---|---|

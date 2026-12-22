@@ -69,7 +69,7 @@ GET /v1/hazard-classes~where(orderLimitMode=Hard)~just(name,code)
 |---|---|---|
 | `identifiers` | object | `key`, `unNumber` ("The four-digit UN number identifying this dangerous good (e.g., '1090', '1203')") and external identifiers |
 | `properShippingName` | string | "The proper shipping name for this dangerous good" |
-| `hazardClass` | reference, read-only on this release | "The hazard class for this dangerous good". A value written to it is not stored |
+| `hazardClass` | reference | "The hazard class for this dangerous good". Written as a reference to a class by its `key` or by an identifier you gave it. The class is stored and its order limit applies, but the member reads `null`: see [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class) |
 | `packingGroup` | `I`, `II` or `III` | "The packing group for this dangerous good (I, II, or III)" |
 | `limitedQuantityThreshold` | decimal | "Maximum quantity per inner packaging for limited quantity exemptions" |
 | `limitedQuantityUnit` | `Liter`, `Milliliter`, `Kilogram` or `Gram` | "Unit for the limited quantity threshold" |
@@ -150,13 +150,45 @@ GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
 
 ## The Order Limit of a Hazard Class
 
-`orderLimitMode` says how a stock ceiling is enforced when an article of the class is ordered past it. The class is the `hazardClass` of the product's dangerous good, a member that is read-only on this release. The ceiling is that of the replenishment rule in effect for the product at the buying site (`ceilingQty`), and it is held against the site's stock position: what is on hand plus what is on open supplier orders.
+`orderLimitMode` says how a stock ceiling is enforced when an article of the class is ordered past it. The class is the `hazardClass` of the product's dangerous good. The ceiling is that of the replenishment rule in effect for the product at the buying site (`ceilingQty`), and it is held against the site's stock position: what is on hand plus what is on open supplier orders.
 
 | Mode | Through the API |
 |---|---|
 | `None` | No limit |
 | `Soft` | A decision on an order proposal that takes the product past its ceiling needs a reason. Without one, by `decidedQty` or by `actions/decide`, it is refused with `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` and `"info": {"ceilingQty": …, "headroom": …}`. `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` answers `200`, and the proposal reads the reason in `limitOverrideReason`. See [Replenishment → Order Limits](replenishment.md#order-limits). The journal of confirmations is [below](#the-journal-of-confirmed-limit-overrides) |
 | `Hard` | The commit of a purchase order whose lines take a product past its ceiling is refused with `400` `Exceeding the allowed maximum order point is not possible: <product names>` |
+
+The chain is built with four writes: the class, the dangerous good with its class, the product with its dangerous good, and a replenishment rule with a `ceilingQty` for the product at the store.
+
+```bash
+PATCH /v1/dangerous-goods/unNumber=1263
+{"hazardClass": {"identifiers": {"com.example.hazardId": "class-3"}}}
+# -> 200. The class is stored, and the member does not read it:
+GET /v1/dangerous-goods/unNumber=1263~just(hazardClass)
+# -> {"@type": "dangerous good", "hazardClass": null}
+
+POST /v1/replenishment-rules
+[{"identifiers": {"com.example.ruleId": "paint-ceiling"}, "name": "Paint ceiling",
+  "site": {"include": [{"identifiers": {"com.example.storeId": "STORE-STOCKHOLM"}}]},
+  "product": {"include": [{"identifiers": {"com.example.sku": "PAINT-WHITE-1L"}}]},
+  "ceilingQty": 20}]
+
+# The class is Hard, the store holds none of the product and has no other order for it.
+# A purchase order for 50 is made and reads ["New"]. Its approval:
+PATCH /v1/trade-orders/com.example.orderId=PO-7/actions
+{"tryApprove": true}
+# -> 400
+# {"@type": "bad request", "error": "The request was invalid and could not be processed.",
+#  "details": "Exceeding the allowed maximum order point is not possible: Wall paint white 1 l",
+#  "info": {"breaches": [{"product": {"identifiers": {"key": "9c1e…"}}, "ceilingQty": "20", "headroom": "0"}]}}
+```
+
+- The order stays `["New"]`. `PATCH <order> {"actions": {"tryApprove": true}}` and `POST <order>/actions/tryApprove` answer the same `400`.
+- An order that reaches the ceiling is approved: with a ceiling of 20, orders of 16 and 4 are both committed, and an order of 1 after them is refused.
+- **A refused order keeps counting while it is `New`.** With 16 units on committed orders and a refused order of 10 left `New`, an order of 4 is refused too.
+- **The class is written by `key` or by an identifier of yours**, when the dangerous good is created or by `PATCH`. A reference by `{"identifiers": {"code": "…"}}` answers `400` `failed indexing`, and nothing is stored.
+- **`hazardClass` reads `null` whatever was written**, in a plain read, with `~just(hazardClass)` and at `/v1/dangerous-goods/{id}/hazardClass`, and a filter on it matches nothing. The order limit is the one way to see that the class is in place.
+- A product whose dangerous good has no class, and a product with no dangerous good, are approved past the ceiling.
 
 ---
 
@@ -271,6 +303,8 @@ GET /v1/dangerous-good-limit-overrides
 3. **A fire permit is never deleted.** `DELETE` answers `400`. Change the permit instead.
 4. **A soft limit needs a reason.** A decision on an order proposal above a soft limit is `400` without a `reason` and `200` with one, through `actions/decide` ([Replenishment → Order Limits](replenishment.md#order-limits)). A hard limit takes no reason.
 5. **The net content is on the product, not on the family.** A write of `netVolume` to a family answers `200` and stores nothing.
+6. **A dangerous good's `hazardClass` reads `null` after it is written.** The class is stored and its order limit applies: see [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class).
+7. **An order refused by a hard limit stays `New` and keeps counting against the ceiling.**
 
 ---
 

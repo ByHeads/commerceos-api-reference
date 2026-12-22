@@ -1,6 +1,6 @@
 # Sales Reports: Period Reports and Sales Statistics
 
-Two ways to read what was sold without summing receipts yourself. A **period report** (`/v1/period-reports`) is a stored object that sums the receipts of one store over a span of days. The **sales statistics** (`/v1/sales-statistics`) are five methods that answer the figures of the back office's sales reports for any period, grouped by store, till, user, product, hour and more. The page ends with the **comparison report configurations** the back office stores for its comparison report.
+Two ways to read what was sold without summing receipts yourself. A **period report** (`/v1/period-reports`) is a stored object that sums the receipts of one store over a span of days. The **sales statistics** (`/v1/sales-statistics`) are five methods that answer the figures of the back office's sales reports for any period, grouped by store, till, user, product, hour and more. The page ends with the **report configurations** the back office stores for its comparison report, its free analysis and its sales summary.
 
 ---
 
@@ -15,8 +15,9 @@ Two ways to read what was sold without summing receipts yourself. A **period rep
 7. [`receipts`](#receipts)
 8. [`dimensionValues`](#dimensionvalues)
 9. [Comparison Report Configurations](#comparison-report-configurations)
-10. [Pitfalls](#pitfalls)
-11. [Related](#related)
+10. [Free Report and Sales Summary Report Configurations](#free-report-and-sales-summary-report-configurations)
+11. [Pitfalls](#pitfalls)
+12. [Related](#related)
 
 ---
 
@@ -27,8 +28,9 @@ Two ways to read what was sold without summing receipts yourself. A **period rep
 | `/v1/period-reports` | `retail:read`, `retail:write` | `retail:write` |
 | `/v1/sales-statistics` and its five methods | `retail:read`, `retail:write` | nothing is written: a method is called with `PUT` under either scope |
 | `/v1/comparison-report-configurations` | `pos:read`, `pos:write` | `pos:write` |
+| `/v1/free-report-configurations`, `/v1/sales-summary-report-configurations` | `pos:read`, `pos:write` | `pos:write` |
 
-`read:api` carries `retail:read` and `pos:read`. Under `pos:read` alone the period reports and the sales statistics answer `404`; under `retail:read` alone the comparison report configurations do.
+`read:api` carries `retail:read` and `pos:read`. Under `pos:read` alone the period reports and the sales statistics answer `404`; under `retail:read` alone the three kinds of report configuration do.
 
 **References follow the scopes of what they refer to.** The `store` of a period report is read and written under a scope that reaches stores, and the `user` of a row of `userSales` under a scope that reaches users. Under `retail:read` alone `store` reads `null` and the rows of `userSales` have no `user`.
 
@@ -499,6 +501,105 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/comparison-repor
 ```
 
 `comparisonPeriods`, `comparisonDimensionValues` and `comparisonMetrics` are lists: another value answers `400` `comparisonPeriods must be a list.`, and the same for the two others. `DELETE` removes the configuration.
+
+---
+
+## Free Report and Sales Summary Report Configurations
+
+Two more kinds of configuration are stored the same way, each in a collection of its own and both also listed under `/v1/sales-report-configurations`. `/v1/free-report-configurations` holds the setups of the back office's free analysis: "A custom analysis sales report configuration with configurable dimensions and chart settings." `/v1/sales-summary-report-configurations` holds the setups of its sales summary: "A dashboard-style sales report configuration with per-section store filters and chart metric selections." Each stores a configuration and computes nothing, and each is addressed by `reportId`.
+
+Both collections read under `pos:read` and `pos:write` and are written under `pos:write`. Under `retail:read` alone they answer `404`. A `PATCH` under `pos:read` alone answers `200` with the configuration unchanged.
+
+Both kinds have these members:
+
+| Member | Type | What it is |
+|---|---|---|
+| `identifiers.reportId` | `string` | "The unique ID of the sales report configuration" |
+| `periodFrom` | `string?` | "The start of the report period (ISO date string)" |
+| `periodTo` | `string?` | "The end of the report period (ISO date string)" |
+| `periodPreset` | `string?` | "A preset time period (e.g., 'today', 'yesterday', 'thisWeek', 'thisMonth', 'thisYear')" |
+| `selectedCurrency` | currency code | "The default currency for this report" |
+
+A free report configuration has these beside them:
+
+| Member | Type | What it is |
+|---|---|---|
+| `chartQueryMode` | `string?` | "Query mode: 'table' or 'chart'" |
+| `analysisDimensionSlots` | any JSON value | "Dimension slot configuration for the analysis" |
+| `analysisTimePeriods` | any JSON value | "Time period configuration for the analysis" |
+| `analysisChartType` | `string?` | "The chart type for the analysis (e.g., bar, line, pie)" |
+| `analysisChartXAxis` | `string?` | "The X axis dimension for the analysis chart" |
+| `analysisChartYAxis` | `string?` | "The Y axis metric for the analysis chart" |
+| `analysisChartGroupBy` | `string?` | "The group-by dimension for the analysis chart" |
+| `analysisChartSortBy` | `string?` | "The sort-by configuration for the analysis chart" |
+
+A sales summary report configuration has a store filter and a chart metric for each section of the summary:
+
+| Member | Type | What it is |
+|---|---|---|
+| `productStoreFilter`, `vatStoreFilter`, `userStoreFilter`, `posStoreFilter`, `hourStoreFilter`, `paymentsStoreFilter`, `discountsStoreFilter`, `paymentMeansStoreFilter` | `string?` | "Store filter for the products section", and the same for the VAT, users, POS, hours, payments, discounts and payment means sections |
+| `storeChartMetric`, `productChartMetric`, `vatChartMetric`, `userChartMetric`, `posChartMetric`, `hourChartMetric`, `paymentsChartMetric`, `paymentMeansChartMetric`, `discountsChartMetric` | `string?` | "Chart metric selection for the stores section", and the same for the eight other sections |
+
+**A plain GET shows `identifiers`, and `periodPreset` when it is set.** Read the other members with `~withAll` or `~just(…)`.
+
+**The texts are stored as sent.** `periodPreset`, `chartQueryMode` and the chart members take any text; `analysisDimensionSlots` and `analysisTimePeriods` take a list or an object and read back as written. `selectedCurrency` is checked: a text that is no currency code answers `400` `failed coercion`.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/free-report-configurations" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"reportId": "Revenue by product"},
+    "periodPreset": "thisMonth",
+    "selectedCurrency": "SEK",
+    "chartQueryMode": "chart",
+    "analysisDimensionSlots": [{"dimension": "store"}],
+    "analysisTimePeriods": {"bucket": "day"},
+    "analysisChartType": "bar",
+    "analysisChartXAxis": "product",
+    "analysisChartYAxis": "revenue",
+    "analysisChartGroupBy": "store",
+    "analysisChartSortBy": "revenue:desc"
+  }]'
+```
+
+`200`, the configuration with every member that was sent. A `GET` of the collection then answers:
+
+```json
+[
+  {
+    "@type": "free report configuration",
+    "identifiers": { "@type": "sales report configuration identifiers", "key": "4ba35f03…", "reportId": "Revenue by product" },
+    "periodPreset": "thisMonth"
+  }
+]
+```
+
+A sales summary report configuration is made, changed and read in the same way. A space in a `reportId` is written `%20` in the address:
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"reportId": "December summary"},
+    "periodFrom": "2026-12-01",
+    "periodTo": "2026-12-31",
+    "selectedCurrency": "SEK",
+    "storeChartMetric": "revenue",
+    "productChartMetric": "quantity"
+  }]'
+
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations/reportId=December%20summary" \
+  -H "Content-Type: application/json" \
+  -d '{"periodPreset": "today", "vatChartMetric": "revenue"}'
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations/reportId=December%20summary~just(periodPreset,periodFrom,vatChartMetric)"
+```
+
+```json
+{ "@type": "sales summary report configuration", "periodPreset": "today", "periodFrom": "2026-12-01", "vatChartMetric": "revenue" }
+```
+
+`DELETE` removes a configuration of either kind: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the configuration then answers `200` `null`.
 
 ---
 

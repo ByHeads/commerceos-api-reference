@@ -1,6 +1,6 @@
 # BI Integration Guide: Receipts and Sales Analytics
 
-**Scopes:** `retail:read` (receipts, payment methods), `org:read` and `customers:read` (a receipt's `seller` and `buyer`; `org:read` lists the stores), `advanced` (mapped types, sync webhooks), `geo:write` (exchange rates), `products:read` (products), `supply-chains:write` (the lists of people and companies); the tables are in [Credentials](../credentials.md#scope-names).
+**Scopes:** `retail:read` (receipts, payment methods), `customers:read` (a receipt's `seller` and `buyer`), `advanced` (mapped types, sync webhooks), `admin` (the OAuth2 client of the webhooks, and naming it on a webhook), `geo:write` (exchange rates), `products:read` (products), `supply-chains:write` (the lists of stores, people and companies); the tables are in [Credentials](../credentials.md#scope-names).
 
 This guide provides a comprehensive template for integrating CommerceOS receipt and sales data with Business Intelligence (BI) and analytics systems. It covers incremental data extraction, data shaping for analytics, handling returns and voids, currency normalization, late-arriving data, and streaming options.
 
@@ -233,8 +233,6 @@ GET /v1/receipts~count
 
 Cut the history into closed windows, a day or a month each, and walk each window to its end on `identifiers/key`, as in [Cursor-Based Pagination](#cursor-based-pagination). Every page sorts its whole window again, so a walk of the whole history in one window costs more with every page; a window of a day does not.
 
-This example was not run:
-
 ```bash
 # One window: the receipts of 1 December 2024
 GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00:00.000Z)?orderby=identifiers/key&limit=500&fields=all
@@ -242,6 +240,8 @@ GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00
 # Next page: the same request with &after=<X-Cursor-Next>, until X-Has-More: false
 # Then the next window
 ```
+
+The filter and the cursor work together: every page carries the `~where`, the walk answers each receipt of the window once, and none stamped at or after its end.
 
 Start each window a little before the end of the one before it and write what you read by `identifiers/key`: a receipt stamped at the boundary of two windows is then in one of them, and a receipt read twice is stored once.
 
@@ -377,7 +377,7 @@ For large incremental pulls, page the window with `limit` and `orderby`, sorted 
 # First page of the window
 GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500
 
-# 200, with the headers
+# 200, with the headers, while the window holds more than 500
 #   X-Cursor-Next: <token>
 #   X-Has-More: true
 
@@ -389,7 +389,7 @@ GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=50
 
 The pages come in key order, not time order, so load the whole window before you move the saved time.
 
-**Do not page by moving the time in the path to the last `timestamp` you read.** `/v1/receipts/after/<time>` answers the receipts whose `timestamp` is later than `<time>`, so the receipts that share the last timestamp of a page and did not fit in it are in neither page. Two receipts of `14:30:00.000Z`: `/after/…T14:29:59Z~take(1)` answers the first, and `/after/…T14:30:00.000Z~take(1)` answers the next receipt after both. A walk sorted on `timestamp` has the same weakness in another form: its page answers `X-Has-More: true` without an `X-Cursor-Next` when the page ends inside a run of equal timestamps. See [Pulling Changes Without Losing Any → Page the window to its end](../../guide/pulling-changes.md#step-3--page-the-window-to-its-end) and [Pagination → Walking a collection](../pagination.md#walking-a-collection).
+**Do not page by moving the time in the path to the last `timestamp` you read.** `/v1/receipts/after/<time>` leaves out the receipts whose `timestamp` is `<time>`, so the receipts that share the last timestamp of a page and did not fit in it are in neither page. Two receipts of `14:30:00.000Z`: `/after/…T14:29:59Z~take(1)` answers the first, and `/after/…T14:30:00.000Z~take(1)` answers the next receipt after both. A walk sorted on `timestamp` has the same weakness in another form: its page answers `X-Has-More: true` without an `X-Cursor-Next` when the page ends inside a run of equal timestamps. See [Pulling Changes Without Losing Any → Page the window to its end](../../guide/pulling-changes.md#step-3--page-the-window-to-its-end) and [Pagination → Walking a collection](../pagination.md#walking-a-collection).
 
 ### Incremental Sync Algorithm
 
@@ -410,7 +410,9 @@ def sync_receipts():
 
         if page.headers["X-Has-More"] != "true":
             break                           # End of the window
-        cursor = page.headers["X-Cursor-Next"]
+        cursor = page.headers.get("X-Cursor-Next")
+        if not cursor:
+            raise StalledWalk()             # More, and no way on: save nothing
 
     # Saved only when the whole window is loaded
     save_last_sync_timestamp(this_start)
@@ -591,7 +593,7 @@ The `PUT` answers `200` with the mapped type. The query answers `200`, one flat 
 ]
 ```
 
-The mapped type is addressed by its name as an identifier: `PUT /v1/mapped-types/mappedTypeName=<name>`; a `PUT` to `/v1/mapped-types/<name>` answers `404`. Give the name a reverse-domain prefix of your own, as the identifiers you add have. `store_key` and `customer_key` are `null` under a key whose scopes do not reach agents: the receipt is then read without `seller` and `buyer`.
+The mapped type is addressed by its name as an identifier: `PUT /v1/mapped-types/mappedTypeName=<name>`; a `PUT` to `/v1/mapped-types/<name>` answers `404`. Give the name a reverse-domain prefix of your own, as the identifiers you add have. `store_key` and `customer_key` are `null` under a key without `customers:read`: the receipt is then read without `seller` and `buyer`, and `org:read` does not bring them back. The `~map` read takes the scopes of the receipts; the `PUT` of the mapped type takes `advanced`, and answers `404` without it.
 
 ### Extracting Item-Level Data
 
@@ -931,9 +933,7 @@ WHERE COALESCE(s.source_count, 0) != COALESCE(d.dw_count, 0)
 
 ### Before the Webhooks
 
-The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. Create it on the integration's user, as [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) does: `retail:read` reads the receipts, `org:read` and `customers:read` reach the agents a receipt names as `seller` and `buyer`.
-
-This example was not run.
+The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. Create it on the integration's user, here `com.acme.user-id=U-1`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `retail:read` reads the receipts and `customers:read` reaches the agents a receipt names as `seller` and `buyer`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
@@ -941,11 +941,13 @@ POST /v1/users/com.acme.user-id=U-1/oauth2Clients
   "identifiers": {"clientID": "bi-receipt-export"},
   "secret": "generate-a-long-random-value-here",
   "grants": ["client_credentials"],
-  "scopes": ["retail:read", "org:read", "customers:read"],
+  "scopes": ["retail:read", "customers:read"],
   "isConfidential": true,
   "node": {"identifiers": {"com.heads.id": "ourcompany"}}
 }]
 ```
+
+`200`, with the client: the `secret` reads `"********"` and the `scopes` are sorted. `GET /v1/users/com.acme.user-id=U-1/oauth2Clients` reads it back.
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/companies~just(identifiers,name)` and use one of them.
@@ -990,10 +992,10 @@ PUT /v1/sync-webhooks/com.acme.sync-id=receipt-to-bi
 
 `200`. Each receipt of the selection is mapped and sent as one `POST` of its own, with the flat object of [Mapped Type for Transformation](#mapped-type-for-transformation) as its body. Before you rely on it:
 
-- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read`, and a scope that reaches agents (`org:read`, `customers:read`): without one the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null`. The client belongs to a user and has a `node`. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`oauth2Client` is what the webhook reads as.** Give the client `retail:read` and `customers:read`: without `customers:read` the receipts are read without `seller` and `buyer`, and `store_key` and `customer_key` arrive as `null` (`org:read` in its place does not change this). The client belongs to a user and has a `node`. The key that writes the webhook holds `admin` or `admin:read`: under a key without either the write answers `200` and the webhook reads back with `oauth2Client` `null`. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` The member `authorizedScopes` does not set this, and a value sent for it is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
 - **The target is written inside `out.http`.** A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, its runs succeed, and nothing is sent.
 - **`in.url` and `when` start with `api/v1/`.**
-- **This selection is the latest hundred receipts on every run.** For a webhook that sends what is new since its last run, select on `/after/{api/v1/context/webhook/lastStart}`: see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook). Keep the receiver an upsert on `receipt_key` either way.
+- **This selection is the latest hundred receipts on every run.** For a webhook that sends what is new after its last run, select on `/after/{api/v1/context/webhook/lastStart}`, with a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook). Keep the receiver an upsert on `receipt_key` either way.
 
 ### Streaming: NDJSON
 
@@ -1252,7 +1254,7 @@ CREATE TABLE dim_payment_method (
 
 ### Integration Setup
 
-- [ ] **Scopes** — `retail:read` for receipts, and a scope that reaches agents (`org:read`, `customers:read`) for `seller` and `buyer`; `geo:write` to read exchange rates. `GET /v1/scopes` lists what a key holds
+- [ ] **Scopes** — the scope line at the top: `retail:read` for receipts and payment methods, `customers:read` for `seller` and `buyer`, `advanced` and `admin` for the mapped type, the webhooks and their client, `geo:write` to read exchange rates, `products:read` and `supply-chains:write` for the dimension lists. `GET /v1/scopes` lists what a key holds
 - [ ] **Test environment** — Validate extraction in staging
 - [ ] **Error handling** — Implement retry and dead letter logic
 - [ ] **Late data handling** — Define policy for late arrivals
@@ -1290,13 +1292,13 @@ GET /v1/receipts~orderBy(timestamp:desc)~take(100)
 # Get receipts with all details
 GET /v1/receipts~orderBy(timestamp:desc)~take(100)~withAll
 
-# Get receipts for specific store. A filter on an identifier path adds one member named after
-# the path to each receipt ("seller/identifiers/com.acme.store-id": "STORE-001"):
-# add ~just(…) or let the loader ignore it
+# Get receipts for specific store. A filter on a path of more than one step, such as an identifier
+# path, adds one member named after the path to each receipt ("seller/identifiers/com.acme.store-id": "STORE-001"):
+# add ~just(…) after the ~where or let the loader ignore it
 GET /v1/receipts~where(seller/identifiers/com.acme.store-id=STORE-001)~orderBy(timestamp:desc)~take(100)
 
-# Get receipts for date range
-GET /v1/receipts/after/2024-12-01T00:00:00Z~take(500)
+# Get the receipts of one day, a page at a time (follow X-Cursor-Next until X-Has-More: false)
+GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00:00.000Z)?orderby=identifiers/key&limit=500
 
 # Get receipts before a date
 GET /v1/receipts/before/2024-12-31T23:59:59Z~take(500)

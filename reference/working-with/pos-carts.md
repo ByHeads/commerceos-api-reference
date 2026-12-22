@@ -89,7 +89,7 @@ What a key answers with exactly the scopes named:
 | `pos.carts:read` + `pos.carts:write` | the session, the cart | `200 null` | works | `400` `Invalid product match…` until the key also holds `products:read` | `200 null` |
 | `pos.supervisor:write` only | `200 null` | the control, with the session nested | `200 null` | `400` `failed indexing` | works |
 
-- **A missing scope is never a `403` or a `404` on these routes.** The member reads `null` (arrays `[]`), a write answers `200 null` and changes nothing, and a `POST` into a cart the key cannot see answers `400` `failed indexing`. This is [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) again. Check the key with [`GET /v1/scopes`](../overview.md#checking-what-a-key-can-do-v1scopes).
+- **A missing scope is never a `403` on these routes.** The member reads `null` (arrays `[]`). A write changes nothing: it answers `200 null` where the key cannot read the member and `200` with the unchanged object where it can, a `DELETE` of a line answers `200` with `deletedCount: 0`, a `PATCH` of a line in a cart the key cannot see answers `404`, and a `POST` into a cart the key cannot see answers `400` `failed indexing`. This is [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) again. Check the key with [`GET /v1/scopes`](../overview.md#checking-what-a-key-can-do-v1scopes).
 - **The references in a cart need their own read scopes.** The read twins are enough:
 
   | To do this | The key also needs |
@@ -624,7 +624,7 @@ Adding an age-restricted product lands the line (`201`) and the session then sho
 
 #### An age-restricted sale on a self-checkout lane
 
-The lane locks when the customer presses Pay with a restricted line in the cart. A supervisor app sees the lock in the session:
+The lane locks when the customer presses Pay with a restricted line in the cart. No request raises that lock, so the examples of this section were not run. A supervisor app sees the lock in the session:
 
 ```bash
 GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,lockReason,sessionActive)
@@ -670,7 +670,7 @@ The staff logout that the lane's own No button does is not part of the action.
 
 | Refusal of `denyAgeRestriction` | Answer |
 |---|---|
-| the lane is not under an age control | `409` `The terminal is not under an age control.`, `info.lockReason` (`null` when the lane is not locked). On every lane |
+| the lane is not under an age control | `409` `The terminal is not under an age control.`, `info.lockReason` (`null` when the lane is not locked, `"spot-check"` under a supervisor's spot-check lock). On every lane, also while `ageRestrictionPending` is `true` and the lane has not locked |
 | the cart has moved money (its `hasPayments`), on a lane that cancels | `409`, "Cart has external side effects that must be resolved first". Nothing changes |
 | the terminal is frozen, on a lane that cancels | `409`, "Terminal is frozen due to a running task. Please wait." Nothing changes |
 
@@ -683,6 +683,8 @@ While a task is queued at the till, `session.frozen` is `true` and `currentTask`
 Not held back by it: reads, `unlock`, `denyAgeRestriction` on a lane that does not cancel on denial, `confirmAgeRestriction`, `clearAlert`, `clearHelpRequest` and `unclog`. It clears when the task has run.
 
 ### What the till can do that the API cannot
+
+No request starts a loyalty session: the till starts it when a member identifies. The loyalty-session refusals on this page were not run.
 
 The till cancels a loyalty session when it empties a cart. The API cannot: while the cart has a loyalty session, `discardCart` and `resetSession` answer `409`. `parkCart` and `unclog` stay open.
 

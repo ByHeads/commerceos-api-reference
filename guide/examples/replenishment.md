@@ -638,16 +638,14 @@ A proposal is not deleted either: `DELETE /v1/order-proposals/<cheese>` answers 
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The three products in Store 1's assortment (step 1) | `DELETE /v1/products/com.example.sku=MILK-1L/assortmentOwners/com.example.storeId=STORE-1`, and the same for `BUTTER` and `CHEESE`: see [Removing a Product from an Assortment](../../reference/working-with/assortments.md#removing-a-product-from-an-assortment). The context keeps its values: a product that is added again reads its `primarySupplier` again |
 | `primarySupplier` on each of the three contexts (step 1) | `PATCH /v1/products/com.example.sku=MILK-1L/assortmentContexts/com.example.storeId=STORE-1` with `{"primarySupplier": null}`, before the product is taken out of the assortment. `null` clears the member: see [Editing a Context](../../reference/working-with/assortments.md#editing-a-context) |
-| The supply relation of each product (step 2) | `DELETE /v1/products/com.example.sku=MILK-1L/supplyRelations/com.example.relationshipId=SUPPLIER-STORE-1`, and the same for `BUTTER` and `CHEESE` |
+| The supply relation of each product (step 2) | Cannot be removed through the API. `DELETE /v1/products/com.example.sku=MILK-1L/supplyRelations/com.example.relationshipId=SUPPLIER-STORE-1` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the relation is unchanged. A `PATCH` at the same address with `{"moq": null, "package": null}` clears its terms, and the same for `BUTTER` and `CHEESE` |
 | The route `SUPPLIER-STORE-1` (step 3) | Cannot be removed through the API. `PATCH /v1/supply-routes/com.example.routeId=SUPPLIER-STORE-1` with `{"untilDate": "<date>"}` ends it: see [Supply Routes → Refusals, and `DELETE`](../../reference/working-with/calendars-and-supply-routes.md#refusals-and-delete) |
 | The two rules `dairy-minmax` and `milk-at-store-1` (steps 4 and 5) | `DELETE /v1/replenishment-rules/com.example.ruleId=dairy-minmax` and `DELETE /v1/replenishment-rules/com.example.ruleId=milk-at-store-1`. The rule is removed: see [Replenishment Rules](../../reference/working-with/replenishment.md#replenishment-rules) |
-| The three order proposals (step 7) | Cannot be removed through the API. With the rules deleted, the next daily run removes them ([step 12](#step-12-the-order-and-the-proposals-afterwards)) |
+| The three order proposals (step 7) | Cannot be removed through the API. With the rules deleted, the next daily run removes them, the ordered ones included ([step 12](#step-12-the-order-and-the-proposals-afterwards)) |
 | The decisions on the milk and the butter (step 9) | Both were ordered in step 11, and an ordered proposal takes no decision that day. A decision that is not ordered is withdrawn with `PATCH /v1/order-proposals/<key>` and `{"decidedQty": null}` ([step 9](#step-9-decide)) |
 | The supplier instruction `standard` (step 10) | Cannot be removed through the API. `DELETE /v1/supplier-instructions/com.example.instructionId=standard` keeps it, with `"active": false`: see [Supplier Instructions](../../reference/working-with/purchasing.md#supplier-instructions) |
 | `defaultSupplierInstruction` on the trade relationship (step 10) | `PATCH /v1/trade-relationships/com.example.relationshipId=SUPPLIER-STORE-1` with `{"defaultSupplierInstruction": null}`. `null` clears it: see [Supplier Instructions](../../reference/working-with/purchasing.md#supplier-instructions) |

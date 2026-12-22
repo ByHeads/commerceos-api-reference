@@ -232,7 +232,7 @@ The `in.url`, `out.url`, and `resolveBody` selectors support template variables 
 | `{api/v1/context/webhook/name}` | The webhook's `name`. |
 | `{api/v1/context/webhook/attempts}` | The current attempt count. |
 
-A webhook-context variable resolves only when the webhook's `oauth2Client` holds the scope `me` or `admin:read`. Under a client with neither, `{api/v1/context/webhook/lastStart}` resolves to the text `null`: an `in.url` of `api/v1/trade-orders/after/{api/v1/context/webhook/lastStart}` then reads `/after/null`, which selects nothing, and every run succeeds and sends nothing, with `error` `null` and `lastStart` moving on. Before the first run `lastStart` is `null` under any client, so a first run on an `/after/` route selects nothing either. [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) shows both.
+A webhook-context variable resolves only when the webhook's `oauth2Client` holds one of these scopes: `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store (`<name>:read` or `<name>:write`). Under a client with none of them (`orders.sales:read` alone or with `advanced`, `config`, `users:read`, `integrations`, `integrations:read`), `{api/v1/context/webhook/lastStart}` and `{api/v1/context/webhook/name}` resolve to the text `null`: an `in.url` of `api/v1/trade-orders/after/{api/v1/context/webhook/lastStart}` then reads `/after/null`, which selects nothing, and every run succeeds and sends nothing, with `error` `null` and `lastStart` moving on. Before the first run `lastStart` is `null` under any client, so a first run on an `/after/` route selects nothing either. [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) shows both.
 
 **Config panel members:**
 
@@ -1432,7 +1432,7 @@ Changes take effect on the **next** run that reads the field: `internalTooOld*` 
 
 ### Authorized Scopes
 
-A sync webhook reads and writes the API as its `oauth2Client`, with that client's scopes and no others. Give the client the scopes the `in` selection and `then.set` need, and `me` when a request uses a [webhook-context variable](#url-template-variables) such as `{api/v1/context/webhook/lastStart}`.
+A sync webhook reads and writes the API as its `oauth2Client`, with that client's scopes and no others. Give the client the scopes the `in` selection and `then.set` need, and `me` when a request uses a [webhook-context variable](#url-template-variables) such as `{api/v1/context/webhook/lastStart}`; `admin:read`, `admin` and the scope of a config panel or of a key-value store resolve the variable as well.
 
 ```json
 {
@@ -1725,13 +1725,16 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `error` is empty but `lastFailed` is recent | A later run succeeded; the failure's text is kept in `lastError` | Read `lastError` for what went wrong; `reset` or `catchUp` clears it |
 | `next` is in the past | Task queue delay or system restart | The webhook will run on next queue processing |
 | `when` is `"never"` and `errorDetails.stage` is `schedule` | The webhook has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
-| Runs succeed and nothing is sent, `error` is `null` | The first run of a selection on `/after/{…lastStart…}`; or a client without `me` or `admin:read`, for which the `lastStart` placeholder resolves to the text `null`; or an `out` written without the `http` member, which is not stored | See [Pulling Changes Without Losing Any](../guide/pulling-changes.md#what-can-go-wrong); read `out` back and write it as `{"http": {…}}` |
+| `when` is `"never"`, `errorDetails.stage` is `config` and `error` begins `Webhook has no oauth2Client.` | A run was started by hand on a webhook that has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
+| Runs succeed and nothing is sent, `error` is `null` | The first run of a selection on `/after/{…lastStart…}`; or a client that holds none of `me`, `admin:read`, `admin` and the scope of a config panel or of a key-value store, for which the `lastStart` placeholder resolves to the text `null`; or an `out` written without the `http` member, which is not stored | See [Pulling Changes Without Losing Any](../guide/pulling-changes.md#what-can-go-wrong); read `out` back and write it as `{"http": {…}}` |
 
 ### Common Errors
 
 | Error | Cause | Solution |
 |-------|-------|----------|
 | `"Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. … Webhook paused."` | The webhook has no `oauth2Client` | Set `oauth2Client`, then write `when` again |
+| `"Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution."` | A run was started by hand (`runOnce`) on a webhook that has no `oauth2Client`. The run sends nothing, `when` reads `"never"`, `lastFailed` is set, `attempts` stays `0` and `errorDetails.stage` is `config` | Set `oauth2Client`, then write `when` again |
+| `"Webhook's oauth2Client has no usable scopes. Add scopes to the OAuth2 client."` | A run was started by hand on a webhook whose client has an empty `scopes`. The webhook parks in the same way, with `errorDetails.stage` `config` | Give the client the scopes the run needs |
 | `"Error while executing: Request to {url} with item N in sequence failed with: {status}: {statusText} – {body}"` | External endpoint returned non-2xx status | Check `out.auth` credentials and external API permissions |
 | `"Error while getting date for 'when' using URI '{whenUri}': The response was not a date. Result was: {result}. Could be a permissions issue..."` | Invalid `when` expression | Ensure `when` URL returns a date-time value, or check authorized scopes |
 | `"Invalid configuration for client credentials. Missing tokenUrl, client_id"` | Missing OAuth fields | Provide all required fields: `tokenUrl`, `client_id`, `client_secret`, `scope` |

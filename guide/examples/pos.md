@@ -877,6 +877,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
 
 A later `PATCH` of the profile that names `tileSetPlacements` adds the placements it does not hold yet and keeps the others.
 
+A `POST` to the profile's `tileSetPlacements` adds the placements it names and keeps the others; an identifier the list already holds is `409`. A `PUT` there replaces the list: every placement the list held is removed, and the placements that are new to the list are stored. A placement the list already held is removed even when the `PUT` names it, and the answer still shows it, so read the list afterwards. Neither checks the slot against the surface: see [gotcha 116](../../reference/common-gotchas.md#116-a-tile-set-placement-in-a-slot-its-surface-lacks-blocks-every-write-of-the-profile).
+
 **Read them back.** `tileSetPlacements` is not in a profile's default body. A placement's own default body is `surface`, `slot` and `tileSet`; `identifiers`, `order` and `size` are named with `~with(...)`:
 
 ```bash
@@ -1408,7 +1410,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/camera-barcode-s
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/esc-pos-usb-printers"
 ```
 
-A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: its `baudRate`, `dataBits` and `stopBits` read `null` until set, on the `pos:read` twin too.
+A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: its `baudRate`, `dataBits` and `stopBits` read `null` until set, on the `pos:read` twin too.
 
 #### A prefix to remove from every scan
 
@@ -1553,13 +1555,15 @@ A serial printer created without `baudRate`, `dataBits` or `stopBits` reads them
 
 ### Label printers and Bluetooth printers
 
-Three more printer kinds, each with a collection of its own and each also listed and created by `@type` on `/v1/printers`. A key holding only `pos:read` reads them.
+Five more printer kinds, each with a collection of its own and each also listed and created by `@type` on `/v1/printers`. A key holding only `pos:read` reads them.
 
 | Collection | `@type` | What it is, and its members |
 |---|---|---|
 | `/v1/epson-label-usb-printers` | `Epson label USB printer` | An Epson label printer driven with ESC/POS (TM-L90), connected via direct USB. It needs the desktop client. Used for product price tags and barcode labels. `device`: the USB identifier as the hexadecimal `VID:PID` pair every USB tool prints (lsusb, Device Manager); Epson's vendor ID is `04b8`. Optional. `transport`: unset auto-derives (the OS device interface first, then libusb); `libusb` and `device` force one of the two. |
 | `/v1/epson-label-serial-printers` | `Epson label serial printer` | An Epson label printer driven with ESC/POS (TM-L90) on a serial port. Used for product price tags and barcode labels. It is a serial printer: it has that type's members (`port`, `baudRate`, `dataBits`, `stopBits`, `parity`, `skipPreflightCheck`) and also reads on `/v1/serial-printers`. |
 | `/v1/star-bluetooth-printers` | `star Bluetooth printer` | A Star receipt printer paired over Bluetooth with the iOS app. Only the native iOS app can print to it. `deviceID`: the printer's identifier, e.g. its Bluetooth address `00:11:62:00:00:00`. Unset prints to the first Star Bluetooth printer paired with the device. |
+| `/v1/zebra-label-usb-printers` | `Zebra label USB printer` | A Zebra label printer (e.g. GK420d, ZD421d) connected via direct USB. Labels are sent to it as raw ZPL, where the Epson label printers are driven with ESC/POS. It needs the desktop client. Used for product price tags and barcode labels. `device` and `transport`: as on the Epson label USB printer; Zebra's vendor ID is `0a5f`. `dpi`: the print resolution in dots per inch (203 for a GK420d or a ZD421d). Optional; a printer made without it reads `"dpi": 0`. |
+| `/v1/zebra-label-network-printers` | `Zebra label network printer` | A Zebra label printer (e.g. GK420d, ZD421d) reached over the network. Labels are sent as raw ZPL to the printer's print server. Used for product price tags and barcode labels. `url`: the base URL of the printer, where the USB printer has `device` and `transport`. `dpi`: as on the Zebra label USB printer. |
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-label-usb-printers" \
@@ -1576,9 +1580,24 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/star-bluetooth-p
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"com.myapp.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]'
 # → 200 [{"@type": "star Bluetooth printer", "identifiers": {…, "com.myapp.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-usb-printers" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080"}]'
+# → 200 [{"@type": "Zebra label USB printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "dpi": 0}]
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-network-printers" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.myapp.printerId": "ZEBRA-NET-1"}, "name": "GK420d", "url": "http://192.168.1.50/"}]'
+# → 200 [{"@type": "Zebra label network printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-NET-1"}, "name": "GK420d", "url": "http://192.168.1.50/", "dpi": 0}]
+
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-usb-printers/com.myapp.printerId=ZEBRA-USB-1" \
+  -H "Content-Type: application/json" \
+  -d '{"dpi": 203, "transport": "libusb"}'
+# → 200 {"@type": "Zebra label USB printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "transport": "libusb", "dpi": 203}
 ```
 
-An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` reads none of them, as every serial printer does: send the four values. `DELETE` removes a printer of any of the three kinds.
+An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` reads none of them, as every serial printer does: send the four values. `DELETE` removes a printer of any of the five kinds: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the printer then answers `200` `null`.
 
 | Request | Answer |
 |---|---|
@@ -1658,6 +1677,6 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 # → 200 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Afterwards the terminal reads `null` at both collections. A terminal that a POS terminal is using is kept: the `DELETE` answers `409` `This terminal is currently in use by <POS terminal name>.` Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
+Afterwards the terminal reads `null` at both collections. A terminal that a POS terminal is using is kept: the `DELETE` answers `409` `This terminal is currently in use by <POS terminal name>.` That refusal was not run: a terminal whose `connectedDevice` is the device of a POS terminal is removed. Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
 
 Which stored terminals a payment integration serves is read from the integration: see [Build a payment integration → The terminals an integration serves](./payment-epi.md#the-terminals-an-integration-serves).

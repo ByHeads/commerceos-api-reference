@@ -826,6 +826,8 @@ POST /v1/trade-orders/find
 {"seller": {"identifiers": {"key": "4b47ad1b1f1fd5cb9d59283b11ee2c7f"}}}
 ```
 
+The finder answers under `orders.sales:read`, and `seller` needs a scope that reaches agents beside it (`customers:read`, `suppliers:read` or `supply-chains:read`): without one the answer is `200` with no results. Its scope, its tag and its members are in [Resource Patterns → Finders](../resource-patterns.md#each-finders-scope-tag-and-members).
+
 **Awaiting pickup** — pay later, not yet handed over — is `~where(status=~Reserved)`. **Incremental polling** is `/after/{timestamp}` (last modification, the default) or `/after(create)/{timestamp}` (placement); those are the only two modes, and a `/after(status)/…` is a `404` — see [Time-relative queries](../../guide/examples/orders.md#time-relative-queries).
 
 **Every open cart at a till is a `New` trade order without a number.** It is served by `/v1/trade-orders`, by `/after/…` and by `~where(status=~New)`: `status ["New"]`, no `suppliersId`, `items []` (or the lines still in the cart), `timestamp` = when the cart was opened, `totalAmount "0"`. A poller that treats every `New` order as "order received" acts on carts. Filter on the order number, which every completed till order and every API-created order has:

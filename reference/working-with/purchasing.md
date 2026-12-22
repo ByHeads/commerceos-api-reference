@@ -93,7 +93,7 @@ A delivery refers to agents, products, a currency and trade orders, and each of 
 | `deliveries:write`, `orders.sales:read`, `suppliers:read`, `products:read`, `geo:read` | Create the delivery from an existing order, count, approve: all `200`, and approval moves the order line on (`["Committed", "Fulfilled"]`). A read shows the same members, `orders` included. The key cannot create or approve the order itself. |
 | `deliveries:read`, `orders.sales:read` | Read `200` with `orders` filled. |
 | `orders.sales:write` alone | `GET /v1/trade-orders/{id}~just(status,deliveries,deliveryDiscrepancy)` → `200` with **`deliveries: []`** on an order that has one; `deliveryDiscrepancy` reads normally. Add `deliveries:read` and the same read lists the delivery. |
-| `orders.sales:read`, with or without `deliveries:read` | The same read → `200` with **`deliveries: null`** and **`deliveryDiscrepancy: null`**: the read-only order does not carry the purchasing members. |
+| `orders.sales:read` alone | The same read → `200` with **`deliveries: []`**; `deliveryDiscrepancy` reads normally. Add `deliveries:read` and the same read lists the delivery, as under `orders.sales:write`. |
 
 **Grant a receiving integration** `deliveries:write`, `orders.sales:read`, `suppliers:read`, `products:read` and `geo:read` when it books deliveries against orders that already exist, and `orders.sales:write` in place of `orders.sales:read` when it also creates or approves the purchase orders. Add `stock:read` when it verifies stock levels, `returns:write` for supplier returns, and `config` when it sets up the numbering serials (`/v1/serials`, `/v1/config/root-order`). `supply-chains:read` fills the agent members as well as `suppliers:read` does.
 
@@ -101,8 +101,8 @@ Two consequences worth knowing before you size a key:
 
 - **The delivery needs an order scope to see its order.** `orders.sales:read` is enough: it fills `orders` on a delivery and lets a create find the order it names. Without `orders.sales:read` or `orders.sales:write`, `orders` reads `[]` and the create is the `400` above. The same holds for `addItemsFromOrder`, which answers that `400` for an order the key cannot see, and for `awaitingCustomerOrders`, which reads `[]` without an order scope while `awaitedProducts` still reads (see [The Customer Orders That Wait for a Delivery](#the-customer-orders-that-wait-for-a-delivery)).
 - **The purchase price on a line needs a key bound to the buying organization.** `deliveries:write` is the scope; a key bound to no organization answers `400`. See [The Purchase Price on a Delivery Line](#the-purchase-price-on-a-delivery-line).
-- **The link is one-directional per scope.** `orders` on a delivery takes an order scope next to the delivery scope. `deliveries` on an order takes `deliveries:read` next to `orders.sales:write`.
-- **A read-only key reads the link from the delivery.** Under `orders.sales:read` an order answers `null` for `deliveries` and `deliveryDiscrepancy`, and `~withAll` leaves out `underdeliveryPolicy`, `overdeliveryPolicy`, `supplierConfirmed` and `returns` as well. Read `GET /v1/deliveries~just(identifiers,status,discrepancy,orders)` instead, or grant `orders.sales:write`.
+- **The link is one-directional per scope.** `orders` on a delivery takes an order scope next to the delivery scope. `deliveries` on an order takes `deliveries:read` next to the order scope.
+- **A read-only key reads the link from both sides.** Under `orders.sales:read` with `deliveries:read` an order lists its `deliveries` and a delivery its `orders`. `deliveryDiscrepancy`, `underdeliveryPolicy`, `overdeliveryPolicy`, `supplierConfirmed` and `returns` are in the order's `~withAll` under `orders.sales:read` as under `orders.sales:write`.
 
 ---
 
@@ -343,7 +343,9 @@ GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,sta
 
 The three dates in it are when the goods are wanted, the arrival date the supplier commits to and when they are expected to arrive. The fourth, `expectedDepartureTime`, is when they are planned to leave the supplier.
 
-The finder returns `{ "modifiedTag": …, "results": […] }` like every finder; pass the tag back to get the orders whose tag has moved since. A trade order's modify time is moved by its lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone does not move it, so a supplier's confirmation written as dates and a reference is not in a pull by tag or by `/after/`. This is a limit of this release: read the open orders in full at an interval for those members ([gotcha 128](../common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
+The finder answers under `orders.sales:read`. Its filters by an agent need a scope that reaches agents beside it (`suppliers:read`, `customers:read` or `supply-chains:read`): under `orders.sales:read` alone `{ "supplier": {…} }` answers `200` with no results. `keywords` finds an order by the value of an identifier of the order, by the name of an agent on it and by the name of a product on its lines.
+
+The finder returns `{ "modifiedTag": …, "results": […] }`; pass the tag back to get the orders whose tag has moved since: a new order, an order that got a line, an order that was approved. When none has, `results` is empty and the answer has no `modifiedTag`. A trade order's modify time is moved by a line added, a line's price changed or a line removed, by `tryApprove`, `tryCancel` and `tryFulfill`, by `changeDeliveryAddress` and `changeInvoiceAddress`, and by `createPayment` on a `Committed` order. A write of the order's dates, references, notes or `supplierConfirmed` does not move it, nor does a date or a note written on one of its lines ([Pulling Changes, step 1](../../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode)), so a supplier's confirmation written as dates and a reference is not in a pull by tag or by `/after/`. This is a limit of this release: read the open orders in full at an interval for those members ([gotcha 128](../common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
 
 ### Cancelling, and Closing the Rest of a Partly Received Order
 
@@ -975,7 +977,9 @@ POST /v1/deliveries/find
 { "receiver": { "identifiers": { "com.example.storeId": "DOWNTOWN" } } }
 ```
 
-The response is `{ "modifiedTag": "2026-09-18T10:10:11.730Z", "results": [...] }`, the same shape as the other finders. **Incremental reads** pass the tag back:
+The finder answers under `deliveries:read`. `sender` and `receiver` need a scope that reaches agents beside it (`suppliers:read`, `customers:read` or `supply-chains:read`), and `order` needs `orders.sales:read`: without it the filter answers `200` with no results. Under `deliveries:read` alone a delivery is answered without `sender`, `receiver`, `currency` and the `product` of its lines.
+
+The response is `{ "modifiedTag": "2026-09-18T10:10:11.730Z", "results": [...] }`, the same shape as the trade order finder's. **Incremental reads** pass the tag back:
 
 ```bash
 POST /v1/deliveries/find
@@ -985,7 +989,7 @@ POST /v1/deliveries/find
 
 Leave a member out when it has no value. A filter whose named members are all `null` (`{ "sender": null, "receiver": null }`) answers nothing, `{}` answers every delivery, and a call without a body answers `400` `no request body`. See [Resource Patterns → Finders](../resource-patterns.md#finders).
 
-Counting a line moves the delivery's tag, and approving moves it again, so a poll on the tag sees drafts being counted as well as approvals. Filter on `status` for approvals only:
+Counting a line moves the delivery's tag, `registerArrival` moves it, and approving moves it again, so a poll on the tag sees drafts being counted as well as approvals. A write of `sendersId` alone does not move it. Filter on `status` for approvals only:
 
 ```bash
 # Approved deliveries only — a delivery has one status, so = is enough here
@@ -1452,7 +1456,9 @@ GET /v1/trade-orders/com.example.orderId=PO-3~just(paymentTerm,supplierInstructi
 
 What the table shows:
 
-- **A store's order takes from the store's own relationship with the supplier.** An order whose `customer` is a store is placed under a trade relationship between the supplier and that store, which the order makes when there is none. It takes `defaultSupplierInstruction` from that relationship and nothing from a relationship between the supplier and the store's company. This is how an order behaves when no supplier owner is set on `/v1/config/root-trade-relationship`; see [Relationships Created Implicitly by a Trade Order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
+- **A store's order takes from the store's own relationship with the supplier.** An order whose `customer` is a store is placed under a trade relationship between the supplier and that store, which the order makes when there is none. It takes `defaultSupplierInstruction` from that relationship and nothing from a relationship between the supplier and the store's company. This is how an order behaves when no supplier owner reaches the store; see [Relationships Created Implicitly by a Trade Order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
+- **A supplier owner reaches a store whose parents end at the root organization.** `supplierOwner` on `/v1/config/root-trade-relationship` names one agent that is the customer towards suppliers for every store and company under the root organization. A store is under it when its `owner` company, that company's `parent`, and so on upwards end at the agent of `GET /v1/root-organization`; a store whose company reads `"parent": null` is not. The order of a store that is reached is placed under the relationship between the supplier and the owner, and makes none for the store. It reads that relationship in `relationship` and the store in `buyers`, takes the relationship's `defaultSupplierInstruction` and its two delivery policies, and reads in `deliveryAddresses` the `deliveryAddress` of the store's [buyer sub trade relationship](customers.md#buyer-sub-trade-relationships) under that relationship, or `[]` when the store has none. A store that has a relationship of its own with the supplier is reached all the same. The setup is run request by request in [Suppliers End to End, step 12](../../guide/examples/suppliers.md#a-stores-order-under-the-companys-relationship).
+- **An order finds its `relationship` when it is read.** After the supplier owner is cleared, an order placed under the owner's relationship reads `"relationship": null`, or the store's own relationship with the supplier once the store has one. The instruction, the delivery address and the policies it took stay on the order.
 - **An order rule with the company as buyer does reach the store.** A `buyer` that includes the company matches the company's stores.
 - **A rule's instruction replaces the relationship's.**
 - **The rules are combined value by value.** The order took the payment term of the rule at priority 30 and the address and the instruction of the rule at priority 20.
@@ -1554,6 +1560,8 @@ PATCH /v1/trade-relationships/com.example.relId=STORE-1-SUPPLIER
 ```
 
 An order created afterwards for the two parties reads the instruction in `supplierInstruction`, as the example above shows. The member is read-only on the order: a `PATCH` of it answers `200` and changes nothing, and a later change of the relationship's default leaves the order as it is.
+
+A reference that names no supplier instruction creates one. Written to a relationship's `defaultSupplierInstruction` or sent as an order's `supplierInstruction`, an identifier that matches nothing answers `200` and makes a supplier instruction with that identifier, no `name`, `"active": true` and the `issuer` that an instruction gets when none is sent; the relationship then names it as its default. Create the instruction before you name it.
 
 - **Inactivating the instruction that carries `isDefaultForNewSuppliers` clears the mark.**
 - **`DELETE` retires an instruction and does not remove it.** `DELETE /v1/supplier-instructions/{id}` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`; the instruction still reads afterwards, with `"active": false`, and a relationship that names it keeps naming it. A second `DELETE` answers the same.

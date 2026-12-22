@@ -16,11 +16,11 @@ An integration that polls asks the same question again and again: what changed a
 | Scope | Who holds it | What it is for |
 |---|---|---|
 | `orders.sales:read` | The key that pulls (steps 1 to 6), and the webhook's OAuth2 client (steps 7 to 10) | `GET /v1/trade-orders` and its `after` route |
-| `me` | The webhook's OAuth2 client | The placeholder `{api/v1/context/webhook/lastStart}` in the webhook's own request. Without it the placeholder resolves to the text `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
+| `me` | The webhook's OAuth2 client | The placeholder `{api/v1/context/webhook/lastStart}` in the webhook's own request. Without it, or one of the other scopes that step 7 names, the placeholder resolves to the text `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
 | `admin` | Whoever sets the webhook up | Creating the OAuth2 client ([Credentials → OAuth2 clients](../reference/credentials.md#oauth2-clients)) |
 | `advanced` | Whoever sets the webhook up | Creating and running the sync webhook |
 
-`GET /v1/now` answers under `orders.sales:read` alone. Under that scope alone an order reads without `supplier`, `customer`, `sellers` and the `product` of its lines: give the key the read scopes of those collections too if your feed needs them ([Credentials → Every write scope has a read twin](../reference/credentials.md#every-write-scope-has-a-read-twin)).
+`GET /v1/now` answers under `orders.sales:read` alone. Under that scope alone an order reads without `supplier`, `customer`, `currency` and the `product` of its lines: give the key the read scopes of those collections too if your feed needs them ([Credentials → Every write scope has a read twin](../reference/credentials.md#every-write-scope-has-a-read-twin)).
 
 **What must exist.** Orders. The guide follows the orders of one store, and these requests make the store, a customer, a product and three orders: `SO-1001` on its own, then `SO-1002` and `SO-1003` in one request. They are not part of the pull: send them with a key that writes orders, products and parties, and skip them if you have orders of your own.
 
@@ -59,7 +59,7 @@ In this guide the integration goes live at `2026-12-22T02:41:10.782Z`, and the t
 
 ## Step 1 — Pick the route and its mode
 
-A collection that can be read by time has two routes, `/after/<time>` and `/before/<time>`. `after` answers the records whose time is after the one you give. Whether a record at exactly that time is in the answer differs between collections (orders answered it, receipts and wallet liability records did not), so never rely on the boundary: the overlap of step 5 covers it.
+A collection that can be read by time has two routes, `/after/<time>` and `/before/<time>`. `after` answers the records whose time is after the one you give. A record stamped at exactly that time can be left out of the answer, and on some collections one stamped a millisecond after it too, so never rely on the boundary: the overlap of step 5 covers it.
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:41:10.782Z"
@@ -89,7 +89,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-
 
 **The mode decides which time the route compares.** Trade orders have two: written without a mode, the route goes by the time an order was last modified, and `/after(create)/<time>` goes by the time it was created. Take the route without a mode for a feed of changes, and `after(create)` when you only want the orders placed in a window. [Step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start) shows the two apart. Each collection has its own modes and its own default; the table is in [Operators → Mode parameter](../reference/operators.md#mode-parameter).
 
-**Not every write moves an order into the window.** A trade order's modify time is moved by its lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone does not move it: the order answers `200`, stores the change and is not in the next window. This is a limit of this release, not a rule to build on. A pull that needs those members reads the open orders in full at an interval beside the feed (`GET /v1/trade-orders~where(status=~Committed)`, paged on `identifiers/key`) and compares them with its copy.
+**Not every write moves an order into the window.** A trade order's modify time is moved by a line added, a line's price changed and a line removed; by the status actions `tryApprove`, `tryCancel` and `tryFulfill`; by `changeDeliveryAddress` and `changeInvoiceAddress`; and by a payment (`createPayment` on a `Committed` order). A write of the order's dates, its references, its notes or `supplierConfirmed` does not move it, and neither does a date or a note written on one of its lines: the write answers `200`, the change is stored, and the order is not in the next window. The `modifiedTag` of the order finder (`POST /v1/trade-orders/find`) goes by the same time and misses the same writes. This is a limit of this release, not a rule to build on. A pull that needs those members reads the open orders in full at an interval beside the feed (`GET /v1/trade-orders~where(status=~Committed)`, paged on `identifiers/key`) and compares them with its copy.
 
 Three answers of this route are not a list of records, and a poller must tell them apart:
 
@@ -185,9 +185,20 @@ Two things happen in the store before the next pull: a line is added to `SO-1001
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=SO-1001/items" \
   -H "Content-Type: application/json" \
   -d '{"product": {"identifiers": {"com.example.sku": "ROPE-10"}}, "quantity": "1", "unitAmountExclVat": "80.00"}'
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.orderId": "SO-1004"},
+    "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
+    "customer": {"identifiers": {"com.example.customerId": "C-1"}},
+    "sellers": [{"identifiers": {"com.example.storeId": "quay"}}],
+    "currency": {"identifiers": {"currencyCode": "SEK"}},
+    "items": [{"product": {"identifiers": {"com.example.sku": "ROPE-10"}}, "quantity": "3", "unitAmountExclVat": "80.00"}]
+  }'
 ```
 
-The next pull notes its own start first (`GET /v1/now` answers `"2026-12-22T02:41:16.084Z"`), then asks from the saved start minus 60 seconds: `02:41:13.964` becomes `02:40:13.964`.
+The line answers `201`, and so does the order. The next pull notes its own start first (`GET /v1/now` answers `"2026-12-22T02:41:16.084Z"`), then asks from the saved start minus 60 seconds: `02:41:13.964` becomes `02:40:13.964`.
 
 ```bash
 curl -i -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:40:13.964Z?orderby=identifiers/key&limit=100"
@@ -311,7 +322,7 @@ Three ways this setup goes wrong without a refusal:
 | What was written | What happens |
 |---|---|
 | No `oauth2Client` | The webhook is saved, does not run, and reads `"when": "never"` with `"error": "Cannot schedule 'WebHook 'Order feed'' — webhook has no oauth2Client. Resolving the schedule ('api/v1/now/+=0:5:0') requires an authorized client. Set an oauth2Client on the webhook, then unpause it. Webhook paused."` Set the client and write `when` again |
-| A client without `me` (`orders.sales:read` alone, or with `advanced`) | The placeholder resolves to the text `null`, the selection is `/v1/trade-orders/after/null`, which answers `null` (step 1), and every run succeeds and sends nothing. `error` stays `null` and `lastStart` moves on. A client that holds `admin:read` resolves it too |
+| A client without `me` (`orders.sales:read` alone, or with `advanced`) | The placeholder resolves to the text `null`, the selection is `/v1/trade-orders/after/null`, which answers `null` (step 1), and every run succeeds and sends nothing. `error` stays `null` and `lastStart` moves on. The placeholder resolves for a client that holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store |
 | The window with no `/-=0:1:0` | Runs succeed and send; the records of step 5 are lost |
 
 After the first run that should have sent something, check at the receiver that it did.
@@ -354,7 +365,7 @@ The run succeeded and the receiver got no request. Before the first run `lastSta
 
 ## Step 9 — A change, and the run that sends it
 
-A line is added to `SO-1002` and a fifth order, `SO-1005`, is placed. The next run (again `{"runOnce": true}`, or the schedule) starts at `02:41:31.228` and asks from the last start minus a minute, `02:40:25.440`. The receiver gets five requests, one for each order, each a `POST` with the order as its body:
+A line is added to `SO-1002` and a fifth order, `SO-1005` (one unit), is placed, with the two requests of [step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start) (`POST /v1/trade-orders/com.example.orderId=SO-1002/items`, then `POST /v1/trade-orders`); each answers `201`. The next run (again `{"runOnce": true}`, or the schedule) starts at `02:41:31.228` and asks from the last start minus a minute, `02:40:25.440`. The receiver gets five requests, one for each order, each a `POST` with the order as its body:
 
 ```
 POST /orders   SO-1003
@@ -391,7 +402,7 @@ The webhook reads `"lastStart": "2026-12-22T02:41:31.228Z"` after this run. Each
 
 ## Step 10 — A run that fails keeps its window
 
-The receiver is down and answers `500`. A line is added to `SO-1003`, and the next run starts.
+The receiver is down and answers `500`. A line is added to `SO-1003` (`POST /v1/trade-orders/com.example.orderId=SO-1003/items`, as in step 5), and the next run starts.
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.hookId=order-feed~just(when,next,error,lastStart,lastSuccess,lastFailed,attempts)"
@@ -444,18 +455,16 @@ To end the feed, pause it with `{"when": "never"}` (`200`), or remove it: `DELET
 
 ## What this leaves on the tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
-| The sync webhook `order-feed` | `DELETE /v1/sync-webhooks/com.example.hookId=order-feed`. Step 10 shows it with its answer |
-| The OAuth2 client `order-feed` on the user `U-1` | Read its key with `GET /v1/users/com.example.userId=U-1/oauth2Clients`, then `DELETE /v1/users/com.example.userId=U-1/oauth2Clients/key=<key of the client>`. A `DELETE` of a credentials record purges it ([Credentials → Removing a credential](../reference/credentials.md#removing-a-credential)) |
-| The orders `SO-1001` to `SO-1005` and their lines | Cannot be removed through the API. `DELETE /v1/trade-orders/{id}` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` on any order ([Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](../reference/working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order)), and an order that reads `["New"]` is not cancelled by a cancel action ([Working with Orders → What the Cancel Actions Answer](../reference/working-with/orders.md#what-the-cancel-actions-answer)) |
+| The sync webhook `order-feed` | `DELETE /v1/sync-webhooks/com.example.hookId=order-feed` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the webhook reads `null` after it |
+| The OAuth2 client `order-feed` on the user `U-1` | `DELETE /v1/oauth2-clients/clientID=order-feed` answers `200` `{"deletedCount": 1, …}`; the client reads `null` after it and is gone from the user's list. A `DELETE` under the user (`/v1/users/com.example.userId=U-1/oauth2Clients/key=<key of the client>`) answers `deletedCount` `1` and takes the client off the user only: `GET /v1/oauth2-clients/clientID=order-feed` still reads it, unchanged |
+| The orders `SO-1001` to `SO-1005` and their lines | Cannot be removed through the API. `DELETE /v1/trade-orders/{id}` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` on any order ([Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](../reference/working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order)), and on an order that reads `["New"]` the action `{"tryCancel": true}` answers `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` ([Working with Orders → What the Cancel Actions Answer](../reference/working-with/orders.md#what-the-cancel-actions-answer)) |
 | The product `ROPE-10` | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged ([Overview → What a `DELETE` Reports](../reference/overview.md#what-a-delete-reports)) |
-| The company `C-1` (Brygga AB) | `DELETE /v1/companies/com.example.customerId=C-1` |
-| The store `quay` | `DELETE /v1/stores/com.example.storeId=quay` |
+| The company `C-1` (Brygga AB) | Cannot be removed through the API. `DELETE /v1/companies/com.example.customerId=C-1` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the company is unchanged |
+| The store `quay` | Cannot be removed through the API. `DELETE /v1/stores/com.example.storeId=quay` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the store is unchanged |
 
-Where a row gives a `DELETE` and nothing more, no page of this reference says what a `DELETE` does to that kind of object. Read the object after the request: `200` `null` says it is gone ([Common Gotchas → 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
+A `DELETE` answers `200` for nearly every address, whatever it did: see [Common Gotchas → 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 The user `U-1` is not made by this guide: see [Users → Deactivating a user](../reference/users.md#deactivating-a-user).
 
@@ -466,13 +475,14 @@ The user `U-1` is not made by this guide: see [Users → Deactivating a user](..
 | Status | Message | Cause, and what the pull should do |
 |---|---|---|
 | `404` `not found` | `The requested resource was not found.` with `"details": "Supported modes: modify"` (or `create`, or `modify, create`) | The collection does not have the mode in parentheses. Use one that `details` lists ([step 1](#step-1--pick-the-route-and-its-mode)) |
-| `404` `not found` | `The requested resource was not found.` with the request's `url` | The collection has no `after` and `before` routes, or the key's scopes do not reach it. The list of collections is in [Operators → Mode parameter](../reference/operators.md#mode-parameter) |
+| `404` `not found` | `The requested resource was not found.` with the request's `url` | The collection has no `after` and `before` routes, or the key's scopes do not reach it. `/v1/trade-records/after(modify)/…` answers this one too, not the `details` of the row above. The list of collections is in [Operators → Mode parameter](../reference/operators.md#mode-parameter) |
 | `200` | `null` | The time in the path does not parse. Not an empty window: that is `[]`. Fail the pull and save no start time |
 | `200`, `X-Has-More: true`, no `X-Cursor-Next` | (the page itself is complete) | The walk is sorted on a value two records share, such as `timestamp`. The rest of the window cannot be reached. Sort on `identifiers/key`, and save no start time for this pull ([step 3](#step-3--page-the-window-to-its-end)) |
+| `200` on every pull, an order's change never arrives | none | The change was a write of the order's dates, references, notes or `supplierConfirmed`, or a date or a note on one of its lines. Those writes do not move the order. Read the open orders in full at an interval and compare ([step 1](#step-1--pick-the-route-and-its-mode)) |
 | `200` on every pull, a record missing for good | none | The window began at the last start, or at the last record read, without a margin. Begin 60 seconds earlier ([step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start)) |
 | `200`, records counted twice on your side | none | The write to your store is an insert. Upsert by `identifiers/key` ([step 6](#step-6--write-by-key-and-a-record-read-twice-is-stored-once)) |
 | Webhook: `"when": "never"` | `Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. … Webhook paused.` | No `oauth2Client` on the webhook. Set one and write `when` again ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
-| Webhook: runs succeed, nothing is sent, `error` is `null` | none | The first run ([step 8](#step-8--the-first-run-sends-nothing)); or a client without `me`, for which the `lastStart` placeholder resolves to `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
+| Webhook: runs succeed, nothing is sent, `error` is `null` | none | The first run ([step 8](#step-8--the-first-run-sends-nothing)); or a client that holds none of `me`, `admin:read`, `admin` and the scope of a config panel or of a key-value store, for which the `lastStart` placeholder resolves to `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
 | Webhook: `error` set, `attempts` above 0 | `Error while executing: Request to <url> with item <n> in sequence failed with: <status>: <status text> – <body>` | The receiver refused an element. The run stopped there, `lastStart` stayed, and the webhook retries a minute later until `maxAttempts` ([step 10](#step-10--a-run-that-fails-keeps-its-window)) |
 
 ---

@@ -120,7 +120,7 @@ curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/ap
 - The schema is checked on the merged whole. `null` for a `requiredOnCreate` member is `400 Missing required config panel member '<member>'`, and a value outside its declared type is `400 failed coercion` naming the member.
 - The answer is the values after the write: in clear on this route, masked on the administrator's.
 - A write carrying `********` where a `secret` member is expected keeps the stored secret, so a client can read the values back and write them again without knowing the secret. Where the secret holds nothing, `********` stores nothing.
-- The administrator empties a panel's values on the administrator's route: `{"configuration": null}` on the panel, or a `PUT` of `null` at `/v1/config-panels/<name>/configuration`, answers `200` and the values are `{}`. A panel with a `requiredOnCreate` member refuses both (`400 Missing required config panel member '<member>'`). On this route a `PUT` of `null` at the panel is `403`, as a `DELETE` is.
+- The administrator empties a panel's values on the administrator's route: `{"configuration": null}` on the panel, or a `PUT` of `null` at `/v1/config-panels/<name>/configuration`, answers `200` and the values are `{}`. A panel with a `requiredOnCreate` member refuses both (`400 Missing required config panel member '<member>'`). At `/v1/context/<panel>` a `PUT` of `null` at the panel is `403` `forbidden` with `details` `Panel scopes cannot create or delete panels`, as a `DELETE` is, under the panel's own scope and under `admin` alike, and the values stay as they were.
 
 **Typed members.** A member is read and written as the type its schema declares: `"7"` written to a `number?` is stored as `7`, and a `date-time?` is stored and read back in UTC whatever offset it was written with. `GET <path>~metadata` answers the declared type and description of a member, a secret included, and of the values as a whole with every member, groups nested:
 
@@ -424,7 +424,7 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 | `PUT /v1/context/kv/<store>/%40z` | `400 A key of a key-value store cannot begin with '@': '@z'` |
 | A document with a key that begins with `@` and is none of `@if`, `@value`, `@resolveValue` | `400` `unknown directive` |
 | `POST /v1/context/kv/<store>/<key>` | `405 POST is restricted to array types, found dynamic` |
-| A write to `/v1/context/<contextConfigId>/configuration` or below it, under any scope | `403 This EPI configuration is read-only`, `authorizedScopes: ["integrations"]` |
+| A write to `/v1/context/<contextConfigId>/configuration` or below it, under any scope that reads the configuration there | `403 This EPI configuration is read-only`, `authorizedScopes: ["integrations"]` |
 | `DELETE /v1/context/<contextConfigId>`, or a write of its `node` or `integration` | `403 Context scopes cannot create, delete or reassign EPI configurations` |
 | `/v1/context/config/<id>`, `/v1/kv/…` | `404` |
 | A token request naming `kv` | `400 invalid_scope` |

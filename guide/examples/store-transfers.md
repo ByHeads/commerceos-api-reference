@@ -727,21 +727,19 @@ At the end of both transfers Downtown holds 9 widgets and 8 gadgets, and Harbour
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
-| The transfer orders `TR-1001` and `TR-1002` | Cannot be removed through the API. An order is not deletable, and both read `["Fulfilled"]`, where every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
-| The two picking orders and their rows | Cannot be removed through the API. A picking order has no address of its own, and a `DELETE` of a row that is not `New` answers `409` `Only New picking order items can be removed.`: see [Picking Rows](../../reference/working-with/purchasing.md#picking-rows) |
+| The transfer orders `TR-1001` and `TR-1002` | Cannot be removed through the API. `DELETE /v1/trade-orders/com.example.orderId=TR-1001` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the order is unchanged. Both read `["Fulfilled"]`, where every cancel action answers `400`: see [What the Cancel Actions Answer](../../reference/working-with/orders.md#what-the-cancel-actions-answer) |
+| The two picking orders and their rows | Cannot be removed through the API. A picking order carries no identifier, so no request names one, and a `DELETE` of a row that is not `New` answers `409` `Only New picking order items can be removed.`: see [Picking Rows](../../reference/working-with/purchasing.md#picking-rows) |
 | The sending store's deliveries `SHIP-1001`, `SHIP-1002A` and `SHIP-1002B` | Cannot be removed through the API. Each reads `["Delivered"]`, and a `DELETE` of an approved delivery answers `409` `Approved deliveries cannot be removed.`: see [What Can Be Changed, and When](../../reference/working-with/purchasing.md#what-can-be-changed-and-when) |
 | The receiving store's three deliveries | Cannot be removed through the API: the `409` of step 8 |
 | The stock: 11 widgets and 2 gadgets fewer at Downtown, and as many more at Harbour | No request takes a transfer back. A transfer the other way moves the goods to Downtown again, and Downtown then needs the setup of step 1. A `POST /v1/stock-entries` sets a product at a place to a quantity you name: see [Stock Entries](../../reference/stock-entries.md) |
-| `transportStock` on Harbour Store | `DELETE /v1/stores/com.example.storeId=HARBOUR/transportStock` |
-| `transportPlace` on the stock `HB-TRANSIT` | `DELETE /v1/stocks/com.example.stockId=HB-TRANSIT/transportPlace` |
-| The stock `HB-TRANSIT` | `DELETE /v1/stocks/com.example.stockId=HB-TRANSIT` |
-| The stock place `TO-HARBOUR` | `DELETE /v1/stock-places/com.example.placeId=TO-HARBOUR`. Which places a `DELETE` removes and which it refuses is in [Deleting a Stock Place](../../reference/working-with/stock.md#deleting-a-stock-place) |
+| `transportStock` on Harbour Store | `DELETE /v1/stores/com.example.storeId=HARBOUR/transportStock`. It answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the store then reads `"transportStock": null`. The stock `HB-TRANSIT` stays |
+| `transportPlace` on the stock `HB-TRANSIT` | `DELETE /v1/stocks/com.example.stockId=HB-TRANSIT/transportPlace`. It answers `200` with `"deletedCount": 1`, and the stock then reads `"transportPlace": null`. The place `TO-HARBOUR` stays |
+| The stock `HB-TRANSIT` | `DELETE /v1/stocks/com.example.stockId=HB-TRANSIT`. It answers `200` with `"deletedCount": 1` and the stock is removed: its address reads `null`, and `GET /v1/stores/com.example.storeId=HARBOUR/stocks` lists `HB-SALES` alone |
+| The stock place `TO-HARBOUR` | Cannot be removed through the API. The place belongs to no organization, and `DELETE /v1/stock-places/com.example.placeId=TO-HARBOUR` answers `409` `Only a stock place of an organization can be deleted.`: see [Deleting a Stock Place](../../reference/working-with/stock.md#deleting-a-stock-place) |
 
-Read the store and the stock after each `DELETE` on `transportStock`, `transportPlace` and the stock: what a `DELETE` does differs by resource ([gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
+Name the right stock in the `DELETE`: a `DELETE` of a stock removes it whichever stock it is, the store's default stock with goods in it too. What a `DELETE` does differs by resource ([gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
 
 ---
 

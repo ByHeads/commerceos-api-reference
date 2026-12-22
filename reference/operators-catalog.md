@@ -168,7 +168,7 @@ Filter objects by predicate conditions.
 - `<` less than
 - `>=` greater than or equals
 - `<=` less than or equals
-- `=~` includes (for strings/arrays)
+- `=~` includes: a part of a text, or an element of a list equal to the value (`languages=~sv`; a value in digits matches no list of texts)
 - `!~` not includes
 
 **Truthy/falsy checks:**
@@ -190,7 +190,9 @@ needs a path. See
 ```
 GET /v1/products~where(status=Active)
 GET /v1/products~where(status!=Discontinued)
-GET /v1/products~where(gtin=~7312345)
+GET /v1/products~where(name=~Phone)
+GET /v1/people~where(languages=~sv)
+GET /v1/products~where(gtin=7312345000017)
 GET /v1/products~where(hidden)
 GET /v1/products~where(!hidden)
 GET /v1/people~where(addresses/main/countryCode=SE)

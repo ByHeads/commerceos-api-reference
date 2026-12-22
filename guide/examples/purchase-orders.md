@@ -308,7 +308,7 @@ Response `200`. The order reads the earliest of its rows' dates:
 }
 ```
 
-A later write of a date on the order replaces the rows' own, so write the order first and the rows after it. The dates stay writable after the approval. `supplierConfirmed` is a flag for people and changes nothing about receiving. A write of the dates, `suppliersReference` and `supplierConfirmed` alone does not move the order in `/v1/trade-orders/after/<time>` or in the finder's `modifiedTag`: a system that follows orders by time does not see this step ([gotcha 128](../../reference/common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). The rule in full, with the refusal for a value that is no date, is in [The Four Dates](../../reference/working-with/orders.md#the-four-dates).
+A later write of a date on the order replaces the rows' own, so write the order first and the rows after it. The dates stay writable after the approval. `supplierConfirmed` is a flag for people and changes nothing about receiving. A write of the order's dates, references, notes or `supplierConfirmed`, or of a date or a note on one of its lines, does not move the order in `/v1/trade-orders/after/<time>` or in the finder's `modifiedTag`: a system that follows orders by time does not see this step. Lines added, priced or removed, the status actions, the address actions and a payment move it; the list is in [Pulling Changes, step 1](../pulling-changes.md#step-1--pick-the-route-and-its-mode) ([gotcha 128](../../reference/common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). The rule in full, with the refusal for a value that is no date, is in [The Four Dates](../../reference/working-with/orders.md#the-four-dates).
 
 ---
 
@@ -814,20 +814,18 @@ Goods that have to go back after the receipt are a return made from the delivery
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The supplier instruction `standard` (1a) | Cannot be removed through the API. `DELETE /v1/supplier-instructions/com.example.instructionId=standard` keeps it, with `"active": false`, and a relationship that names it keeps naming it: see [Supplier Instructions](../../reference/working-with/purchasing.md#supplier-instructions) |
 | The trade relationship `DOWNTOWN-ACME` (1b) | Cannot be removed through the API. `DELETE /v1/trade-relationships/com.example.relId=DOWNTOWN-ACME` answers `409` unless the supplier is a manufacturer: see [Deleting a Trade Relationship](../../reference/working-with/customers.md#deleting-a-trade-relationship) |
 | The order rule `acme-goods-in` (1c) | `DELETE /v1/order-rules/com.example.ruleId=acme-goods-in`. The rule is removed: see [Order Rules](../../reference/working-with/purchasing.md#order-rules) |
-| The orders `PO-1` and `PO-2`, with their dates and terms (steps 2 to 4 and 7) | Cannot be removed through the API: see [Cancelling, and Closing the Rest of a Partly Received Order](../../reference/working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order) |
+| The orders `PO-1` and `PO-2`, with their dates and terms (steps 2 to 4 and 7) | Cannot be removed through the API. `DELETE /v1/trade-orders/com.example.orderId=PO-1` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the order stays; on an order that is received whole `tryCancel` and `cancelRemainder` answer `400`: see [Cancelling, and Closing the Rest of a Partly Received Order](../../reference/working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order) |
 | The freight and the duty on `PO-1` (step 5) | `PATCH /v1/trade-orders/com.example.orderId=PO-1/actions` with `{"removeManualCost": {"identifiers": {"com.example.costId": "PO-1-FREIGHT"}}}`, and the same with `PO-1-DUTY`: see [Freight and Duty](../../reference/working-with/orders.md#freight-and-duty) |
-| The currency pair `DKK-SEK` (6a) | Cannot be removed through the API: see [Currency Pairs](../../reference/working-with/exchange-rates.md#currency-pairs) |
-| The rate `DKK-SEK-2026-12` (6a) | `DELETE /v1/fx-rates/com.example.fxId=DKK-SEK-2026-12`. The rate is removed: see [Changing and Removing a Rate](../../reference/working-with/exchange-rates.md#changing-and-removing-a-rate) |
+| The currency pair `DKK-SEK` (6a) | Cannot be removed through the API. `DELETE /v1/fx-pairs/com.example.fxId=DKK-SEK` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the pair stays: see [Currency Pairs](../../reference/working-with/exchange-rates.md#currency-pairs) |
+| The rate `DKK-SEK-2026-12` (6a) | `DELETE /v1/fx-rates/com.example.fxId=DKK-SEK-2026-12`. The rate is removed, and an order that followed it reads `"exchangeRate": null` again: see [Changing and Removing a Rate](../../reference/working-with/exchange-rates.md#changing-and-removing-a-rate) |
 | The rate fixed on `PO-1` (6b) | `PATCH /v1/trade-orders/com.example.orderId=PO-1` with `{"exchangeRate": null}`. The order follows the journal again: see [The Exchange Rate of an Order](../../reference/working-with/exchange-rates.md#the-exchange-rate-of-an-order) |
-| The delivery `GR-1`, approved (steps 8 to 12) | Cannot be removed through the API. A delivery is deleted while it is `New` only: see [What Can Be Changed, and When](../../reference/working-with/purchasing.md#what-can-be-changed-and-when) |
-| 10 widgets, 5 gadgets and 4 lamps in the store's stock (step 12) | A return to the supplier, made from the delivery: `POST /v1/returns` with `[{"delivery": {"identifiers": {"com.example.deliveryId": "GR-1"}}}]`. See [Returns](../../reference/working-with/purchasing.md#returns) for the return's own steps |
+| The delivery `GR-1`, approved (steps 8 to 12) | Cannot be removed through the API. `DELETE /v1/deliveries/com.example.deliveryId=GR-1` answers `409` `Approved deliveries cannot be removed.` A delivery is deleted while it is `New` only: see [What Can Be Changed, and When](../../reference/working-with/purchasing.md#what-can-be-changed-and-when) |
+| 10 widgets, 5 gadgets and 4 lamps in the store's stock (step 12) | A return to the supplier, made from the delivery: `POST /v1/returns` with `[{"delivery": {"identifiers": {"com.example.deliveryId": "GR-1"}}}]` makes a `New` return with a line for each delivered line. Each line then takes a `reason`, and `execute` on the return takes the units out of the store's stock; an order that is returned whole reads `["ReturnFulfilled"]`. The return itself stays. See [Returns](../../reference/working-with/purchasing.md#returns) for the return's own steps |
 
 A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 

@@ -16,6 +16,8 @@ GET /products/gtin=7312345678901
 GET /products~where(gtin=7312345678901)~first
 ```
 
+The filter finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
+
 ---
 
 ## 2. Nested Paths Use camelCase
@@ -377,6 +379,8 @@ GET /receipts~take(100)~map(com.example.receipt-bundle)
 - `"$first"` as the final array element triggers single-result extraction
 - Without `"$first"`, `~map` returns one result per source item (array output)
 
+On this release a `GET` with `~map` of an array body that ends in `"$first"` answers `200` `null`: see [gotcha 146](#146-an-array-body-ending-in-first-makes-map-answer-null).
+
 ---
 
 ## 18. Ternary Conditions in Mapped Types Test Existence
@@ -708,7 +712,7 @@ GET /v1/new~with(label:'Brød, Melk'/upper)
 GET /v1/new~with(label:'Brød%2C Melk'/upper)
 ```
 
-A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release. Build the value from parts that hold neither, or in a mapped type body.
+A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release. Write it in a mapped type body, which is not part of a URL: `"label": "'Brød, Melk'/upper"` there answers `"BRØD, MELK"`.
 
 Same for `?` in a ternary — write `%3F`:
 
@@ -1111,7 +1115,7 @@ The endpoint is in the read scope's graph, so the request routes normally; it ju
 | cover it read-only, and the write is a `POST` whose identifiers name no existing record | `400`, reported as a lookup failure against your own identifiers |
 | do not cover it at all | `404` — in every path spelling, on every method but `DELETE` |
 
-A `403` carries `"@type": "forbidden"` and `authorizedScopes`. It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export: see [Refusals](working-with/configuration-store.md#refusals) and [Answering a GDPR Access Request](../guide/gdpr-access-request.md). Everywhere else a missing scope is a `404`.
+A `403` carries `"@type": "forbidden"` and `authorizedScopes`. It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export: see [Refusals](working-with/configuration-store.md#refusals) and [Answering a GDPR Access Request](../guide/gdpr-access-request.md). Everywhere else a missing scope is a `404`, and on a `DELETE` a `200` that removes nothing.
 
 > **Changed 2026-08-22.** A path the token does not reach used to answer something other than `404` in two spellings; both answer `404` now, like every other one. A *write* answered `400` for `PATCH /v1/products/com.example.sku=…`, where the trailing identifier segment was read as a comparison rather than as a lookup — only relevant if you branched on that `400`, and it was never a payload problem. A *read* ending in `~count` answered `200 1`, which made a count unusable as an answer about your own data. It is an ordinary count again, so `~where(...)~take(1)~count` can be read at face value and a gate built on `/v1/scopes~where(…)~count` is sound. Separately, a **`DELETE`** reported `deletedCount: 1` whenever a removal was attempted, whether or not anything could be removed — so the count claimed a deletion for every request in this entry. It counts the removals that reached a setter now, which is what makes the paragraph below a reliable check rather than a warning.
 
@@ -1489,6 +1493,8 @@ PUT /v1/people
 `usedIndex` echoes the identifiers exactly as sent; the type name is in the message rather than in a field of its own. For comparison, identifiers that resolve to *nothing* keep their old wording — `Found no matching 'person' using this index. Check identifiers.` — so the two cases are told apart by the message, not by the status or the `@type`. For an existing object named in a list that takes no new elements (an order's `sellers`, for one), `failed indexing` has a third message, and there `usedIndex` also holds the `key` of the object named: see [Resource Patterns → An Existing Object Named in a List That Takes No New Elements](resource-patterns.md#an-existing-object-named-in-a-list-that-takes-no-new-elements).
 
 **One identifier value that two objects carry is a `409`, not this `400`.** When two records already hold the same value of one identifier, the identifier names neither: a read by it, a write at that address and a body that names the object by it answer `409 failed indexing` with `More than one 'Person' carries the used identifier, so it names none of them.` Find the carriers with `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`, reach each by its `key`, and take the identifier off one of them. See [An Identifier Value That Two Objects Carry Names Neither](overview.md#an-identifier-value-that-two-objects-carry-names-neither).
+
+**A write that gives an object a value another object carries is not refused.** It answers `200` and makes the duplicate: a `PUT /v1/products` whose `@value` gives product B the `com.example.supplierSku` value that product A carries, or a `PUT` of a new product with that value, is stored, and from then on `GET /v1/products/com.example.supplierSku=…` answers `409 failed indexing` with `More than one 'Product' carries the used identifier, so it names none of them.` Read by the value before you write it to another object.
 
 **Where it applies.** Top-level collections (`POST`, `PUT` and `PATCH` with array bodies), nested references (`owner`, `customerAgent`, `product` on an order item, …) and path lookups on a `;`-separated segment, `GET /v1/people/com.example.a=1;com.example.b=2`. `identifiers.key` takes part like any other identifier: the key of X together with an identifier owned by Y is refused. A **single-object `POST`** whose identifier is already taken keeps answering `409 conflict`, as it always did.
 
@@ -1988,7 +1994,7 @@ Several assortment reads answer `200` with less than is there when the key lacks
 | `org:read` alone, or `me` alone, key on a store | `assortmentOwner` | `null`, although the store follows a company |
 | `supply-chains:write` alone | `GET /v1/companies/{id}/assortment` | `[]`, although the assortment has nodes |
 | `products:write` alone | create with `assortmentOwners: [SOUTH]` | created, in no assortment |
-| `products:write` alone | create with `assortmentContexts` | `500`, nothing created |
+| `products:write` alone | create with `assortmentContexts` | created, and each context is stored with its owner. The answer shows the contexts without `owner` |
 
 So "uses its own assortment" and "owner not visible to this key" look the same, and so do an empty assortment and "no products scope". Reading contexts with their owners needs `products:read` plus `supply-chains:read` or `suppliers:read`; writing them needs `products:write` plus a scope that reaches the owner. Check the key with [`/v1/scopes`](overview.md#checking-what-a-key-can-do-v1scopes) before trusting an empty answer.
 
@@ -2395,6 +2401,10 @@ Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-an
 | `DELETE` of | Answer | Afterwards |
 |---|---|---|
 | a calendar, a calendar rule, a replenishment rule, an order rule, a delivery that is `New` | `deletedCount` 1 | Removed |
+| a GS1 series, a barcode scanner, an Epson ePOS printer | `deletedCount` 1 | Removed, also while in use. The products keep the GTINs the series issued, and a device or a till that named the scanner or the printer reads `null` there |
+| a stock | `deletedCount` 1 | Removed, also when it is the store's transport stock or its default stock and holds goods. The store's `transportStock` then reads `null` |
+| `transportStock` of a store, `transportPlace` of a stock | `deletedCount` 1 | The member reads `null`. The stock and the place it named stay |
+| a product family, a product group, a product category | `deletedCount` 1 | Kept and unchanged. The same for a family that has variants and a group that has a family in it |
 | a price | `deletedCount` 1 | Ended, or removed when it had not started or is bound to a period. The answer is the same for a price that had ended already |
 | a supplier instruction | `deletedCount` 1 | Kept, with `"active": false` |
 | a denomination | `deletedCount` 1 | Kept and listed. `actions.remove` removes it |
@@ -2403,9 +2413,13 @@ Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-an
 | a `/v1/config` document | `deletedCount` 1 | Unchanged: the document reads as before ([gotcha 117](#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put)) |
 | a count queue entry that is on a count | `deletedCount` 1 | Kept, reads `["Counted"]`, and its line stays on the count |
 | a product, a person, a supply route, a time zone, a relation in `imageRelations` | `deletedCount` 0 | Unchanged |
+| a store, a company, a brand, a campaign, a trade order, a supply relation of a product | `deletedCount` 0 | Unchanged |
+| a stock adjustment, posted or draft, a stock adjustment reason, a stock count that is `New`, `Cancelled` or `Approved`, a stock count record | `deletedCount` 0 | Unchanged |
+| a device, a POS terminal, a device permission | `deletedCount` 0 | Unchanged |
 | any record under a read scope alone, or one that is not there | `deletedCount` 0, or no body | Unchanged |
 | an order proposal, a fire permit | `400` | Unchanged |
 | a trade relationship whose supplier is not a manufacturer | `409` | Unchanged |
+| a count queue entry that reads `["Counted"]` or `["Removed"]` | `409` | Unchanged |
 
 After a `DELETE` that matters, read the record: `200` `null` says it is gone.
 
@@ -2601,11 +2615,11 @@ Related: [Orders → Create Payment](working-with/orders.md#create-payment), [go
 
 ## 116. A Tile Set Placement in a Slot Its Surface Lacks Blocks Every Write of the Profile
 
-A slot is checked against its surface when a profile is written with its placements and when a placement is written at `/v1/pos-tile-set-placements`. It is not checked on a `PUT` to the profile's `tileSetPlacements`. The bad placement is stored, and from then on the profile refuses every write, whatever the write names:
+A slot is checked against its surface when a profile is written with its placements and when a placement is written at `/v1/pos-tile-set-placements`. It is not checked on a `PUT` or a `POST` to the profile's `tileSetPlacements`. The bad placement is stored, and from then on the profile refuses every write, whatever the write names:
 
 ```bash
 PUT /v1/pos-profiles/posProfileId=till/tileSetPlacements
-[{"identifiers": {"com.example.placementId": "D1"}, "surface": "Manned desktop", "slot": "home", "tileSet": {"identifiers": {"tileId": "products"}}, "order": 0}]
+[{"identifiers": {"com.example.placementId": "X1"}, "surface": "Manned desktop", "slot": "home", "tileSet": {"identifiers": {"tileId": "products"}}, "order": 0}]
 → 200  [{"@type": "POS tile set placement", "surface": "Manned desktop", "slot": "home", …}]
 
 PATCH /v1/pos-profiles/posProfileId=till
@@ -2616,10 +2630,12 @@ PATCH /v1/pos-profiles/posProfileId=till
 Repair the placement where it lives, and the profile takes writes again:
 
 ```bash
-PATCH /v1/pos-tile-set-placements/com.example.placementId=D1
+PATCH /v1/pos-tile-set-placements/com.example.placementId=X1
 {"slot": "section"}
 → 200
 ```
+
+The `PUT` also replaces the list. Every placement the list held is removed, and only the placements that are new to the list are stored: a placement the list already held is removed even when the `PUT` names it, and the answer still shows it. On a list that holds `D1` and `D2`, a `PUT` of `D1` alone answers `200` with `D1`, and the list then reads `[]`. A `POST` there adds the placements it names and keeps the others.
 
 Write placements in the profile's own `PATCH` or at `/v1/pos-tile-set-placements`, where a slot the surface lacks is refused and nothing is stored. The slots are `section` on `Manned desktop`, `home` and `cart` on `Manned mobile`, `tab` on `Self-checkout`.
 
@@ -2677,9 +2693,9 @@ Related: [Working with the Configuration Store → Secrets](working-with/configu
 
 ## 120. `""` Written to a Secret Stores an Empty Text, and Only `null` Removes It
 
-An empty text is a value. `""` written to a secret member of a config panel answers `200` `"********"`, the integration then reads `""`, and the secret counts as set: an assertion `"is not": null` holds for it. A deployment pipeline whose secret variable is empty therefore replaces a working credential with an empty one and reports success. Stop the pipeline before the request when the variable is empty, and send `null` when the secret is to be removed.
+An empty text is a value. `""` written to a secret member of a config panel answers `200` `"********"` on the administrator's route and `200` `""` at `/v1/context/<panel>`, in a body and at the member's own path. The integration then reads `""`, and the secret counts as set: an assertion `"is not": null` holds for it. A deployment pipeline whose secret variable is empty therefore replaces a working credential with an empty one and reports success. Stop the pipeline before the request when the variable is empty, and send `null` when the secret is to be removed: after `null` the member is left out on both routes and its own path reads `null`.
 
-This is the secret of a config panel. The secret of a credential (an API key, a PIN, a password) is not covered by this entry: see [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
+This is the secret of a config panel. The secret of a credential behaves the other way: `""` written to a `password`, a `pin`, a `token`, an `apiKey` or an OAuth2 client's `secret` clears it, as `null` does, and the member is left out of the next read. See [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
 
 Related: [Configuration as Files → A secret written once, and the mask after](../guide/configuration-as-files.md#step-4--a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
 
@@ -2792,7 +2808,7 @@ Related: [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-s
 
 ## 128. A Write of an Order's Dates or References Alone Does Not Move It in `/after/`
 
-`/v1/trade-orders/after/<time>` and the `modifiedTag` of the trade order finder follow an order's modify time. That time is moved by the order's lines, its status moves, its addresses and its payments. A write of the dates, the references, the notes or `supplierConfirmed` alone answers `200`, is stored, and does not move it:
+`/v1/trade-orders/after/<time>` and the `modifiedTag` of the trade order finder follow an order's modify time. That time is moved by a line added, a line's price changed and a line removed; by `tryApprove`, `tryCancel` and `tryFulfill`; by `changeDeliveryAddress` and `changeInvoiceAddress`; and by `createPayment` on a `Committed` order. A write of the order's dates, its references, its notes or `supplierConfirmed` answers `200`, is stored, and does not move it. Neither does a date or a note written on one of its lines (`PATCH /v1/trade-order-items/{key}` with `confirmedArrivalTime` or `customersExternalNotes`):
 
 ```bash
 PATCH /v1/trade-orders/{key}
@@ -2811,14 +2827,14 @@ Related: [Pulling Changes Without Losing Any → Pick the route and its mode](..
 
 ## 129. A Rule Written at `/v1/config/audit-log-rules` Answers `200` and Makes No Rule
 
-`/v1/config/audit-log-rules` is a read-only list of the audit log rules of both kinds. A `PUT` or a `POST` there answers `200` with the rule's members, and the rule is in no list afterwards and audits nothing:
+`/v1/config/audit-log-rules` is a list of the audit log rules of both kinds, and no rule is made at it. A `POST` there answers `201` with the rule's members, and a `PUT` answers `200`. The rule is in no list afterwards and audits nothing:
 
 ```bash
-# WRONG - 200, and GET /v1/config/audit-log-rules still answers what it did before
+# WRONG - 201 with "@type": "audit log rule", and GET /v1/config/audit-log-rules still answers what it did before
 POST /v1/config/audit-log-rules
-{"targetType": "TradeOrder"}
+{"identifiers": {"com.example.ruleId": "orders-lifecycle"}, "targetType": "TradeOrder"}
 
-# RIGHT - a rule is made in the collection of its kind (these two were not run)
+# RIGHT - a rule is made in the collection of its kind: 201, and both lists show it
 POST /v1/config/lifecycle-audit-log-rules
 {"identifiers": {"com.example.ruleId": "orders-lifecycle"}, "targetType": "TradeOrder"}
 
@@ -2826,9 +2842,414 @@ POST /v1/config/mutation-audit-log-rules
 {"identifiers": {"com.example.ruleId": "orders-labels"}, "targetType": "TradeOrder", "path": "appliedLabels"}
 ```
 
-Read the list after a write of a rule, and do not take the `200` for it.
+What the wrong write made cannot be taken back: its key reads `200` `null` at the list and at both collections, and a `DELETE` of it answers `{"deletedCount": 0, "info": "Nothing happened"}`. Read the list after a write of a rule, and do not take the `201` or the `200` for it.
 
 Related: [Sign-In Attempts and the Audit Log → Audit log rules](sign-in-and-audit.md#audit-log-rules).
+
+---
+
+## 130. A `DELETE` of a Stock Removes It With Its Goods, the Default Stock Included
+
+`DELETE /v1/stocks/{id}` removes the stock the address names, whatever it holds and whatever its role at the store. A `DELETE` sent to the store's default stock removes it, and the units stay in their places with no stock to count them:
+
+```bash
+DELETE /v1/stocks/com.example.stockId=STORE-1-SALES          # the default stock of STORE-1, 5 units of WIDGET on hand
+→ 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+
+GET /v1/stores/com.example.storeId=STORE-1/stocks
+→ 200  []
+
+GET /v1/stock-places/com.example.placeId=STORE-1-ROOT/entries~just(product~just(name),physicalQuantity,availableQuantity)
+→ 200  [{"@type": "stock entry", "product": {"@type": "product", "name": "Widget"}, "physicalQuantity": "5", "availableQuantity": "0"}]
+
+GET /v1/products/com.example.sku=WIDGET/stockLevels~where(location/identifiers/com.example.storeId=STORE-1)~just(totalQuantity,availableQuantity)
+→ 200  [{"@type": "stock level assignment", "totalQuantity": "0", "availableQuantity": "0"}]
+```
+
+A new stock posted to the store becomes its default and does not bring the units back: the place still reads `"availableQuantity": "0"` and the level `"0"`. Before a `DELETE`, read the store's stocks with `GET /v1/stores/{id}/stocks~with(default)` and check which stock the address names.
+
+Related: [Working with Stock → Logical Stocks and the Default Stock](working-with/stock.md#logical-stocks-and-the-default-stock), [gotcha 105](#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
+
+---
+
+## 131. `PUT null` at a Config Panel Removes the Panel, and at Its `configuration` Empties the Values
+
+Two requests one path step apart do different things on the administrator's route:
+
+```bash
+PUT /v1/config-panels/com.example.carrier/configuration   null
+→ 200  {}                                                    # the values are emptied, the panel stays
+
+PUT /v1/config-panels/com.example.carrier   null
+→ 200  {"@type": "config panel", "identifiers": {"@type": "config panel identifiers", "key": "…"}, "configurationHash": "…"}
+
+GET /v1/config-panels/com.example.carrier
+→ 200  null
+
+GET /v1/context/com.example.carrier
+→ 404  No config panel is named com.example.carrier
+```
+
+The second answers `200` with a panel that has no name, and the panel is gone with its schema and its values. A `/v1/config` document is the other way round: a `PUT` of `null` there changes nothing ([gotcha 117](#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put)). To empty a panel's values, send `null` to `…/configuration`. To remove a panel, send `DELETE /v1/config-panels/<name>`.
+
+Related: [Working with the Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values), [Configuration as Files](../guide/configuration-as-files.md).
+
+---
+
+## 132. A Sign-In Refused by a Lockout Leaves No Attempt
+
+While a lockout is active the sign-in page refuses the right password too, and that refusal is not recorded: `/v1/authn-attempts` ends at the failure that imposed the lockout. Under a policy of `"maxFailedAttempts": 2`, two wrong passwords and then the right one, all before the lockout's `until`, leave two attempts, both `"successful": false`. After the lockout is lifted, the next sign-in is the next attempt.
+
+A report built from the attempts does not show a user who was kept out by a lockout and kept trying. Read `GET /v1/authn-lockouts~where(active=true)` for the logins that are blocked, and `from` and `until` of each lockout for how long.
+
+Related: [Sign-in and Audit → Sign-in Lockouts](sign-in-and-audit.md#sign-in-lockouts), [Sign-in and Audit → Sign-in Attempts](sign-in-and-audit.md#sign-in-attempts), [Investigating Sign-In](../guide/investigating-sign-in.md).
+
+---
+
+## 133. A Dangerous Good's `hazardClass` Reads `null` After It Is Written
+
+```bash
+POST /v1/dangerous-goods
+[{"identifiers": {"unNumber": "1263", "com.example.dgId": "paint"}, "properShippingName": "PAINT", "packingGroup": "II",
+  "hazardClass": {"identifiers": {"com.example.hazardId": "class-3"}}}]
+→ 200  [{"@type": "dangerous good", "identifiers": {…}, "properShippingName": "PAINT", "packingGroup": "II", "limitedQuantityThreshold": "0"}]
+
+GET /v1/dangerous-goods/unNumber=1263~just(hazardClass)
+→ 200  {"@type": "dangerous good", "hazardClass": null}
+```
+
+The class is stored: a purchase order that takes a product of this dangerous good past its ceiling is refused by the class's `Hard` limit ([gotcha 135](#135-every-new-order-counts-against-a-hard-limit-a-refused-one-included)). A filter on `hazardClass` matches nothing either. A sync that compares what it wrote with what it reads finds a difference on every run, and writing the class again changes nothing. Keep the class of each dangerous good on your side and leave `hazardClass` out of the comparison.
+
+Related: [Working with Dangerous Goods → The Order Limit of a Hazard Class](working-with/dangerous-goods.md#the-order-limit-of-a-hazard-class).
+
+---
+
+## 134. An Order's `relationship` Is Found When It Is Read
+
+A trade order's `relationship` is found at each read, from the order's supplier and customer and the supplier owner on `/v1/config/root-trade-relationship` as they are then. A change of the supplier owner changes what the orders already placed read:
+
+```bash
+GET /v1/trade-orders/com.example.orderId=PO-3~just(relationship,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy)
+→ 200  {"@type": "trade order", "relationship": {"@type": "trade relationship", "identifiers": {…, "com.example.relId": "SUP-NH"}, …},
+        "deliveryAddresses": [{"@type": "address", "line1": "Lagergatan 4", …}], "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Reject"}
+
+PATCH /v1/config/root-trade-relationship
+{"supplierOwner": null}
+→ 200
+
+GET /v1/trade-orders/com.example.orderId=PO-3~just(relationship,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy)
+→ 200  {"@type": "trade order", "relationship": null,
+        "deliveryAddresses": [{"@type": "address", "line1": "Lagergatan 4", …}], "underdeliveryPolicy": "Cancel", "overdeliveryPolicy": "Reject"}
+```
+
+Once the store has a relationship of its own with the supplier, the same order reads that one. What the order took when it was made stays: its `supplierInstruction`, its `deliveryAddresses` and its two delivery policies. Read `relationship` when the order is made and keep its key, and take the terms of an order from the order's own members.
+
+Related: [Working with Purchasing → What a New Purchase Order Takes, and from Where](working-with/purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+
+---
+
+## 135. Every `New` Order Counts Against a Hard Limit, a Refused One Included
+
+A `Hard` ceiling is held against the stock on hand plus the units on open orders. An order that is `New` is open, also after its approval was refused, so the next order is refused because of it:
+
+```bash
+# Ceiling 20 for PAINT at STORE-1, nothing on hand
+PATCH /v1/trade-orders/com.example.orderId=PO-1/actions   {"tryApprove": true}     # 16 units
+→ 200                                                                               # ["Committed"]
+PATCH /v1/trade-orders/com.example.orderId=PO-2/actions   {"tryApprove": true}     # 10 units
+→ 400  Exceeding the allowed maximum order point is not possible: Wall paint white 1 l   # stays ["New"]
+PATCH /v1/trade-orders/com.example.orderId=PO-3/actions   {"tryApprove": true}     # 4 units: 16 + 4 is the ceiling
+→ 400  Exceeding the allowed maximum order point is not possible: Wall paint white 1 l   # PO-2 counts
+
+DELETE /v1/trade-order-items/com.example.itemId=PO-2-1
+→ 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+
+PATCH /v1/trade-orders/com.example.orderId=PO-3/actions   {"tryApprove": true}
+→ 200
+GET /v1/trade-orders/com.example.orderId=PO-3~just(status)
+→ 200  {"@type": "trade order", "status": ["Committed"]}
+```
+
+A refused order cannot be cancelled while it is `New`, and a `DELETE` of the order removes nothing ([gotcha 105](#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)). Remove its lines, and its units stop counting.
+
+Related: [Working with Dangerous Goods → The Order Limit of a Hazard Class](working-with/dangerous-goods.md#the-order-limit-of-a-hazard-class), [gotcha 133](#133-a-dangerous-goods-hazardclass-reads-null-after-it-is-written).
+
+---
+
+## 136. The Recalculation's Counts Can Differ From One `GET` to the Next
+
+Two identical requests one second apart can answer the counts of two different whole runs:
+
+```bash
+GET /v1/order-proposal-recalculation
+→ 200  {"@type": "order proposal recalculation", "holdings": 19, "forecasted": 3, "skipped": 16, "failed": 0, "proposals": 0, "computed": 0, "withoutPolicy": 0}
+
+GET /v1/order-proposal-recalculation
+→ 200  {"@type": "order proposal recalculation", "holdings": 26, "forecasted": 3, "skipped": 23, "failed": 0, "proposals": 0, "computed": 0, "withoutPolicy": 0}
+```
+
+A `GET` after a run has ended can also answer the counts of the run before it, or all `0` with `"unavailable": "no recalculation has run on this server"`. A client that waits for the counts to change after its `POST`, or reads `unavailable` as "never ran", is misled. Read `/v1/order-proposals` for what a run made.
+
+Related: [Replenishment → The Recalculation](working-with/replenishment.md#the-recalculation).
+
+---
+
+## 137. An OAuth2 Client Deleted Under Its User Stays in `/v1/oauth2-clients`
+
+```bash
+DELETE /v1/users/com.example.userId=U-1/oauth2Clients/clientID=erp-integration
+→ 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+
+GET /v1/users/com.example.userId=U-1/oauth2Clients
+→ 200  []
+
+GET /v1/oauth2-clients/clientID=erp-integration~just(identifiers,scopes)
+→ 200  {"@type": "oauth2 client", "identifiers": {"@type": "oauth2 client identifiers", "key": "…", "clientID": "erp-integration"}, "scopes": ["me", "products:read"]}
+```
+
+The client is taken off the user and is not removed. Delete it at `/v1/oauth2-clients/clientID=…`, and read that address afterwards: `200` `null` says it is gone.
+
+Related: [Credentials → Removing a credential](credentials.md#removing-a-credential).
+
+---
+
+## 138. A Webhook Whose Client Cannot Read `in.url` Reports Success and Sends Nothing
+
+A sync webhook reads its `in.url` as its `oauth2Client`. When the client's scopes do not reach that collection, the run finds nothing and ends as a successful run:
+
+```bash
+# in.url api/v1/products~where(identifiers/com.example.sku=WIDGET); the client holds stock:read
+PATCH /v1/sync-webhooks/com.example.hookId=products
+{"runOnce": true}
+
+GET /v1/sync-webhooks/com.example.hookId=products~just(when,error,lastSuccess,lastFailed,idleRuns)
+→ 200  {"@type": "sync webhook", "when": "never", "error": null, "lastSuccess": "<time>", "lastFailed": null, "idleRuns": 1}
+```
+
+The target received nothing. With `products:read` on the client the same run posts the product. Send the `in.url` selection once with an API key that holds the client's scopes: under `stock:read` alone `GET /v1/products~where(…)` is a `404`, and a `404` there is a run that sends nothing. Give the client the read scope of the collection.
+
+Related: [Sync Webhooks → Authorized Scopes](sync-webhooks.md#authorized-scopes), [gotcha 122](#122-a-pull-that-starts-where-the-last-one-ended-loses-records).
+
+---
+
+## 139. A Webhook Loses Its Client to a Write Without `admin` and to a Deleted Client
+
+Two writes leave a sync webhook with `"oauth2Client": null`, and neither is refused.
+
+A webhook written under a key that holds neither `admin` nor `admin:read` is stored without its client:
+
+```bash
+PUT /v1/sync-webhooks/com.example.hookId=products          # key: advanced
+{…, "oauth2Client": {"identifiers": {"clientID": "product-feed"}}, "when": "api/v1/now/+=900:0:0"}
+→ 200  {"@type": "sync webhook", …, "in": {…}, "out": {…}}       # no oauth2Client
+
+GET /v1/sync-webhooks/com.example.hookId=products~just(oauth2Client,when)
+→ 200  {"@type": "sync webhook", "oauth2Client": null, "when": "api/v1/now/+=900:0:0"}
+```
+
+Seconds later the webhook is paused: `when` reads `"never"` and `error` `Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. … Webhook paused.` The same `PUT` under a key with `advanced` and `admin:read` keeps the client.
+
+A client deleted at `/v1/oauth2-clients` is taken off every webhook that named it: each reads `"oauth2Client": null` afterwards.
+
+Write webhooks with a key that holds `admin` or `admin:read` beside `advanced`, and read `oauth2Client` back after the write. After a client is deleted, write `oauth2Client` and `when` again on each webhook that used it.
+
+Related: [Sync Webhooks → Authorization Check](sync-webhooks.md#authorization-check), [gotcha 111](#111-a-reference-outside-the-keys-scopes-is-dropped-with-a-200-and-a-list-is-stored-empty), [gotcha 137](#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients).
+
+---
+
+## 140. `org:read` on a Key Without a `node` Reaches No Store
+
+`org:read` reaches the organization of the key's `node`. A key without a node reaches none, and the answers read like an empty tenant:
+
+```bash
+GET /v1/stores~where(identifiers/com.example.storeId=STORE-1)~just(name)      # key: org:read, stock:write, no node
+→ 200  []
+
+GET /v1/stores/com.example.storeId=STORE-1~just(name)
+→ 200  null
+
+POST /v1/stock-places
+[{"identifiers": {"com.example.placeId": "STORE-1-BACK"}, "name": "Backroom", "owner": {"identifiers": {"com.example.storeId": "STORE-1"}}}]
+→ 400  Found no matching 'agent' using this index. Check identifiers.
+```
+
+With the store's company as its `node`, the same key reads the store, and the same `POST` answers `200` with the store as the place's owner. `supply-chains:read`, `suppliers:read` or `customers:read` beside `stock:write` resolve the owner without a node, though `GET /v1/stores` is a `404` under `supply-chains:read`. Give a key that holds `org:read` a node, or name owners under one of those scopes.
+
+Related: [Credentials → A read scope on the org or geo side resolves, it does not list](credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
+
+---
+
+## 141. An API Key of a User Without an `agent` Answers `401`
+
+The credential is made and reads back, and every request made with it is refused as if the key were wrong:
+
+```bash
+POST /v1/users/com.example.userId=U-1/apikeyCredentials       # U-1 has no agent
+[{"identifiers": {"com.example.keyId": "erp-integration"}, "apiKey": "generate-a-long-random-value-here", "scopes": ["products:read"]}]
+→ 200  [{"@type": "apikey credentials", "identifiers": {…}, "apiKey": "********", "scopes": ["products:read"]}]
+
+GET /v1/scopes                                                # with that key
+→ 401  An authorization key or token is missing or invalid.
+
+PATCH /v1/users/com.example.userId=U-1
+{"agent": {"identifiers": {"com.example.personId": "P-1"}}}
+→ 200
+
+GET /v1/scopes                                                # with the same key
+→ 200  ["products:read"]
+```
+
+Create the person first and the user with its `agent`. When a new key answers `401`, read the user's `agent` before the key.
+
+Related: [Provisioning Users and Access](../guide/provisioning-users.md), [Users → Creating a user](users.md#creating-a-user).
+
+---
+
+## 142. The First `POST` With a New Identifier Name Answers Without It
+
+The answer to the first `POST` that uses an identifier name no object of the type has carried leaves that identifier out. It is stored: a `GET` has it, and the next `POST` answers with it.
+
+```bash
+POST /v1/users
+[{"identifiers": {"com.example.userId": "U-1"}}]              # the first user with com.example.userId
+→ 200  [{"@type": "user", "identifiers": {"@type": "user identifiers", "key": "5c1e…"}, …}]
+
+GET /v1/users/com.example.userId=U-1~just(identifiers)
+→ 200  {"@type": "user", "identifiers": {"@type": "user identifiers", "key": "5c1e…", "userId": "U00018", "com.example.userId": "U-1"}}
+
+POST /v1/users
+[{"identifiers": {"com.example.userId": "U-2"}}]
+→ 200  [{"@type": "user", "identifiers": {"@type": "user identifiers", "key": "a0d7…", "com.example.userId": "U-2"}, …}]
+```
+
+It happens on users, trade orders, cash transfers and payment terminals. A product and a store answer with the new identifier. A client that pairs its own ids with keys from the answer finds no id the first time: read the objects back by your identifier after the first write of a new identifier name.
+
+Related: [API Overview → External Identifiers](overview.md#external-identifiers), [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md).
+
+---
+
+## 143. A Cash Transfer's Owner Must Be Under the Root Organization
+
+An owner in a cash transfer is an organization node: a company or a store whose parents end at `GET /v1/root-organization`. A store whose company reads `"parent": null` exists and is named right, and it is refused with a message that reads like a wrong identifier:
+
+```bash
+POST /v1/cash-transfers                                       # NORDIC-HOME reads "parent": null
+[{"identifiers": {"com.example.transferId": "CT-2"}, "currencyCode": "SEK", "amount": "200",
+  "sourceOwner": {"identifiers": {"com.example.storeId": "STORE-1"}},
+  "destinationOwner": {"identifiers": {"com.example.companyId": "NORDIC-HOME"}}}]
+→ 400  Invalid sourceOwner — must match exactly one existing organization node.
+
+PATCH /v1/companies/com.example.companyId=NORDIC-HOME
+{"parent": {"identifiers": {"key": "<key of GET /v1/root-organization>"}}}
+→ 200
+
+POST /v1/cash-transfers                                       # the same body
+→ 200  [{"@type": "cash transfer", "identifiers": {…}, "status": "New", "currencyCode": "SEK", "amount": "200", "sourceOwner": {…}, "destinationOwner": {…}}]
+```
+
+A company whose `parent` is a company that reads `"parent": null` is refused the same way. Read the `parent` of the company before the first transfer, and set it to the root organization.
+
+Related: [Cash → Cash Transfers](cash.md#cash-transfers), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
+
+---
+
+## 144. On a List `=~` Matches a Whole Element, and `gtin=` Finds Only a Product With One GTIN
+
+On a text `=~` finds a part of the text. On a list it matches an element equal to the value, and a value in digits matches nothing on a list of texts. `=` compares the whole list:
+
+```bash
+GET /v1/people~where(identifiers/com.example.personId=P-1,languages=~sv)~just(fullName,languages)
+→ 200  [{"@type": "person", "fullName": "Jane Smith", "languages": ["en", "sv"]}]
+GET /v1/people~where(identifiers/com.example.personId=P-1,languages=~s)~just(fullName,languages)
+→ 200  []
+GET /v1/people~where(identifiers/com.example.personId=P-1,languages=sv)~just(fullName,languages)
+→ 200  []
+
+# PHONE has gtin ["7312345000024"]
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000024)~just(name,gtin)
+→ 200  [{"@type": "product", "name": "Phone", "gtin": ["7312345000024"]}]
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000024)~just(name,gtin)
+→ 200  []
+
+# PHONE has gtin ["7312345000024", "7312345000031"]
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000024)~just(name,gtin)
+→ 200  []
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000031)~just(name,gtin)
+→ 200  []
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000031)~just(name,gtin)
+→ 200  []
+```
+
+The lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the lookup answers as for a code nobody has. Keep the codes you scan and the product each belongs to on your side, or look products up by an identifier of your own.
+
+Related: [Operators → Filtering](operators.md#filtering).
+
+---
+
+## 145. A `~where` After a `~just` Reads the Projection and Adds to It
+
+A projected path is answered under its first step, and a filter after the projection reads that value. A filter after a projection also adds the member it reads to each element:
+
+```bash
+GET /v1/stores~where(identifiers/com.example.storeId=STORE-R)~just(name,owner/name)
+→ 200  [{"@type": "store", "name": "Store R", "owner": "Rooted AB"}]
+
+GET /v1/stores~where(identifiers/com.example.storeId=STORE-R)~just(name,owner/name)~where(owner/name=Rooted%20AB)
+→ 200  []
+
+GET /v1/stores~just(name)~where(owner/identifiers/com.example.companyId=ROOTED)
+→ 200  [{"@type": "store", "name": "Store R", "owner/identifiers/com.example.companyId": "ROOTED"}]
+
+GET /v1/stores~where(owner/identifiers/com.example.companyId=ROOTED)~just(name)
+→ 200  [{"@type": "store", "name": "Store R"}]
+```
+
+Filter first and project last, `~where(…)~just(…)`: the filter then reads the objects as they are stored, and the `~just` decides the members of the answer.
+
+Related: [Operators → Operator Application Order](operators.md#operator-application-order), [gotcha 123](#123-withaliasjustalias-answers-the-alias-as-null).
+
+---
+
+## 146. An Array Body Ending in `"$first"` Makes `~map` Answer `null`
+
+```bash
+# com.example.first-name: [{"name": "name"}, "$first"]
+GET /v1/products~where(identifiers/com.example.sku=WIDGET)~map(com.example.first-name)
+→ 200  null
+GET /v1/products~where(identifiers/com.example.sku=WIDGET)~map(com.example.first-name)~first
+→ 200  null
+
+# com.example.names: [{"name": "name"}]
+GET /v1/products~where(identifiers/com.example.sku=WIDGET)~map(com.example.names)
+→ 200  [{"name": "Widget"}]
+GET /v1/products~where(identifiers/com.example.sku=WIDGET)~map(com.example.names)~first
+→ 200  {"name": "Widget"}
+```
+
+The simplest body answers `null`, and so does a body that aggregates with `$prior` and ends in `"$first"`. `POST /v1/mapped-types/dry-run` with such a mapping answers `200` without `resolved`. Leave `"$first"` out of the body and take `~first` after the `~map`.
+
+Related: [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline), [Mapped Types Dry Run](mapped-types-dry-run.md).
+
+---
+
+## 147. `~just(…,@type)` Adds `"type": "type"`
+
+`@type` is in every answer. Named in a `~just`, it adds a member `type` that holds the text `type`, on the element and inside a nested projection:
+
+```bash
+GET /v1/stores/com.example.storeId=STORE-R~just(name,@type)
+→ 200  {"@type": "store", "name": "Store R", "type": "type"}
+
+GET /v1/stores/com.example.storeId=STORE-R~just(name)
+→ 200  {"@type": "store", "name": "Store R"}
+
+GET /v1/stores/com.example.storeId=STORE-R~just(name,owner~just(name,@type))
+→ 200  {"@type": "store", "name": "Store R", "owner": {"@type": "company", "name": "Rooted AB", "type": "type"}}
+```
+
+A client that reads `type` as the kind of the object reads `"type"`. Leave `@type` out of a `~just`: the answer has it without being asked.
+
+Related: [Advanced Queries](../guide/advanced-queries.md), [Operators → Projection](operators.md#projection).
 
 ---
 

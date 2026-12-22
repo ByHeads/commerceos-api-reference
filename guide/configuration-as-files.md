@@ -110,7 +110,7 @@ A panel is shared ground. An administrator fills in part of it in the back offic
 { "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }], "sender": { "name": "Shade AB" }, "since": "2026-10-01T00:00:00.000Z" }
 ```
 
-To follow along, write these values first, in the administrator's place. This example was not run.
+To follow along, write these values first, in the administrator's place. The answer is `200` with the values above.
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
@@ -247,7 +247,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.exampl
 { "@type": "config panel", "configurationHash": "ASHqrri2V5b68dsxNRRx9u0zST4zsSwMKAe6LMJuFZk" }
 ```
 
-**`null` removes a panel's secret; an empty text does not.** `""` written to `apiKey` answers `200` `"********"` and stores an empty text: the integration reads `""`, and the secret counts as set. A pipeline whose secret variable is empty must stop before this request, not send it. The rules of the mask are in [Common Gotchas → 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
+**`null` removes a panel's secret; an empty text does not.** `""` written to `apiKey` answers `200` `"********"` and stores an empty text: the integration reads `""`, and the secret counts as set, so the `"is not": null` of step 8 holds for it. A pipeline whose secret variable is empty must stop before this request, not send it. `{"apiKey": null}` answers `200` with the values without `apiKey`. This is a panel's secret: on a credential's secret an empty text clears, as `null` does ([Credentials](../reference/credentials.md#secrets-go-in-they-never-come-out)). The rules of the mask are in [Common Gotchas → 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 
@@ -494,7 +494,7 @@ Some days later an administrator has set the default service to `pickup` and ent
 }
 ```
 
-To follow along, write the three changed values first, then send the assert of step 8. This example was not run.
+To follow along, write the three changed values first, then send the assert of step 8. The first answers `200` with every value of the panel, `"defaultService": "pickup"` and `"since": "2026-11-01T00:00:00.000Z"` among them, and the second `200` `"pilot"`.
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
@@ -546,16 +546,14 @@ The answer is `200` `"all"`. The assert of step 8, sent again, answers `200` `nu
 
 ## What this leaves on the tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
-| The config panel `com.example.carrier`: its schema, its values and its two secrets | `DELETE /v1/config-panels/com.example.carrier`. A `DELETE` removes a panel ([Configuration examples → Config Panels](examples/configuration.md#config-panels)) |
-| The key-value store `com.example.carrier-state` and its keys `cursor` and `rollout` | `DELETE /v1/key-value-stores/com.example.carrier-state`. It deletes the store and every key in it ([Configuration examples → Key-Value Stores](examples/configuration.md#key-value-stores)) |
-| `importHostnameFilter` in `/v1/config/retail` | `PUT /v1/config/retail` with `{"importHostnameFilter": null}`. Step 7 states its answer |
-| The document `/v1/config/retail`, on a tenant where it read `null` before step 7 | Cannot be removed through the API. A `DELETE` of the document answers `200` and changes nothing (step 7) |
+| The config panel `com.example.carrier`: its schema, its values and its two secrets | `DELETE /v1/config-panels/com.example.carrier`. It answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. The panel then reads `200` `null`, and `/v1/context/com.example.carrier` answers `404` `No config panel is named com.example.carrier` ([Configuration examples → Config Panels](examples/configuration.md#config-panels)) |
+| The key-value store `com.example.carrier-state` and its keys `cursor` and `rollout` | `DELETE /v1/key-value-stores/com.example.carrier-state`. It answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}` and deletes the store and every key in it: the store, its `/keys` and `/rollout` read `200` `null` ([Configuration examples → Key-Value Stores](examples/configuration.md#key-value-stores)) |
+| `importHostnameFilter` in `/v1/config/retail` | `PUT /v1/config/retail` with `{"importHostnameFilter": null}`. It answers `200` `{"@type": "retail config"}` |
+| The document `/v1/config/retail`, on a tenant where it read `null` before step 7 | Cannot be removed through the API. A `DELETE` of the document answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}` and changes nothing: it reads `{"@type": "retail config"}` afterwards |
 
-The assert of steps 8 and 9 writes nothing, and `/v1/random` leaves nothing.
+The assert of steps 8 and 9 writes nothing, and `/v1/random` leaves nothing. After the four removals the assert of step 8 answers `409` with `6 of 6 assertions failed.`, as it did before step 1.
 
 ---
 
@@ -569,7 +567,7 @@ The assert of steps 8 and 9 writes nothing, and `/v1/random` leaves nothing.
 | `400` | `Unknown member '@if' of 'secret'` | A write envelope stands inside a body of values. Write the one value at its own path (step 5) |
 | `409` | `A config panel is named com.example.carrier` | A key-value store was given the name of a panel. One name is a panel or a store |
 | `404` | `The requested resource was not found.` | A `PATCH` of a `/v1/config` document that reads `null`. The first write is a `PUT` |
-| `200` | `"********"` for `""` written to a panel's secret | An empty text was stored as the secret, and `"is not": null` holds for it. Only `null` removes a secret |
+| `200` | `"********"` for `""` written to a panel's secret | An empty text was stored as the panel's secret, and `"is not": null` holds for it. Only `null` removes a panel's secret |
 | `200` | `{"deletedCount": 1, "info": "Deleted 1 items"}` for a `DELETE` of a `/v1/config` document | Nothing changed: the document reads as before. Clear a member with `null` |
 | `409` | `failed assertion`, `One or more assertions failed.` | The answer of an assert whose paths do not all hold. Read `failures` |
 | `409` | In an entry: `"message": "The path could not be read."`, with the error of a `GET` in `error` | The key's scopes do not reach the path, or the path names a key the schema does not declare. A `config` key does not read `api/v1/context/…`: assert the panel at `api/v1/config-panels/<name>/configuration` |

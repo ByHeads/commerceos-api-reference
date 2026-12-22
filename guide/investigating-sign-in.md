@@ -237,7 +237,7 @@ curl -X PATCH -u ":banana-admin" "https://example.app.heads.com/api/v1/authn-loc
   -d '{"actions": {"lift": true}}'
 ```
 
-The tenant of this guide has no lockout to lift, so the request is printed without an answer. [Lifting a lockout](../reference/sign-in-and-audit.md#lifting-a-lockout) describes it: `200` with the lockout, `active` `false`, `until` the time of the request and `liftedBy` the agent of the calling key's user; `409` `The lockout is not active.` for a lockout that has ended. Sent with `banana` the request answers `200` and lifts nothing: read `active` afterwards.
+The tenant of this guide has no lockout to lift, so the request is printed without an answer. [Lifting a lockout](../reference/sign-in-and-audit.md#lifting-a-lockout) prints one: `200` with the lockout, `active` `false`, `until` the time of the request and `liftedBy` the agent of the calling key's user; `409` `The lockout is not active.` for a lockout that has ended. While a lockout is active a refused sign-in leaves no attempt, so the attempts of step 3 stop at the failure that imposed it. Sent with `banana` the request answers `200` and lifts nothing: read `active` afterwards.
 
 ---
 
@@ -418,7 +418,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/audit-log-entries
 Nothing, and that is no proof that nothing changed. Know what the log holds before you rely on it:
 
 - **A change made through the API writes no entry.** The reset code of step 6, its revocation and every request of this guide left the log as it was. The log shows what signed-in users did in the back office and what background jobs did.
-- **Only objects that an audit log rule covers have a history.** `/v1/config/audit-log-rules`, under `config`, is the read-only list of the rules. A rule is made and removed at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules`: see [Audit log rules](../reference/sign-in-and-audit.md#audit-log-rules).
+- **Only objects that an audit log rule covers have a history.** `/v1/config/audit-log-rules`, under `config`, is the list of the rules, and no rule is made at it. A rule is made and removed at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules`: see [Audit log rules](../reference/sign-in-and-audit.md#audit-log-rules).
 - **A sign-in is not an audited change.** It is an attempt, and the attempts are steps 2 and 3.
 
 `subject` narrows the search to the entries that changed the object itself, and `timestampFrom` and `timestampTo` to a period: `{"subject": "49c533af…", "timestampFrom": "2026-12-01T00:00:00Z"}` answered `200` `[]` here as well. Where entries exist, ask for the changes with `~with(changes)`; what an entry and a change read is in [The Audit Log](../reference/sign-in-and-audit.md#the-audit-log). Values of credentials read `********` there.

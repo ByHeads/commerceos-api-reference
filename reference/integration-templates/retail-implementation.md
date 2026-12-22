@@ -1,6 +1,6 @@
 # Retail Integration Template: ERP/Back-Office to Heads
 
-**Scopes:** `products:write` (products), `supply-chains:write` (the company, stores), `pos:write` (POS terminals, payment terminals), `geo:write` (stock places), `stock:write` (stock adjustments and their reasons), `prices:write` (prices), `discounts.system:write` (discount rules and reasons), `retail:write` (return reasons; it reads receipts), `advanced` (sync webhooks); the tables are in [Credentials](../credentials.md#scope-names).
+**Scopes:** `products:write` (products), `supply-chains:write` (the company, stores), `pos:write` (POS terminals, payment terminals), `stock:write` (stock places, stock adjustments and their reasons), `geo:read` (the `parent` of a stock place), `prices:write` (prices), `discounts.system:write` (discount rules and reasons), `retail:write` (return reasons; it reads receipts), `advanced` (sync webhooks), `admin` (the OAuth2 clients of the webhooks, and naming a client on a webhook); the tables are in [Credentials](../credentials.md#scope-names).
 
 This guide provides a practical integration template for connecting an ERP or back-office system (such as BC) to Heads (CommerceOS) in a typical retail rollout.
 
@@ -262,6 +262,8 @@ PUT /v1/stock-places
 
 `200`. The zone reads the `owner` of its parent (`~with(owner)`), so only the root place needs one.
 
+Stock places are written under `stock:write`; under `geo:write` without it the `PUT` answers `404`. The references are kept only when the key reads what they name: without `geo:read` the zone is stored with `parent` `null`, and without `supply-chains:read` (or `supply-chains:write`) the root place is stored with `owner` `null`, both under a `200`. Read the places back with `~with(owner,parent)` after the first load.
+
 ---
 
 ### Stock Adjustments (Deliveries In)
@@ -480,9 +482,9 @@ PUT /v1/stock-adjustment-reasons
 
 ### Before the Webhooks
 
-The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. Create them on the integration's user, as [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) does. `bc-receipt-export` holds `retail:read` to read the receipts, and `org:read` and `customers:read` to reach the agents a receipt names as `seller` and `buyer`. `bc-stock-sync` holds `stock:read` to read the stock adjustments.
+The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. Create them on the integration's user, here `com.northwind-retail.user-id=U-1`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`.
 
-This example was not run.
+`bc-receipt-export` holds `retail:read` to read the receipts and `customers:read` to reach the agents a receipt names as `seller` and `buyer`; under `org:read` in its place the receipts are sent without them. `bc-stock-sync` holds `stock:read` to read the stock adjustments, and three scopes for what an adjustment names: `customers:read` for its `owner`, `products:read` for the `product` of each item and `geo:read` for its `place`. Without one of them the adjustments are sent with that member left out.
 
 ```bash
 POST /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients
@@ -491,7 +493,7 @@ POST /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients
     "identifiers": { "clientID": "bc-receipt-export" },
     "secret": "generate-a-long-random-value-here",
     "grants": ["client_credentials"],
-    "scopes": ["retail:read", "org:read", "customers:read"],
+    "scopes": ["retail:read", "customers:read"],
     "isConfidential": true,
     "node": { "identifiers": { "com.northwind-retail.org-id": "ORG-001" } }
   },
@@ -499,12 +501,14 @@ POST /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients
     "identifiers": { "clientID": "bc-stock-sync" },
     "secret": "generate-another-long-random-value-here",
     "grants": ["client_credentials"],
-    "scopes": ["stock:read"],
+    "scopes": ["stock:read", "customers:read", "products:read", "geo:read"],
     "isConfidential": true,
     "node": { "identifiers": { "com.northwind-retail.org-id": "ORG-001" } }
   }
 ]
 ```
+
+`200`, with the two clients: each `secret` reads `"********"`, the `scopes` are sorted, and the `node` is the company. `GET /v1/users/com.northwind-retail.user-id=U-1/oauth2Clients` reads them back.
 
 ### Receipt Data
 
@@ -548,11 +552,11 @@ GET /v1/receipts~orderBy(timestamp:desc)~take(100)
 
 Send it with `PUT /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export`; it answers `200`. Each receipt is sent as one `POST` of its own. Three things in this body decide whether the webhook runs at all:
 
-- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and a scope that reaches agents (`org:read`, `customers:read`) if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without one. The client belongs to a user and has a `node`. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
+- **`oauth2Client`.** The webhook reads the API as this client, with the client's scopes: `retail:read` here, and `customers:read` if BC needs the receipt's `seller` and `buyer`, which are left out of the receipt without it. The client belongs to a user and has a `node`. The key that writes the webhook holds `admin` or `admin:read`: under a key without either the write answers `200` and the webhook reads back with `oauth2Client` `null`. Without a client the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`; a run started by hand ends with the `error` `Webhook has no oauth2Client. Set one (with a node and at least one scope) to enable execution.` `authorizedScopes` does not set this: a value sent in a write is not kept. See [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes).
 - **`out.http`.** The target is written inside `http`. A target written flat (`"out": {"method": …, "url": …}`) is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}`, runs, and sends nothing.
 - **`in.url` starts with `api/v1/`**, without a leading slash.
 
-Check a webhook after its first run with `GET /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export~just(error,lastSuccess,lastFailed)`.
+Check a webhook after its first run with `GET /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export~just(error,lastSuccess,lastFailed)`. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing.
 
 This selection sends the latest fifty receipts on every run. For a selection of what is new since the last run, see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook).
 
@@ -598,7 +602,7 @@ GET /v1/stock-adjustments~orderBy(timestamp:desc)~take(100)
 }
 ```
 
-The client holds `stock:read`. The rules of the [receipt webhook](#receipt-data) apply.
+The client holds `stock:read`, with `customers:read`, `products:read` and `geo:read` for the `owner`, `product` and `place` of each adjustment. The rules of the [receipt webhook](#receipt-data) apply.
 
 ---
 
@@ -735,7 +739,7 @@ GET /v1/products~orderBy(name)?limit=10
 Use this checklist to track integration progress:
 
 ### Phase 1: Foundation
-- [ ] Obtain OAuth scopes for org/products/stock/orders/prices/pos/retail/users
+- [ ] Obtain a key with the scopes of the scope line at the top: `products:write`, `supply-chains:write`, `pos:write`, `stock:write`, `geo:read`, `prices:write`, `discounts.system:write`, `retail:write`, `advanced` and `admin`
 - [ ] Establish identifier namespace conventions (e.g., `com.northwind-retail.*`)
 - [ ] Document identifier mapping for products, stores, people
 

@@ -29,7 +29,7 @@ Three read-only collections say what happened around the accounts of a tenant: w
 
 **The three collections are in no OpenAPI document.** A generated client does not have them; this page is their contract.
 
-The attempts and the audit log each have a finder, called as [every finder](resource-patterns.md#finders) is: `PUT /v1/<collection>/@find` answers an object with `results`, `PUT /v1/<collection>/@find/results` the list alone. The lockouts have none: `PUT /v1/authn-lockouts/@find` answers `404`, and the collection is filtered with `~where`.
+The attempts and the audit log each have a finder, called as [every finder](resource-patterns.md#finders) is: `PUT /v1/<collection>/@find` answers an object with `results`, `PUT /v1/<collection>/@find/results` the list alone. Each finder answers under `admin:read` and under `admin`, and is a `404` under `users:read`. Neither answer has a `modifiedTag`, and a `modifiedTag` in the filter is left out: `timestampFrom` is the member to pull by. The lockouts have none: `PUT /v1/authn-lockouts/@find` answers `404`, and the collection is filtered with `~where`.
 
 ---
 
@@ -128,7 +128,27 @@ To read everything one person did, send the key of the user or of the person as 
 | `active` | `boolean` | Whether the lockout is in effect at the time of the read |
 | `actions` | `authentication lockout actions` | `lift` |
 
-`GET /v1/authn-lockouts~where(active=true)` lists the lockouts in effect.
+A plain read of a lockout nobody has lifted leaves `liftedBy` out.
+
+`GET /v1/authn-lockouts~where(active=true)` lists the lockouts in effect. One lockout, imposed by the second failed sign-in under a policy of `"maxFailedAttempts": 2` and a first lockout of 60 seconds. The answer is `200`:
+
+```json
+[{
+  "@type": "authentication lockout",
+  "identifiers": { "@type": "common identifiers", "key": "36898fc4…" },
+  "principal": "jane.smith@example.com",
+  "source": "203.0.113.24",
+  "provider": { "@type": "local auth provider", "identifiers": { "…": "…" }, "active": true, "displayName": "Username and password", "rank": 0 },
+  "from": "2026-12-22T15:45:54.680Z",
+  "until": "2026-12-22T15:46:54.680Z",
+  "user": { "@type": "user", "…": "…" },
+  "holder": { "@type": "person", "…": "…" },
+  "active": true,
+  "actions": { "@type": "authentication lockout actions" }
+}]
+```
+
+While the lockout is active the sign-in page refuses the right password too, and a sign-in it refuses leaves no element in `/v1/authn-attempts`: the two failures that led to the lockout are the last attempts until it ends.
 
 ### Lifting a lockout
 
@@ -140,20 +160,26 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts/
   -d '{"actions": {"lift": true}}'
 ```
 
-This example was not run: it shows the shape of the answer, cut to the members the lift changes.
+The lockout above, lifted twelve seconds after it began:
 
 ```json
 {
   "@type": "authentication lockout",
-  "identifiers": { "@type": "common identifiers", "key": "e90e…" },
+  "identifiers": { "@type": "common identifiers", "key": "36898fc4…" },
   "principal": "jane.smith@example.com",
   "source": "203.0.113.24",
-  "from": "2026-12-06T05:21:14.538Z",
-  "until": "2026-12-06T05:21:14.912Z",
+  "provider": { "@type": "local auth provider", "…": "…" },
+  "from": "2026-12-22T15:45:54.680Z",
+  "until": "2026-12-22T15:46:06.486Z",
+  "user": { "@type": "user", "…": "…" },
+  "holder": { "@type": "person", "…": "…" },
+  "liftedBy": { "@type": "person", "identifiers": { "@type": "common identifiers", "key": "ddbc9497…", "…": "…" } },
   "active": false,
-  "…": "…"
+  "actions": { "@type": "authentication lockout actions" }
 }
 ```
+
+A read afterwards answers the same `until`, `liftedBy` and `active`, and the next sign-in with the right password is a successful attempt.
 
 Nothing else can be written. A lockout cannot be made, changed or deleted: a `POST` answers `200` `[null]` and makes nothing, and a `PATCH` of a member answers `200` and changes nothing.
 
@@ -168,7 +194,7 @@ Under `admin:read` the `lift` is the silent answer of a read scope: `200`, and t
 
 ## The Lockout Policy
 
-The policy is one document at `/v1/config/authn-lockout`, read and written under `config`. It reads `null` until it is set, and a tenant whose policy reads `null` records failed attempts and imposes no lockout. Failures are counted for each principal, source and provider; a name that no account has is treated as one that an account has.
+The policy is one document at `/v1/config/authn-lockout`, read and written under `config`. It reads `null` until it is set, and a tenant whose policy reads `null` records failed attempts and imposes no lockout. Once it is set it does not read `null` again: a `PUT` of `null` and a `DELETE` answer `200` and change nothing, and `{"enabled": false}` is the way to switch lockouts off. Failures are counted for each principal, source and provider; a name that no account has is treated as one that an account has.
 
 | Member | Type | What it is |
 |---|---|---|
@@ -185,7 +211,7 @@ The policy is one document at `/v1/config/authn-lockout`, read and written under
 | `sourceFailureWindowSeconds` | number | How long a failed attempt counts toward `maxFailedAttemptsPerSource`, in seconds |
 | `sourceLockoutSeconds` | number | The duration of a source lockout in seconds. A source lockout does not escalate and is never permanent |
 
-A policy of five failures in fifteen minutes, a first lockout of one minute that doubles up to one hour, and no source lockouts. This example was not run:
+A policy of five failures in fifteen minutes, a first lockout of one minute that doubles up to one hour, and no source lockouts. A `PUT` of it answers `200` with the document, these twelve members under `"@type": "Authentication lockout config"`:
 
 ```json
 {
@@ -204,6 +230,8 @@ A policy of five failures in fifteen minutes, a first lockout of one minute that
 }
 ```
 
+A member left out of the first `PUT` gets a value: `{"enabled": true, "maxFailedAttempts": 2}` written to a policy that read `null` answers the document with the other ten members as above.
+
 ---
 
 ## The Audit Log
@@ -212,7 +240,7 @@ A policy of five failures in fifteen minutes, a first lockout of one minute that
 
 **What is logged.** An entry is written when a signed-in user or a background job changes an object that an audit log rule covers. **A change made through the API or at the till writes no entry**: the audit log shows what users did in the back office and what background jobs did, not what an integration did. The rules that say which types are audited are under `/v1/config`: see [Audit log rules](#audit-log-rules).
 
-No entry can be produced through the API, so the member tables below are those of the types and were not read from an entry.
+No entry can be produced through the API: with a lifecycle rule and a mutation rule on a type, an object of the type created and then changed through the API leaves `/v1/audit-log-entries` as it was. The member tables below are those of the types and were not read from an entry.
 
 | Member | Type | In a plain GET | What it is |
 |---|---|---|---|
@@ -258,22 +286,41 @@ A rule names a type whose changes are audited. There are two kinds, each in a co
 |---|---|
 | `/v1/config/lifecycle-audit-log-rules` | The rules that audit the creation and the deletion of objects of a type. A rule is made with `POST` and removed with `DELETE` |
 | `/v1/config/mutation-audit-log-rules` | The rules that audit the changes of one property of a type. A rule is made with `POST` and removed with `DELETE` |
-| `/v1/config/audit-log-rules` | A read-only list of the rules of both kinds |
+| `/v1/config/audit-log-rules` | A list of the rules of both kinds. No rule is made at it |
 
-The two bodies. These examples were not run:
+The two bodies. Each `POST` answers `201` with the rule:
 
 ```bash
 # Audit the creation and deletion of trade orders
 POST /v1/config/lifecycle-audit-log-rules
 {"identifiers": {"com.example.ruleId": "orders-lifecycle"}, "targetType": "TradeOrder"}
+# → 201  {"@type": "lifecycle audit log rule", "identifiers": {"@type": "common identifiers", "key": "857d66e7…", "com.example.ruleId": "orders-lifecycle"}, "targetType": "TradeOrder", "context": []}
 
 # Audit the changes of one property of trade orders
 POST /v1/config/mutation-audit-log-rules
 {"identifiers": {"com.example.ruleId": "orders-labels"}, "targetType": "TradeOrder", "path": "appliedLabels"}
+# → 201  {"@type": "mutation audit log rule", "identifiers": {"@type": "common identifiers", "key": "6f3bf995…", "com.example.ruleId": "orders-labels"}, "targetType": "TradeOrder", "context": [], "path": "appliedLabels"}
+
+# With a context path
+POST /v1/config/lifecycle-audit-log-rules
+{"identifiers": {"com.example.ruleId": "orders-by-supplier"}, "targetType": "TradeOrder", "context": ["supplier"]}
+# → 201  {"@type": "lifecycle audit log rule", "identifiers": {…}, "targetType": "TradeOrder", "context": ["supplier"]}
+
+# Both kinds in one list, each with its own @type
+GET /v1/config/audit-log-rules
+# → 200  [{"@type": "mutation audit log rule", …, "path": "appliedLabels"}, {"@type": "lifecycle audit log rule", …}, …]
+
+# One rule, at its collection or at the list
+GET /v1/config/mutation-audit-log-rules/com.example.ruleId=orders-labels
+GET /v1/config/audit-log-rules/com.example.ruleId=orders-labels
+# → 200  the rule
 
 # Remove a rule
 DELETE /v1/config/mutation-audit-log-rules/com.example.ruleId=orders-labels
+# → 200  {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
+
+After the `DELETE` the rule reads `200` `null` at its collection and is in neither list. A `DELETE` of a rule addressed at `/v1/config/audit-log-rules` removes it too. A `DELETE` of a rule that is not there answers `200` with an empty body.
 
 | Member | In | What it is |
 |---|---|---|
@@ -281,7 +328,15 @@ DELETE /v1/config/mutation-audit-log-rules/com.example.ruleId=orders-labels
 | `path` | a mutation rule | The property whose changes are audited |
 | `context` | both, optional | Paths to the objects whose history also shows the entry |
 
-**A write at `/v1/config/audit-log-rules` makes no rule.** A `PUT` or a `POST` there answers `200` with the rule's members, and no list shows it afterwards: not `/v1/config/audit-log-rules`, and neither of the two collections. Nothing is audited by it. Write a rule at the collection of its kind.
+Send `path` with every mutation rule. A rule that names something the type does not have is refused with `400` `bad request`, and no rule is made:
+
+| Body | `details` |
+|---|---|
+| A `targetType` that is no type | `Invalid value for targetType. No type found matching name 'NoSuchType'` |
+| A `path` the type does not have | `Invalid audit log rule: Property not found: 'noSuchMember' in path: 'noSuchMember'.` |
+| A `context` path the type does not have | `Invalid audit log rule: Property not found: 'noSuch' in path: 'noSuch'.` |
+
+**A write at `/v1/config/audit-log-rules` makes no rule.** A `POST` there answers `201` with the rule's members under `"@type": "audit log rule"`, and a `PUT` answers `200`. No list shows the rule afterwards: not `/v1/config/audit-log-rules`, and neither of the two collections. Nothing is audited by it, its key reads `200` `null` at all three paths, and a `DELETE` of it answers `{"deletedCount": 0, "info": "Nothing happened"}`. Write a rule at the collection of its kind.
 
 ### Finding entries
 
@@ -322,7 +377,7 @@ Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing
 
 - **The audit log does not show what an integration did.** A change made through the API writes no entry. Keep your own record of the requests you send.
 - **An object without a rule has no history.** No entry is written for a type that no audit log rule covers.
-- **A rule written at `/v1/config/audit-log-rules` is a `200` and no rule.** The list is read-only: make a rule at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules` ([Audit log rules](#audit-log-rules)).
+- **A rule written at `/v1/config/audit-log-rules` is a `201` or a `200` and no rule.** No rule is made at the list: make a rule at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules` ([Audit log rules](#audit-log-rules)).
 - **A lockout can outlive its cause.** With `permanentAtCap` a lockout has no `until`: it ends when someone lifts it.
 - **`lift` under `admin:read` answers `200` and lifts nothing.** Read `active` afterwards, or use a key that holds `admin`.
 - **A filter sent as `null` is not "no filter".** A finder body whose filters are all `null` answers nothing. Leave a member out when it has no value.

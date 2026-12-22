@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with order-placing systems (e-commerce platforms, EDI systems, B2B portals). It covers order creation, payment attachment, shipment handling, status tracking, webhooks, idempotency patterns, and production operations.
 
-**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -444,7 +444,7 @@ Content-Type: application/json
 }
 ```
 
-Approve it with `tryApprove` as for any order; approving a purchase order moves no stock. A line's price is settable only while the line is `New`; lines are added and removed while the order is unapproved, and a quantity is changed by removing the line and adding another.
+Approve it with `tryApprove` as for any order; approving a purchase order moves no stock. A receipt against an order that is not approved is refused with `400` `Could not add delivery item from order item: The source item has no product instance in an eligible status.` A line's price is settable only while the line is `New`; lines are added and removed while the order is unapproved, and a quantity is changed by removing the line and adding another.
 
 `requestedArrivalTime` is one of four dates on an order and on each of its rows. The other three are `confirmedArrivalTime` (the arrival date the supplier commits to), `expectedDepartureTime` and `expectedArrivalTime`. A date written on the order is set on every row, a row may be given its own, and the order then reads the earliest of its rows' dates. Write the supplier's confirmation into `confirmedArrivalTime` and the date you plan with into `expectedArrivalTime`. See [Working with Orders → The Four Dates](../working-with/orders.md#the-four-dates).
 
@@ -495,6 +495,8 @@ The answer is `200` with `{"@type": "trade order actions"}`; the order then read
 
 ### Split Payment (Multiple Methods)
 
+On the approved order of [Order with Full Details](#order-with-full-details) (`tryApprove` first, as for one payment):
+
 ```bash
 # First payment: Gift card
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
@@ -520,6 +522,8 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
   }
 }
 ```
+
+Both answer `200` and both payments are recorded, but after the second the order reads `balanceAmount` `"-100"`: the balance settles only the latest payment. After a split payment, check `payments`, not `balanceAmount`.
 
 ### Payment Methods
 
@@ -685,10 +689,11 @@ GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456~with(shipments)
 # Get order status
 GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456~with(status)
 
-# Response
+# Response after Fulfill the Order (trimmed)
 {
-  "identifiers": {"com.acme.order-id": "WEB-2024-123456"},
-  "status": ["Committed"]
+  "identifiers": {"com.acme.channel": "webshop", "com.acme.order-id": "WEB-2024-123456", …},
+  …
+  "status": ["Fulfilled"]
 }
 ```
 
@@ -701,9 +706,7 @@ GET /v1/trade-orders~where(identifiers/com.acme.channel=webshop)~with(status)~ta
 
 ### Before the Webhooks
 
-Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the three clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope. Give each client a secret of its own.
-
-This example was not run.
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the three clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`. Give each client a secret of its own.
 
 ```bash
 POST /v1/users/com.acme.user-id=ORDER-SYNC/oauth2Clients
@@ -740,13 +743,17 @@ Content-Type: application/json
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/companies~just(identifiers,name)` and use one of them.
 
+The answer is `200` with the three clients, each `secret` read as `"********"` and each `scopes` list sorted.
+
 | Client | Scopes | What each scope is for |
 |--------|--------|------------------------|
 | `order-status-push` | `orders.sales:write` | Reads the trade orders and writes the `then.set` marker on each |
 | `order-created-webhook` | `orders.sales:read`, `customers:read`, `products:read` | `orders.sales:read` reads the trade orders and their items. `customers:read` reads the `customer` of each order, `products:read` the `product` of each item |
 | `shipment-completed-webhook` | `logistics:write`, `orders.sales:read` | `logistics:write` reads the shipment orders and writes the `then.set` marker on each. `orders.sales:read` reads the `orders` of each shipment order |
 
-None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does takes `me` as well: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
+Under `orders.sales:read` alone, `order-status-push` sends the orders, reports success and writes no marker, so every run sends them again; `shipment-completed-webhook` does the same under `logistics:read`. A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read`: under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`.
+
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ### Status Webhook (Push Model)
 
@@ -820,9 +827,9 @@ Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-202
 > Four things decide whether this webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
 >
 > - **`out` is written as `{"http": {…}}`.** A request written flat, `"out": {"method": …, "url": …}`, is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target.
-> - **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write. `authorizedScopes` is not kept. [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) creates one.
+> - **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write. `authorizedScopes` is not kept. [Before the Webhooks](#before-the-webhooks) creates the client. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing.
 > - **A value in `then.set` is a selector, read from the receiver's answer.** A fixed text is written in single quotes inside the string, `"'true'"`. Written `"true"`, the run sends the order and then fails with `Error while executing: Type mismatch`; a bare word such as `"yes"` resolves to nothing, the identifier is not written, and every run sends the same orders again.
-> - **The selection leaves out what was sent**, with `identifiers/com.acme.status-synced=null`. This webhook sends an order once, when it is wholly `Committed`. For a feed of every change of an order, select by time instead: [Pulling Changes Without Losing Any](../../guide/pulling-changes.md).
+> - **The selection leaves out what was sent**, with `identifiers/com.acme.status-synced=null`. This webhook sends an order once, when it is wholly `Committed`. For a feed of the changes that move an order, select by time instead: [Pulling Changes Without Losing Any](../../guide/pulling-changes.md); [step 1](../../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode) says which writes move it.
 
 ### Status Mapping to External System
 
@@ -1126,7 +1133,7 @@ For high-traffic events (flash sales, Black Friday):
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain scopes: `orders.sales:read`, `orders.sales:write`, `orders.payments:read`, `orders.payments:write`, and `deliveries:write` when you book receipts. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
+- [ ] **OAuth scopes** — Obtain scopes: `orders.sales:read`, `orders.sales:write`, `orders.payments:read`, `orders.payments:write`, `customers:read`, `products:read`, `geo:read`, `deliveries:write` when you book receipts, `logistics:write`, `retail:read`, `advanced` and `admin`, as listed under the title. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Idempotency** — Verify retry logic works correctly
 - [ ] **Error handling** — Implement retry and dead letter logic

@@ -13,7 +13,7 @@ How to create an account someone (or something) can sign in with, and give it th
 
 **You need the `admin` scope.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
 
-That is worth checking first, because the failure is an authorization error rather than a validation error, and it is easy to spend a while debugging a request body that was never the problem. The broad legacy `write:api` scope expands to every fine-grained scope including `admin`, so a key holding it will work too.
+That is worth checking first, because the answer does not name the scope, and it is easy to spend a while debugging a request body that was never the problem. Under a key without `admin`, `POST /v1/users` answers `404`, as for a collection that is not there, when the key holds no scope of the area; under `users:read` or `admin:read` it answers `400` `Found no matching 'user' using this index. Check identifiers.` The broad legacy `write:api` scope expands to every fine-grained scope including `admin`, so a key holding it will work too.
 
 > **These endpoints are not in the generated OpenAPI spec.** The `admin` scope is excluded from the published schema, so your tenant's `/api-docs` does not describe the write side of users, credentials, roles or permissions. This documentation is the contract for them.
 

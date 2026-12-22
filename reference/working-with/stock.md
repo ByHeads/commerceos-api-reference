@@ -397,7 +397,7 @@ POST /v1/stock-places
 
 ### The Type of a Stock Place
 
-A stock place of an organization takes a `placeType`: `Aisle`, `Bin`, `Rack`, `Shelf`, `StorageZone` or `Building` for the parts of a warehouse. The member is written with `geo:write`, as any member of a place.
+A stock place of an organization takes a `placeType`: `Aisle`, `Bin`, `Rack`, `Shelf`, `StorageZone` or `Building` for the parts of a warehouse. The member is written with `stock:write`, as any member of a stock place; `/v1/stock-places` is a `404` under `geo:write` alone.
 
 ```bash
 PATCH /v1/stock-places/com.example.stockPlaceId=WH-001-A1
@@ -419,7 +419,7 @@ PATCH /v1/stock-places/com.example.stockPlaceId=WH-001-A1
 
 ### Deleting a Stock Place
 
-`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `geo:write`.
+`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `stock:write`.
 
 ```bash
 DELETE /v1/stock-places/com.example.stockPlaceId=WH-001-A3
@@ -598,7 +598,7 @@ GET /v1/products/com.example.sku=PHONE-001/stockPlaceAccounts~with(stockCountReq
 | `lastCountedAt` | datetime | "When the product was last counted at the place: the time of the approved stock count." Left out until the product has been counted there |
 | `stockCountRequests` | StockCountRequest[] | `~with`. "The open stock count requests for the product at the place: those queued and those on a stock count" |
 
-**Scopes.** The rows read under `products:read`. `totalStockValue` and `unitStockValue` need `stock:read` or `stock:write` beside it and read `null` without; `stock` and `owner` are left out for a key without `stock:read` and `org:read`.
+**Scopes.** The rows read under `products:read`. `totalStockValue` and `unitStockValue` need `stock:read` or `stock:write` beside it and read `null` without; `stock` is left out for a key without `stock:read` or `stock:write`, `owner` for a key without a scope that reads agents (`suppliers:read`, `customers:read`), and `place` for a key without `geo:read`.
 
 **The seller's side shows too.** After a supplier's delivery the rows include the supplier's own: a supplier that delivered 10 units reads a row of `-10`. Each row names its `owner`.
 
@@ -967,7 +967,7 @@ GET /v1/stock-adjustments/com.example.adjustmentId=ADJ-001
 
 A stock revaluation is "a change of the value that stock is carried at, with no change of its quantity". It is posted when it is created, at that moment: a body names no timestamp, and there is no draft. A posted revaluation is not changed or deleted.
 
-`/v1/stock-revaluations` and `/v1/stock-revaluation-items` read under `stock:read` and are written under `stock:write`. The reasons are at `/v1/stock-revaluation-reasons`.
+`/v1/stock-revaluations` and `/v1/stock-revaluation-items` read under `stock:read` and are written under `stock:write`. A `POST` names its owner and its products, so the key needs a scope that reads agents (`suppliers:read`) and `products:read` beside `stock:write`: without them it answers `400` `Invalid owner match. Must match exactly one existing owner.` or `Invalid product match. Must match exactly one existing product.` The reasons are at `/v1/stock-revaluation-reasons`.
 
 ```bash
 # 10 units carried at 20 each are written down to 15 each
@@ -1715,19 +1715,20 @@ GET /v1/shipment-orders~where(status=New)~take(50)
 ```bash
 POST /v1/shipment-orders/@find
 {
-  "modifiedTag": {"tag": "previous-tag-from-last-sync"}
+  "modifiedTag": "2026-12-22T15:49:10.716Z"
 }
 
 # Response format
 {
-  "modifiedTag": {"tag": "new-tag-for-next-sync"},
+  "@type": "shipment order finder results",
+  "modifiedTag": "2026-12-22T15:49:10.717Z",
   "results": [...]
 }
 ```
 
 > **Note:** Shipment finder only supports `modifiedTag` for incremental sync. Filters such as `sender`, `receiver`, and `carrier` are not supported and will return a 400 error.
 
-`{}` answers every shipment order, a call without a body answers `400`, and an answer with no results has no `modifiedTag` member: keep the one you have. The rules every finder follows are in [Resource Patterns → Finders](../resource-patterns.md#finders).
+The finder answers under `logistics:read`. `modifiedTag` is a date-time written as a text, the one the last answer held; an object (`{"modifiedTag": {"tag": "…"}}`) answers `400 failed coercion`. Sent back, it answers the shipment orders modified after it. `{}` answers every shipment order, a call without a body answers `400`, and an answer with no results has no `modifiedTag` member: keep the one you have. A shipment order posted to the collection has no modify time: `{}` answers it and a call with a tag does not. The rules every finder follows are in [Resource Patterns → Finders](../resource-patterns.md#finders).
 
 ---
 

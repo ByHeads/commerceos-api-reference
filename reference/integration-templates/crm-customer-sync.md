@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with a Customer Relationship Management (CRM) system. It covers bidirectional customer data sync, identifier strategies, conflict resolution, GDPR compliance, and operational patterns for production deployments.
 
-**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `retail:read` for the receipt feed, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -500,9 +500,7 @@ PUT /v1/people/com.acme.crm-id=CRM-CUST-00001234
 
 ### Before the Webhooks
 
-Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the four clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope. Give each client a secret of its own.
-
-This example was not run.
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. Create the four clients before the first webhook, on the integration's user ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`. Give each client a secret of its own.
 
 ```bash
 POST /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients
@@ -529,7 +527,7 @@ Content-Type: application/json
     "identifiers": {"clientID": "crm-customer-export"},
     "secret": "generate-a-long-random-value-here",
     "grants": ["client_credentials"],
-    "scopes": ["supply-chains:write", "labels:read"],
+    "scopes": ["supply-chains:write"],
     "isConfidential": true,
     "node": {"identifiers": {"com.heads.id": "ourcompany"}}
   },
@@ -547,14 +545,18 @@ Content-Type: application/json
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/companies~just(identifiers,name)` and use one of them.
 
+The answer is `200` with the four clients, each `secret` read as `"********"` and each `scopes` list sorted. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
+
 | Client | Scopes | What each scope is for |
 |--------|--------|------------------------|
-| `crm-receipt-feed` | `retail:read`, `customers:read` | `retail:read` reads the receipts. `customers:read` reads the `buyer` of each receipt, an agent read as a reference |
+| `crm-receipt-feed` | `retail:read`, `customers:read` | `retail:read` reads the receipts. `customers:read` reads the `buyer` of each receipt, an agent read as a reference; without it the receipts are sent without `seller` and `buyer` |
 | `crm-gdpr-sync` | `supply-chains:write` | Lists the people: `/v1/people` lists under `supply-chains:write` only |
-| `crm-customer-export` | `supply-chains:write`, `labels:read` | `supply-chains:write` lists the people and writes the `then.set` marker on each. `labels:read` reads the `labels` of each person |
+| `crm-customer-export` | `supply-chains:write` | Lists the people and writes the `then.set` marker on each |
 | `crm-new-pos-customers` | `supply-chains:write` | Lists the people |
 
-None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does takes `me` as well: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
+A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read`. Under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`.
+
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ### CommerceOS → CRM: Transaction Events
 
@@ -595,7 +597,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=customer-transactions
 Each receipt is sent as its own `POST`, with its `buyer` in the body. Two things decide whether the webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
 
 - **`out` is written as `{"http": {…}}`.** A request written flat, `"out": {"method": …, "url": …}`, is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target.
-- **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write: `retail:read` for this selection. Without one the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`. `authorizedScopes` is not kept. [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) creates a client.
+- **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write: `retail:read` and `customers:read` for this selection. Without one the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`. `authorizedScopes` is not kept. [Before the Webhooks](#before-the-webhooks) creates the client.
 
 This selection carries no marker, so every run sends the latest 100 receipts again. Keep the receiver idempotent on `identifiers.receiptID`, or select by time as [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) does.
 
@@ -680,13 +682,15 @@ When a duplicate is found, add the CRM identifier to the existing record:
 ```bash
 # Existing record found with key abc123...
 # Add CRM identifier to existing record
-PATCH /v1/people/abc123def456789012345678901234567
+PATCH /v1/people/abc123def456789012345678901234ab
 {
   "identifiers": {
     "com.acme.crm-id": "CRM-CUST-00001234"
   }
 }
 ```
+
+The answer is `200` with the person, the identifiers it had and `com.acme.crm-id` beside them.
 
 ### Conflict Resolution Matrix
 
@@ -765,6 +769,8 @@ CRM                              Integration                     CommerceOS
 ```
 
 ### Mark Person as Forgotten
+
+This example was not run.
 
 ```bash
 PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234
@@ -896,7 +902,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=customer-export
   "repeat": true,
   "maxAttempts": 5,
   "in": {
-    "url": "api/v1/people~where(identifiers/com.acme.synced-to-crm=null)~with(addresses,contactMethods,labels)~take(100)"
+    "url": "api/v1/people~where(identifiers/com.acme.synced-to-crm=null)~with(addresses,contactMethods)~take(100)"
   },
   "map": {
     "identifiers": {"key": "<mapped-type-db-key>"}
@@ -1046,7 +1052,7 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 | 429 Rate Limited | Yes | Exponential backoff |
 | 5xx Server Error | Yes | Exponential backoff, max 5 retries |
 
-**A missing scope does not show up in this table as itself.** The API raises no permission error at all: a collection the key's scopes do not reach is absent rather than refused, so a read or a write against it answers `404`, and a write that landed on a read-only twin answers `200` and persists nothing. A `POST` there is the one that misleads — it answers `400` complaining that your identifiers matched nothing, so a create that has been working can start failing as a payload problem when the key was re-scoped. And a `200` is not evidence a write landed — read the value back. Check the key up front with `GET /v1/scopes` ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes)) and the whole question goes away. See [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
+**A missing scope does not show up in this table as itself.** Outside the `403` row above, the API raises no permission error: a collection the key's scopes do not reach is absent rather than refused, so a read or a write against it answers `404`, and a write that landed on a read-only twin answers `200` and persists nothing. A `POST` there is the one that misleads — it answers `400` complaining that your identifiers matched nothing, so a create that has been working can start failing as a payload problem when the key was re-scoped. And a `200` is not evidence a write landed — read the value back. Check the key up front with `GET /v1/scopes` ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes)) and the whole question goes away. See [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
 
 ### Idempotency with PUT
 
@@ -1113,10 +1119,10 @@ For records that fail after all retries:
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — Obtain required scopes: `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `retail:read` for the receipt feed, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks, and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
+- [ ] **OAuth scopes** — Obtain required scopes: `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook, and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. `GET /v1/scopes` lists what a key holds ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes))
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Initial load** — Run full customer export/import
-- [ ] **Webhook endpoints** — Configure and test sync webhooks
+- [ ] **Webhook endpoints** — Configure and test sync webhooks against a receiver, and read what arrived: a webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing
 - [ ] **Error handling** — Implement retry logic and dead letter queue
 
 ### Go-Live

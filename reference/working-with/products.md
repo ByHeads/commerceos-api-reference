@@ -112,7 +112,7 @@ PATCH /v1/products/com.example.sku=PROD-001
 {"status": "Inactive"}
 
 # Bulk query: pending products awaiting review
-GET /v1/products~where(status=Pending)~orderBy(createdAt:desc)~take(100)
+GET /v1/products~where(status=Pending)~orderBy(name)~take(100)
 ```
 
 ---
@@ -212,6 +212,44 @@ All product nodes share common members:
 - `notesForPicking`, `globalNotes`
 - `xrefs`, `imageRelations`
 - `maxDiscountPercentage` (see [Maximum Discount Percentage](#maximum-discount-percentage-maxdiscountpercentage))
+
+### Product Group Nodes
+
+A product group node is anything that can be placed in the group tree: a product group, a product family or a product. `/v1/product-group-nodes` lists the three kinds together, each with its own `@type`, and reads one of them by any of its identifiers. A product set and a product category are not among them: their identifiers answer `200` `null` here and are found at `/v1/product-nodes`. The collection answers under `products:read` and is written under `products:write`; a `PATCH` under `products:read` alone answers `200` and changes nothing. Beside the members of every product node, a product group node has these:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `parentGroup` | reference | "The parent group or family of this node" |
+| `members` | array | "The members of this product group node": the nodes that have it as `parentGroup` |
+| `instanceTypes`, `instanceType` | array of strings, string | The classes the product's instances belong to, and the first of them — see [Instance Types](#instance-types) |
+| `unit` | string | "The unit of measurement for this product group node" |
+| `hsCode`, `cnCode`, `taricCode` | reference | The 6-digit HS code, the 8-digit CN code and the 10-digit TARIC code |
+| `vatClass` | reference | "The VAT class of this group, family or product: read, the class in effect (its own, else the nearest ancestor's); written, the node's own class, cleared with null" |
+| `vatClassSource` | reference (read-only) | "The group, family or product whose own VAT class is the one in effect here: this node or its nearest ancestor with a class; null when no class applies" |
+| `vatClassInferred` | boolean (read-only) | "Whether the VAT class in effect was inferred from a percentage written to defaultVatCode" |
+| `ageRestriction` | reference | "Age restriction for this node" |
+| `maxDiscountPercentage` | decimal | See [Maximum Discount Percentage](#maximum-discount-percentage-maxdiscountpercentage) |
+| `stockCountShortageTolerancePercentage` and the seven other `stockCount…Tolerance…` members | decimal | How far a stock count line of the product may be off; read, the value in effect (own or inherited) |
+| `autoGtin` | boolean | See [Getting a GTIN from your own series](#getting-a-gtin-from-your-own-series) |
+| `tracking` | object | "Properties related to product tracking (serial number and batch)" |
+
+A plain `GET` shows `identifiers` and `name`, and for a product `gtin` and `status`; the members of the table are read with `~with(…)`, `~just(…)` or `~withAll`.
+
+```bash
+GET /v1/product-group-nodes~just(identifiers,name)
+# -> [{"@type": "product group", "identifiers": {…, "com.example.groupId": "SUMMER-2024"}, "name": "Summer Collection 2024"},
+#     {"@type": "product family", "identifiers": {…, "com.example.familyId": "TSHIRT"}, "name": "T-Shirt"},
+#     {"@type": "product", "identifiers": {…, "com.example.sku": "PROD-001"}, "name": "Widget"}]
+
+PATCH /v1/product-group-nodes/com.example.sku=PROD-001
+{"parentGroup": {"identifiers": {"com.example.groupId": "SUMMER-2024"}}}
+# -> 200 {"@type": "product", "identifiers": {…, "com.example.sku": "PROD-001"}, "name": "Widget", "gtin": [], "status": "Active", "parentGroup": {"@type": "product group", "identifiers": {…, "com.example.groupId": "SUMMER-2024"}, "name": "Summer Collection 2024"}}
+
+GET /v1/product-group-nodes/com.example.sku=PROD-001~just(name,parentGroup)
+# -> {"@type": "product", "name": "Widget", "parentGroup": {"@type": "product group", "identifiers": {…, "com.example.groupId": "SUMMER-2024"}, "name": "Summer Collection 2024"}}
+```
+
+Make a group, a family and a product at its own collection. A `POST` to `/v1/product-group-nodes` answers `201` with an element of `@type` `product group node`, which is none of the three. A `DELETE` here removes nothing: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}` for a group or a family and `{"deletedCount": 0, "info": "Nothing happened"}` for a product, and a `GET` reads the node as before.
 
 ---
 
@@ -380,7 +418,7 @@ The member is not in the default product body: ask with `~with(autoGtin)` or `/a
 
 ### Codes on request
 
-Two calls hand out codes without an order, both under `products:write`. Under `products:read` both answer `200` `null` and issue nothing.
+Two calls hand out codes without an order, both under `products:write`. Under `products:read` both answer `200` and issue nothing: `null`, or the unchanged series for a `PATCH` of the series with `actions`.
 
 **`/v1/gs1-series/issue`** takes the next codes of an owner's series and answers them. The codes are taken, so the series' `offset` moves on, and they are attached to nothing: the caller puts them where they belong.
 
@@ -1317,7 +1355,7 @@ POST /v1/products/com.example.sku=PROD-001/images
 [{ "identifiers": { "com.example.imageId": "prod-001-front" }, "name": "front.png",
    "data": "data:image/png;base64,iVBORw0KGgo…" }]
 # -> [{"@type": "image", "identifiers": {…, "com.example.imageId": "prod-001-front"}, "name": "front.png",
-#      "contentUrl": "https://example.app.heads.com/images/7e267ff8f5517a12580a81900410f8ae.png"}]
+#      "contentUrl": "/images/7e267ff8f5517a12580a81900410f8ae.png"}]
 
 # The size and media type come from the content
 GET /v1/products/com.example.sku=PROD-001/images/com.example.imageId=prod-001-front~withAll

@@ -728,21 +728,19 @@ Three more rules for a load, each in the reference:
 
 ## What this leaves on the tenant
 
-The requests of this section were not run.
-
 The setup and the steps leave these objects behind. Take them away in the order of the table: the stock place is deleted only when it holds no stock.
 
 | What | How to remove it |
 |---|---|
-| The labels `outlet`, `new`, `acme-range`, `fragile`, `batch-1`, `batch-2`, `batch-3` and `heavy` | `DELETE /v1/labels/com.example.labelId=<value>`, one request for each. A deleted label is taken off everything it was applied to ([Labels → Delete a label](examples/labels.md#delete-a-label)) |
-| The two labels titled `No identifier` (step 1) | They carry no identifier of yours. Read the keys with `GET /v1/labels~just(identifiers,title)`, then `DELETE /v1/labels/key=<key>` for each |
-| The brands `acme`, `bolt` and `cog` | `DELETE /v1/brands/com.example.brandId=<value>` |
+| The labels `outlet`, `new`, `acme-range`, `fragile`, `batch-1`, `batch-2`, `batch-3` and `heavy` | `DELETE /v1/labels/com.example.labelId=<value>`, one request for each. It answers `200` `{"deletedCount": 1, …}` and the label reads `null`. A deleted label is taken off everything it was applied to ([Labels → Delete a label](examples/labels.md#delete-a-label)) |
+| The two labels titled `No identifier` (step 1) | They carry no identifier of yours. Read the keys with `GET /v1/labels~just(identifiers,title)`, then `DELETE /v1/labels/key=<key>` for each; each answers `deletedCount` `1`, and the label reads `null` |
+| The brands `acme`, `bolt` and `cog` | Cannot be removed through the API. `DELETE /v1/brands/com.example.brandId=<value>` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the brand is unchanged |
 | The products `W-1` to `W-5` | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged ([Overview → What a `DELETE` Reports](../reference/overview.md#what-a-delete-reports)) |
 | The 12 units of `W-1` at `north-floor` (step 6) | A stock entry that sets the quantity to 0, below |
-| The stock adjustment `ADJ-1` | `DELETE /v1/stock-adjustments/com.example.adjustmentId=ADJ-1`. A row of a posted adjustment is not deleted: `409` `Cannot change a posted stock adjustment.` ([Working with Stock → Draft Adjustments](../reference/working-with/stock.md#draft-adjustments)) |
-| The stock adjustment reason `restock` | `DELETE /v1/stock-adjustment-reasons/com.example.reasonId=restock` |
-| The stock place `north-floor` | `DELETE /v1/stock-places/com.example.placeId=north-floor`, with a key that holds `geo:write`. It removes a stock place of an organization that is not in use, and answers `409` while the place holds stock ([Working with Stock → Deleting a Stock Place](../reference/working-with/stock.md#deleting-a-stock-place)) |
-| The store `north` | `DELETE /v1/stores/com.example.storeId=north` |
+| The stock adjustment `ADJ-1` | Cannot be removed through the API. `DELETE /v1/stock-adjustments/com.example.adjustmentId=ADJ-1` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the adjustment is unchanged. A row of a posted adjustment is not deleted either: `409` `Cannot change a posted stock adjustment.` ([Working with Stock → Draft Adjustments](../reference/working-with/stock.md#draft-adjustments)) |
+| The stock adjustment reason `restock` | Cannot be removed through the API. `DELETE /v1/stock-adjustment-reasons/com.example.reasonId=restock` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the reason is unchanged. Retire it: `PATCH /v1/stock-adjustment-reasons/com.example.reasonId=restock` with `{"active": false}`, and it reads `"active": false` |
+| The stock place `north-floor` | `DELETE /v1/stock-places/com.example.placeId=north-floor`, with a key that holds `stock:write`. While the place holds stock it answers `409` `state conflict` with `"details": "A stock place that holds stock, has places below it, or is named by an unfinished stock count or a draft stock adjustment cannot be deleted."`, and the place is unchanged. Once the stock entry below has set its stock to 0 it answers `200` `{"deletedCount": 1, …}`, and the place reads `null` ([Working with Stock → Deleting a Stock Place](../reference/working-with/stock.md#deleting-a-stock-place)) |
+| The store `north` | Cannot be removed through the API. `DELETE /v1/stores/com.example.storeId=north` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the store is unchanged |
 
 The stock entry names a target, and the server writes the difference ([Stock Entries](../reference/stock-entries.md)):
 
@@ -758,7 +756,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 
 It is a stock adjustment of its own, so it leaves one more adjustment on the tenant.
 
-Where a row gives a `DELETE` and nothing more, no page of this reference says what a `DELETE` does to that kind of object. Read the object after the request: `200` `null` says it is gone ([Common Gotchas → 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
+A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 

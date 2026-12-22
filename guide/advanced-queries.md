@@ -32,11 +32,11 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `field!=value` - Not equals
 - `field>value` / `field<value` - Greater/less than
 - `field>=value` / `field<=value` - Greater/less or equal
-- `field=~value` - Contains (string/array)
+- `field=~value` - Contains: on a text, a part of it (`name=~Phone`); on a list, an element equal to the value (`languages=~sv`, `status=~New`). On a list of texts written in digits, such as `gtin`, `=~` matches nothing (`200` `[]`); use `gtin=7312345000017`
 - `field!~value` - Not contains
 - `field` - Truthy check
 - `!field` - Falsy check
-- `@type` cannot be filtered on: `~where(@type=person)` and `~where(customer/@type=person)` answer `200` `[]` whatever the data holds. Read the typed collection instead (`/people`, `/companies`, `/stores`, `/product-families`). The queries 39, 44, F19, F20, F26 to F28, 201 to 204 and 215 filtered on `@type` and are left out; the numbers of the others are unchanged
+- `@type` cannot be filtered on: `~where(@type=person)` and `~where(customer/@type=person)` answer `200` `[]` whatever the data holds. Read the typed collection instead (`/people`, `/companies`, `/stores`, `/product-families`). The queries 39, 44, F19, F20, F26 to F28, 201 to 204 and 215 filtered on `@type` and are left out, and so are 93 and F12 (`gtin=~123`) and 140 (sorting on `createdAt`, which reads `null` on every product); the numbers of the others are unchanged
 - Multiple: `cond1,cond2` or `cond1&cond2`. Write no space after the separator: in `~where(status=Active, hidden=false)` the space becomes part of the key and the answer is a `400` (`Invalid where key ' hidden': field not found`). A space after a comma in `~just(...)` and `~with(...)` is ignored
 - `<` and `>` may be percent-encoded: `~where(name%3E=N)` is `name>=N`. Encode the comparator only, never the `=`
 - A field that no type of the collection declares is a `400` (`Invalid where key '<key>': field not found`)
@@ -150,11 +150,13 @@ Note: Queries 49-50 filter on `hidden`, which every product node has. `~where(st
 ```
 51. GET /companies~where(assortment~count>0)~just(name, assortment~just(name)~take(5))
 52. GET /companies~with(assortmentRoots~with(categories~take(3)))~take(3)
-53. GET /companies~just(name, addresses/main/cityName)~where(addresses/main)
+53. GET /companies~where(addresses/main)~just(name, addresses/main/cityName)
 54. GET /companies~with(preferredCurrency)~where(preferredCurrency)
 55. GET /companies~with(labels)~just(name, labels)~take(10)
 ```
 Note: Queries 51-52 corrected to use `assortment`/`assortmentRoots` instead of `stores`.
+
+Note: Queries 53 and 208 filter before `~just`. `~just(addresses/main/cityName)` leaves a member `addresses` that holds the city name (`"addresses": "Stockholm"`), so a filter on `addresses/main` written after it answers `[]`.
 
 ---
 
@@ -243,7 +245,6 @@ Note: Products expose `plu` (string[]), alongside `gtin`. Both can be used for b
 ```
 91.  GET /products~where(status=Active)~orderBy(name)~take(20)
 92.  GET /products~where(name=~Phone)
-93.  GET /products~where(gtin=~123)
 94.  GET /products~where(status!=Active)~take(20)
 95.  GET /products~where(hidden=false)~take(50)
 ```
@@ -329,7 +330,6 @@ Note: Query 118 uses `identifiers/url` — images only have `identifiers.url`, n
 137. GET /products~just(name, gtin, status, categories~just(category/name), prices~just(amount))~take(10)
 138. GET /products~where(status=Active,categories~count>0)~orderBy(name)~take(20)
 139. GET /products~with(assortmentContexts~just(owner~just(name,@type), articleNumber))~take(5)
-140. GET /products~just(name, createdBy/name, createdAt)~orderBy(createdAt:desc)~take(20)
 ```
 
 ### Deep Nesting
@@ -340,7 +340,7 @@ Note: Query 118 uses `identifiers/url` — images only have `identifiers.url`, n
 144. GET /products~with(stockLevels~with(location~just(name,@type)))~take(3)
 145. GET /products~just(name, cats:categories~just(catName:category/name, catWeight:weight)~take(3))~take(20)
 ```
-Note: Query 144 corrected — `stockLevels.location` is typed as `agent?`, and `owner` is only available on `store`. Use `~just(name,@type)` instead of `~just(name, owner/name)`.
+Note: Query 144 corrected — `stockLevels.location` is typed as `agent?`, and `owner` is only available on `store`. Use `~just(name,@type)` instead of `~just(name, owner/name)`. Every element of an answer carries its `@type`; naming `@type` in `~just(...)` adds a member `"type": "type"` beside it.
 
 ---
 
@@ -455,16 +455,15 @@ F5.  GET /product-families~with(parentGroup)~take(20)
 ```
 F6.  GET /product-families~with(variants~just(name, identifiers))~take(10)
 F7.  GET /product-families~with(variants~just(name, status))~take(10)
-F8.  GET /product-families~with(variants/prices)~take(5)
-F9.  GET /product-families~with(variants/stockLevels)~take(5)
+F8.  GET /product-families~with(variants~just(name, prices))~take(5)
+F9.  GET /product-families~with(variants~just(name, stockLevels))~take(5)
 F10. GET /product-families~with(variants~with(prices, categories))~take(3)
 ```
-Note: Use `~with(variants/...)` patterns to fetch variant details efficiently.
+Note: Use `~with(variants~just(...))` or `~with(variants~with(...))` to fetch variant details. `variants` is a list, so `~with(variants/prices)` answers `"variants": null`.
 
 ### Filtering Variants
 ```
 F11. GET /product-families~with(variants~where(status=Active))~take(10)
-F12. GET /product-families~with(variants~where(gtin=~123))~take(10)
 F13. GET /product-families~with(variants~orderBy(name)~take(5))~take(5)
 F14. GET /product-families~just(name, activeVariants:variants~where(status=Active)~count)
 F15. GET /product-families~with(variants~where(stockLevels~count>0))~take(5)
@@ -490,10 +489,10 @@ Note: `variantDimensions` is a comma-separated string (e.g., `"Apparel::size, Ap
 
 ### Products as Variants (via parentGroup)
 ```
-F29. GET /products~where(instanceType=Apparel)~take(50)
-F30. GET /products~where(instanceType)~just(name, instanceType)~take(50)
+F29. GET /products~where(instanceType=MobileDevice)~take(50)
+F30. GET /products~where(instanceType!=PhysicalObject)~just(name, instanceType)~take(50)
 ```
-Note: Variants are products with `parentGroup` pointing to a product family. Use `instanceType` to query products by their variant classification.
+Note: Variants are products with `parentGroup` pointing to a product family. Use `instanceType` to query products by their variant classification. Every product has an `instanceType`; a product with no class of its own reads `PhysicalObject`, so `~where(instanceType)` keeps them all.
 
 ---
 
@@ -526,7 +525,7 @@ Note: Variants are products with `parentGroup` pointing to a product family. Use
 ```
 206. GET /trade-relationships~where(customerAgent/name=~Test)~take(20)
 207. GET /trade-relationships~where(supplierAgent/name=~Corp)~take(20)
-208. GET /trade-relationships~just(identifiers, supplierAgent/name, customerAgent/name)~where(customerAgent/name)
+208. GET /trade-relationships~where(customerAgent/name)~just(identifiers, supplierAgent/name, customerAgent/name)
 209. GET /trade-relationships~where(supplierAgent/name,customerAgent/name)~take(20)
 210. GET /trade-relationships~where(supplierAgent/vatId)~take(10)
 ```
@@ -593,20 +592,22 @@ Note: Query 219 corrected - agents don't have `stores`, using `assortment` inste
 ### Filtering by Status
 ```
 241. GET /trade-orders~where(status=~New)~take(20)
-242. GET /trade-orders~where(status=~Approved)~take(20)
+242. GET /trade-orders~where(status=~Committed)~take(20)
 243. GET /trade-orders~where(status=~Cancelled)~take(20)
 244. GET /trade-orders~where(status!~Cancelled)~take(20)
-245. GET /trade-orders~just(identifiers, status)~where(status=~Shipped)
+245. GET /trade-orders~just(identifiers, status)~where(status=~Fulfilled)
 ```
+Note: `status` is a list such as `["New"]`, `["Committed"]` or `["Fulfilled"]`; there is no `Approved` or `Shipped`. An approved order reads `Committed`.
 
 ### Filtering by Amount
 ```
 246. GET /trade-orders~where(totalAmount>1000)~take(20)
 247. GET /trade-orders~where(totalAmount<500)~take(20)
-248. GET /trade-orders~where(balanceAmount>0)~take(20)
+248. GET /trade-orders~where(balanceAmount<0)~take(20)
 249. GET /trade-orders~where(balanceAmount=0)~take(20)
 250. GET /trade-orders~orderBy(totalAmount:desc)~take(10)
 ```
+Note: `balanceAmount` is below zero while an order has an amount left to pay: an approved order of 80 with no payment reads `-80`, and `0` once it is paid. A payment larger than the unpaid amount is refused with `400` (`Amount exceeds the unpaid amount (80).`).
 
 ### With Payments and Shipments
 ```

@@ -287,7 +287,7 @@ POST  /v1/products/com.example.sku=P1/assortmentOwners             # add without
 | `owner` in the body of a context `PATCH` is ignored | The rest of the body is stored |
 | Two products can carry the same article number under one owner | Nothing enforces uniqueness |
 | A person can be an owner | |
-| A context without `owner` answers `500` | Nothing is stored; see [Error responses](#error-responses) |
+| A context without `owner` is given the [default owner](#the-default-owner-on-create) | On create, `200`, and the context is stored for the owner of the key's node; a key without a node stores no context. The context's other members are not kept: an `articleNumber` sent with it reads `null`. Name the owner |
 
 **Name the owner, not a store that follows it.** Naming a store that uses another owner's assortment writes to that owner:
 
@@ -716,8 +716,8 @@ All `200` unless stated.
 
 | Key | Request | What happens |
 |---|---|---|
-| `products:write` alone | create with `assortmentContexts` | `500` `Cannot read properties of undefined (reading 'identifiers')`, nothing created |
-| `products:write` + `org:read` | create with `assortmentContexts`, owner inside the key's own company | the same `500` |
+| `products:write` alone | create with `assortmentContexts` | created, and each context is stored with its owner. The answer shows the contexts without `owner` |
+| `products:write` + `org:read`, key on a store | create with `assortmentContexts`, owner inside the key's own company | `500` `Cannot read properties of undefined (reading 'identifiers')`, nothing created |
 | `products:write` alone | create with `assortmentOwners: [SOUTH]` | created, in no assortment, and no default either |
 | `products:write` + `supply-chains:read` | create with an unknown owner in `assortmentOwners` | `400` `Found no matching 'agent' using this index. Check identifiers.`, nothing created |
 | `products:write` + `supply-chains:read` | create with an unknown owner in `assortmentContexts` | created, a nameless agent is created and made the owner |
@@ -735,7 +735,7 @@ Three of them read as success and matter most. With too narrow a key:
 - an empty assortment and "no products scope" look the same
 - a product can be created into no assortment at all
 
-The `500`s are current behaviour and may change.
+The `500` is current behaviour and may change.
 
 ---
 
@@ -762,7 +762,7 @@ The `500`s are current behaviour and may change.
 | Status | When |
 |---|---|
 | `500`, first body | a write on `/assortment` |
-| `500`, second body | a context without `owner`; a context whose owner the key cannot reach |
+| `500`, second body | a create with `assortmentContexts` whose owner is inside the key's own company, under `products:write` + `org:read` with the key on a store |
 | `400` | an unknown owner in `assortmentOwners`, for a key that cannot create agents |
 | `404` | a company or agent by id under a read scope; `PATCH` on a product that does not exist; `/v1/us` under `read:api` |
 
@@ -810,7 +810,7 @@ The product paths work the same on `/v1/product-groups`, `/v1/product-families`,
 13. `PUT …/assortmentOwners` replaces the list, suppliers included.
 14. `minimumOrderQuantity` is gone. A write is accepted and dropped; naming it in `~just` reads `null`.
 15. Filters through `assortmentOwners` and `assortmentContexts` by anything but an identifier match nothing, and so does a negation through them.
-16. Writes on `/assortment` answer `500`. A context without `owner` answers `500`.
+16. Writes on `/assortment` answer `500`. A context without `owner` is stored for the key's default owner, without its `articleNumber`.
 17. Too narrow a key reads as an empty assortment or as "uses its own"; see [Traps](#traps).
 18. Article numbers are not unique within an owner.
 19. Changing the owner that a store follows moves no products.

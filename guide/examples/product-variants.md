@@ -16,7 +16,7 @@ Load a product that comes in several colours and sizes without posting each vari
 | Define properties and write the values of their lists (steps 1 and 2) | `elements`. There is no read scope for elements: a key without `elements` gets `404` at `/v1/elements` |
 | Create the group and the family, make the variants, write identifiers and attributes, register the series and issue GTINs (steps 3 to 9) | `products:write` |
 
-`write:api` carries everything on this page. Steps 4 and 7 name a company as an owner: a key that is to do the same without `write:api` also needs `supply-chains:read`, the scope under which it reads that company.
+`write:api` carries everything on this page. Steps 4 and 7 name a company as an owner: a key that is to do the same without `write:api` also needs `supply-chains:read`, the scope under which it reads that company. Without it both requests answer `200` all the same: the family is stored with its owner and the answer does not show the owner, and the series is stored without an `owner`.
 
 **What must exist:**
 
@@ -495,19 +495,17 @@ The family is loaded. Its variants are products like any other: they take prices
 
 ## What This Leaves on the Tenant
 
-The requests of this section were not run.
-
 | What | How to remove it |
 |---|---|
 | The seven variants, each with its SKU and its GTIN (steps 5 to 8). `Tee Navy XL` has a SKU only if you gave it one | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged: see [What a `DELETE` Reports](../../reference/overview.md#what-a-delete-reports). Retire each one: `PATCH /v1/products/com.example.sku=TEE-NAVY-S` with `{"status": "Inactive"}` |
 | `autoGtin` on the family (step 8) | `PATCH /v1/product-families/com.example.familyId=TEE` with `{"autoGtin": null}` clears the family's own setting: see [Getting a GTIN from your own series](../../reference/working-with/products.md#getting-a-gtin-from-your-own-series) |
-| The family `TEE` (step 4), with the material of step 9 | `DELETE /v1/product-families/com.example.familyId=TEE` |
-| The product group `TOPS` (step 3) | `DELETE /v1/product-groups/com.example.groupId=TOPS` |
-| The GS1 series `main-gtin13` (step 7), seven codes further on | `DELETE /v1/gs1-series/com.example.seriesId=main-gtin13` |
+| The family `TEE` (step 4), with the material of step 9 | Cannot be removed through the API. `DELETE /v1/product-families/com.example.familyId=TEE` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the family reads as before, with its variants. Retire it: `PATCH /v1/product-families/com.example.familyId=TEE` with `{"status": "Inactive"}` |
+| The product group `TOPS` (step 3) | Cannot be removed through the API. `DELETE /v1/product-groups/com.example.groupId=TOPS` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the group reads as before, with the family in it. A group has no `status` |
+| The GS1 series `main-gtin13` (step 7), seven codes further on | `DELETE /v1/gs1-series/com.example.seriesId=main-gtin13`. It answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}` and the series is removed: its address reads `null`. The variants keep the GTINs it issued |
 | The value `XL` that step 8 added to `xSizeEnum` | `PATCH /v1/elements/types/xSizeEnum` with `{"values": ["S", "M", "L"]}` retires it. A product that carries a retired value keeps it: see [Defining a property](../../reference/working-with/products.md#defining-a-property) |
-| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property) |
+| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property). The lists stay, with their codes and titles: `DELETE /v1/elements/types/xColourEnum` and `DELETE /v1/elements/types/xSizeEnum` remove them. With the three properties deleted, the family and each of its variants read `"attributes": null` |
 
-A row that gives a `DELETE` and nothing more says nothing about its outcome. Read the record afterwards: `200` `null` says it is gone. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
+A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ---
 

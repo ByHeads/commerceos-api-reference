@@ -248,7 +248,8 @@ See [gotcha 9](../../reference/common-gotchas.md#9-parentheses-are-forbidden-on-
 ```bash
 # < and > may arrive percent-encoded (%3C, %3E), as a browser sends them. Encode the comparator only, never the =
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(name%3E=N)~just(name)"
-# → [{"@type":"product","name":"Zinc anode"}]
+# → names are compared by character code: "Product 1" matches and "Canvas Tote" does not, and every
+#   name that opens in lower case matches, because lower case sorts after capitals
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(timestamp%3E2026-01-01T00:00:00.000Z)"
 
 # A filter key that no type of the collection declares is a 400, in ~where and as a query parameter
@@ -272,7 +273,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~orderBy(
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/receipts/@find/results~just(identifiers)" \
   -H "Content-Type: application/json" \
   -d '[{"seller": {"identifiers": {"com.myapp.storeId": "ST-A"}}}, {"seller": {"identifiers": {"com.myapp.storeId": "ST-B"}}}]'
-# → [[{…EXA00000000001…},{…EXA00000000002…}],[{…EXB00000000001…}]]
+# → [[{…EXA00000000001…},{…EXA00000000002…},…],[{…EXB00000000001…}]]
 ```
 
 See [`~metadata`](../../reference/operators-catalog.md#metadata), [`~renderTemplate`](../../reference/operators-catalog.md#rendertemplateparameters) and [Finders](../../reference/resource-patterns.md#finders).
@@ -312,7 +313,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/void"
 
 # Build an ad-hoc object from selectors
 # Response: {"id":"brod-melk","at":"2026-08-12T09:00:00.000Z"}
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/new~with(id:'Brod & Melk'/ld,at:api/v1/now)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/new~with(id:'Brod%20Melk'/ld,at:api/v1/now)"
 
 # String literals accept members, including type-changing ones
 # Response: {"shortCode":5,"version":42}

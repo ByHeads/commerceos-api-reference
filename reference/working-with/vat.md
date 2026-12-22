@@ -765,7 +765,7 @@ On a Z report (`/v1/z-reports`), `vatSummation` is a map by rate and sums everyt
 | Set a product's class | PATCH | `/v1/products/{id}` with `{"vatClass": ...}` | `products:write` |
 | Set a group's class | PATCH | `/v1/product-groups/{id}` with `{"vatClass": ...}` | `products:write` |
 | A product's class and rates | GET | `/v1/products/{id}~with(vatClass,vatRates)` | `products:read` |
-| A country's area | GET | `/v1/countries/{code}~with(vatArea)` | `geo:read` |
+| A country's area | GET | `/v1/countries/{code}~with(vatArea)` | `geo:write`, with `products:read` for the area |
 | Bind a country to an area | PATCH | `/v1/countries/{code}` with `{"vatArea": ...}` | `geo:write` |
 | Receipt VAT groups | GET | `/v1/receipts/{id}~with(vatGroups)` | `retail:read` |
 | Receipt item stamps | GET | `/v1/receipts/{id}/items~with(vatArea,vatTreatment,vatExemptionReason,supplyKind)` | `retail:read` |

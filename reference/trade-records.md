@@ -136,7 +136,7 @@ GET /v1/trade-records/{key}/items~first~with(actions~with(tradeOrderItemEffects)
 
 Trade records support the shared [`/before/` and `/after/`](operators.md#time-relative-queries-before-and-after) path filters, with one difference from most collections worth knowing before you build a sweep on them:
 
-> **`(create)` is the only mode, and the default.** A trade record has no modification time, so `/after/{t}` and `/after(create)/{t}` are the same query, and `(modify)` and `(status)` answer `404` with `Supported modes: create` in the error's `details`.
+> **`(create)` is the only mode, and the default.** A trade record has no modification time, so `/after/{t}` and `/after(create)/{t}` are the same query, and `(modify)` and `(status)` answer a plain `404`: the error has no `details` naming the supported modes, as it has on other collections.
 
 ```
 GET /v1/trade-records/after/2025-02-01T00:00:00.000Z~take(500)

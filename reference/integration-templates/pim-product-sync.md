@@ -1,6 +1,6 @@
 # PIM Integration Guide: Product Catalog Synchronization
 
-**Scopes:** `products:write` (products, families, groups, categories, VAT areas), `prices:write` (prices), `media:write` (images and files), `labels:write` (labels), `elements` (properties of products), `supply-chains:write` (companies, stores), `geo:write` (currencies), `advanced` (the sync webhook); the tables are in [Credentials](../credentials.md#scope-names).
+**Scopes:** `products:write` (products, families, groups, categories, VAT areas), `prices:write` (prices), `media:write` (images and files), `labels:write` (labels), `elements` (properties of products), `supply-chains:write` (companies, stores), `geo:write` (currencies), `advanced` (the sync webhook), `admin` (the webhook's OAuth2 client, and naming it on the webhook); the tables are in [Credentials](../credentials.md#scope-names).
 
 This guide provides a comprehensive template for integrating CommerceOS with a Product Information Management (PIM) system. It covers full and incremental catalog sync, category hierarchies, pricing, media handling, multi-channel assortments, and operational patterns for production deployments.
 
@@ -197,7 +197,7 @@ Two properties worth planning the migration around:
 
 - **It adds; it never removes.** The legacy identifier stays. Old integrations keep resolving throughout the cutover, which is what makes this safe to run ahead of switching consumers over.
 - **Only the identifier is written.** Members absent from the payload keep their stored values, so a re-keying pass cannot accidentally revert names, prices, or status.
-- **The new identifier must be free.** A new identifier that some *other* product already owns is refused with `400 failed indexing`, and the whole batch is rejected rather than merged into a third record. See [gotcha 49](../common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
+- **Check that the new identifier is free first.** A write that gives a product an identifier another product carries answers `200`, and the identifier then names neither: a read by it answers `409` `failed indexing` `More than one 'Product' carries the used identifier, so it names none of them.`
 
 See [Resource Patterns → The `@value` Write Envelope](../resource-patterns.md#the-value-write-envelope) for the full semantics.
 
@@ -521,7 +521,7 @@ PUT /v1/elements/properties/Product::xColour
 {"objectType": "UserDefinedEnum", "values": ["Black", "White"], "title": {"en-US": "Colour"}}
 ```
 
-Both answer `200`. The id is `Product::x<Name>`. A property that exists refuses a `PUT` that carries `values` with `400` `The values of a property's list are written on its type, /v1/elements/types/<name>Enum.`, so keep this out of the part of the sync that repeats; see [Working with Products → Defining a property](../working-with/products.md#defining-a-property).
+Both answer `200`. The id is `Product::x<Name>`. A property that exists answers `200` to the same `PUT` again, and refuses a `PUT` whose `values` differ from its list with `400` `The values of a property's list are written on its type, /v1/elements/types/<name>Enum.`, so keep this out of the part of the sync that repeats; see [Working with Products → Defining a property](../working-with/products.md#defining-a-property).
 
 ```bash
 # Create product family
@@ -729,9 +729,7 @@ PATCH /v1/products/com.acme.pim-id=PIM-PROD-00002
 
 ### Before the Webhook
 
-The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. Create it on the integration's user, as [Pulling Changes Without Losing Any → Step 7](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook) does: `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
-
-This example was not run.
+The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. Create it on the integration's user, here `com.acme.user-id=U-1`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
@@ -745,7 +743,7 @@ POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 }]
 ```
 
-`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company.
+`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The answer is `200` with the client, its `secret` read as `"********"` and its `node` the company. A product the webhook creates goes into the assortment of that company.
 
 ### Sync Webhook for PIM → CommerceOS
 
@@ -778,7 +776,7 @@ The answer is `200` with the webhook, its `out` read back as `{"@type": "webhook
 
 - **`out` is written as `{"http": {…}}`.** Written flat (`"out": {"method": …, "url": …}`), the answer is `200` and `out` reads back empty.
 - **`wrapBody: "array"`.** The PIM answers a JSON array of products, and the webhook sends each element to `out` on its own. `PUT /v1/products` takes an array, so an element sent bare is refused and the run fails with `Internal request to api/v1/products with item 1 failed with status 400`, kept in the webhook's `error`. See [Request Body Wrapping](../sync-webhooks.md#request-body-wrapping).
-- **`oauth2Client`** names the client the webhook writes as, here one holding `products:write`. What the webhook may do is set by that client's scopes; see [Security & Logging](../sync-webhooks.md#security--logging).
+- **`oauth2Client`** names the client the webhook writes as, here one holding `products:write`. What the webhook may do is set by that client's scopes; see [Security & Logging](../sync-webhooks.md#security--logging). Under a client with `products:read` alone the run fails with `Internal request to api/v1/products with item 1 failed with status 400: {"error":"Found no matching 'product' using this index. Check identifiers.", …}`. The webhook keeps the client only when the key that writes the webhook holds `admin` or `admin:read`; under a key with `advanced` alone it reads back with `oauth2Client` `null`.
 
 `PATCH` the webhook with `{"runOnce": true}` to try it without waiting for the schedule, then read `error` and `lastSuccess`.
 
@@ -1095,7 +1093,7 @@ A product also has to be `Active`, not `hidden` and not `hiddenInPos` to sell at
 
 ### Adding Images to Products
 
-An image either refers to a URL (`identifiers.url`, fetched by CommerceOS when shown) or carries its content, sent as `data` under your own identifier. Writes need `media:write` beside `products:write`.
+An image either refers to a URL (`identifiers.url`, fetched by CommerceOS when shown) or carries its content, sent as `data` under your own identifier. Writes need `media:write` beside `products:write`: without it the `POST` answers `204` and stores nothing.
 
 ```bash
 # Add primary image by URL
@@ -1109,7 +1107,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 [{"identifiers": {"com.acme.asset-id": "ASSET-001-MAIN"}, "name": "pim-001-main.jpg", "data": "data:image/jpeg;base64,/9j/4AAQ…"}]
 # -> [{"@type": "image", "identifiers": {…}, "name": "pim-001-main.jpg",
-#      "contentUrl": "https://example.app.heads.com/images/<key>.jpeg"}]
+#      "contentUrl": "/images/<key>.jpeg"}]
 # contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
 
 # Add additional images
@@ -1418,7 +1416,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 ### Integration Setup
 
-- [ ] **OAuth scopes** — The writes of this guide take `products:write` (products, families, groups, categories, VAT areas), `prices:write` (prices), `media:write` beside `products:write` (images and files), `labels:write` (labels), `elements` (the properties under `/v1/elements`), `supply-chains:write` (companies and stores), `geo:write` (currencies) and `advanced` (the sync webhook); a key that only reads takes `products:read` and `prices:read`. `GET /v1/scopes` lists what a key holds
+- [ ] **OAuth scopes** — The writes of this guide take `products:write` (products, families, groups, categories, VAT areas), `prices:write` (prices), `media:write` beside `products:write` (images and files), `labels:write` (labels), `elements` (the properties under `/v1/elements`), `supply-chains:write` (companies and stores), `geo:write` (currencies), `advanced` (the sync webhook) and `admin` (the webhook's OAuth2 client, and naming it on the webhook); a key that only reads takes `products:read` and `prices:read`. `GET /v1/scopes` lists what a key holds
 - [ ] **Test environment** — Validate integration in staging
 - [ ] **Batch sizing** — Determine optimal batch size (100-500 products)
 - [ ] **Error handling** — Implement retry logic and dead letter queue
@@ -1432,7 +1430,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 ### Go-Live
 
-- [ ] **Incremental sync** — Configure ongoing sync schedule
+- [ ] **Incremental sync** — Configure ongoing sync schedule, run the webhook once by hand and read what it wrote: a webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing
 - [ ] **Monitoring** — Set up sync status dashboards
 - [ ] **Alerting** — Configure alerts for sync failures
 - [ ] **Runbook** — Document manual intervention procedures

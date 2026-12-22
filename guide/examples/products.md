@@ -346,13 +346,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants)"
 
 # Get variants with specific fields
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants/identifiers,variants/name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants~just(identifiers,name))"
 
-# Get variants with prices
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants/prices)"
+# Get variants with prices. The path form ~with(variants/prices) answers "variants": null
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants~just(name,prices))"
 
 # Get variants with stock levels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants/stockLevels)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants~just(name,stockLevels))"
 
 # Access variants collection directly
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic/variants"
@@ -719,7 +719,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"com.myapp.imageId": "SKU-001-front"}, "name": "front.png", "data": "iVBORw0KGgoAAAANSUhEUgAAABQAAAAK…"}]'
 # [{"@type": "image", "identifiers": {…, "com.myapp.imageId": "SKU-001-front"}, "name": "front.png",
-#   "contentUrl": "https://example.app.heads.com/images/7e267ff8f5517a12580a81900410f8ae.png"}]
+#   "contentUrl": "/images/7e267ff8f5517a12580a81900410f8ae.png"}]
 
 # mediaType, width and height come from the content; ask for them
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images/com.myapp.imageId=SKU-001-front~withAll"
@@ -1044,4 +1044,4 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 
 ### Reading Variants
 - Use `~with(variants)` on product families to expand variants
-- Use `~with(variants/prices)` or `~with(variants/stockLevels)` for nested expansions
+- Use `~with(variants~just(name,prices))` or `~with(variants~just(name,stockLevels))` for nested expansions. The path forms `~with(variants/prices)` and `~with(variants/stockLevels)` answer `"variants": null`

@@ -67,7 +67,7 @@ GET /v1/products~orderBy(name)~skip(100)~take(50)
 ```
 
 Notes:
-- `~orderBy` accepts a single selector; add `:desc` for descending (`~orderBy(createdAt:desc)`). More than one field is a `400` — see [Compound sorting](#requirements-and-notes).
+- `~orderBy` accepts a single selector; add `:desc` for descending (`~orderBy(name:desc)`). More than one field is a `400` — see [Compound sorting](#requirements-and-notes).
 - Keep the sort consistent across pages to avoid duplicates or gaps when new records appear.
 - Stop paging when a response returns fewer than `take` items.
 - Put any `~where` filter **before** `~skip`/`~take`. Besides being the only order that gives the right answer, it lets the request stop scanning once the page is full — see [Limiters stop the scan early](operators.md#limiters-stop-the-scan-early).
@@ -501,7 +501,7 @@ GET /v1/receipts~where(timestamp<2025-02-01T10:03:00.123Z)~orderBy(timestamp:des
 ```
 
 This pattern avoids growing offsets and keeps scans fast. The same approach works with other sortable fields (e.g.,
-`createdAt`, `name`) as long as you maintain the same order.
+`name`) as long as you maintain the same order.
 
 ## Time-relative endpoints
 
@@ -526,7 +526,8 @@ GET /v1/receipts/before/2025-02-01T00:00:00.000Z~take(200)
 ```bash
 # First page
 GET /v1/receipts/after/2025-01-01T00:00:00.000Z?orderby=identifiers/key&limit=100
-# → 200, X-Cursor-Next: <token>, X-Has-More: true
+# → 200, X-Cursor-Next: <token>, X-Has-More: true while the window holds more than 100
+#   (a window that fits in one page answers X-Has-More: false and no X-Cursor-Next)
 
 # Next page: the same request with the token
 GET /v1/receipts/after/2025-01-01T00:00:00.000Z?orderby=identifiers/key&limit=100&after=<token>
@@ -537,7 +538,7 @@ The same walk applies to the other collections: substitute `/v1/trade-orders/aft
 
 **A live pull needs an overlap.** A pull that follows the collection as it grows loses records when it resumes from the last time it saw: the timestamp a record carries is the start of the transaction that wrote it, and the record becomes readable only after that transaction has committed, so a record can appear behind the point the pull has already passed. Keep the start time of each pull, ask from the last start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next`, and deduplicate by `identifiers/key`. A walk sorted on `timestamp` stops where several elements share a timestamp (`X-Has-More: true` and no `X-Cursor-Next`); `identifiers/key` is unique, so a walk sorted on it does not. See [Operators → Polling efficiently](operators.md#polling-efficiently), and [Pulling Changes Without Losing Any](../guide/pulling-changes.md) for the loop request by request.
 
-A time that does not parse answers `200 null` (`GET /v1/receipts/after/not-a-time`), not an error. A mode the collection does not accept answers `404` with `details` naming the modes it has (`Supported modes: create`), and a collection without the routes answers a plain `404`.
+A time that does not parse answers `200 null` (`GET /v1/receipts/after/not-a-time`), not an error. A mode the collection does not accept answers `404` with `details` naming the modes it has (`Supported modes: create`), and a collection without the routes answers a plain `404`. `/v1/trade-records/after(modify)/…` and `before(modify)` answer the plain `404` too, without `details`.
 
 ## Every key at once: `/keys`
 
