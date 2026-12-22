@@ -28,20 +28,48 @@ GET /v1/local-credentials/email=ada@example.com
 
 This is the standard write-only-field contract, and it applies to five members: `password` (local), `pin` (PIN), `token` (scan token), `apiKey` (API key) and `secret` (OAuth2 client).
 
-**The consequence is that a read-modify-write does not work on a credentials record.** Fetch the record, change the email, send the whole object back, and the placeholder goes to the setter like any other value — the password becomes those eight literal characters. The request returns `200` and the next read is byte-identical to the one before it, so nothing in the response tells you it happened.
+**The placeholder written back changes nothing.** `"********"` is not a value: sent where a secret is expected, it leaves the secret as it is. That holds beside other members, for a whole record read and written back, and at the member's own path. Where the secret holds nothing, nothing is stored, and a record created with the placeholder has no secret.
 
 ```bash
-# WRONG - GET returned "password": "********", and sending it back sets
-#         the password to the string "********"
+# GET returned "password": "********". Sent back with the change, it keeps the password
 PATCH /v1/local-credentials/email=ada@example.com
 { "identifiers": { "email": "ada@new.example.com" }, "password": "********" }
+# → 200  { …, "identifiers": { …, "email": "ada@new.example.com" }, "password": "********" }
 
-# RIGHT - patch only what is changing
+# The same change without the member: the password is kept as well
 PATCH /v1/local-credentials/email=ada@example.com
 { "identifiers": { "email": "ada@new.example.com" } }
+
+# An API key created with the placeholder holds no key: the member is left out
+POST /v1/users/com.example.userId=U-1/apikeyCredentials
+[{ "identifiers": { "com.example.keyId": "empty" }, "apiKey": "********", "scopes": ["products:read"] }]
+# → 200  [{ …, "scopes": ["products:read"] }]
 ```
 
-**Rule: patch only the fields you are changing, and never include a secret member unless you intend to set it.** See [gotcha 33](common-gotchas.md#33-a-read-modify-write-on-credentials-overwrites-the-secret).
+The ways to write a secret:
+
+| Send | What happens |
+|---|---|
+| The text | The secret is set. The answer shows `"********"` |
+| `"********"` | Nothing. A secret that is set is kept; one that is not stays empty |
+| Nothing (the member left out) | The secret is kept |
+| `null`, or an empty text | The secret is cleared, and the member is left out of the next read |
+| `PUT` of `null`, or `DELETE`, at the member's own path | The secret is cleared |
+
+A value that is no text is `400` `failed coercion`, with `"targetType": "secret"` and `"message": "The input value was not a valid secret"` in its `failedCoercions` entry.
+
+**Which members are secrets.** The members above are typed `secret`. `GET <member>~metadata` says so, and so does the OpenAPI document:
+
+```bash
+GET /v1/apikey-credentials/com.example.keyId=erp-integration/apiKey~metadata
+# → 200  { "type": "secret?", "description": "The API key used with these credentials" }
+```
+
+The member's own path reads `"********"` where the secret is set and `null` where it is not. A failed assertion of [`PUT /v1/assert`](assert.md#asserting-a-secret) names the type too, so a tool can tell which member of a failed comparison was a secret.
+
+**Where a secret reads in clear.** No read returns a credential's secret. Two kinds of configuration secret do read in clear, to the integration they are kept for: the values of a config panel at `/v1/context/<panel>` under the panel's own scope or `admin`, and the values of an EPI configuration at `/v1/context/<contextConfigId>` for the integration that owns it or `admin`. `admin:read` reads the mask there. See [Working with the Configuration Store → Secrets](working-with/configuration-store.md#secrets).
+
+See [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 **And: the value you send is the only copy.** Because no read returns it, a secret that is not captured at the moment you write it cannot be recovered from the API — the credential has to be replaced. That matters most for API keys and OAuth2 client secrets, where the value is typically generated once and handed to an integration.
 
@@ -238,7 +266,7 @@ Grant the narrowest set that works. A key that only reads the catalogue should c
 
 **One thing a narrow set quietly takes away: registering dynamic properties.** `PATCH /v1/{collection}/properties/dynamic` needs that collection's `:write` scope, and two of them are not the scope the endpoint's name suggests — receipt properties need `receipts:write` rather than `retail:write`, and picking-order properties need `logistics:write` rather than `shipment-records:write`. A key that lacks the right one registers nothing and says `200`. If this key runs a deploy step that defines properties, list the write scopes for every collection it registers on. See [Dynamic Properties](resource-patterns.md#which-scope-registers-which-collection) and [gotcha 43](common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
 
-**Getting the set wrong is not an error you will see.** A scope this key does not hold does not make its resources refuse the request — it makes them absent, so a read or a write against one is a `404`, and a write that landed on a read-only twin is a `200` that persists nothing. There is no `403` anywhere in that list. See [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
+**Getting the set wrong is not an error you will see.** A scope this key does not hold does not make its resources refuse the request — it makes them absent, so a read or a write against one is a `404`, and a write that landed on a read-only twin is a `200` that persists nothing. There is no `403` anywhere in that list: the `403`s of the API are the write refusals under `/v1/context` ([Refusals](working-with/configuration-store.md#refusals)). See [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
 
 **Ask the key what it holds rather than inferring it.** `GET /v1/scopes` returns this credential's fine-grained scopes, legacy groups already expanded, so you can check a new key in one request instead of exercising endpoints and reading statuses — which cannot tell a read-only resource from its writable twin anyway. See [Checking what a key can do](overview.md#checking-what-a-key-can-do-v1scopes).
 
@@ -279,7 +307,21 @@ Every `:write` scope has a `:read` twin that exposes the same collections read-o
 
 `me`, `advanced`, `config` and `pos.supervisor:write` have no read variant. `org:read`, `suppliers:read`, `customers:read`, `users:read` and `payment-means:read` are read-only families with no write scope of their own. `deliveries:*` and `returns:*` are pairs too; they are covered in [Working with Purchasing → Scopes](working-with/purchasing.md#scopes).
 
-Two things a read twin never gets are the members of a write scope that are not collections: `/v1/stock-reset` under `stock:write`, and the `renderTemplate` operator under `pos:write`.
+One thing a read twin never gets is the member of a write scope that is not a collection: `/v1/stock-reset` under `stock:write`. The [`~renderTemplate`](operators-catalog.md#rendertemplateparameters) operator is under `pos:read` and `pos:write` alike, as `templates` is. The object it renders must be within the caller's scopes too: `retail:read` with `pos:read` renders a receipt, and `retail:read` alone answers `404`.
+
+**A read twin reads the members its write scope reads.** Under the read scope of its collection each member below answers the stored value, as under the write scope:
+
+| Read scope | Type: members |
+|---|---|
+| `orders.sales:read` | trade order: `supplierConfirmed`, `receiverNotes`, `suppliersReference`, `customersReference`, `diningOption`, `suppliersInternalNotes`, `suppliersExternalNotes`, `customersInternalNotes`, `customersExternalNotes`, `underdeliveryPolicy`, `overdeliveryPolicy`, `deliveryDiscrepancy`, `deliveries`, `returns` |
+| `supply-chains:read` | trade relationship: `supplierIsManufacturer`. Payment term: `status` |
+| `discounts.system:read` | discount coupon: `beneficiary`, `time`, `reversible`, `redeemedOn`, `lastRedeemedBy`. Discount rule: `labels` |
+| `labels:read` | label: `requiredProperties` |
+| `products:read` | product: `application`, `supplyRelations`, `walletProduct`, `stockEntries`. Product family, and `family` of a product: `application`, `supplyRelations`. Product package: `active`, `application`. Product node, product group node, product group, product category, product set, brand: `application`. Hazard class: `orderLimitMode` |
+| `stock:read` | stock place: `entries`. Stock adjustment: `identifiers.transactionId` |
+| `integrations:read` | EPI configuration, EPI configuration assignment: `configurationType` |
+
+Under `retail:read` or `retail:write` a receipt row asked for `orderItems` answers the order rows when the caller also holds `orders.sales:read`, and `[]` without it. Not read under a read scope: every `actions` member, the `configuration` of an EPI configuration and of its assignment, the `data` of a file and of an image, and the `code` of a wallet.
 
 ##### What each read twin opens
 
@@ -310,7 +352,7 @@ In the back office's scope picker and in the OpenAPI scopes table each scope in 
 | `stock:read` | `stock-places`, `stock-transactions`, `stock-adjustments`, `stock-adjustment-items`, `stock-adjustment-reasons`, `stocks`, `stock-placement-rules`, `stock-entries`, `stock-counts`, `stock-count-items`, `stock-count-observations`, `stock-count-records`, `stock-count-record-items`, `stock-transfers`, `stock-transfer-items`, `stock-transfer-records`, `stock-transfer-record-items` |
 | `logistics:read` | `picking-orders`, `picking-order-items`, `picking-records`, `shipment-orders`, `shipment-order-items`, `supply-routes`, `delivery-terms`, `incoterm-delivery-terms` and the eleven Incoterm code collections from `exw-delivery-terms` to `ddp-delivery-terms` |
 | `products:read` | the catalogue, `product-package-classes`, `age-restrictions`, `age-restriction-overrides`, `hazard-classes`, `dangerous-goods`, `commodity-codes`, `hs-codes`, `cn-codes`, `taric-codes`, `hts-codes`, `brands`, `batches`, `gs1-series` |
-| `pos:read` | terminals, profiles, functions, devices, `pos-tiles`, `pos-tile-sets`, `pos-function-tiles`, `pos-product-tiles`, `templates`, `printers` and the printer type collections (`esc-pos-usb-printers`, `serial-printers`, `verifone-psdk-printers`, …), `barcode-scanners` and its five subtypes (`serial-`, `hid-`, `camera-`, `zebra-`, `dummy-barcode-scanners`), `payment-terminals` and `serial-payment-terminals`, `currency-denominations`. Each read twin declares the members its writable resource declares |
+| `pos:read` | terminals, profiles, functions, devices, `pos-tiles`, `pos-tile-sets`, `pos-function-tiles`, `pos-product-tiles`, `templates`, `printers` and the printer type collections (`esc-pos-usb-printers`, `serial-printers`, `verifone-psdk-printers`, …), `barcode-scanners` and its five subtypes (`serial-`, `hid-`, `camera-`, `zebra-`, `dummy-barcode-scanners`), `payment-terminals` and `serial-payment-terminals`, `currency-denominations`, and the `~renderTemplate` operator. Each read twin declares the members its writable resource declares |
 | `customers:read` | customers, and `customer-groups`: the groups of the key's own organization |
 
 ##### What a request under a read twin answers
@@ -379,7 +421,7 @@ Under a read scope alone the other rows are a `404`: `GET /v1/countries` under `
 
 **`GET /v1/stores` lists the stores of the key's own organization, whatever else the key holds.**
 
-A key whose `node` is a company lists that company's stores under `org:read`. Adding `supply-chains:read`, `suppliers:read`, `customers:read` or `users:read`, or using `read:api`, does not widen the listing: those scopes make any store resolvable as a reference and nothing more. A key on a store, or without a node, lists `[]`; a store key reads its own store at `/v1/store`. `GET /v1/stores/{id}` for a store outside the listing is `200 null`. A listing of every store takes `supply-chains:write`.
+A key whose `node` is a company lists that company's stores under `org:read`. Adding `supply-chains:read`, `suppliers:read`, `customers:read` or `users:read`, or using `read:api`, does not widen the listing: those scopes make any store resolvable as a reference and nothing more. A key on a store, or without a node, lists `[]`; a store key reads its own store at `/v1/store`. **A relation to a store of the key's own organization resolves under `org:read`**, beside the scope of the object that holds the relation: under `pos:read` and `org:read`, a key on the company reads `GET /v1/pos-terminals/posTerminalName=<name>/associatedNode/name` as the store's name for a terminal of one of its stores, and a key on a store reads it for a terminal of that store. A store outside the organization reads `null` there, and so does every store for a key without a node or without `org:read`. `GET /v1/stores/{id}` for a store outside the listing is `200 null`. A listing of every store takes `supply-chains:write`.
 
 **The OpenAPI document names only the scopes under which a path answers.** An operation's `security` requirement and the Scopes table of each tag leave out the read scopes that only resolve references: `/v1/agents` names `supply-chains:write`, `/v1/countries` names `geo:write`, `/v1/stores` names `org:read` and `supply-chains:write`. A `:read` twin is named on the write operations of its collections as well, because the path answers under it. It does not mean the write lands.
 
@@ -548,7 +590,7 @@ GET /v1/entra-id-auth-providers~withAll
 
 ## Anti-patterns
 
-- **Don't round-trip a credentials record.** Reads return `********` for every secret; writing it back sets the secret to that literal string, with a `200` and no visible change.
+- **Don't copy a credentials record by its read.** Reads return `********` for every secret, and `********` written to a new record sets no secret: the copy has none, with a `200` and nothing in the answer but a missing member. Written back to the record it was read from, the placeholder changes nothing.
 - **Don't expect to recover a key or secret.** Capture it when you write it. There is no read path that returns it.
 - **Don't send a password to retail credentials.** The type has no password member; the value is ignored and the authentication still happens in Heads Retail.
 - **Don't create credentials at the root collection and expect someone to be able to sign in.** An unattached credential belongs to no user. Post to the user's sub-collection.

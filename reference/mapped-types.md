@@ -184,6 +184,44 @@ This array-body format:
 
 **Note:** Use `$this` for the current item and `$prior` for the parent collection (e.g., `$prior~count` for collection totals).
 
+### `$root`: the input of the `~map`
+
+`$root` is the input of the `~map` the selector runs in: the collection as it reached the `~map` (after a `~where`, the filtered one), or the one object. Inside a nested `~map`, `$root` is the input of the inner one. It works in a mapped type body, in a sync webhook's `map` and in [`POST /v1/mapped-types/dry-run`](mapped-types-dry-run.md).
+
+`$prior` is not the same thing on every collection. Over a top-level collection that was filtered, `$prior` is the collection before its `~where`; over the rows of an object, `$prior` is not the owner. `$root` says what you mean in both cases:
+
+| Selector | What it reads |
+|----------|---------------|
+| `$root~first/name` | A member of the first element mapped |
+| `$root/$prior/<member>` | A member of the owner of the mapped collection: the receipt of the mapped receipt rows |
+| `name/=={$root~first/name}` | Names headed by `$` work inside `{...}`: `{$index}`, `{$root...}` |
+
+The mapped type `com.example.receipt-line`, with the body
+
+```json
+{
+  "description": "description",
+  "first": "$root~first/description",
+  "receipt": "$root/$prior/identifiers/receiptID"
+}
+```
+
+mapped over the rows of one receipt:
+
+```bash
+GET /v1/receipts/receiptID=EXA00000000001/items~map(com.example.receipt-line)
+```
+
+`200`:
+
+```json
+[
+  { "description": "Anchor bolt", "first": "Anchor bolt", "receipt": "EXA00000000001" }
+]
+```
+
+Over those rows a plain `$prior/identifiers/receiptID` answers `null`, and `$prior/$prior/identifiers/receiptID` the receipt's ID. More `$prior` hops than there are levels answer `null`, and a `??` fallback applies: `($prior/$prior/$prior/$prior/$prior/name ?? 'none')` answers `"none"`.
+
 ---
 
 ## Selector Language (Mapping Body)
@@ -272,7 +310,10 @@ If all parts are primitive, the result becomes a string. If any part is non-prim
 Special prefixes navigate the data graph:
 - `$this` -> current item
 - `$prior` -> parent item (repeatable: `$prior/$prior/...`)
+- `$root` -> the input of the `~map` the selector runs in; `$root/$prior/<member>` reads the owner of the mapped collection ([details](#root-the-input-of-the-map))
 - `$index` -> array index of the current item
+
+Names headed by `$` work inside `{...}` too: `name/+={$index}`, `name/=={$root~first/name}`.
 
 Example from default mapped types:
 ```

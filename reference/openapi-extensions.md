@@ -426,6 +426,45 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 
 ---
 
+### `x-cos-method`
+
+**Applies to:** Property schemas of members that are methods (a sync webhook's `reactivate`, the members of an element's `actions`), the schemas of method types (`action`, `boolean action`, `agent finder`), and the entries of `x-array-members` that are methods of a collection (`find`)
+
+**Purpose:** Marks a member that is called rather than stored, and says what the call takes and answers. The member itself is published as what is written to it: an order's `tryApprove` as a `boolean`, its `changeInvoiceAddress` as an `address`.
+
+**Example:**
+
+```json
+{
+  "tryApprove": {
+    "$ref": "#/components/schemas/boolean",
+    "description": "Attempts to approve the entire order.",
+    "readOnly": false,
+    "nullable": true,
+    "x-cos-method": {
+      "parametersType": "boolean",
+      "returnType": "void",
+      "writes": true
+    }
+  }
+}
+```
+
+**Fields:**
+
+| Field | Description |
+|-------|-------------|
+| `parametersType` | The type of the body the method is called with; `dynamic` for a method that takes any value |
+| `returnType` | The type of the result; `void` for a method that answers nothing |
+| `writes` | `true` on a method that stores something. A method without it is called in a read-only transaction |
+
+**Notes:**
+- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"` and `"returnType": "agent finder results?"`
+- The document has no path for `…/actions/<name>`. An action is called at that address all the same
+- How a method is called, and what does not call it: [Methods and Actions](methods-and-actions.md)
+
+---
+
 ### Properties With a Fixed Set of Values Carry None of These
 
 A property whose type is a fixed set of literal values — a product status, a receipt type, a stock movement's direction — is published as an **inline schema with an `enum`** rather than as a `$ref` to a model, and that changes what comes with it:
@@ -506,5 +545,6 @@ When generating documentation:
 | `x-cos-required` | Property schemas | Required on create |
 | `x-cos-essential` | Property schemas | Included in default response |
 | `x-cos-readonly` | Property schemas | Read-only property |
+| `x-cos-method` | Property schemas, method type schemas | A member that is called: what the call takes, answers, and whether it stores |
 
 > **The four property extensions apply to `$ref`-typed properties.** A property published as an inline schema with an `enum` carries none of them — see [Properties with a fixed set of values](#properties-with-a-fixed-set-of-values-carry-none-of-these).

@@ -506,7 +506,7 @@ This pattern avoids growing offsets and keeps scans fast. The same approach work
 
 **For time-window reads, these are the recommended endpoints — use them in preference to `~where(timestamp...)` whenever the query has no non-time predicate.**
 
-Several collections expose convenience endpoints for time-based filtering that simplify cursor-style pagination. The pattern is `/v1/{collection}/{before|after}[(create|modify)]/{timestamp}` and is supported on `trade-orders`, `trade-relationships`, `shipment-orders`, `payment-orders`, `stock-transfers`, `stock-counts`, `stock-adjustments`, `receipts`, and `z-reports`. See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the full list, the supported modes per collection, and the optional `(create)`/`(modify)` qualifier.
+Several collections expose convenience endpoints for time-based filtering that simplify cursor-style pagination. The pattern is `/v1/{collection}/{before|after}[(create|modify)]/{timestamp}` and is supported on `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `returns`, `stock-counts`, `receipts`, `x-reports`, `z-reports`, and the record and slip collections (`trade-records`, `payment-records`, `shipment-records`, `picking-orders`, `picking-records`, `pos-slips`, `pos-audit-events`, `stock-adjustments`, `stock-transactions`, `stock-transfers`, `stock-transfer-records`, `stock-count-records`, `stock-revaluations`, `cash-float-slips`, `cash-transfers`, `message-deliveries`, `notification-skipped-events`, `wallet-liability-records`). See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the full list, the supported modes per collection, and the optional `(create)`/`(modify)` qualifier.
 
 The receipts examples below use the same shape as every other supported collection.
 
@@ -522,7 +522,7 @@ These endpoints return items within a half-open time range:
 - `/after/{timestamp}` — items with `timestamp >= {timestamp}` (inclusive start)
 - `/before/{timestamp}` — items with `timestamp < {timestamp}` (exclusive end)
 
-**Paging through a time window** (works for any supported collection — receipts shown). Note that the `/after/`
+**Paging through a closed time window** (works for any supported collection — receipts shown). Note that the `/after/`
 *path segment* here is unrelated to the `after` *query parameter* of [cursor pagination](#cursor-pagination) — this
 pattern carries its position in the timestamp itself rather than in a token:
 
@@ -537,7 +537,9 @@ GET /v1/receipts/after/2025-01-15T14:30:00.001Z~take(100)
 
 The same approach applies to other collections — substitute `/v1/trade-orders/after/...`, `/v1/payment-orders/after/...`, etc., and order by whichever timestamp field that resource exposes.
 
-Invalid timestamps return a 404 error response (not an empty array).
+**A live pull needs an overlap.** Resuming from the last timestamp plus a millisecond is right for a window that lies in the past. It loses records in a pull that follows the collection as it grows: the timestamp a record carries is the start of the transaction that wrote it, and the record becomes readable only after that transaction has committed, so a record can appear behind the point the pull has already passed. Keep the start time of each pull, ask from the last start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=timestamp&limit=100` and `X-Cursor-Next`, and deduplicate by `identifiers/key`. See [Operators → Polling efficiently](operators.md#polling-efficiently).
+
+A time that does not parse answers `200 null` (`GET /v1/receipts/after/not-a-time`), not an error. A mode the collection does not accept answers `404` with `details` naming the modes it has (`Supported modes: create`), and a collection without the routes answers a plain `404`.
 
 ## Every key at once: `/keys`
 

@@ -159,6 +159,8 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | `/v1/void` | A constant string, for connectivity checks |
 | `/v1/new` | An ad-hoc object assembled from the selectors you supply |
 | `/v1/scopes` | The fine-grained scopes the requesting credential holds — see [Checking what a key can do](#checking-what-a-key-can-do-v1scopes) |
+| `/v1/random` | Text made at random: 32 letters and digits, or text that fits a pattern — see [Random text](#random-text-v1random) |
+| `/v1/assert` | `PUT` what a set of paths should hold and get one answer: `200` `null` when every assertion holds, `409` with an entry for each path that does not. It writes nothing — see [Assert](assert.md) |
 
 See [Query Operator Examples](../guide/examples/query-operators.md#system-resources) for runnable curl versions.
 
@@ -176,6 +178,47 @@ GET /v1/new~with(id:'Brød & Melk'/ld,at:api/v1/now)
 `PUT /v1/new` accepts the object template in the request body instead of the URL, and behaves the same way.
 
 > **The response is a bare object — there is no `@type` key.** `/v1/new` assembles an ad-hoc object rather than materializing a declared type, so there is nothing meaningful to report; the generated OpenAPI schema has never declared one. If you have client code reading `@type` off a `/new` response, it will now see the key absent. Other utility endpoints are unaffected.
+
+#### Random text (`/v1/random`)
+
+`GET /v1/random` answers a JSON string of 32 letters and digits. `GET /v1/random(<pattern>)` answers text that fits a pattern. Both are open to every credential, whatever its scopes.
+
+```
+GET /v1/random                           → "fPgGkMxSHenZYcpocnxdVSrw6HLeAbzj"
+GET /v1/random([0-9]{6})                 → "620672"
+GET /v1/random(AP-[1-9]{6})              → "AP-597627"
+GET /v1/random([0-9A-F]{8}-[a-z]{2,4})   → "8C9D9BCE-ypvc"
+GET /v1/new~with(pin:api/v1/random([0-9]{4}),serial:api/v1/random([1-9]{15}))
+                                         → { "pin": "3754", "serial": "541969854844755" }
+```
+
+A pattern holds text that stands for itself, classes such as `[0-9A-F]` that stand for one of their characters, and counts such as `{8}` or `{2,4}` after either. Nothing else of a regular expression is taken, and a pattern makes at most 1000 characters.
+
+| Part of a pattern | Rule |
+|---|---|
+| Text | Letters, digits, `-`, a space, `,`, `:` and `/` stand for themselves: `AP-[1-9]{6}`, `SE[0-9]{3}/[A-Z]{2}`. Outside a class, `\ ^ . \| * + (` are refused. In a URL a `?` starts the query string, so a pattern cannot hold one |
+| Class | `[0-9A-F]` stands for one of its characters. Inside a class a character stands for itself (`[-_.]{3}`). A class is not negated |
+| Count | `{n}` or `{n,m}`, after text or a class. `{0}` makes an empty text. The braces can be sent as they are or as `%7B`, `%7D` |
+
+Every call answers a new text, drawn from a cryptographic source. **The texts are random, not unique**: a short pattern can answer the same text twice. Each mention in a request is a call of its own, so two in one `~with(…)` differ. `/length` and `~metadata` work on the answer.
+
+**In a write**, a `@resolveValue` selector names it, and the text is made when the write is applied and stored as the value: a code, a serial number or a secret is made and stored by one request ([Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value)). A selector can join it to text (`'M-'+api/v1/random([0-9]{8})`) or the pattern can hold the text (`api/v1/random(M-[0-9]{8})`). It runs on every write: sent twice, the request makes two values. To make a value once and keep it, put `"@if": "!$this"` beside it.
+
+A pattern that is not taken is `400` `bad request`, with `details` `Invalid pattern '<pattern>' for random: <why>. A pattern holds text, classes such as [0-9A-F] and counts such as {8} or {2,4}.` where `<why>` is one of:
+
+| `<why>` | For |
+|---|---|
+| `'\' at position 0 is not supported` | One of `\ ^ . \| * + (` outside a class, with its position |
+| `the class at position 0 is negated, which is not supported` | `[^a]` |
+| `the class opened at position 0 is not closed` | `[abc` |
+| `the class at position 0 is empty` | `[]` |
+| `the range 'z-a' at position 1 is out of order` | `[z-a]` |
+| `the count at position 5 is not of the form {n} or {n,m}` | `abcde{2,}`, `abcde{a}` |
+| `the count at position 5 has its bounds out of order` | `abcde{4,2}` |
+| `the count at position 0 follows nothing it can repeat` | `{2}` |
+| `it can make 1001 characters, and the most is 1000` | `[a]{1001}` |
+
+`POST /v1/random` is `405` `method not available`, `POST is restricted to array types, found random result`.
 
 ---
 
@@ -293,7 +336,40 @@ PUT /people
 
 The person is now reachable as both `com.myapp.userId=123` and `com.myapp.crmId=CRM-9981`; no other member changes. See [The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
 
-**The identifier you are adding has to be unowned.** Every identifier in one `identifiers` object must refer to the same object, so a `com.myapp.crmId` that already belongs to a *different* person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
+**The identifier you are adding has to be unowned.** Every identifier in one `identifiers` object must refer to the same object, so a `com.myapp.crmId` that already belongs to a *different* person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). That refusal is the collection's: it holds for a body that names the object in a collection, as above. A `PATCH` at the object's own address (`PATCH /people/com.myapp.userId=123` with `{"identifiers": {"com.myapp.crmId": "CRM-9981"}}`) takes an identifier that another object carries, and both objects carry it afterwards. Write identifiers through the collection, or count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
+
+### An Identifier Value That Two Objects Carry Names Neither
+
+When two objects of a collection carry the same value of an identifier, the identifier names neither of them. A read by it, a write at that address and a body that names the object by it all answer `409` `failed indexing`, and nothing is read or written:
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=L1"
+```
+
+```json
+{
+  "@type": "failed indexing",
+  "error": "More than one 'Label' carries the used identifier, so it names none of them.",
+  "usedIndex": {
+    "com.myapp.labelId": "L1"
+  },
+  "suggestion": "Check 'usedIndex' above. Merge or remove the duplicates so that exactly one 'Label' carries the identifier; until then it cannot be read, filtered on or written through."
+}
+```
+
+A body that names the object (`PUT /labels [{"identifiers": {"com.myapp.labelId": "L1"}, …}]`) answers the same `409`, with the type as the collection writes it (`'label'`) and with `indexerOwner` and `indexType` beside `usedIndex`.
+
+A filter on the objects' own identifiers still finds every carrier, and that is how to find the duplicates:
+
+```bash
+GET /labels~where(identifiers/com.myapp.labelId=L1)~just(identifiers,title)
+```
+
+The answer is `200` with both labels. Each is still reached by its `key`. Write another value to the identifier of one of them at its key (`PATCH /labels/key=<key>` with `{"identifiers": {"com.myapp.labelId": "L2"}}`), or delete one of them, and the identifier names one object again.
+
+### A Database Key That May Not Be There: `key?`
+
+`identifiers.key` in a body has to name an object: a key that no object of the collection has answers `400` `failed indexing`, and nothing is created. `identifiers` also takes the write-only member `key?`, a database key the object may have. If an object of the collection has it, that object is the one written; otherwise the element is read as if `key?` had not been sent. See [Resource Patterns → Database Key Lookup](resource-patterns.md#database-key-lookup).
 
 ---
 
@@ -382,6 +458,98 @@ Any write body may also wrap its payload in `@value` to separate the identifiers
 
 A `POST`, `PATCH` or `PUT` with an **array** body is committed in chunks of 200 items rather than as one transaction, so a failure part-way through leaves the earlier chunks written. Set `X-Transaction-Count: all` when a partial write would be worse than no write — see [Transaction chunking](../features/streaming.md#3-transaction-chunking).
 
+### A Write Needs a Body
+
+A `PUT`, a `PATCH` or a `POST` without a body answers `400` and writes nothing: at an element, at a member, at a collection, and at a finder or an action.
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=L1"
+```
+
+```json
+{
+  "@type": "no request body",
+  "error": "PUT requests require a request body."
+}
+```
+
+The message names the verb: `PATCH requests require a request body.`, `POST requests require a request body.`
+
+`null`, `{}`, `true` and `false` are bodies. `{}` at an element changes nothing and answers the element, and `null` at a member clears it.
+
+### Calling a Method
+
+A finder (`/v1/agents/find`), a method of an element and an action are *called*, not stored: by a `PUT`, a `PATCH` or a `POST` with a body at the method's address. A `GET` of a method answers `200` `null` and calls nothing. See [Methods and Actions](methods-and-actions.md).
+
+### What a `PUT` Creates
+
+A `PUT` at an address that names one element by an external identifier creates the element when nothing holds the identifier, and gives it that identifier:
+
+```bash
+PUT /v1/labels/com.example.labelId=L3
+{"title": "Three"}
+```
+
+The answer is `200` with the new label, `"com.example.labelId": "L3"` in its identifiers. The same holds for a `PUT` at a member below such an address, for a list below a parent (`PUT /v1/products/{id}/labels/com.example.labelId=L5`), and for a list write below a parent that does not exist yet, which creates the parent too: see [Resource Patterns → What a Write Below a Parent Creates](resource-patterns.md#what-a-write-below-a-parent-creates).
+
+The first write to a member of a `/v1/config/…` document that nobody has written is stored like any later one. A `PATCH` of a document nobody has written answers `404`; a `PUT` writes it.
+
+### A Write Through an Element That Is Not There Answers `404`
+
+A `PATCH`, a `PUT` or a `POST` whose address goes through an element that does not exist answers `404`, and nothing is written:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/key=293b89c28afe25c848741fdce347a641" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Nobody"}'
+```
+
+```json
+{
+  "@type": "not found",
+  "error": "The requested resource was not found.",
+  "url": "/v1/labels/key=293b89c28afe25c848741fdce347a641"
+}
+```
+
+| Request | Answer |
+|---|---|
+| `PATCH`, `PUT` or `POST` at `key=<a key nothing has>`, or at a member below it (`…/title`) | `404` |
+| `PATCH` at `…~where(…)~first` that finds nothing | `404` |
+| `PATCH` at `<namespace>=<a value nothing holds>` | `404` |
+| `PUT` at `<namespace>=<a value nothing holds>` | `200`, the element is created ([above](#what-a-put-creates)) |
+| `GET` of an element that is not there | `200` `null` |
+| `GET` of a member below it that the type has (`…/title`) | `200` `null` |
+| `GET` of a name below it that the type does not have (`…/titlee`) | `404` |
+| `POST` at an element that is there | `405` `method not available`, details `POST is restricted to array types, found label` |
+
+So a `200` on a write means the address reached something. A method or an action of an element that is not there answers `404` too: see [Methods and Actions → An Element That Is Not There](methods-and-actions.md#an-element-that-is-not-there).
+
+### What a Write Answers
+
+A write answers what it wrote: the element for a write at an element, the list of elements for a collection, the member's value for a write at a member's address. A selection after the body indicator `@` shapes the answer, and the answer is then the selection alone:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.personId=P-1/@~just(identifiers)" \
+  -H "Content-Type: application/json" \
+  -d '{"givenName": "Ada"}'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "person",
+  "identifiers": {
+    "@type": "common identifiers",
+    "key": "6790616ae8f02cfc03d8cb30be57ef23",
+    "com.example.personId": "P-1"
+  }
+}
+```
+
+For a collection the indicator stands before the collection: `PUT /v1/@labels~just(title)` answers each written label as `{"@type": "label", "title": "…"}`.
+
 ### A Write That Reaches Nothing Writable Answers `204`
 
 A write can be addressed correctly, parsed, accepted — and still reach nothing that can be written. The answer then is **`204 No Content`, with no body at all**, and that is how a client tells a dropped write from an applied one without a read-back: an applied write echoes the new value with `200`.
@@ -405,7 +573,7 @@ The entity-level cousin of this is [gotcha 41](common-gotchas.md#41-a-write-unde
 
 | Response body | Meaning |
 |---|---|
-| `{"deletedCount": 1, "info": "Deleted 1 items"}` | a setter ran |
+| `{"deletedCount": 1, "info": "Deleted 1 items"}` | a setter ran — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
 | `{"deletedCount": 0, "info": "Nothing happened"}` | nothing was removed |
 | *no body at all* | nothing was removed |
 
@@ -443,6 +611,15 @@ Nor does it prove there was anything there in the first place, so do not read th
 
 So read the count as *nothing happened* or *something ran*, and read the record back when the question is what this particular resource does with a removal. Which resources purge, which reinterpret and which ignore is documented per resource — see [Users → Deactivating a user](users.md#deactivating-a-user) and [Credentials → Removing a credential](credentials.md#removing-a-credential) for the two that sit on opposite sides of it.
 
+<a id="a-delete-at-a-method-reports-1-and-calls-nothing"></a>**A `DELETE` at a method reports `1` and calls nothing.** A finder and a boolean action are called by a write with a body, never by a `DELETE`, and still the count is `1`:
+
+```bash
+DELETE /v1/agents/find                                              # 1 — and no finder is called
+DELETE /v1/trade-orders/com.example.orderId=O-1/actions/tryApprove  # 1 — and the order is not approved
+```
+
+Here a `1` is not even "a setter ran". Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
+
 **`DELETE` addresses one target.** A collection path removes nothing at all — `DELETE /v1/labels`, `DELETE /v1/labels~where(...)` and `DELETE /v1/products/{key}/labels` are each a `0`, not a bulk delete. To clear an array member use `PUT []` or `PATCH {"replace": []}`, and to detach a subset use `PATCH {"remove": [...]}` — see [gotcha 22](common-gotchas.md#22-clearing-array-properties) and [Array Write Operations](resource-patterns.md#array-write-operations).
 
 ---
@@ -467,6 +644,18 @@ So read the count as *nothing happened* or *something ran*, and read the record 
 curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products/{key}/name  # 200 → 1 kr
 curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products?limit=1     # 406
 ```
+
+**`text/csv` serves objects.** A list of objects answers a header row and a line for each (`@type,name,status`). A value that is not an object — one text such as `/v1/products/{key}/name`, a list of texts, a number — answers **406**, with `Accept: text/csv` and with the `.csv` suffix, with or without `;stream=true`:
+
+```json
+{
+  "@type": "not acceptable",
+  "error": "The server cannot convert the response to CSV.",
+  "suggestion": "Try a different accept header, for example application/json."
+}
+```
+
+Nothing to answer is a `204`.
 
 **Default behavior:** If no Accept header is provided or `*/*` is used, `application/json` is returned.
 
@@ -779,13 +968,14 @@ Every error body names what went wrong in its `@type` discriminator. **Branch on
 | `@type` | Typical status | Meaning | Type-specific members |
 |---------|----------------|---------|-----------------------|
 | `bad request` | 400 | The request was invalid and could not be processed — also the answer to a bad value on an `Accept` parameter, where `details` names the parameter, and to a value outside a member's vocabulary, where `details` names every value that member does accept | — |
-| `no request body` | 400 | A body was required and none was sent | — |
+| `no request body` | 400 | A `PUT`, `PATCH` or `POST` was sent without a body: at an element, a member, a collection, a finder or an action. `error` names the verb ([A Write Needs a Body](#a-write-needs-a-body)) | — |
 | `invalid uri syntax` | 400 | The request URI could not be parsed | `uri`, `invalidSection` |
-| `failed indexing` | 400 | Identifiers in the request named no existing object of the expected type — or named two different ones | `usedIndex`, `indexerOwner`, `indexType` |
+| `failed indexing` | 400, 409 | Identifiers in the request named no existing object of the expected type (`400`) — or named two different ones (`400`) — or named an existing object in a list that cannot take it in (`400`) — or held a value that two objects carry (`409`). The four messages are told apart below | `usedIndex`, `indexerOwner`, `indexType` |
+| `unknown directive` | 400 | A key of the body begins with `@` and is neither an annotation (`@type`, `@self`) nor a directive (`@if`, `@value`, `@resolveValue`). Nothing is written ([Write Envelopes → Refusals](resource-patterns.md#refusals)) | `keys`, `registeredKeys` |
 | `invalid index` | 400 | The index value is not valid for the indexer — e.g. a bare number where identifiers were expected | `usedIndex`, `indexerOwner`, `indexType` |
 | `failed coercion` | 400 | A value could not be coerced to the type the target expects | `targetType`, `failedCoercions` |
 | `unauthorized` | 401 | Missing or unusable credentials | — |
-| `forbidden` | 403 | Declared, but never raised — a scope problem is a `404` or a silent `200` (see below) | `authorizedScopes` |
+| `forbidden` | 403 | A write under `/v1/context` that the caller's scopes reach but do not allow ([Refusals](working-with/configuration-store.md#refusals)). A scope problem anywhere else is a `404` or a silent `200` (see below) | `authorizedScopes` |
 | `not found` | 404 | No such resource | `url` |
 | `method not available` | 405 | The method is not supported on this target | `method` |
 | `not acceptable` | 406 | No serializer for the requested `Accept` type | — |
@@ -807,13 +997,39 @@ Three details worth knowing before you write the switch:
       "error": "The used identifiers belong to more than one existing 'person'. Writing them would introduce a duplicate.",
       "usedIndex": { "com.example.customerNo": "12345", "com.example.memberId": "M-9" },
       "indexerOwner": "people",
-      "indexType": "'COS database key or common identifiers'",
+      "indexType": "'COS database key' or 'common identifiers'",
       "suggestion": "Check 'usedIndex' above. Every identifier must refer to the same instance of 'person'. In this case, some other 'person' already uses one of them."
     }
     ```
 
     This reaches top-level collections, nested references (`owner`, `customerAgent`, `product` on an order item) and path lookups alike. A single-object `POST` of an identifier that is already taken still answers `409 conflict`, as before. Some nested references are resolved by the parent resource rather than by the collection, and those answer the parent's ordinary `400 bad request` with `details` reading `Could not establish an identity of type agent from the data included in the "customerAgent" member of the input object: the index refers to more than one object`. To find out which objects the identifiers actually point at, ask for each one on its own: `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`. See [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
-- **`forbidden` is in the schema and never on the wire.** Nothing in the API raises it, so no response carries it — it is declared, which is why a generated client has the type and a schema browser lists it. A token that is short a scope does not get refused: the resources its scopes do not cover are simply absent from the graph it can see, so a read or a write against one is a `404` whatever the path spelling, and a write that landed on a read-only twin is a `200` that persists nothing. **Confirm a write by reading the value back, not by its status** — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200), and ask [`/v1/scopes`](#checking-what-a-key-can-do-v1scopes) what the key actually holds. If a `403` does reach your client it came from something in front of the API — a gateway, proxy or load balancer — and it will not carry an error body in the shape above.
+
+    **It has a third cause: an existing object named in a list that takes no new elements.** An order's `sellers`, `buyers`, `shipments` and `payments`, a delivery's `items` and other lists of this kind hold objects that live in a collection of their own. An object that exists and is not in the list cannot be put there by naming it: the write is refused, and nothing is written.
+
+    ```json
+    {
+      "@type": "failed indexing",
+      "error": "The used identifiers name an existing 'agent' that is not in 'trade order agents', and it cannot be added there.",
+      "usedIndex": { "com.example.storeId": "south", "key": "5671e98429ab5c9ed5c0b4e4f2d66cb2" },
+      "suggestion": "Check 'usedIndex' above. It names an existing 'agent' outside 'trade order agents'. Write that 'agent' where it is, or name one that 'trade order agents' holds.",
+      "indexerOwner": "trade order agents",
+      "indexType": "'COS database key' or 'common identifiers'"
+    }
+    ```
+
+    For this cause `usedIndex` holds one member more than the request sent: the `key` of the object named. See [Resource Patterns → An Existing Object Named in a List That Takes No New Elements](resource-patterns.md#an-existing-object-named-in-a-list-that-takes-no-new-elements).
+
+    **And a fourth, the one that is a `409`: an identifier value that two objects carry.** It names neither of them, on a read as on a write, until one of the two gives it up. See [An Identifier Value That Two Objects Carry Names Neither](#an-identifier-value-that-two-objects-carry-names-neither).
+
+    Tell the four apart by `error`:
+
+    | `error` begins | Status | Cause |
+    |---|---|---|
+    | `Found no matching '<type>' using this index.` | 400 | the identifiers, or the `key`, name nothing |
+    | `The used identifiers belong to more than one existing '<type>'.` | 400 | they name two different objects |
+    | `The used identifiers name an existing '<type>' that is not in '<list>'` | 400 | they name one object, outside a list that takes no new elements |
+    | `More than one '<type>' carries the used identifier` | 409 | one identifier value is carried by two objects |
+- **`forbidden` is answered in one place: under `/v1/context`.** A write there that the caller's scopes reach but do not allow is a `403` ([Refusals](working-with/configuration-store.md#refusals)). Everywhere else a token that is short a scope does not get refused: the resources its scopes do not cover are simply absent from the graph it can see, so a read or a write against one is a `404` whatever the path spelling, and a write that landed on a read-only twin is a `200` that persists nothing. **Confirm a write by reading the value back, not by its status** — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200), and ask [`/v1/scopes`](#checking-what-a-key-can-do-v1scopes) what the key actually holds. A `403` without an error body in the shape above did not come from the API: it came from something in front of it — a gateway, proxy or load balancer.
 - **`failedCoercions` is a list, not a message.** This is the one type that carries **no `details` member at all** — its `error` string says only that *something* could not be converted, and everything specific is in the list. (Its sibling refusal for a value outside a named vocabulary is a `bad request`, which does the opposite: the specifics are in `details`.) Each entry describes one value that could not be converted — `success`, `targetType`, `inputValue`, `inputType`, `path` (where in the body it sat) and `message` — so it is the fastest way to find which member was wrong, and reading it is the whole point of the type. Three things to know before you rely on the shape:
     - **A member typed as a fixed set of values contributes one entry per value it would have accepted**, each naming that value in `targetType`. Sending `"status": "Nonsense"` to a product returns three entries at `path` `/status`, for `'Active'`, `'Inactive'` and `'Pending'` — so the list doubles as the vocabulary you missed. That is where to look when the message itself names nothing: a *free-string* member checked against a named vocabulary is a `bad request` whose `details` spells the values out, while a fixed-set member is refused here first and says it in the body instead.
     - **`path` is a location in the body.** `/member` addresses a member of the body's root object, `:index` addresses an element of an array body, and the two compose left to right:
@@ -836,7 +1052,7 @@ Three details worth knowing before you write the switch:
 
       Related, and the reason a `date-time` shows up here at all: a server-produced date written into a `string` member is stored as its ISO 8601 text rather than refused. Only a date, and only into string members — a JSON body cannot carry a date, so nothing a client sends behaves differently.
 
-**Treat an unrecognized `@type` as a plain error rather than as a parse failure.** New types can be added, so the forward-compatible default branch reports `error` — the one member every type is guaranteed to have — along with `details` when it is present. Three values will never turn up as an HTTP error body: `mid-stream error`, which appears only *inside* a committed `200` (see [Streaming → Error handling](../features/streaming.md#4-error-handling)); `error` itself, which is the base every type above inherits from rather than something the API emits on its own; and `forbidden`, which nothing raises.
+**Treat an unrecognized `@type` as a plain error rather than as a parse failure.** New types can be added, so the forward-compatible default branch reports `error` — the one member every type is guaranteed to have — along with `details` when it is present. Two values will never turn up as an HTTP error body: `mid-stream error`, which appears only *inside* a committed `200` (see [Streaming → Error handling](../features/streaming.md#4-error-handling)); and `error` itself, which is the base every type above inherits from rather than something the API emits on its own.
 
 > **Changed 2026-08-19.** An invalid index used to go out as `"invalid index type"`, which is not a type the published schema defines. It is now `"invalid index"`, matching the schema and the client you generate from it. Only relevant if you hard-coded the old string from an observed response — a client that follows the unrecognized-`@type` advice above was already handling it.
 

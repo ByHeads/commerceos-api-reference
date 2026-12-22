@@ -235,6 +235,42 @@ See [gotcha 9](../../reference/common-gotchas.md#9-parentheses-are-forbidden-on-
 
 ---
 
+## Encoded Comparators, `~metadata`, `~renderTemplate`, a Finder with Several Filters
+
+```bash
+# < and > may arrive percent-encoded (%3C, %3E), as a browser sends them. Encode the comparator only, never the =
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(name%3E=N)~just(name)"
+# → [{"@type":"product","name":"Zinc anode"}]
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(timestamp%3E2026-01-01T00:00:00.000Z)"
+
+# A filter key that no type of the collection declares is a 400, in ~where and as a query parameter
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(nmae=~A)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products?nosuchparam=1"
+# → 400 {"@type":"bad request", …, "details":"Invalid where key 'nmae': field not found"}
+
+# ~metadata - describe a collection, an element, one member
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/name~metadata"
+# → {"type":"strict string?","description":"The name of the product node","examples":["Explorer Gear"]}
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/status"
+# → {"type":"'Active', 'Inactive' or 'Pending'","description":"The status of the product, indicating whether it is active, inactive, or pending"}
+
+# ~renderTemplate(templateId=…) - one text for each object (pos:read beside the scope of the object)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=EXA00000000001~renderTemplate(templateId=receipt-line)"
+# → "Sold by Harbour store"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~orderBy(timestamp)~just(identifiers)~with(receipt_string:~renderTemplate(templateId=receipt-line))"
+
+# A finder with a list of filters and a path after @find answers once for each filter, in order
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/receipts/@find/results~just(identifiers)" \
+  -H "Content-Type: application/json" \
+  -d '[{"seller": {"identifiers": {"com.myapp.storeId": "ST-A"}}}, {"seller": {"identifiers": {"com.myapp.storeId": "ST-B"}}}]'
+# → [[{…EXA00000000001…},{…EXA00000000002…}],[{…EXB00000000001…}]]
+```
+
+See [`~metadata`](../../reference/operators-catalog.md#metadata), [`~renderTemplate`](../../reference/operators-catalog.md#rendertemplateparameters) and [Finders](../../reference/resource-patterns.md#finders).
+
+---
+
 ## Query Parameter Alternatives
 
 ```bash

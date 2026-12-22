@@ -58,6 +58,8 @@ Two things it is **not**:
 | `application/vnd.ms-sqlserver.csv;stream=true` | `application/vnd.ms-sqlserver.csv` | **Incrementally** — header row, then one row at a time |
 | *any of the above without `;stream=true`* | unchanged | Whole body first |
 
+`text/csv` needs objects: a value that is not an object (one text, a list of texts, a number) answers `406`, streamed or not — see [Response Formats](../reference/overview.md#response-formats-accept-header).
+
 Without the parameter the response is buffered, whatever the format: the body is assembled in full before any of it is written. (`application/x-ndjson` is the one format whose lines are built on demand either way, but the buffered path drains them into a single body before sending, so there is nothing observable to it — the parameter is what changes delivery.)
 
 `text/plain` and `text/html` have no collection path at all — they serialize a single string value — so `;stream=true` on those does nothing.

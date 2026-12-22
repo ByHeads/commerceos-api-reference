@@ -125,10 +125,10 @@ The full set of nine types, and what identifies each one, is in the [Credentials
 
 **Secrets go in and never come out.** A read returns the fixed placeholder `"********"` where a secret is set, and omits the member where none is. There is no read path that returns the real value — so **capture an API key or client secret at the moment you write it**, because if it is lost the credential has to be replaced.
 
-**Never round-trip a credentials record.** Fetch it, edit a field, send the whole object back, and the `********` you read goes to the setter like any other value — the password becomes those eight literal characters, with a `200` and a subsequent read that looks unchanged. Patch only what you are changing:
+**The placeholder is not a value.** Fetch a credentials record, edit a field, send the whole object back, and the `********` you read changes nothing: the password stays as it is. The same placeholder in a new record sets no password, so a record copied by its read arrives without one. A patch of what you are changing is still the shortest request:
 
 ```bash
-# Change the email; say nothing about the password
+# Change the email; the password is kept, with or without "password": "********" in the body
 curl -X PATCH -u ":banana" \
   "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
   -H "Content-Type: application/json" \

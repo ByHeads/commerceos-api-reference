@@ -278,6 +278,8 @@ curl -X PUT -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-order
   -d '{}'
 ```
 
+`{}` answers every order the key reaches. A member sent as `null` (`{"customer": null}`) answers nothing, and a call without a body answers `400` `no request body`: see [Finders](../../reference/resource-patterns.md#finders).
+
 Every write under the read scope is refused or does nothing, which is the point of granting it:
 
 ```bash
@@ -373,7 +375,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/c
 # Find the shipment orders of a trade order
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/shipments"
 
-# Shipment finder (only modifiedTag filter is supported)
+# Shipment finder (only modifiedTag filter is supported; {} answers every shipment order, no body answers 400)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/@find" \
   -H "Content-Type: application/json" \
   -d '{"modifiedTag": "abc123"}'

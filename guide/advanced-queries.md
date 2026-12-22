@@ -37,6 +37,13 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `field` - Truthy check
 - `!field` - Falsy check
 - Multiple: `cond1,cond2` or `cond1&cond2`
+- `<` and `>` may be percent-encoded: `~where(name%3E=N)` is `name>=N`. Encode the comparator only, never the `=`
+- A field that no type of the collection declares is a `400` (`Invalid where key '<key>': field not found`)
+
+### Describing and Rendering
+- `~metadata` - Describe what the path addresses: `GET /products~metadata`, `GET /products/{id}/name~metadata`, `GET /products~metadata/members/status`
+- `~renderTemplate(templateId=id)` - Render each object with a template: `GET /receipts/receiptID=EXA00000000001~renderTemplate(templateId=receipt-line)`, `GET /receipts~just(identifiers)~with(text:~renderTemplate(templateId=receipt-line))`
+- A finder with a list of filters as the body answers once for each: `PUT /receipts/@find/results~just(identifiers)` with `[{"seller": {…}}, {"seller": {…}}]`
 
 ---
 

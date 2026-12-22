@@ -208,13 +208,27 @@ GET /v1/people/*givenName~where(=~Mar)
 - Value parsing: `null`, `undefined`, `true`, `false` are parsed as literals; numbers and ISO dates are coerced
 - Date comparison uses `.getTime()` for both sides
 - For OR semantics across predicates, use [`~either(...)`](#eitherpredicates)
-- **A field name is never validated — an unrecognised one is read as `null`.** The predicate still runs; it just compares against nothing. So a typo does not fail, it quietly matches the whole collection or none of it, decided only by the value you wrote against it:
+- **A key that no type of the collection declares is refused.** The filter answers `400` with the key named in `details`, whatever value you wrote against it:
   ```
-  GET /v1/products~where(hidden=false)~count   # 137 - hidden is a product member
-  GET /v1/stores~where(hidden=false)~count     # 0   - hidden is not a store member; 200, no error
-  GET /v1/stores~where(hidden=null)~count      # 5   - every store; the same wrong name, inverted by the value alone
+  GET /v1/products~where(hidden=false)   # 200 - hidden is a product member
+  GET /v1/stores~where(hidden=false)     # 400 - hidden is not a store member
+  GET /v1/stores~where(hidden=null)      # 400 - the same
   ```
-  Every one of those is a `200`. The `=null` form is the benign half — it passes everything through, which at least looks wrong — while a real-looking value silently returns an empty collection that reads exactly like "nothing matched". A name that filters therefore proves nothing about whether the resource declares it; [`~orderBy` is the test](#orderbyselectordesc) ([why](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). Misspelled *operators* fail the same quiet way — see [gotcha 24](common-gotchas.md#24-misspelled-operators-fail-silently).
+  ```json
+  {
+    "@type": "bad request",
+    "error": "The request was invalid and could not be processed.",
+    "details": "Invalid where key 'hidden': field not found"
+  }
+  ```
+  `~either` and `~neither` refuse the same way, with `Invalid either key '<key>': field not found` and `Invalid neither key '<key>': field not found`, and so does the [query-string form](operators.md#query-parameter-equivalents): `?nosuchparam=1` answers `Invalid where key 'nosuchparam': field not found`, on a collection and on one object. A presence test is a key too: `~where(nmae)` and `~where(!nmae)` are refused. The key is checked on an empty collection as well.
+  - **Admitted:** a member that any type the collection can hold declares (`/v1/agents~where(givenName=~J)` filters, because a person has `givenName`; `/v1/companies~where(givenName=~J)` is refused), a namespaced key (`~where(com.example.anything=1)` answers `[]`), a key headed by `$this/`, and an aliased key (`~where(n:name=~Zinc)`).
+  - **Of a path only the head is checked.** `~where(name/length>11)` filters; `~where(name/nosuch=1)` and `~where(identifiers/nosuch=x)` answer `[]`.
+  - **A name every object has is not a member.** `~where(toString=1)` is refused, and so are `hasOwnProperty`, `constructor`, `valueOf` and `__proto__`.
+  - **After a method the key is judged by the type the method returns:** `PUT /v1/agents/@find/results~where(givenName=Ada)` filters the results.
+  - **After `~map(...)` no key is refused.** The mapped rows have no declared type, so `...~map(com.example.plain-row)~where(nosuch=1)` answers `[]`, and a filter on a member the mapping made works.
+
+  So a typo in a filter key fails where it is written, as a typo in a sort key does ([`~orderBy`](#orderbyselectordesc)). A projection does not: `~with(nosuch)` and `~just(name,nosuch)` add `"nosuch": null` ([why that proves nothing](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). Misspelled *operators* fail quietly — see [gotcha 24](common-gotchas.md#24-misspelled-operators-fail-silently).
 
 ---
 
@@ -270,20 +284,19 @@ GET /v1/trade-orders~orderBy(customer/name)
 > compound sort — `~orderBy(status,name)` asks for one member named `status,name` and is rejected on those grounds.
 >
 > A sort is a property of the collection, not of whichever item happens to come first, so `~skip`, `~take`, a preceding
-> `~where` and a `fields=` projection all leave a sort's admissibility alone. A member that **filters**, though, tells
-> you nothing about whether it sorts — the filter layer validates no names at all and reads one it does not recognise
-> as null, so every name filters, including one you invented:
+> `~where` and a `fields=` projection all leave a sort's admissibility alone. A filter refuses an undeclared name as
+> the sort does, each with a message of its own:
 >
 > ```
-> GET /v1/stores~where(hidden=null)~take(5)        → 200   (hidden is a product member, not a store member)
-> GET /v1/stores~where(nosuchfield=null)~take(5)   → 200   ← any name at all is accepted here
+> GET /v1/stores~where(hidden=null)~take(5)        → 400   Invalid where key 'hidden': field not found
+> GET /v1/stores~where(nosuchfield=null)~take(5)   → 400   Invalid where key 'nosuchfield': field not found
 > GET /v1/stores~orderBy(hidden)~take(5)           → 400   Invalid sort key 'hidden': field not found
 > ```
 >
-> That is the benign half of the filter's silence. Written against a real-looking value the same typo returns an empty
-> collection instead of the whole one — see the [`~where` notes](#wherepredicates).
+> The two checks are not the same check. A filter admits a member that any type of the collection declares and checks
+> only the head of a path, and it checks an empty collection too — see the [`~where` notes](#wherepredicates).
 >
-> **The sort itself is the test.** `~orderBy(X)~take(1)` against a non-empty collection is a `400` if and only if the
+> **The sort is a test, and so is the filter.** `~orderBy(X)~take(1)` against a non-empty collection is a `400` if and only if the
 > resource does not declare `X`. No response body answers that question: naming an undeclared member in a projection
 > returns `"X": null` — the operator echoes back the name you gave it — while `fields=all` *omits* a declared member
 > that happens to be empty. So a `null` proves nothing and an absence proves nothing
@@ -423,7 +436,8 @@ GET /v1/people/{key}/languages~distinct
   all 156 items; `products/status` and `products~map(status)` are both a `404` (`~map` applies a
   [registered mapped type](#maptypename) by name, not a member projection). To collapse a collection of resources by
   one of their members, reach for `~distinctBy(member)` instead.
-- Empty parentheses are silent here: `products~distinct()` is a `200` returning `null`, not an error. See
+- Empty parentheses are silent over a collection: `products~distinct()` is a `200` returning `null`, not an error. On
+  one value (an object or a text) `~distinct()` answers as the bare operator. See
   [gotcha 9](common-gotchas.md#9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error).
 
 ---
@@ -444,13 +458,16 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 - Evaluates selector per item
 - Drops subsequent items with duplicate selector values
 - Supports nested paths
-- **The selector is never validated, and an unrecognised one collapses the collection to a single item.** Every item evaluates it to nothing, so they all count as duplicates of each other and exactly one survives — a `200`, no error, and the rest silently discarded:
+- **A selector the resource does not declare is refused.** `~distinctBy(nosuchfield)` answers `400`, as an unknown sort key does on [`~orderBy`](#orderbyselectordesc), and also after a `~map(...)`:
+  ```json
+  {
+    "@type": "bad request",
+    "error": "The request was invalid and could not be processed.",
+    "details": "Invalid distinct key 'nosuchfield': field not found"
+  }
   ```
-  GET /v1/products~count                          # 156
-  GET /v1/products~distinctBy(name)~count         # 147
-  GET /v1/products~distinctBy(nosuchfield)~count  # 1   - 200, and 155 items are gone
-  ```
-  **Nothing in the response says so.** `~distinctBy` reads its selector without projecting it, so the item that survives is byte-identical to the one the same request returns without the operator — no stray member named after the selector, and no `null` to notice. The count is the only signal you get, and it cannot tell you which happened either: a genuinely single-valued member answers `1` too, so `~distinctBy(status)~count` is also `1` on a catalogue where every product is Active. [`~orderBy` is the test](#orderbyselectordesc) for whether the resource declares the name. The same silence covers [`~where`](#wherepredicates), which does leave a `null` behind ([why](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)), and [`~without`](#withoutselectors), which does not
+  Over an empty collection nothing is checked: `products~where(name=__nope__)~distinctBy(nosuchfield)` is `200 []`.
+- **A member that holds one value on every item leaves one item.** `~distinctBy(status)` over a catalogue where every product is Active answers a single product. `~distinctBy` reads its selector without projecting it, so the item that survives is the one the same request returns without the operator. [`~without`](#withoutselectors) checks no name: `~without(nosuchfield)` is a `200` and removes nothing
 
 ---
 
@@ -802,7 +819,7 @@ GET /v1/products~where(gtin=7312345678901)~first
 - Returns `null` if collection is empty
 - Returns a single object, not an array
 - **Short-circuits the scan** like `~take(1)`: an upstream `~where` stops being evaluated as soon as one item matches. Keep the filter on the left of `~first`. See [Limiters stop the scan early](operators.md#limiters-stop-the-scan-early).
-- **A predicate may be given in parentheses**, selecting the first matching item, with the same syntax as [`~where`](#wherepredicates) — including the no-path form (`~first(=Martin)`). *Empty* parentheses stay a `404`.
+- **A predicate may be given in parentheses**, selecting the first matching item, with the same syntax as [`~where`](#wherepredicates) — including the no-path form (`~first(=Martin)`). *Empty* parentheses answer as the bare operator: `~first()` is `~first`, and `~last()` is `~last`, on a collection, on one object and on a text. An argument is a predicate, so `~first(1)` answers `null`.
 
 ---
 
@@ -847,6 +864,98 @@ GET /v1/products~where(status=Active)~count
 - **A predicate may be given in parentheses**, filtering before the count: `~count(=Jean)` over a collection of strings counts only the items equal to `Jean` ([predicate syntax](#wherepredicates)). *Empty* parentheses stay a `404`
 - Use `~count~toString` for `text/plain` output
 - **Only a collection gets counted. Everything else answers `1`** — a single object, a scalar, and a `null` alike, since one value is one thing. So a count cannot tell you whether a lookup found anything: `products/com.example.sku=REAL~count` and `products/com.example.sku=NOPE~count` are both `1`, where the second request without the `~count` is the `200 null` that says the record is not there ([gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). Only an *empty collection* counts `0`, so `/gtin~count` is `0` on a product with no barcodes while `/parentGroup~count` is `1` on one with no parent group. **Count a collection; read anything else back and look at it**
+
+---
+
+### Describing and Rendering Operators
+
+#### ~metadata
+
+Describe whatever is piped into it: a collection, one object, one member, the answer of an operator, a config panel member.
+
+**Signature:** `~metadata` (no parameters)
+
+**Examples:**
+```
+GET /v1/products~metadata
+GET /v1/products/com.example.sku=SKU-001~metadata
+GET /v1/products/com.example.sku=SKU-001/name~metadata
+GET /v1/products/com.example.sku=SKU-001~metadata/members/brand
+GET /v1/config-panels/com.example.carrier/configuration/service~metadata
+```
+
+The answer is an object, `200`:
+
+| Member | What it is |
+|--------|------------|
+| `type` | The type as the schema writes it: `"product"`, `"strict string?"`, `"brand?"`, `"'Active', 'Inactive' or 'Pending'"` |
+| `description` | The schema's description |
+| `examples` | Example values, where the schema has them |
+| `title` | A localized title, where the schema has one |
+| `members` | For a type with members: one entry for each, with `type` and `description` |
+| `additionals` | `key` and `value`: what a namespaced member of the type may be |
+
+```
+GET /v1/products/com.example.sku=SKU-001/name~metadata
+```
+```json
+{
+  "type": "strict string?",
+  "description": "The name of the product node",
+  "examples": ["Explorer Gear"]
+}
+```
+
+**Notes:**
+- A collection answers `"type": "products"` and `"description": "A set of products"`, with the `members` of a product; one object answers `"type": "product"` with the same `members`.
+- One member answers that member's entry. Addressed on its own, a member typed with a concept is described with the concept's `members` (`.../brand~metadata`); inside its owner's `members` the entry stops at `type` and `description`.
+- A namespaced member (`.../com.example.custom~metadata`) answers `{"type": "string, number, boolean, date-time or null", "description": "The value of the dynamic property"}`.
+- After `~map(...)` the type is `"dynamic[]"`: mapped rows have no declared type.
+- A config panel answers from the panel's own schema, `title` included, at `/v1/config-panels/<name>/configuration~metadata`, at each member below it, and at `/v1/context/<name>/<member>~metadata`. A secret member says `"type": "secret?"`.
+- A path into the answer works: `~metadata/type` answers `"product"`, `~metadata/members/brand` answers `{"type": "brand?", "description": "The brand of this product"}`.
+- It has no scope of its own and describes what the caller can address: under `products:read`, `GET /v1/products/<id>/name~metadata` answers; under `geo:read`, `GET /v1/products~metadata` is a `404`.
+- A member that the type or the panel's schema does not declare (`.../nosuch~metadata`) is a `404`.
+- `~metadata()` answers as the bare operator. An argument indexes the answer: `~metadata(type)` answers what `~metadata/type` answers, and `~metadata(nonsense)` is a `404`.
+
+---
+
+#### ~renderTemplate(parameters)
+
+Render a template against the piped object, or against each object of a piped collection, and answer the rendered text.
+
+**Signature:** `~renderTemplate(templateId=<id>)`, optionally followed by `;locale=<tag>`, `;format=text` and `;rendition=electronic`
+
+**Examples:**
+```
+GET /v1/receipts/receiptID=EXA00000000001~renderTemplate(templateId=receipt-line)
+→ "Sold by Harbour store"
+
+GET /v1/receipts~orderBy(timestamp)~renderTemplate(templateId=receipt-line)
+→ ["Sold by Harbour store","Sold by Hill store","Sold by Harbour store"]
+
+GET /v1/receipts/receiptID=EXA00000000001/seller~renderTemplate(templateId=store-line)
+→ "Store: Harbour store"
+
+GET /v1/receipts~just(identifiers)~with(receipt_string:~renderTemplate(templateId=receipt-line))
+```
+
+**Parameters:**
+
+| Parameter | What it is |
+|-----------|------------|
+| `templateId` | The unique ID of the template |
+| `locale` | An optional locale override for rendering the template, e.g. `sv-se`. If not provided, the user's preferred locale or the system default locale will be used |
+| `format` | An optional format to convert the rendered text to. `text` answers plain text in lines of fixed width, for a template that has a converter to it, such as a receipt template written for a receipt printer. If not provided, the text is answered as the template renders it |
+| `rendition` | An optional rendition of a receipt. `electronic` renders the receipt that a customer reads on a screen, as the receipt link does: it is marked as a copy only when the original went out on paper. If not provided, the receipt renders as the till would print it at the time of the request, which marks every receipt that has been delivered as a copy. Only for a template of the domain type Receipt |
+
+**Notes:**
+- One object answers one text. A collection answers a list, one text for each object, in the collection's order; an empty collection answers `[]`. An object that is not there answers `200 null`.
+- The template's `domainType` says what may be piped: a `Receipt` template takes a receipt, a `Store` template a store. A related object can be piped: `<receipt>/seller~renderTemplate(templateId=store-line)`.
+- As a member, `~with(receipt_string:~renderTemplate(templateId=...))` adds the text to each object, and a mapped type body may hold `"text": "$this~renderTemplate(templateId=...)"`. Write a `~just` before the `~with`, not after it: `~with(alias:...)~just(alias)` answers the alias as `null`.
+- With `Accept: text/plain` the body is the text itself.
+- **Scopes:** the operator is under `pos:read` and `pos:write`, as `/v1/templates` is, and the piped object must be within the caller's scopes too. `retail:read` with `pos:read` renders a receipt; under `retail:read` alone the request is a `404`, and the operator written as a member reads `null`.
+- [`POST /v1/mapped-types/dry-run`](mapped-types-dry-run.md) refuses a mapping that holds `~renderTemplate`.
+- **Refusals:** no parentheses or empty ones are a `400` (`Operator 'renderTemplate' requires an argument — write '~renderTemplate(<render template parameters>)'.`); a template nobody has is a `404` with `details` `No template found matching the provided identifiers.`, for an empty collection too; an object that is not of the template's domain type is a `400` (`Cannot pipe objects of type 'person' into renderTemplate().`). The whole list is in [Receipts → A Receipt as Text](receipts.md#a-receipt-as-text).
 
 ---
 

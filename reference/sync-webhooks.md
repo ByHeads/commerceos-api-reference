@@ -74,9 +74,10 @@ GET /v1/sync-webhooks/com.myapp.hookId=product-sync
 | `attempts` | number | Current retry count since last successful run |
 | `maxAttempts` | number | Maximum retry attempts before stopping |
 | `error` | string | Error message from the last failed attempt (system-managed but writable for manual clearing). Set while the webhook retries and when it has parked; cleared by the next success. Reads `Unreachable: <reason>` while a run that could not reach its target is re-run, which consumes no attempt (see [the unreachable-target retry](#task-scheduler-retry-whole-run)) |
+| `errorDetails` | object | Diagnostic payload stored beside `error`, set whenever `error` is. Its `stage` names what failed. Not in the default read: ask with `~with(errorDetails)`. Cleared with `error`. See [What went wrong in a run](#what-went-wrong-in-a-run) |
 | `lastError` | string (read-only) | "Message of the last failed run — the `error` text at the moment `lastFailed` was stamped. Survives later successful runs; pairs with `lastFailed`. Cleared by `reset` and `catchUp`." In the default read; `null` until the first failure |
 
-**Reading `error`.** An armed `when` with `error` set means the webhook is *retrying*, and the text is the last attempt's message; `when` of `"never"` with `error` set means it has *parked*. A later success clears `error` and `errorDetails` but leaves `lastError` and `lastFailed`, which only `reset` and `catchUp` clear — so `lastFailed > lastSuccess` still says "the last run failed", and `lastError` says why even after the webhook has recovered. `~where(when=never,error)` selects the parked ones only. A transient conflict (`ECONFLICT`, retried after a 10 s back-off) stamps `error`, `lastError` and `lastFailed` too, so a later transient text can overwrite an earlier `400` text in `lastError`.
+**Reading `error`.** An armed `when` with `error` set means the webhook is *retrying*, and the text is the last attempt's message; `when` of `"never"` with `error` set means it has *parked*. A later success clears `error` and `errorDetails`, and so do setting `when`, `runOnce` and `reactivate`; these leave `lastError` and `lastFailed`, which only `reset` and `catchUp` clear — so `lastFailed > lastSuccess` still says "the last run failed", and `lastError` says why even after the webhook has recovered. `~where(when=never,error)` selects the parked ones only. A transient conflict (`ECONFLICT`, retried after a 10 s back-off) stamps `error`, `lastError` and `lastFailed` too, so a later transient text can overwrite an earlier `400` text in `lastError`.
 
 These are the only per-webhook retry controls; `backoff` paces an idle webhook and is not one of them (see [Idle backoff](#idle-backoff)). The retry *timings* — the per-request stale-snapshot budget, the concurrency window, and the recovery cadence — are tenant-wide on the `API config` singleton; see [System Configuration](#system-configuration-v1configapi).
 
@@ -152,7 +153,7 @@ The three auth shapes with a panel member, and the signing secret:
 }
 ```
 
-`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally.
+`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A reference reads back as written (`"secret": "com.example.vendor/signingSecret"`); a secret written as itself reads `********` — see [What a read shows of a secret](#what-a-read-shows-of-a-secret).
 
 > **Panel members are typed, and the type is checked where the value is used.** A credential must resolve to a string — a `number` member in `authorizationHeader` is a configuration error at run time, not at write. Declare credentials as `secret`, everything else by its type, and keep a `requiredOnCreate` on what the webhook cannot run without, so the administrator's form will not save a panel that would stop the webhook.
 
@@ -241,6 +242,8 @@ The `in.url`, `out.url`, and `resolveBody` selectors support template variables 
 Values are URL-encoded automatically. `%7B…%7D` is accepted for `{…}`. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels).
 
 > **Delta sync pattern.** Combine `{api/v1/context/webhook/lastStart}` with a server-side filter to fetch only items modified since the last successful run: `https://api.vendor.example.com/products?modifiedSince={api/v1/context/webhook/lastStart}`. `lastStart` is the canonical delta-sync lower bound; `last` is a legacy alias and should not be used for new integrations. On the first run `lastStart` is empty; design the upstream query so an empty value behaves as "fetch everything", or pre-populate via `catchUp` to start from a known boundary.
+
+> **Query from `lastStart` minus an overlap, and deduplicate.** `lastStart` is the time the last successful run started fetching its `in` selection. A record carries the start of the transaction that wrote it and becomes readable only after that transaction has committed, so a delta query from exactly `lastStart` misses, for good, every record whose transaction began before the run and committed after it. Subtract an overlap that covers the server's longest transaction (60 s is a safe default) and deduplicate by `identifiers/key`. The same holds for an `in` selection on the API's own `/after/` routes — see [Operators → Polling efficiently](operators.md#polling-efficiently).
 
 ---
 
@@ -921,6 +924,12 @@ This allows you to mark objects as synced or update tracking fields.
 
 **A member that resolves to `undefined` is left out.** Both the write back to the source record and a side-effect write drop every member whose value resolves to `undefined`, at any depth — as a JSON body would, since `undefined` has no JSON form. A nested identifier the `out` answer does not carry is therefore kept on the record rather than cleared. `null` still clears: write `null` on purpose when a member must be unset. One exception at the top level: a key written without `?` that cannot be resolved at all still clears the member, so guard a top-level key with `?` when the answer may lack it.
 
+**A `then.set` that fails after the send does not send the element again.** After the `2xx` the webhook records that the element was sent, before it applies `then.set`. When `then.set` then fails, the next run finds the record, sends nothing for that element and applies `then.set` from the response it stored. A receiver therefore gets one delivery, not a repeat on every run until the write succeeds.
+
+- [`reset`](#operator-methods) drops the records, so the next run sends again. Run it when a resend is what you want.
+- A record older than seven days is dropped.
+- A crash between the `2xx` and the record still sends twice: delivery stays at-least-once, so keep the receiver idempotent.
+
 **A `then.set` may write a key-value store.** A side-effect key of `api/v1/context/kv/<store>/<key>` writes the store under the webhook's client's `<store>:write` scope — a cursor, a last-seen id, anything the next run needs. Under `<store>:read` the write is refused and the delivery fails: the run stays pending after one attempt with `You are not authorized to perform this action.`.
 
 #### `then.set` key routing
@@ -1432,9 +1441,53 @@ If no scopes are authorized, the webhook cannot execute.
 - **Keep credentials in a config panel** - Name them as `<panel>/<member>` in `auth` and type the member `secret`: the webhook reads the value at run time, every API read of the webhook and of the panel outside `/v1/context` shows `********`, and an administrator rotates the key in the back office without touching the webhook. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels)
 - **Give the webhook's client the panel's own scope** - `<panel>:read` reads secrets in clear; a client that reaches the panel only through `admin:read` stops with a configuration error, and a URL placeholder under it interpolates the mask
 - **Never log credentials** - Passwords, secrets, and tokens are masked in logs (`********`)
+- **A read never shows a secret** - Every secret of a webhook reads `********`, and the mask written back keeps the secret. See [What a read shows of a secret](#what-a-read-shows-of-a-secret)
 - **Use OAuth 2.0** when possible - Tokens are cached and refreshed automatically
 - **Avoid secrets in `in` URLs** - Use authorized scopes instead of embedded credentials
 - **Scope hygiene** - Only authorize the minimum scopes needed
+
+### What a read shows of a secret
+
+Every secret of a webhook reads `********`, in the default read and under `~withAll` alike:
+
+| Where | What reads `********` |
+|-------|-----------------------|
+| `auth.basic` | `password` |
+| `auth.clientCredentials` | `client_secret` |
+| `auth` | `authorizationHeader` |
+| `auth.customHeader` | Every value |
+| `auth.customSignin` | Every value in `headers`, and `body` (a body that is one text reads `********` whole) |
+| `auth.sign` | `secret`, when it holds the key itself |
+| `out.tds` | `password` |
+
+A member that names a config panel member reads as written (`"secret": "com.example.vendor/signingSecret"`): the reference is not the secret.
+
+```bash
+GET /v1/sync-webhooks/com.example.hookId=H-1/out/http/auth
+```
+
+`200`:
+
+```json
+{
+  "@type": "authorization",
+  "clientCredentials": {
+    "@type": "client credentials",
+    "tokenUrl": "https://auth.example.com/oauth/token",
+    "client_id": "your-client-id",
+    "client_secret": "********"
+  },
+  "authorizationHeader": "********",
+  "customHeader": { "@type": "custom header", "X-Api-Key": "********" },
+  "sign": { "@type": "request signing", "scheme": "standard-webhooks", "secret": "********" }
+}
+```
+
+`~metadata` says which members are secrets: `.../in/auth/basic/password~metadata` answers `"type": "secret?"`, and so do `client_secret`, `authorizationHeader`, a custom header value and the `tds` password. `sign.secret` answers `"type": "string"`, because it may hold a reference.
+
+**A webhook can be written back as it was read.** `********` where a secret is stored keeps the secret, in a `PATCH` of the webhook and in a `PUT` of `in` or `out`. A new text beside masks replaces that one secret. `********` where nothing is stored stores nothing.
+
+`"customHeader": null` and `"customSignin": null` are stored and read back as `null`, and a `customSignin.body` may be one text.
 
 ### Payload Safety
 
@@ -1677,6 +1730,63 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `"Placeholder {api/v1/context/<panel>/<member>} resolved to nothing (strict)"` | A strict `{<panel>/<member>!}` placeholder found no value | Set the value on the panel, or drop the `!` to let the text `null` through |
 | `abort` rejected with `400` | No run is in flight — `inFlightSince` is empty or has gone stale | Nothing is running to stop. To prevent *future* runs, pause the webhook (`when: "never"`). See [Aborting a Run in Progress](#aborting-a-run-in-progress) |
 | `"Previous run was aborted by operator request."` in `error` | An operator called `abort` and the run stopped at its next checkpoint | Informational, not a failure — no attempt was consumed and `lastStart` is unchanged. It clears on the next clean run |
+
+### What went wrong in a run
+
+`error` holds the message of the last failed attempt. `errorDetails` holds the rest: it is set whenever `error` is, and it is not in the default read.
+
+```bash
+GET /v1/sync-webhooks/com.myapp.id=my-webhook~just(error,lastError,lastFailed,when)~with(errorDetails)
+```
+
+On a webhook that has not failed, both read `null`:
+
+```json
+{ "@type": "sync webhook", "error": null, "lastError": null, "lastFailed": null, "when": "never", "errorDetails": null }
+```
+
+`errorDetails.stage` names what failed, and decides which other members are there. `timestamp` is always present, and `error` holds the error that was thrown (`message`, `stack`, `errorClass`, `code`) where one was.
+
+| `stage` | What failed | Members beside `stage` and `timestamp` | What to do |
+|---------|-------------|-----------------------------------------|------------|
+| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData`, and for an external `out` `requestHeaders` and `responseHeaders` (secrets such as `authorization` redacted) | Read `responseData` for the receiver's answer and `requestBody` for what was sent; correct the mapping or the receiver |
+| `run` | The run, before or outside a call for one item | `transient`: `true` for a conflict with another write or a stale snapshot, which is retried within seconds | Wait when `transient` is `true`; read `error` otherwise |
+| `config` | The webhook's configuration | — | Correct the webhook or the config panel it names ([Common Errors](#common-errors)) |
+| `unreachable` | A target could not be reached | `endpoint` (`in`, `out`, `signin` or `token`) and `url` | Check the address and the network; the run is repeated without consuming an attempt ([Unreachable target](#unreachable-target--webhookunreachableretryms)) |
+| `schedule` | `when` did not resolve to a time | `when`, with `reason` or `result` | Correct `when` ([Scheduling with `when`](#scheduling-with-when)) |
+| `abort` | An operator stopped the run | — | Nothing: see [Aborting a Run in Progress](#aborting-a-run-in-progress) |
+
+A run that passed over one item's failure and then ended on another error describes the error that ended the run (stage `run`), not the earlier item's.
+
+`error` and `errorDetails` are cleared together: by the next successful run, by setting `when`, and by `runOnce`, `reactivate` and `catchUp`. After a recovery `lastError` still says what the last failure was.
+
+**A `then.set` that is pending.** When the send answered `2xx` and `then.set` failed, the element is not sent again: the next run applies `then.set` from the stored response ([Apply Post-Sync Actions](#4-apply-post-sync-actions-then)). To send it again on purpose, run `reset`.
+
+**What a run writes to the log.** The server's log is read by whoever operates the installation, not through the API. Four lines are worth knowing when you ask for it:
+
+| Log line | When |
+|----------|------|
+| `response body (<status>)` followed by the body as compact JSON, on one line | A successful `out` call |
+| `<name> 'in' is unreachable; tried '<url>'; retrying in 1 min without consuming an attempt.` | Once for each run that could not reach a target |
+| `selected 0` | A run that found nothing |
+| `then.set pending — retrying then.set only` | A run that applies a `then.set` left over from an earlier send |
+
+A run that resumes a paginated selection logs `Resuming pagination from page N` once.
+
+### Copying a webhook without its secrets
+
+The secrets of a webhook read `********` ([What a read shows of a secret](#what-a-read-shows-of-a-secret)), so the body of a `GET` can be posted to another tenant without carrying them:
+
+```bash
+# Read it where it works
+GET /v1/sync-webhooks/com.myapp.id=my-webhook
+
+# Create it elsewhere from that body, paused
+POST /v1/sync-webhooks
+[{ ...the body as read, with "when": "never"... }]
+```
+
+`********` where nothing is stored stores nothing, so the copy has no secrets: its `authorizationHeader` is absent and its `sign` has no `secret`. Before you arm the copy, write each secret once, or better name a config panel member (`<panel>/<member>`) in the original, which reads back as written and so travels with the copy; the secret itself then lives in the target tenant's panel.
 
 ### Checking Status
 

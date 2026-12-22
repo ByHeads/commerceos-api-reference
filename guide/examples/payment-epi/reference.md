@@ -188,8 +188,10 @@ back office then shows "The integration needs no configuration." instead of a fo
 integration that Heads hosts does exactly that.
 
 **What happens with the values.** They are stored as an *EPI configuration* on the organization node,
-as a plain object keyed like the members of your configuration type. Read them back per section 8:
-the answer carries the values in clear, `secret` members included, with `configurationType` and the
+as a plain object keyed like the members of your configuration type. Read them back per section 8,
+at `/v1/context/{configId}`. Your integration reads its configuration there and cannot write it:
+a write of the values on that route is `403` `This EPI configuration is read-only`, and the
+administrator changes them under `/v1/epi-configurations`. The answer carries the values in clear, `secret` members included, with `configurationType` and the
 `schema` as CommerceOS holds it, where a stored value that your declaration leaves out gets an
 inferred member (`string?`, `number?`, `boolean?`, `string[]?`, or `secret?` when the name contains
 `secret`, `password`, `token`, `apiKey`, `privateKey` or `certificate`, in any case). Cache by
@@ -398,8 +400,8 @@ the client.
 | Call | Scope | Use |
 |---|---|---|
 | `POST {tokenUrl}` | — | client-credentials token. Cache it until `expires_in` |
-| `GET /v1/context/{configId}` | `me` | the configuration for a context id (section 4), as the `EPI configuration` element: `identifiers` with `contextConfigId`, `configuration` in clear (left out until the administrator has saved values — read it as optional), `configurationHash`, `configurationType` and `schema`. An id that is not a configuration of yours is `404`. The element, its scopes and the key-value route are in [Working with the Configuration Store](../../../reference/working-with/configuration-store.md#epi-configurations) |
-| `GET`, `PUT`, `PATCH`, `DELETE /v1/context/kv/{store}/{key}` | `{store}:write` (`{store}:read` reads only) | your key-value store, for your own state. `store` is its name, three dot-separated parts such as `com.example.piggy`. The administrator who creates your client puts the scope on it, and the install creates the store (tutorial section 5, step 2); until both are done, every key answers 404. A write replaces what is at the path, `PATCH` included; a body of `null` deletes; a key never written reads `200 null`. No route lists the keys: `GET /v1/context/kv/{store}` answers `{}` whatever it holds, so keep your own index |
+| `GET /v1/context/{configId}` | `me` | the configuration for a context id (section 4), as the `EPI configuration` element: `identifiers` with `contextConfigId`, `configuration` in clear (left out until the administrator has saved values — read it as optional), `configurationHash`, `configurationType` and `schema`. An id that is not a configuration of yours is `404`. The route is read-only: a `PUT`, `PATCH` or `DELETE` of the values answers `403` `This EPI configuration is read-only`. The element, its scopes and the key-value route are in [Working with the Configuration Store](../../../reference/working-with/configuration-store.md#epi-configurations) |
+| `GET`, `PUT`, `PATCH`, `DELETE /v1/context/kv/{store}/{key}` | `{store}:write` (`{store}:read` reads only) | your key-value store, for your own state. `store` is its name, three dot-separated parts such as `com.example.piggy`. The administrator who creates your client puts the scope on it, and the install creates the store (tutorial section 5, step 2); until both are done, every key answers 404. A write replaces what is at the path, `PATCH` included; a body of `null` deletes; a key never written reads `200 null`. This route does not list the keys: `GET /v1/context/kv/{store}` answers `{}` whatever it holds, so keep your own index. (An administrator lists them at `/v1/key-value-stores/{store}/keys`, under the `config` scope, which your client does not hold) |
 | `PATCH /v1/payment-orders/{paymentKey}` with `{ "records": [ ... ] }` | `orders.payments:write` and `payment-records:write` | complete an asynchronous payment, for example from a callback of your provider. `payment-records:write` is what writes the record: with `orders.payments:write` alone the answer is `200` and nothing is stored, the order stays `New` and `records` stays empty; `payment-records:write` alone is a `404` |
 
 ```bash

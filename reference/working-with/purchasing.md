@@ -664,6 +664,8 @@ POST /v1/deliveries/find
 # → { "results": [] }   no modifiedTag member when nothing matched — keep the previous one
 ```
 
+Leave a member out when it has no value. A filter whose named members are all `null` (`{ "sender": null, "receiver": null }`) answers nothing, `{}` answers every delivery, and a call without a body answers `400` `no request body`. See [Resource Patterns → Finders](../resource-patterns.md#finders).
+
 Counting a line moves the delivery's tag, and approving moves it again, so a poll on the tag sees drafts being counted as well as approvals. Filter on `status` for approvals only:
 
 ```bash

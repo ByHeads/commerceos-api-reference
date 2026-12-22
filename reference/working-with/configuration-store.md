@@ -54,7 +54,7 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 |---|---|
 | `client` | The calling HTTP client: its source address and the host it called |
 | `webhook` | The running sync webhook, present only while a webhook's request is being resolved. Its `lastStart`, `name`, `attempts` and the rest are what the `{api/v1/context/webhook/…}` template variables read — see [Sync Webhooks → URL Template Variables](../sync-webhooks.md#url-template-variables) |
-| `kv` | The key-value stores the caller's scopes reach, by name, each as `{}` — a store never lists its keys |
+| `kv` | The key-value stores the caller's scopes reach, by name, each as `{}` — this route does not list a store's keys ([Key-Value Stores](#key-value-stores)) |
 
 Config panels and EPI configurations are addressed by name or id directly under the root (`/v1/context/<panel>`, `/v1/context/<contextConfigId>`); the root does not enumerate them. A name the caller's scopes do not reach is a `404` wherever it is asked for, so a missing grant shows up on the first request to the panel or store, not at the token endpoint — read the `scope` of the token response ([Scopes](#scopes)).
 
@@ -85,22 +85,71 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 Writes, under `<panel>:write` or `admin`:
 
 ```bash
-# Replace every value. The body is validated against the panel's schema;
-# a member left out is gone, so send all of them or write one member
+# Write the values that change. The body is merged into the values the panel holds:
+# a member left out is kept, and the answer is every value after the write
 curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier" \
   -H "Content-Type: application/json" \
-  -d '{"apiKey": "********", "defaultService": "express"}'
-# → { "apiKey": "k-1", "defaultService": "express" }   ← ******** kept the stored secret
+  -d '{"defaultService": "express"}'
+# → { "apiKey": "k-1", "defaultService": "express", "sender": { "name": "Shade AB", "city": "Stockholm" }, "parcels": [{ "weightKg": 2 }] }
+
+# An object written to a group is merged into the group
+curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/sender" \
+  -H "Content-Type: application/json" \
+  -d '{"city": "Göteborg"}'
+# → { "name": "Shade AB", "city": "Göteborg" }
 
 # Replace one value and leave its siblings alone
 curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/defaultService" \
   -H "Content-Type: application/json" \
   -d '"pickup"'
+# → "pickup"
+
+# null removes a member
+curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier" \
+  -H "Content-Type: application/json" \
+  -d '{"since": null}'
 ```
 
-- `PUT` and `PATCH` at the top do the same thing: **replace every value**. A member the body leaves out is gone, a `requiredOnCreate` member that is missing is `400 Missing required config panel member '<member>'`, and a value outside its declared type is `400 failed coercion` naming the member.
-- A write at `/<member>` replaces that value and keeps its siblings. `DELETE` or `null` removes an optional member's value.
-- A write carrying `********` where a `secret` member is expected keeps the stored secret, so a client can read the values back and write them again without knowing the secret.
+**A write is merged.**
+
+- `PUT` and `PATCH` do the same thing: the values in the body are **merged into the values the panel holds**. A member the body names is set, a member it leaves out is kept, and a body of `{}` changes nothing.
+- An object for a group is merged into the group the same way, in a body and at the group's own path.
+- `null` for a member removes it. A list replaces the list. A single value at a member's path replaces that value and keeps its siblings; `DELETE` at the path removes it.
+- The schema is checked on the merged whole. `null` for a `requiredOnCreate` member is `400 Missing required config panel member '<member>'`, and a value outside its declared type is `400 failed coercion` naming the member.
+- The answer is the values after the write: in clear on this route, masked on the administrator's.
+- A write carrying `********` where a `secret` member is expected keeps the stored secret, so a client can read the values back and write them again without knowing the secret. Where the secret holds nothing, `********` stores nothing.
+- The administrator empties a panel's values on the administrator's route: `{"configuration": null}` on the panel, or a `PUT` of `null` at `/v1/config-panels/<name>/configuration`, answers `200` and the values are `{}`. A panel with a `requiredOnCreate` member refuses both (`400 Missing required config panel member '<member>'`). On this route a `PUT` of `null` at the panel is `403`, as a `DELETE` is.
+
+**Typed members.** A member is read and written as the type its schema declares: `"7"` written to a `number?` is stored as `7`, and a `date-time?` is stored and read back in UTC whatever offset it was written with. `GET <path>~metadata` answers the declared type and description of a member, a secret included, and of the values as a whole with every member, groups nested:
+
+```bash
+curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/defaultService~metadata"
+# → { "type": "'standard' or 'express' or 'pickup'", "description": "The service booked when the order names none." }
+```
+
+**A group that holds nothing, and a key the schema does not take.** The two read differently, so a misspelt key does not pass for a value that is not set:
+
+| Path below the values | `GET` | `PUT` of a value | `PUT` of `null` | `DELETE` |
+|---|---|---|---|---|
+| A member of a group the schema declares and the panel holds no value in | `200` `null` | `200` with the value; the group is there afterwards | `204` | `200` `{"deletedCount": 0, "info": "Nothing happened"}` |
+| A key the schema does not declare, at the top or inside a group | `404` | `404` | `404` | `200`, no body |
+
+`~metadata` answers at the first and is `404` at the second. In a body, a key the schema does not declare is `400 Unknown config panel member '<key>'`, and inside a group `400 Unknown member '<key>' of '<type>'`.
+
+**Lists.** A `PUT` or a `PATCH` of a list at its own path stores the list and answers it. `PUT` of `null` and `DELETE` at the path remove it (`DELETE` answers `{"deletedCount": 1, "info": "Deleted 1 items"}`); where no list is held, `PUT` of `null` answers `204`. A single value written to a list member is stored as a list of that value.
+
+**A write envelope at the path of one value.** At the path of one value a body of `@if`, `@value` and `@resolveValue` is a [write envelope](../resource-patterns.md#write-envelopes-if-resolvevalue-and-value): `{"@value": 6}` writes `6`, `{"@if": "false", "@value": 9}` writes nothing and answers the value held, `{"@value": null}` removes the value, and `$this` in a condition is the value held. It holds for a number, a text inside a group, a list and a secret. So a secret is made once, [at random](../overview.md#random-text-v1random), and kept:
+
+```bash
+# webhookKey is a member the schema types secret?, and the panel holds none:
+# one is made and stored. Sent again, nothing changes
+curl -g -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/webhookKey" \
+  -H "Content-Type: application/json" \
+  -d '{"@if": "!$this", "@resolveValue": "api/v1/random([0-9A-F]{16})"}'
+# → "********"   and the panel's own scope reads "webhookKey": "AF27ED73D6CCBBF2"
+```
+
+Inside a body of values no envelope is applied: the keys are refused as keys the schema does not take, `400 Unknown config panel member '@if'` at the top, `400 Unknown member '@value' of 'number'` at a member and `400 Unknown member '@if' of '<type>'` in a group. Write the one value at its own path. The body of the panel itself on the administrator's route is an envelope position as any element's is: `PUT /v1/config-panels/<name>` with `{"@if": "false", "configuration": {…}}` writes nothing.
 - `schema`, `configurationType`, `title` and `documentationUrl` are the administrator's members and have no place on this route: a body that carries them is read as values and refused by the schema (`400`). The administrator's full element is at `/v1/config-panels/<name>` ([Configuration examples → Config Panels](../../guide/examples/configuration.md#config-panels)).
 - `DELETE /v1/context/<panel>` is `403 Panel scopes cannot create or delete panels`: the panel is the administrator's, whatever the caller's scope.
 - A name no panel has is `404 No config panel is named <name>`. A store's name at the root answers the same: stores are under `kv` ([below](#key-value-stores)).
@@ -117,7 +166,7 @@ A store holds keys with any JSON value, no schema, each key written and read apa
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/kv"
 # → { "@type": "context key value stores", "com.example.settings": {} }
 
-# A store never lists its keys: keep your own index
+# This route does not list a store's keys: the administrator's route does (below)
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/kv/com.example.settings"
 # → {}
 
@@ -144,11 +193,48 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 ```
 
 - **A write replaces what is at the path.** To change one field, write that field's own leaf.
-- **Keys are never listed.** `GET /v1/context/kv/<store>` is `{}` whatever the store holds.
+- **Keys are not listed on this route.** `GET /v1/context/kv/<store>` is `{}` whatever the store holds, and `/v1/context/kv/<store>/keys` is the entry named `keys`, like any other. The administrator's route lists them: `GET /v1/key-value-stores/<store>/keys` ([below](#the-administrators-route-v1key-value-stores)).
 - **`/v1/context/<store>/…` is `404`.** A namespaced key directly under the root is a panel's name only; the answer is `No config panel is named <store>`.
 - **A store scope cannot create or delete the store.** `DELETE /v1/context/kv/<store>` is `403 Store scopes cannot create or delete stores`; `PUT /v1/context/kv/<new-name>` is `404`; `/v1/key-value-stores` and `/v1/config-panels` are `404` for it. A store nobody has created yet is `404` on every key, whatever scope the client holds — the administrator creates it ([Configuration examples → Key-Value Stores](../../guide/examples/configuration.md#key-value-stores)), or an EPI install does, for each `<name>:write` scope the integration's client holds where no panel or store has the name.
 - **A read scope cannot write.** `<store>:read` answers a write with `403 This key-value store is read-only`.
-- In a store document the write envelope keys `@value`, `@if` and `@resolveValue` are data, not directives — see [Resource Patterns](../resource-patterns.md#not-envelope-positions).
+- **A document is stored as sent.** The document under a key is stored and read back as it was written. An `@type` in it is data: it is not checked against any type and no member is dropped or converted because of it. The write envelope keys `@value`, `@if` and `@resolveValue` inside a document, or as the document, are data too, not directives — see [Resource Patterns](../resource-patterns.md#not-envelope-positions). Any other key that begins with `@` is `400` `unknown directive`.
+- **A key cannot begin with `@`.** `PUT /v1/context/kv/<store>/%40z` is `400 A key of a key-value store cannot begin with '@': '@z'`, on both routes, and a path inside a document that ends in such a key is `400` `unknown directive`. A document may hold keys named `get`, `relationInfo`, `constructor`, `toString` or `hasOwnProperty`: they are stored and read as sent.
+- **Lists.** A `PUT` or a `PATCH` of a list under a key, or inside a document, stores the list and answers it; `DELETE` and `PUT` of `null` at its path remove it. A single value written over a list is stored as sent. `POST` to a key is `405` `method not available` (`POST is restricted to array types, found dynamic`).
+
+### The administrator's route: `/v1/key-value-stores`
+
+Under the `config` scope the same stores are elements of `/v1/key-value-stores`, and a key is read and written at `/v1/key-value-stores/<store>/<key>` as on the context route. Two things are on this route only.
+
+**`/keys` lists the keys.** `GET /v1/key-value-stores/<store>/keys` answers the keys as an array of strings in alphabetical order:
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings/keys"
+# → ["banner", "list", "rollout"]
+```
+
+| Member of `key value store` | Type | What it is |
+|---|---|---|
+| `keys` | array of strings | The keys of the store's entries. Read it at `/<name>/keys`, with `~with(keys)` or with `~just(keys)`; a plain `GET` and `~withAll` leave it out |
+
+`~with(keys)` adds the keys to the store and `~just(keys)` answers them alone, in the list of stores too. The member is read-only: a write at `/keys`, or of `keys` in the store's body, answers `200` and changes nothing. A store nobody made answers `null`. Because `/keys` is the list here, an entry named `keys` is read and written on the context route only. The keys can be [asserted](../assert.md): `"api/v1/key-value-stores/com.example.settings/keys": {"is": ["banner", "list", "rollout"]}`.
+
+**The body of a store is read as an element's body.** `PUT` and `PATCH /v1/key-value-stores/<store>`, and `POST` and `PUT /v1/key-value-stores` with a list of stores, take the keys of the store as the members of the body, and the [write envelope](../resource-patterns.md#write-envelopes-if-resolvevalue-and-value) keys act there: `@if` decides whether the store is written, `@value` holds its keys, `@resolveValue` answers the body from a selector, and `$this` is the store.
+
+- A body with some keys keeps the store's other keys. `null` for a key removes the key. Keys beside `@value` are merged with it.
+- `{"@if": "false", …}` writes nothing and makes no store: `200` `null` (in a list `[null]`; a `POST` of one object `201` `null`).
+- `"@if": "!$this"` with `@value` makes the store and its keys the first time and changes nothing after that.
+- A `@resolveValue` whose selector builds an object fills the store, so one write stores several values made [at random](../overview.md#random-text-v1random).
+- `PUT` of `null` at the store drops it: `200` `null`.
+
+```bash
+# Made once: sent again with "k": 2, the answer is the same and k is still 1
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"name": "com.example.once"}, "@if": "!$this", "@value": {"k": 1}}]'
+# → [{ "@type": "key value store", "identifiers": { "@type": "key value store identifiers", "name": "com.example.once" } }]
+```
+
+Refusals of a store's body, each `400`: `'@if' expects a selector string, got number.`; `Invalid type annotation 'config panel'. Type is not assignable to 'key value store'` (an `@type` that is not the store's); `A key-value store's name cannot change`; and `unknown directive` for any other key that begins with `@`. On `/v1/context/kv/<store>` a body is not read this way: a write of the store itself there is `403 Store scopes cannot create or delete stores`.
 
 ---
 
@@ -171,9 +257,56 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 ```
 
 - `configuration` is in clear for the integration that owns it and under `admin`; masked under `admin:read`; absent until the administrator has saved values (the sample reads it as `const { configuration = {} } = …`). `configurationHash` is in the default answer and is the value CommerceOS sends as `X-EPI-Context-Config-Hash`; compare the two before re-reading.
-- The owning integration and `admin` write `configuration` there, **whole**: `PUT …/configuration` with the complete object (a `********` keeps the stored secret). A member left out is gone.
+- **The route is a read-only view.** Every write of the values under `/v1/context/<contextConfigId>` is `403 This EPI configuration is read-only`, for the integration that owns it, for `admin` and for a key with every scope alike. An empty `PUT {}` of the element there answers `200` and changes nothing. The values are written on the administrator's routes ([below](#writing-an-epi-configurations-values)).
 - Creating, deleting or reassigning a configuration on this route is `403 Context scopes cannot create, delete or reassign EPI configurations`; that stays with the `integrations` scope on `/v1/epi-configurations`.
 - Another integration's id is `404`. `/v1/context/config` and `/v1/context/config/<id>` are `404`.
+
+### Writing an EPI configuration's values
+
+One configuration has three addresses, and its values are at `/configuration[/<member>…]` of each:
+
+| Address | Scope | Values |
+|---|---|---|
+| `/v1/epi-configurations/<identifier>` | `integrations` reads and writes; `integrations:read` reads the element without `configuration` | Secrets masked |
+| `/v1/payment-integrations/<integration>/configurations/<contextConfigId>` | the same | Secrets masked |
+| `/v1/context/<contextConfigId>` | `me` (own), `admin`, `admin:read` (masked) | Read only |
+
+On the first two:
+
+- **Values are merged**, as a panel's are: a body keeps what it leaves out, `{}` changes nothing, `null` removes a member, and an object for a group is merged into the group. `PUT` and `PATCH` do the same.
+- **`{"configuration": null}`** on the element, and a `PUT` of `null` or a `DELETE` at `…/configuration`, empty the values.
+- **One member is written at its own path**: `PUT …/configuration/limit` with `7` answers `200` `7`. A list is written whole and answered as written, `DELETE` of a member removes it, a secret reads `********` on these two addresses and keeps its value when `********` is written, and `~metadata` answers the type of a member below the values.
+- **A key the integration's types do not declare is stored**, in a body and by its path, where a panel refuses one. It is typed from its name and its value ([Secrets](#secrets)), and a value that does not fit that type is `400 failed coercion` naming the member.
+- **The values are an object.** `1`, a list or a text in their place is `400 Expected a configuration object`, and nothing is stored.
+- **A write envelope acts at the path of one value**, as in a panel: `{"@value": 6}` at `…/configuration/limit` writes `6`, and `{"@if": "false", "@value": 9}` writes nothing and answers the value held. It holds for a member the integration declares and for a key the configuration holds already. The body of the element is an envelope position too: `PUT /v1/epi-configurations/<identifier>` with `{"@if": "false", "configuration": {…}}` writes nothing.
+
+> **Do not put `@if`, `@value` or `@resolveValue` in a body of values.** Inside a body of values no envelope is applied, and an EPI configuration does not refuse the keys as a panel does: `{"@if": "false", "limit": 9}` writes `limit` and stores a key named `@if` beside it. Write the one value at its own path.
+
+```bash
+# The configuration holds merchantId, apiKey, limit, regions and the group endpoint
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"endpoint": {"timeout": 30}}'
+# → { "merchantId": "m-1", "apiKey": "********", "limit": 5, "regions": ["north"],
+#     "endpoint": { "url": "https://a.example", "timeout": 30, "password": "********" } }
+
+# The same write on the context route, as the integration that owns the configuration
+curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/Ab_9/configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"merchantId": "x"}'
+```
+
+The second request answers `403`:
+
+```json
+{
+  "@type": "forbidden",
+  "error": "You are not authorized to perform this action.",
+  "details": "This EPI configuration is read-only",
+  "suggestion": "Try expanding the set of authorized scopes.",
+  "authorizedScopes": ["integrations"]
+}
+```
 
 The lifecycle around it — the schema the integration declares, install, configure — is in [Build a payment integration](../../guide/examples/payment-epi.md).
 
@@ -185,9 +318,9 @@ The lifecycle around it — the schema the integration declares, install, config
 |---|---|---|
 | `<name>:read` | The panel or store named `<name>`, read-only. A panel's secrets in clear. A write is `403 This config panel is read-only` / `403 This key-value store is read-only` | No |
 | `<name>:write` | The same, read and write. Reads in clear | No (`403 Panel scopes cannot create or delete panels`, `403 Store scopes cannot create or delete stores`) |
-| `me` | The integration's own EPI configuration, in clear and writable | No |
+| `me` | The integration's own EPI configuration, in clear, read only | No |
 | `admin:read` | Every panel and store, read-only, **secrets masked `********`**; every EPI configuration masked | No. `/v1/config-panels` and `/v1/key-value-stores` are `404` |
-| `admin` (part of `write:api`) | Every panel, store and EPI configuration, in clear, read and write | No — that stays with `config` |
+| `admin` (part of `write:api`) | Every panel and store, in clear, read and write; every EPI configuration in clear, read only | No — that stays with `config` |
 | `config` | Nothing under `/v1/context` on its own; the administrator's routes `/v1/config-panels` and `/v1/key-value-stores` | Yes |
 | `read:api` | **Nothing** — `/v1/context` is `404` | No |
 
@@ -218,7 +351,24 @@ A panel member typed `secret`, and a member of an EPI configuration the schema t
 | `admin:read` | `********` |
 | The administrator's routes `/v1/config-panels` and `/v1/epi-configurations`, under any scope | `********` |
 
-A write that sends `********` back keeps the stored secret, on every route. A sync webhook that names a panel member as a credential must read the panel **in clear**: under `admin:read` alone the run stops with a configuration error instead of sending `********` — see [Sync Webhooks → Configuration for a webhook](../sync-webhooks.md#configuration-for-a-webhook-config-panels).
+A write that sends `********` back keeps the stored secret, on every route, and stores nothing where the secret holds nothing. `null` removes a secret, in a body and at the member's own path; a `requiredOnCreate` secret cannot be removed, and a panel created with `********` for one is `400 Missing required config panel member '<member>'`. `GET <member>~metadata` answers `"type": "secret?"` for a secret, and [an assertion](../assert.md#asserting-a-secret) compares a secret as the caller reads it.
+
+**An EPI configuration types a key the integration does not declare from its name and its value.** A key whose name holds `secret`, `password`, `token`, `apiKey`, `privateKey` or `certificate` is a secret: it reads `********` on the administrator's routes and under `admin:read`, and in clear for the integration that owns the configuration and under `admin`. Any other key is typed from its value (a text, a number, a boolean, a list, a group).
+
+```bash
+# The integration declares no types; the administrator saves three values
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"merchantId": "m-1", "apiKey": "k-1", "nextPageToken": "p-2"}'
+# → { "merchantId": "m-1", "apiKey": "********", "nextPageToken": "********" }
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration/nextPageToken~metadata"
+# → { "type": "secret?", "description": "nextPageToken" }
+```
+
+So an integration that declares no types names its secrets so that the name says so, and does not name a public value `…Token…`, `…Secret…` or `…Password…`: it would read `********` on every route but the integration's own. A config panel is not affected: every member of a panel is declared by its schema.
+
+A sync webhook that names a panel member as a credential must read the panel **in clear**: under `admin:read` alone the run stops with a configuration error instead of sending `********` — see [Sync Webhooks → Configuration for a webhook](../sync-webhooks.md#configuration-for-a-webhook-config-panels).
 
 ---
 
@@ -262,8 +412,17 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 | A write under `<store>:read` / `admin:read` | `403 This key-value store is read-only`, `authorizedScopes: ["<store>:write"]` |
 | `DELETE /v1/context/<panel>` | `403 Panel scopes cannot create or delete panels`, `authorizedScopes: ["config"]` |
 | `DELETE /v1/context/kv/<store>` | `403 Store scopes cannot create or delete stores`, `authorizedScopes: ["config"]` |
-| `PUT /v1/context/<panel>` leaving out a required member | `400 Missing required config panel member '<member>'` |
+| `PUT /v1/context/<panel>` with `null` for a required member | `400 Missing required config panel member '<member>'` — a member the body leaves out is kept, and the write answers `200` |
 | `PUT /v1/context/<panel>/<member>` with a value outside its type | `400 failed coercion` naming the member |
+| `PUT` of `null` at `/v1/context/<panel>` | `403 Panel scopes cannot create or delete panels`, `authorizedScopes: ["config"]` |
+| A read or a write at `/v1/context/<panel>/<key>`, a key the schema does not declare | `404` |
+| A body of values with a key the schema does not declare | `400 Unknown config panel member '<key>'`; inside a group `400 Unknown member '<key>' of '<type>'` |
+| A body of values that carries `@if`, `@value` or `@resolveValue` | `400 Unknown config panel member '@if'`; at a member `400 Unknown member '@value' of '<type>'` |
+| `null` under `@value` or `@if` in a body of values | `400 Unknown member '@value'`, `400 Unknown member '@if'` |
+| `PUT /v1/context/kv/<store>/%40z` | `400 A key of a key-value store cannot begin with '@': '@z'` |
+| A document with a key that begins with `@` and is none of `@if`, `@value`, `@resolveValue` | `400` `unknown directive` |
+| `POST /v1/context/kv/<store>/<key>` | `405 POST is restricted to array types, found dynamic` |
+| A write to `/v1/context/<contextConfigId>/configuration` or below it, under any scope | `403 This EPI configuration is read-only`, `authorizedScopes: ["integrations"]` |
 | `DELETE /v1/context/<contextConfigId>`, or a write of its `node` or `integration` | `403 Context scopes cannot create, delete or reassign EPI configurations` |
 | `/v1/context/config/<id>`, `/v1/kv/…` | `404` |
 | A token request naming `kv` | `400 invalid_scope` |
@@ -277,13 +436,16 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 | The root | GET | `/v1/context` | any scope that reaches something under it |
 | A panel's values | GET | `/v1/context/<panel>` | `<panel>:read`, `<panel>:write`, `admin:read` (masked), `admin` |
 | One value | GET | `/v1/context/<panel>/<member>[/<path>]` | same |
-| Replace every value | PUT, PATCH | `/v1/context/<panel>` | `<panel>:write`, `admin` |
-| Replace or remove one value | PUT, PATCH, DELETE | `/v1/context/<panel>/<member>` | same |
+| Merge values into the ones held | PUT, PATCH | `/v1/context/<panel>` | `<panel>:write`, `admin` |
+| Replace or remove one value; merge into a group | PUT, PATCH, DELETE | `/v1/context/<panel>/<member>` | same |
+| The type of a value | GET | `/v1/context/<panel>[/<member>]~metadata` | as a read |
 | The stores reached | GET | `/v1/context/kv` | any store scope, `admin:read`, `admin` |
 | A key | GET | `/v1/context/kv/<store>/<key>[/<path>]` | `<store>:read`, `<store>:write`, `admin:read`, `admin` |
 | Write, delete a key | PUT, PATCH, DELETE | `/v1/context/kv/<store>/<key>[/<path>]` | `<store>:write`, `admin` |
 | An EPI configuration | GET | `/v1/context/<contextConfigId>` | `me` (own), `admin:read` (masked), `admin` |
-| Write its configuration | PUT | `/v1/context/<contextConfigId>/configuration` | `me` (own), `admin` |
+| Write its configuration | PUT, PATCH | `/v1/epi-configurations/<identifier>/configuration` — not under `/v1/context`, where every write is `403` | `integrations` |
+| Write one member of it | PUT, PATCH, DELETE | `/v1/epi-configurations/<identifier>/configuration/<member>` | `integrations` |
+| The keys of a store | GET | `/v1/key-value-stores/<store>/keys` — not under `/v1/context` | `config` |
 | Create, delete a panel or store | — | — | Not here: `/v1/config-panels`, `/v1/key-value-stores` under `config` |
 
 Related: [Configuration examples → Config Panels](../../guide/examples/configuration.md#config-panels), [Key-Value Stores](../../guide/examples/configuration.md#key-value-stores), [Sync Webhooks](../sync-webhooks.md), [Build a payment integration](../../guide/examples/payment-epi.md), [Credentials → Scope names](../credentials.md#scope-names), [Overview → Scope map](../overview.md#scope-map-concepts-not-endpoints).

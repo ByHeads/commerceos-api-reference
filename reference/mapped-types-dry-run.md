@@ -222,6 +222,8 @@ Every operator that works inside a real webhook send works the same way here. Se
 
 All other operators — including the ones mini-resolver only partially implements (brace interpolation `/+={path}`, decimal arithmetic, printf `/%2503d`, wildcard `*` segments, `$prior/$prior` chains, ternary, null-coalescing, concatenation, variables) — behave identically to a webhook send.
 
+`$root` resolves over `input`: with `"input": [{"name": "a"}, {"name": "b"}]`, the mapping `{"first": "$root~first/name"}` resolves to `{"first": "a"}`. See [Mapped Types → `$root`](mapped-types.md#root-the-input-of-the-map).
+
 ---
 
 ## Sibling Mappings and Cycle Detection

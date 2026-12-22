@@ -229,10 +229,14 @@ Several configuration resources contain masked secret fields that return `"*****
 |----------|---------------|
 | `/v1/config/oauth2` | `privateKeyPem` |
 | `/v1/config/gateway-api` | `apiKey` |
-| `/v1/config/infrasec` | `enrollmentPassphrase`, `ccuPassphrase` |
+| `/v1/config/infrasec` | `enrollmentPassphrase`, `ccuPassphrase`, `enrollmentKey`, `ccuKey`, `enrollmentCert`, `ccuCert` (each certificate holds the certificate and its encrypted private key, in PEM) |
 | `/v1/config/bankID` | `privateKey` |
 | `/v1/config/file-signing` | `secret` |
 | `/v1/config/smtp` | `password`, `oauth2ClientSecret` |
+| `/v1/config/spar` | `privateKey` |
+| `/v1/config/booking` | `magicLinkSecret` |
+| `/v1/config/root-price-checking-terminal` | `totpEncryptionSecret` |
+| `/v1/config/consumer-signin` | `signinTokenSigningKey` |
 
 ### Export Behavior
 

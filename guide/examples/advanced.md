@@ -81,8 +81,10 @@ Body indicators (`@`) mark where the request body is targeted in the URL path.
 PUT /v1/agents/@find
 Content-Type: application/json
 
-{ "familyName": "Smith" }
+{ "email": "john@example.com", "familyName": "Smith" }
 ```
+
+The agent finder looks up by `email`, `phone` or `nationalId`; a name only narrows what those found, and alone it finds nobody.
 
 Resources with find endpoints:
 - `/v1/agents/find`
@@ -91,6 +93,9 @@ Resources with find endpoints:
 - `/v1/payment-orders/find`
 - `/v1/shipment-orders/find`
 - `/v1/trade-relationships/find`
+- `/v1/deliveries/find`
+
+Every finder follows one rule: `{}` answers everything, a filter whose named members are all `null` answers nothing, and a call without a body answers `400`. With an array of filters as the body and a path after `@find`, the finder answers once for each filter. See [Resource Patterns → Finders](../../reference/resource-patterns.md#finders).
 
 ---
 

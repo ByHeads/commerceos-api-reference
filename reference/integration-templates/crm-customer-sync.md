@@ -922,7 +922,7 @@ GET /v1/people~where(identifiers/key>"<last key>")~orderBy(identifiers/key)~take
 |------------|--------|----------|
 | 400 Bad Request | No | Fix the payload — or, on a `POST`, check the key's scopes first ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
 | 401 Unauthorized | Yes | Refresh token, retry once |
-| 403 Forbidden | No | Not raised by the API; came from a gateway or proxy in front of it |
+| 403 Forbidden | No | From the API only for a write under `/v1/context` that the key's scopes do not allow; otherwise from a gateway or proxy in front of it |
 | 404 Not Found | No | Create referenced entities first — or check the key reaches this collection |
 | 409 Conflict | Yes | Fetch current, merge, retry |
 | 429 Rate Limited | Yes | Exponential backoff |

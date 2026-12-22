@@ -663,9 +663,9 @@ See [Resource Patterns → Validity Windows](../resource-patterns.md#validity-wi
 
 ## Agent Finder
 
-The agent finder provides heuristic lookup across agent types.
+The agent finder provides heuristic lookup across agent types. It looks up by `email`, `phone` and `nationalId`; a name only narrows what those found. The rules every finder follows — an empty filter answers everything, a filter of nulls nothing, a call without a body is a `400` — are in [Resource Patterns → Finders](../resource-patterns.md#finders).
 
-> **Important:** The agent finder is a **method type**, which requires **PUT** (not POST). POST is restricted to array types in the API.
+> **Important:** The agent finder is a **method**: send the filter as the body of a `PUT`. `POST` answers as `PUT` does. A `GET` carries no body and does not call it.
 
 ### Find by Email
 
@@ -688,14 +688,26 @@ PUT /v1/agents/@find
 {"nationalId": "1990010112345"}
 ```
 
-### Find by Name
+### Narrow by Name
+
+A name alone finds nobody: `{"name": "John Doe"}`, `{"givenName": "John"}` and `{"familyName": "Doe"}` each answer an empty `results`. Beside `email`, `phone` or `nationalId`, a name narrows what that member found:
 
 ```bash
 PUT /v1/agents/@find
-{"name": "John Doe"}
+{"email": "john@example.com", "givenName": "John"}
 ```
 
-Name matching uses metaphone (phonetic) for approximate name search.
+Name matching uses metaphone (phonetic) for approximate name search. To list people by name without an email, phone number or national ID, filter the collection instead: `GET /v1/people~where(familyName=Doe)`.
+
+### What Finds Nobody, and What Finds Everybody
+
+Leave a member out when it has no value. `{"email": null}` answers nobody, while `{}` answers every agent the caller's scopes reach:
+
+```bash
+PUT /v1/agents/@find/results
+{"email": null}
+# 200 []
+```
 
 ### Finder Response
 
@@ -1397,16 +1409,20 @@ GET /v1/prices~with(buyers)~take(10)
 
 ### Critical Rules
 
-1. **Agent finder uses PUT (method type, not array):**
+1. **Agent finder takes its filter in the body:**
    ```bash
-   # WRONG - GET doesn't send body
+   # WRONG - GET doesn't send body; ?email= is read as a filter key and is a 400
    GET /v1/agents/@find?email=...
 
-   # WRONG - POST is restricted to array types
-   POST /v1/agents/@find
-   {"email": "..."}
+   # WRONG - a name alone finds nobody
+   PUT /v1/agents/@find
+   {"familyName": "..."}
 
-   # RIGHT - PUT for method types
+   # WRONG - a null makes the finder answer nobody; leave the member out
+   PUT /v1/agents/@find
+   {"email": null}
+
+   # RIGHT - PUT (POST answers the same) with email, phone or nationalId
    PUT /v1/agents/@find
    {"email": "..."}
    ```
@@ -1462,8 +1478,8 @@ GET /v1/prices~with(buyers)~take(10)
 | Phone without country code | Finder may fail | Include `+` and country code |
 | `parent` on store | Field rejected | Use `owner` for stores |
 | Bare identifier keys | 400 Bad Request | Use `com.namespace.key` |
-| GET for agent finder | 405 Method Not Allowed | Use PUT |
-| POST for agent finder | 405 Method Not Allowed | Use PUT (method types require PUT) |
+| GET for agent finder | `200` `null`, and the finder is not called | Call it with `PUT`, `PATCH` or `POST` and a body ([Methods and Actions](../methods-and-actions.md#calling-a-method)) |
+| Agent finder called without a body | `400` `no request body` | Send a body; `{}` answers every agent |
 
 ### Address Considerations
 

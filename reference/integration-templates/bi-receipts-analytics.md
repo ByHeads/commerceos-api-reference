@@ -353,12 +353,15 @@ Track the last sync timestamp and fetch only newer receipts:
 # Fetch receipts after that timestamp
 GET /v1/receipts/after/2024-12-15T10:00:00.000Z~take(500)~withAll
 
-# Or use the finder
+# Or use the finder: every receipt from that time on, optionally of one seller
 POST /v1/receipts/@find
 {
-  "timestampFrom": "2024-12-15T10:00:00.000Z"
+  "timestampFrom": "2024-12-15T10:00:00.000Z",
+  "seller": { "identifiers": { "com.example.storeId": "STORE-001" } }
 }
 ```
+
+The finder answers `{"@type": "receipt finder results", "results": [...]}`. Leave a member out when it has no value: `{"seller": null}` answers no receipts. See [Receipts → Receipt Finder](../receipts.md#receipt-finder).
 
 ### Cursor-Based Pagination
 

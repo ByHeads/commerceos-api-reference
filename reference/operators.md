@@ -120,6 +120,8 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
 ### Filtering
 - `~where(predicates)` - Filter by predicates (AND).
   - Predicate operators: `=`, `!=`, `>`, `<`, `>=`, `<=`, `=~` (includes), `!~` (not includes)
+  - `<` and `>` may arrive percent-encoded, as a browser or `fetch` sends them: `%3C` and `%3E` (either letter case) read as `<` and `>`, also before `=` (`name%3E=N`) and before a date-time (`timestamp%3E2026-01-01T00:00:00.000Z`), in `~where(...)` and in the query-string form. Encode the comparator only, never the `=`: `name%3E%3DN` compares `name` with the text `=N`, and `~where(name%3DZinc anode)` is a `400` `Invalid where key 'name=Zinc anode': field not found`
+  - A key that no type of the collection declares is refused with `400` `Invalid where key '<key>': field not found` ([what is admitted](operators-catalog.md#wherepredicates))
   - Truthy/falsy: `field` (truthy check) / `!field` (falsy check, matches null/undefined/false/0/empty string)
   - No path at all: an expression opening with a comparison operator compares the piped value — `~where(=Martin)` ([details](#a-predicate-may-open-with-its-operator))
   - Predicate separators: `,` or `&` within `~where(...)` - both are AND
@@ -128,6 +130,7 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
     - `null` and `undefined` are parsed as their literal values
     - `true` and `false` are parsed as booleans
     - Numbers (including decimals and negative) are parsed numerically
+    - A long value written in digits is compared exactly, however long: `~where(name=224548634817670009)` matches that name and not `224548634817670018`, and `=~`, `>` and `<` follow. A short value in digits still compares as a number: `~where(name=19)` finds a product named `000000000000000019`
     - ISO 8601 dates (e.g., `2024-12-20T10:00:00Z`) are parsed as Date objects
     - Empty strings: use `field=` (nothing after `=`) to match empty string
     - Nested paths work as keys: `~where(addresses/main/countryCode=SE)`
@@ -307,14 +310,26 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 - `~order(...)`, `~orderBy(...)`, `~distinctBy(...)`
 - `~map(...)`, `~join(...)`, `~take(...)`, `~skip(...)`, `~repeat(...)`, `~array(...)`
 
-**Parameterless operators** — never write parentheses:
+**Parameterless operators** — write them bare:
 - `~withAll`, `~first`, `~last`, `~count`, `~distinct`
 - `~flat`, `~entries`, `~typeless`
-- `~toLower`, `~toUpper`, `~toString`
+- `~toLower`, `~toUpper`, `~toString`, `~metadata`
+
+What empty parentheses do depends on the operator and on what it is applied to:
+
+| Operator | `()` on one value (an object or a text) | `()` on a collection |
+|---|---|---|
+| `~first()`, `~last()` | As the bare operator | As the bare operator |
+| `~distinct()`, `~typeless()`, `~withAll()`, `~toLower()`, `~toUpper()`, `~toString()` | As the bare operator | `200 null` |
+| `~metadata()` | As the bare operator | As the bare operator |
+| `~entries()` | `200 null` | `200 null` |
+| `~flat()` | `404` | `404` |
+
+An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metadata` indexes the answer: `name~toUpper(1)` answers `"N"` for "Anchor bolt", and `~metadata(type)` answers what `~metadata/type` answers. `<one object>~typeless(1)`, `~withAll(1)` and `~distinct(1)` are a `404`.
 
 > **`~first` and `~count` do take one thing in parentheses: a predicate.** `~count(=Jean)` counts only the items
-> matching it ([predicate syntax](#a-predicate-may-open-with-its-operator)). *Empty* parentheses stay the mistake the
-> list describes.
+> matching it ([predicate syntax](#a-predicate-may-open-with-its-operator)). `~first(1)` is therefore a filter that
+> matches nothing, and answers `null`.
 
 > **The parentheses are not what decides anything in the first list — the argument is.** A bare operator and one with
 > empty parentheses mean the same request, so `~where` and `~where()` are identical. Four of them refuse to run
@@ -337,8 +352,8 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 >
 > So a missing argument is not something you can rely on the status code to catch. `~order`, `~join` and `~array` are
 > the ones where the no-argument default is genuinely useful — `~order` sorts ascending, `~join` joins on `,`, and
-> `~array` wraps the piped value. The rule runs the other way for the second list, where empty parentheses are the
-> mistake — see
+> `~array` wraps the piped value. For the second list, where empty parentheses change the answer on some targets (the
+> table above), see
 > [gotcha 9](common-gotchas.md#9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error).
 
 ---
@@ -373,6 +388,18 @@ Choose a response format with the `Accept` header instead — see [Response Form
 **Fields edge cases:** `fields=none` maps to `~just()` with empty args. `fields=all,extra` emits `~withAll` and `~with(extra)`. `fields=default` is a no-op.
 
 **Multiple `where` clauses:** Each non-reserved query parameter becomes a `~where` clause. Repeating the same key (e.g., `?status=Active&status=Pending`) produces multiple `~where` clauses that combine as AND.
+
+**A parameter that no type declares is refused.** A query parameter that is no operator is a filter, and a filter key that no type of the collection declares answers `400`, on a collection and on one object:
+
+```jsonc
+GET /v1/products?nosuchparam=1
+GET /v1/products/com.example.sku=SKU-001?nosuchparam=1
+→ 400 {"@type": "bad request",
+       "error": "The request was invalid and could not be processed.",
+       "details": "Invalid where key 'nosuchparam': field not found"}
+```
+
+A declared member filters: `?status=Inactive&fields=name`. The rules for what a filter key may be are in the [`~where` notes](operators-catalog.md#wherepredicates).
 
 **Query parameter canonical order:** Query parameters are normalized into operators in a fixed order regardless of their position in the URL:
 
@@ -501,7 +528,7 @@ Two smaller points:
 /v1/{collection}/{before|after}[(create|modify)]/{timestamp}
 ```
 
-`{timestamp}` accepts any string `Date.parse` understands; ISO 8601 (`2025-02-01T00:00:00.000Z`) is recommended. Invalid timestamps return an empty collection or a 404 (depending on the operator).
+`{timestamp}` accepts any string `Date.parse` understands; ISO 8601 (`2025-02-01T00:00:00.000Z`) is recommended. A time that does not parse answers `200 null` (`/v1/receipts/after/not-a-time`).
 
 ### Relative timestamps
 
@@ -527,15 +554,17 @@ GET /v1/receipts/after/-=0:30~take(100)
 
 ### Polling efficiently
 
-For an incremental sync, keep the timestamp of the last record you processed in your own state store and ask for a **tight** window each time, rather than a fixed generous lookback:
+For an incremental sync, keep the **start time of each pull** in your own state store and ask for a **tight** window each time, rather than a fixed generous lookback:
 
 ```bash
-# Good: resume from where the last run finished
-GET /v1/trade-orders/after/2025-02-01T10:03:00.124Z~take(500)
+# Good: the last pull started at 10:03:00.124Z — ask from that start minus a 60 s overlap
+GET /v1/trade-orders/after/2025-02-01T10:02:00.124Z~take(500)
 
 # Wasteful: re-reads ~83 days of history on every poll, then throws almost all of it away
 GET /v1/trade-orders/after/-=2000~take(500)
 ```
+
+**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable. A receipt's `timestamp` is taken when its sale begins to commit, and the receipt can be read only after the commit: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=timestamp&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run.
 
 A limiter such as `~take(500)` short-circuits the pipeline ([details](#limiters-stop-the-scan-early)), so an oversized window does not make the *response* larger — but the endpoint still has to walk the records that fall inside the window in order to return them in time order. The width of the window, not the size of the page, sets the floor on what the request costs. A five-minute poll should ask for roughly five minutes of data (plus whatever overlap you want for safety), not for the last three months.
 
@@ -559,14 +588,31 @@ The collections that support the pattern, and the modes each one accepts, are:
 | [`/v1/agents/{id}/supplierRelations`](resource-patterns.md#time-relative-queries-on-agent-sub-collections) | `modify` | — |
 | [`/v1/shipment-orders`](../guide/examples/orders.md#shipment-orders--time-relative-queries) | `modify` | `create` |
 | [`/v1/payment-orders`](../guide/examples/orders.md#payment-orders--time-relative-queries) | `modify` | `create` |
-| [`/v1/stock-transfers`](../guide/examples/inventory.md#stock-transfers--time-relative-queries) | `create` | — |
 | [`/v1/stock-counts`](../guide/examples/inventory.md#stock-counts--time-relative-queries) | `modify` | `create` |
+| `/v1/deliveries` | `modify` | `create` |
+| `/v1/returns` | `modify` | `create` |
+| [`/v1/stock-transfers`](../guide/examples/inventory.md#stock-transfers--time-relative-queries) | `create` | — |
 | [`/v1/stock-adjustments`](../guide/examples/inventory.md#stock-adjustments--time-relative-queries) | `create` | — |
 | [`/v1/trade-records`](trade-records.md#time-relative-queries) | `create` | — |
 | [`/v1/receipts`](receipts.md#beforeafter-timestamps) | `create` | — |
 | [`/v1/z-reports`](../guide/examples/pos.md#z-reports--time-relative-queries) | `create` | — |
+| `/v1/x-reports` | `create` | — |
+| `/v1/payment-records`, `/v1/shipment-records` | `create` | — |
+| `/v1/picking-orders`, `/v1/picking-records` | `create` | — |
+| `/v1/pos-slips`, `/v1/pos-audit-events` | `create` | — |
+| `/v1/stock-transactions`, `/v1/stock-count-records`, `/v1/stock-transfer-records`, `/v1/stock-revaluations` | `create` | — |
+| `/v1/cash-float-slips`, `/v1/cash-transfers` | `create` | — |
+| `/v1/message-deliveries`, `/v1/notification-skipped-events` | `create` | — |
+| `/v1/wallet-liability-records` | `create` | — |
 
-Asking for a mode the collection does not accept returns a `404` whose `details` lists the modes that collection does accept — `Supported modes: create`, for instance. A collection that records no last-modified time accepts `create` and nothing else.
+Asking for a mode the collection does not accept returns a `404` whose `details` lists the modes that collection does accept — `Supported modes: create`, for instance. A collection that records no last-modified time accepts `create` and nothing else. A collection without the routes answers a plain `404` (`/v1/products/after/<time>`).
+
+```jsonc
+GET /v1/receipts/after(modify)/2026-02-01T00:00:00Z
+→ 404 {"@type": "not found",
+       "error": "The requested resource was not found.",
+       "details": "Supported modes: create"}
+```
 
 ### Inclusivity and chaining
 

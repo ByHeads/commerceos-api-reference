@@ -125,11 +125,12 @@ Unknown 500 errors return a simpler body without `@type`:
 |--------|---------|--------------|
 | 400 | Bad Request | Missing required field, invalid data format, or a bad value on an `Accept` parameter |
 | 401 | Unauthorized | Missing or invalid authentication |
+| 403 | Forbidden | A write under `/v1/context` that your key's scopes reach but do not allow |
 | 404 | Not Found | Wrong endpoint path, resource doesn't exist, or your key's scopes do not reach it |
-| 409 | Conflict | Duplicate identifier, concurrent modification |
+| 409 | Conflict | Duplicate identifier, concurrent modification, or an identifier value that two objects carry (`failed indexing`) |
 | 500 | Server Error | Internal error - check server logs |
 
-**A missing scope hides in this table rather than appearing in it.** The API raises no permission error — there is no `403` — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
+**A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — the only `403`s are the write refusals under `/v1/context` — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
@@ -524,7 +525,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.test.us
 
 > **A plain `GET` on a user shows no roles.** `roleAssignments` is not in the default representation, nor are `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode`. Use `~withAll` or `~with(roleAssignments)`, or you will conclude a fully provisioned user has no access at all.
 >
-> **And never round-trip a credentials record.** Secrets read back as `"********"`; writing that placeholder sets the secret to those eight characters, with a `200` and no visible change. See [gotcha 33](../reference/common-gotchas.md#33-a-read-modify-write-on-credentials-overwrites-the-secret).
+> **And the mask is not a value.** Secrets read back as `"********"`; that placeholder written back changes nothing, so a credentials record read and written back whole keeps its secret, and a record created with the placeholder has none. See [gotcha 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 
@@ -608,6 +609,81 @@ When referencing another object, use the `identifiers` wrapper:
 | POST | A single object creates and answers `409` when the identifier exists; an array body matches each item by identifier and updates what it finds, so a bulk `POST` is safe to re-run |
 | PUT | Upsert - create or replace entirely |
 | PATCH | Merge - update only specified fields |
+
+### 4.5 Asking the API What It Holds
+
+`~metadata` after any path describes what the path addresses: the type, its description, and for a type with members each member's type and description. It is the way for a tool or an agent to learn a resource from the API itself, without the OpenAPI document. It has no scope of its own: it describes what your key can address, and answers `404` for a path the key does not reach.
+
+**A collection.** The answer names the type and lists every member of an element:
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata"
+```
+
+`200` (three of the 83 members shown):
+
+```json
+{
+  "type": "products",
+  "description": "A set of products",
+  "members": {
+    "name": { "type": "strict string?", "description": "The name of the product node", "examples": ["Explorer Gear"] },
+    "status": { "type": "'Active', 'Inactive' or 'Pending'", "description": "The status of the product, indicating whether it is active, inactive, or pending" },
+    "brand": { "type": "brand?", "description": "The brand of this product" }
+  },
+  "additionals": {
+    "key": { "type": "namespaced key", "description": "The name of a dynamic property" },
+    "value": { "type": "string, number, boolean, date-time or null", "description": "The value of the dynamic property" }
+  }
+}
+```
+
+`type` is written as the schema writes it: `"strict string?"` is a text that may be null, `"'Active', 'Inactive' or 'Pending'"` is one of three values, `"brand?"` is a reference to a brand. `additionals` says what a namespaced member (`com.example.custom`) may be. One object answers the same `members` under `"type": "product"`.
+
+**A member.** Address it on an element, or read it out of the collection's answer:
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/status~metadata"
+curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/status"
+```
+
+Both answer `200`:
+
+```json
+{
+  "type": "'Active', 'Inactive' or 'Pending'",
+  "description": "The status of the product, indicating whether it is active, inactive, or pending"
+}
+```
+
+A member typed with a concept (`.../brand~metadata`) is described with that concept's `members` when addressed on its own. A member the type does not declare is a `404` on an element (`.../nosuch~metadata`) and `null` in the collection's `members` (`~metadata/members/nosuch`): a quick check of a name before you filter or sort on it, because `~where` and `~orderBy` refuse a name no type declares.
+
+**A config panel.** The answer comes from the panel's own schema, so a form can be built from it: each member's `type`, `description` and, where the schema has one, its localized `title`.
+
+```bash
+curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration~metadata"
+```
+
+`200`:
+
+```json
+{
+  "type": "carrier configuration",
+  "description": "A carrier integration's settings.",
+  "members": {
+    "apiKey": { "type": "secret?", "description": "The key the integration sends to the carrier." },
+    "service": {
+      "type": "'standard' or 'express'",
+      "description": "The service level",
+      "title": { "@type": "localized text", "en-US": "Service" }
+    }
+  }
+}
+```
+
+A secret member says `"type": "secret?"`: render it as a password field, and expect `********` when you read its value. One member is at `.../configuration/service~metadata`, and an integration reads the same description through its own route, `/v1/context/com.example.carrier/service~metadata`.
+
+The operator's full entry is in the [Operators Catalog](../reference/operators-catalog.md#metadata).
 
 ---
 
@@ -727,8 +803,11 @@ Body: { "modifiedTag": "2025-12-17" }
 | Resource | Endpoint | Common Parameters |
 |----------|----------|-------------------|
 | Trade Orders | `PUT /trade-orders/@find/results` | `modifiedTag`, `customer`, `supplier`, `buyer`, `seller` |
-| Agents | `PUT /agents/@find/results` | `email`, `phone`, `givenName`, `familyName`, `nationalId` |
-| Receipts | `PUT /receipts/@find/results` | Date range, seller, terminal |
+| Agents | `PUT /agents/@find/results` | `email`, `phone`, `nationalId`; `givenName`, `familyName` and `name` narrow what those found |
+| Receipts | `PUT /receipts/@find/results` | `timestampFrom`, `seller`, and the receipt's own `prefix` and `ordinal` |
+| Deliveries | `PUT /deliveries/@find/results` | `sender`, `receiver`, `order`, `modifiedTag` |
+
+Every finder follows one rule: `{}` answers everything, a filter whose named members are all `null` answers nothing, and a call without a body answers `400`. The receipt finder has no upper bound on the time and no terminal filter: bound a window with `/v1/receipts/before/<time>`. See [Resource Patterns → Finders](../reference/resource-patterns.md#finders) and [Receipts → Receipt Finder](../reference/receipts.md#receipt-finder).
 
 **Trade Order Finder Example:**
 ```bash
@@ -746,7 +825,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/agents/@find/resu
 
 **Agent Finder Behavior:**
 - Uses heuristic lookup by email, phone, or nationalId
-- Name filtering uses metaphone (phonetic) matching
+- Name filtering uses metaphone (phonetic) matching, and only narrows what email, phone or nationalId found: a name alone finds nobody
 - Returns results array; navigate to specific result with `/@find/results/0`
 
 ### 6.3 Navigating Finder Results
@@ -760,7 +839,11 @@ Body: {"email": "john@example.com"}
 
 # Apply operators to results
 PUT /agents/@find/results~take(5)
-Body: {"givenName": "John"}
+Body: {}
+
+# A projection on the whole answer reaches into results
+PUT /agents/@find~with(results~just(identifiers))
+Body: {"email": "john@example.com"}
 ```
 
 ---
@@ -895,6 +978,7 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 |-------|-------|-----|
 | "This resource, or a resource with these identifiers, already exists." | A single-object `POST` on a concept collection with an identifier that exists | Send the array body `[{…}]` — a bulk `POST` with a known identifier updates the record in place on every concept — or `PUT`, or a new identifier |
 | "Concurrent modification" | Another process modified data | Re-fetch and retry |
+| "More than one '<type>' carries the used identifier, so it names none of them." (`failed indexing`) | Two objects carry the same value of one identifier; a read or a write by it names neither | Find them with `~where(identifiers/<name>=<value>)`, reach each by its `key`, and take the identifier off one. See [An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) |
 
 ### 8.4 Common Request Mistakes
 

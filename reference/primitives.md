@@ -342,6 +342,25 @@ GET /people/com.example.id=123/name/length/==-4
 
 Decimals (precision-preserving numbers encoded as strings) share most number operations.
 
+### Text Forms a Decimal Reads
+
+On a write, a decimal reads a text with an exponent as the number it denotes, and a percentage as its fraction:
+
+| Written | Stored |
+|---|---|
+| `"1e1"` | `"10"` |
+| `"1.5E+01"` | `"15"` |
+| `"12.5%"` | `"0.125"` |
+| `"0x10"` | refused |
+| `"Infinity"` | refused |
+
+```bash
+PATCH /v1/products/com.example.sku=W-1/maxDiscountPercentage
+"1e1"
+```
+
+The answer is `200` `"10"`. A refused text answers `400` `failed coercion` with `targetType` `decimal` and the message `The input value was not a valid decimal`.
+
 ### Static Members
 
 | Member | Returns | Description |
@@ -515,8 +534,11 @@ A strict string is a validated string that cannot be:
 - The empty string (`""`)
 - Only whitespace characters
 - The literal string `"0"` (treated as undefined/empty)
+- The text `null`, in any casing and with blanks around it (read as `null`)
 
 Strict strings ensure that meaningful values are provided. If you pass `"0"` or `"   "` where a strict string is expected, it will be treated as undefined.
+
+**The text `null` is read as `null`.** A title written as `"null"` or `" NULL "` is not stored: the member is cleared, and `PATCH /v1/labels/com.example.labelId=L2` with `{"title": "null"}` answers `200` with `"title": null`. A text that only contains the word is kept: `"Nullable"` is stored as written. As the value of an identifier the text names nothing: `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "x"}]` answers `200` `[null]` and creates nothing, and `GET` and `PUT` at `/v1/labels/com.example.labelId=null` answer `404`.
 
 **Used for:** Fields where empty or placeholder values are not acceptable, such as `sku`, `barcode`, `externalId`.
 
@@ -598,7 +620,7 @@ GET /products~where(category=null)
 | Type | Key Operations |
 |------|----------------|
 | **string** | `length`, `lower`/`upper`, `fold`, indexing (`0`, `-1`), ranges (`2..5`), contains (`=~`), concat (`+=`, `+~`), split (`/={separator}`) |
-| **strict string** | Same as string; rejects `""`, whitespace-only, and `"0"` |
+| **strict string** | Same as string; rejects `""`, whitespace-only, and `"0"`; reads the text `null` as `null` |
 | **url** | Strict string with URL semantics (no validation) |
 | **namespaced key** | Exactly two dots, max 128 chars (e.g., `com.example.id`); a malformed one in `identifiers` is `400 failed coercion` |
 | **number** | `neg`, `abs`, `evn`, arithmetic (`+=`, `-=`, `*=`, `/=`), percent (`+=10%`), rounding (`r{n}` for any n, default `r`=10), formatting (`%c`, `%0{width}d`) |

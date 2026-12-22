@@ -401,6 +401,8 @@ POST /v1/trade-orders
       "details": "Could not create order: Several parties given; a trade needs exactly one." }
 ```
 
+An order's `sellers` are fixed when the order is created: sending the order again with another store in `sellers` is refused with `400` `failed indexing`, and nothing of the request is written. See [Resource Patterns → An Existing Object Named in a List That Takes No New Elements](../resource-patterns.md#an-existing-object-named-in-a-list-that-takes-no-new-elements).
+
 When items come from different stores, create one order per store. The same rule refuses a seller that has **several stock roots**: `400` `details` `Could not create order: <name> has several stock roots; a trade needs exactly one.` — give the selling store one stock root (see [Stock guide → Agent Stock Roots](stock.md#agent-stock-roots)). A multi-seller order can still exist — the till creates one when the cashier picks several stores (see [Orders placed at the till](#orders-placed-at-the-till-collect-in-store-and-ship-to-customer)) — and reads like any other.
 
 ### Setting Addresses After Order Creation

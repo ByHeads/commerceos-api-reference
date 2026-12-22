@@ -519,10 +519,22 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/apiKey"
 # → 400  Missing required config panel member 'apiKey'
 
-# A secret reads back masked here, and a write that carries the mask keeps the stored secret
+# Write the values that change: the body is merged into the values the panel holds.
+# The secret and every other member the body leaves out are kept; null removes a member
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
   -H "Content-Type: application/json" \
-  -d '{"apiKey": "********", "defaultService": "standard", "sender": {"name": "Shade AB", "city": "Stockholm"}}'
+  -d '{"defaultService": "standard"}'
+# → { "apiKey": "********", "defaultService": "standard", "sender": { "name": "Shade AB", "city": "Göteborg" }, "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }] }
+
+# An object written to a group is merged into the group
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/sender" \
+  -H "Content-Type: application/json" \
+  -d '{"city": "Stockholm"}'
+# → { "name": "Shade AB", "city": "Stockholm" }
+
+# The declared type and description of a member
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/since~metadata"
+# → { "type": "date-time?", "description": "Bookings before this instant are ignored." }
 
 # Projection works as on any typed element
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier~just(title)"
@@ -538,7 +550,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 
 **What a schema may not do.** A member without a `description` fails the whole schema (`400 Expected a type schema: a map from type names to their descriptions and members`). No member may be typed `dynamic`, in any type of the panel (`400 The member '<member>' of '<type>' is typed dynamic; a config panel member needs a declared type`) — declare a list of a row type instead and read a row with `…/rows~where(code=…)~first`. A type may not take a name the API already uses (`400 'secret' is a type of the API; a type schema's types need names of their own`). `configurationType` must name a type of the schema.
 
-**Writes.** A write of the element validates the complete resulting panel — `schema`, `configurationType` and `configuration` together — so a body that adds a type, a member and its value is one request. A member the body leaves out keeps its stored value; `configuration` given is replaced whole. Values beside `schema` are `400 Unknown config panel member '<name>': values go under configuration`; an undeclared member under `configuration` is `400 Unknown config panel member '<name>'`, and inside a nested object `400 Unknown member '<name>' of '<type>'`. A map body keyed by name at `PUT /v1/config-panels` is `400`. Members typed `secret` read back `********` on these routes, nested and in lists too; the integration reads them in clear through [`/v1/context`](../../reference/working-with/configuration-store.md#secrets).
+**Writes.** A write of the element validates the complete resulting panel — `schema`, `configurationType` and `configuration` together — so a body that adds a type, a member and its value is one request. A member the body leaves out keeps its stored value; `configuration` given is merged into the values held: a value the body names is set, a value it leaves out is kept, `null` removes one, an object for a group is merged into the group and a list replaces the list. `{"configuration": null}` empties the values, unless the panel has a `requiredOnCreate` member (`400 Missing required config panel member '<member>'`). A `schema` written without a member that holds a value is `400 Unknown config panel member '<name>'` until the same body sends `null` for that member. The rules of a write below the values — a group that holds nothing, a key the schema does not take, lists, a write envelope at the path of one value — are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#config-panel-values). Values beside `schema` are `400 Unknown config panel member '<name>': values go under configuration`; an undeclared member under `configuration` is `400 Unknown config panel member '<name>'`, and inside a nested object `400 Unknown member '<name>' of '<type>'`. A map body keyed by name at `PUT /v1/config-panels` is `400`. Members typed `secret` read back `********` on these routes, nested and in lists too; the integration reads them in clear through [`/v1/context`](../../reference/working-with/configuration-store.md#secrets).
 
 **Who reads it.** An integration's OAuth2 client or API key holding `com.example.carrier:read` or `com.example.carrier:write` reaches the values — and only the values — at `/v1/context/com.example.carrier`; `admin:read` reads every panel there with secrets masked and `admin` in clear. Neither creates or deletes a panel: that stays with `config` here. The route, the scopes and the `{com.example.carrier/apiKey}` placeholder for webhooks are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md).
 
@@ -557,7 +569,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/
   -d '{}'
 # → { "@type": "key value store", "identifiers": { "name": "com.example.settings" } }
 
-# List the stores, or read one. Neither lists the keys
+# List the stores, or read one. A plain read has no keys: ask for them (below)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings"
 # → 200 null when there is no such store
@@ -567,6 +579,26 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/
   -H "Content-Type: application/json" \
   -d '{"since": "2026-10-11T00:00:00Z"}'
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings/cursor"
+
+# The keys of the store, in alphabetical order; ~with(keys) adds them to the store
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings/keys"
+# → ["cursor"]
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings~with(keys)"
+# → { "@type": "key value store", "identifiers": { "@type": "key value store identifiers", "name": "com.example.settings" }, "keys": ["cursor"] }
+
+# A store made once: the first request makes the store and its keys, a second one changes nothing
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"name": "com.example.once"}, "@if": "!$this", "@value": {"k": 1}}]'
+# → [{ "@type": "key value store", "identifiers": { "@type": "key value store identifiers", "name": "com.example.once" } }]
+
+# A store filled with values made at random, in one write
+curl -g -X PUT -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.gen" \
+  -H "Content-Type: application/json" \
+  -d '{"@resolveValue": "api/v1/new~with(pin:api/v1/random([0-9]{4}),serial:api/v1/random([1-9]{15}))"}'
+# → { "@type": "key value store", "identifiers": { "@type": "key value store identifiers", "name": "com.example.gen" } }
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.gen/keys"
+# → ["pin", "serial"]
 
 # Delete the store and every key in it
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings"
@@ -580,7 +612,7 @@ The keys, with a token or key that holds `com.example.settings:write`:
 curl -X GET -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/kv"
 # → { "@type": "context key value stores", "com.example.settings": {} }
 
-# A store never lists its keys: keep your own index
+# This route does not list a store's keys: /v1/key-value-stores/<name>/keys does, under config
 curl -X GET -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/kv/com.example.settings"
 # → {}
 
@@ -620,7 +652,9 @@ curl -X GET -H "Authorization: Bearer <token>" "https://example.app.heads.com/ap
 # → 200  null
 ```
 
-**A write replaces what is at the path — nothing merges.** This is the rule to hold on to. `PATCH /v1/context/kv/com.example.settings/config` with `{"m": 2}` replaces the whole document with `{"m": 2}`; `PUT .../config/nested` with `{"b": 2}` replaces `nested` entirely. To update one field, write that field's own leaf.
+**A write replaces what is at the path — nothing merges.** This is the rule to hold on to. `PATCH /v1/context/kv/com.example.settings/config` with `{"m": 2}` replaces the whole document with `{"m": 2}`; `PUT .../config/nested` with `{"b": 2}` replaces `nested` entirely. To update one field, write that field's own leaf. A document is stored as sent, an `@type` or the keys `@if`, `@value` and `@resolveValue` in it included: under a key they are data.
+
+**The body of a store is another matter.** On the administrator's route, `PUT` or `PATCH /v1/key-value-stores/com.example.settings` with `{"cursor": {…}}` writes that key and keeps the store's other keys, `null` for a key removes the key, and the keys `@if`, `@value` and `@resolveValue` act as on any element's body — which is how the store made once and the store filled at random above work. `random` in a `@resolveValue` runs on every write, so put `"@if": "!$this"` on the store's body to make the values once. The rules are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#the-administrators-route-v1key-value-stores).
 
 **`null` deletes.** `PUT` with a body of `null` answers `200 null` and the key is gone, the same as `DELETE`.
 
@@ -821,6 +855,34 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurati
   -H "Content-Type: application/json" \
   -d '{"configure": true}'
 ```
+
+### Changing a Configuration's Values
+
+The values of an EPI configuration are written under `/v1/epi-configurations/…` (or under the integration, at `/v1/payment-integrations/<integration>/configurations/<contextConfigId>`), scope `integrations`. A body is merged into the values held; one member is written at its own path. The integration reads the result at `/v1/context/<contextConfigId>` and cannot write there.
+
+```bash
+# The configuration holds merchantId, apiKey, limit, regions and the group endpoint.
+# A partial write: what the body leaves out is kept, the group is merged, null removes a member
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"endpoint": {"timeout": 30}}'
+# → { "merchantId": "m-1", "apiKey": "********", "limit": 5, "regions": ["north"],
+#     "endpoint": { "url": "https://a.example", "timeout": 30, "password": "********" } }
+
+# One member, at its own path
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration/limit" \
+  -H "Content-Type: application/json" \
+  -d '7'
+# → 7
+
+# The context route is a read-only view, for the integration and for admin alike
+curl -X PUT -H "Authorization: Bearer <integration token>" "https://example.app.heads.com/api/v1/context/Ab_9/configuration" \
+  -H "Content-Type: application/json" \
+  -d '{"merchantId": "x"}'
+# → 403  { "@type": "forbidden", "details": "This EPI configuration is read-only", "authorizedScopes": ["integrations"], … }
+```
+
+A body of values must not carry `@if`, `@value` or `@resolveValue`: an EPI configuration stores them as keys beside the others. The rules, and the keys that read `********` by their name, are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#writing-an-epi-configurations-values).
 
 ---
 

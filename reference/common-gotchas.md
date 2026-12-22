@@ -130,16 +130,15 @@ POST /stores '{"owner": {"@type": "company", "identifiers": {"com.myapp.id": "12
 ## 9. Parentheses Are Forbidden on Parameterless Operators, and a Missing Argument Is Not Always an Error
 
 Two mistakes, pointing in opposite directions, and neither reliably announces itself. Adding empty parentheses to an
-operator that takes no arguments breaks it. Leaving the argument off an operator that takes one usually does *not*
-break it — it quietly runs the operator with nothing to work on.
+operator that takes no arguments can change what it answers. Leaving the argument off an operator that takes one
+usually does *not* break it — it quietly runs the operator with nothing to work on.
 
-**Empty parentheses on a parameterless operator are a mistake, but not always a visible one.** Four of them fail
-loudly whatever you applied them to:
+**Empty parentheses on a parameterless operator do not mean one thing.** What they do depends on the operator and on
+what you applied it to. `~flat()` fails loudly whatever you applied it to; `~first()` and `~last()` answer as the bare
+operator, on a collection, on one object and on a text:
 
 ```bash
 # WRONG - a failure you will see
-GET /products~first()   # 404 "The requested resource was not found."
-GET /products~last()    # 404
 GET /products~flat()    # 404
 GET /products~count()   # 404
 
@@ -149,8 +148,10 @@ GET /products~count
 GET /v1/people/{key}/languages~distinct   # ["en","sv"]
 ```
 
-The rest depend on what you applied them to. Over a **collection** they are a silent `200 null`, and they only become
-a `404` when the target is a single object or a string:
+Six depend on the target: `~distinct()`, `~typeless()`, `~withAll()`, `~toLower()`, `~toUpper()` and `~toString()`.
+On **one value** (an object or a text) they answer as the bare operator: `products/{id}~typeless()` is the product
+without `@type`, and `products/{id}/name~toUpper()` is the name in capitals. Over a **collection** they are a silent
+`200 null`:
 
 ```bash
 # WRONG - 200, and the body is null
@@ -160,8 +161,12 @@ GET /products~withAll()     # 200 null
 GET /products~toLower()     # 200 null
 ```
 
-`~entries()` is the one that never announces itself: it is a `200 null` on a collection, on a single object and on a
+`~entries()` is the one that never answers anything: it is a `200 null` on a collection, on a single object and on a
 string alike, so there is no target you can retry it against to surface the mistake.
+
+An argument in the parentheses is not ignored either. On `~toLower`, `~toUpper` and `~toString` it indexes the answer
+(`name~toUpper(1)` answers `"N"` for "Anchor bolt"); on `~first` it is a predicate, so `~first(1)` answers `null`; on
+`~typeless`, `~withAll` and `~distinct` over one object it is a `404`.
 
 That `null` then flows downstream and takes the rest of the chain with it: `products~distinct()~count` answers `1` —
 the count of one null, not of your products — and `products~typeless()~take(2)` answers `{"@type":"take"}`, an object
@@ -338,6 +343,10 @@ PUT /agents/@find/results~take(5)~just(name,identifiers)
 **Common finder endpoints:**
 - `/agents/@find` - Agent lookup by email, phone, nationalId, or metaphone-based name filtering
 - `/trade-orders/@find` - Order lookup by modifiedTag, customer, supplier, buyer, seller
+
+**A projection after the method is applied, also on the whole answer.** `PUT /agents/@find~with(results~just(identifiers))` answers each result as `@type` and `identifiers`; `@find~just(results)` drops `modifiedTag`.
+
+**A list of bodies answers a list.** With an array as the body and a path after `@find`, the finder is called once for each body and the path is read on each answer: `PUT /receipts/@find/results~just(identifiers)` with two filters answers two lists, in the order of the bodies. See [Finders](resource-patterns.md#finders).
 
 ---
 
@@ -829,39 +838,31 @@ Full rules: [Streaming](../features/streaming.md#two-response-differences-when-y
 
 ---
 
-## 33. A Read-Modify-Write on Credentials Overwrites the Secret
+## 33. The Mask Written Back to a Secret Changes Nothing
 
-Credential secrets are write-only: a read returns the fixed placeholder `"********"` where one is set, and omits the member where none is. Send that placeholder back and it is treated like any other value — the secret becomes those eight literal characters.
+A secret reads as the fixed placeholder `"********"` where one is set, and the member is left out where none is. The placeholder written back is not a value: it changes nothing. A secret that holds a value keeps it, a secret that holds nothing stays empty, and an object created with the placeholder has no secret.
 
 ```bash
-# WRONG - GET returned "password": "********". Sending the object back
-#         sets the password to the string "********".
-PATCH /v1/local-credentials/email=ada@example.com
-{"identifiers": {"email": "ada@new.example.com"}, "password": "********"}
+# The key holds a value. The mask beside other members keeps it:
+# the key still authenticates after this request
+PATCH /v1/apikey-credentials/com.example.keyId=erp-integration
+{"apiKey": "********", "scopes": ["products:read", "stock:read"]}
+# → 200  { …, "apiKey": "********", "scopes": ["products:read", "stock:read"] }
 
-# RIGHT - patch only what is changing
-PATCH /v1/local-credentials/email=ada@example.com
-{"identifiers": {"email": "ada@new.example.com"}}
+# Created with the mask: the key has no value, and the member is left out
+POST /v1/users/com.example.userId=U-1/apikeyCredentials
+[{"identifiers": {"com.example.keyId": "empty"}, "apiKey": "********", "scopes": ["products:read"]}]
+# → 200  [{ …, "scopes": ["products:read"] }]
 ```
 
-The failure is silent in both directions: the write returns `200`, and the next read is byte-identical to the one before it, because a set secret always renders as the same eight characters. Nothing in the API tells you the password changed — you find out when someone cannot sign in.
+So a client can read an element and write it back whole. What does not work is the other reading of the mask: `"********"` never sets a secret, so an object that is copied from one place to another by its read arrives without its secrets, with a `200` each time.
 
-It bites read-modify-write clients hardest, and generic ones especially: fetch a record, change one field, `PUT` the whole object back is the normal shape of an ORM-style integration, and it is exactly the shape that breaks here. **Patch only the fields you are changing, and never include a secret member unless you intend to set it.**
-
-Five members behave this way, across four resources:
-
-| Member | On |
-|---|---|
-| `password` | `local credentials` |
-| `pin` | `PIN credentials` |
-| `token` | `scan token credentials` |
-| `apiKey` | `apikey credentials` |
-| `secret` | `oauth2 client` |
+The members typed `secret` behave this way: `password` (local credentials), `pin` (PIN credentials), `token` (scan token credentials), `apiKey` (API key), `secret` (OAuth2 client), the secrets of the `/v1/config/*` documents, of an auth provider and of a sync webhook's connection, and a member a config panel's schema types `secret`. `GET <member>~metadata` answers `"type": "secret?"` for one.
 
 Two related points:
 
-- **The value you send is the only copy.** No read returns a secret, so an API key or client secret that was not captured when it was written cannot be recovered — the credential has to be replaced.
-- **`null` clears, the placeholder does not.** `{"password": null}` removes the secret; `{"password": "********"}` sets it.
+- **The value you send is the only copy.** No read returns a credential's secret, so an API key or client secret that was not captured when it was written cannot be recovered — the credential has to be replaced.
+- **`null` clears, the placeholder does not.** `{"pin": null}` removes the secret, and so does a `DELETE` or a `PUT` of `null` at the member's own path; `{"pin": "********"}` leaves it as it is.
 
 Full rules: [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
 
@@ -1009,7 +1010,7 @@ Full rules: [Transaction chunking](../features/streaming.md#3-transaction-chunki
 
 ## 39. A `null` in a Response Does Not Prove the Field Exists
 
-`~with(X)`, `~just(...,X)` and `~where(X=null)` all **add** `X` to the output, and for a name the resource does not declare they add `null` rather than failing. So all three report `"X": null` whether or not `X` is a member of that resource — which is also exactly what a declared member the record happens to leave empty reports.
+`~with(X)` and `~just(...,X)` **add** `X` to the output, and for a name the resource does not declare they add `null` rather than failing. So both report `"X": null` whether or not `X` is a member of that resource — which is also exactly what a declared member the record happens to leave empty reports. A filter does fail: `~where(X=null)` on a name no type of the collection declares is a `400` `Invalid where key 'X': field not found`.
 
 ```bash
 # organizationNumber proves itself real on row 2; on row 1 it is indistinguishable from a member
@@ -1021,7 +1022,7 @@ GET /v1/stores~just(name,organizationNumber,hidden)~take(2)
 
 `organizationNumber` is declared on `store` — the second row proves it. `hidden` belongs to `product` and does not exist on a store at all, so it is `null` on every row, and nothing in the first row distinguishes the two.
 
-Not every operator that names a member projects it: [`~orderBy`](operators-catalog.md#orderbyselectordesc) reads its selector without adding it to the output, [`~without`](operators-catalog.md#withoutselectors) removes, and [`~simpleJust`](operators-catalog.md#simplejustnames) filters the object it was already given. Of the operators named here, the three above are the ones that add.
+Not every operator that names a member projects it: [`~orderBy`](operators-catalog.md#orderbyselectordesc) reads its selector without adding it to the output, [`~without`](operators-catalog.md#withoutselectors) removes, and [`~simpleJust`](operators-catalog.md#simplejustnames) filters the object it was already given. Of the operators named here, the two above are the ones that add.
 
 **`fields=all` does not settle it either** — it omits a declared member the record leaves empty, so an absence is a property of that record rather than of the type. One request over the store collection shows both halves at once:
 
@@ -1031,13 +1032,16 @@ GET /v1/stores?fields=all
   Shade Göteborg    … "organizationNumber": "5566391237"
 ```
 
-**The sort is the test.** `~orderBy(X)~take(1)` against a collection with rows in it is a `400` if and only if the resource does not declare `X`, whatever any individual record holds:
+**The sort is the test, and so is the filter.** `~orderBy(X)~take(1)` against a collection with rows in it is a `400` if and only if the resource does not declare `X`, whatever any individual record holds, and `~where(X)` is a `400` when no type of the collection declares `X`:
 
 ```bash
-# RIGHT - ask the sort, not the body
+# RIGHT - ask the sort or the filter, not the body
 GET /v1/stores~orderBy(organizationNumber)~take(1)   # 200 - declared, though the first store has none
 GET /v1/stores~orderBy(hidden)~take(1)               # 400 Invalid sort key 'hidden': field not found
+GET /v1/stores~where(hidden=null)~take(1)            # 400 Invalid where key 'hidden': field not found
 ```
+
+The filter's check is the wider one: on a collection of several types it admits a member that any of them declares (`/v1/agents~where(givenName=~J)`), it checks only the head of a path, and it does not run after a `~map(...)`, where `~where(nosuch=1)` answers `[]`.
 
 Two related points:
 
@@ -1095,7 +1099,7 @@ GET /v1/trade-records/{key}~with(com.example.synced)
 
 The endpoint is in the read scope's graph, so the request routes normally; it just arrives at members that have no setter, and a write with nowhere to go is discarded rather than refused.
 
-**A scope problem answers `200` or `404` — never `403`.** Nothing in the API raises a `forbidden` error, and there is nowhere for it to: scopes decide which resources are in a token's graph at all, so a request the scopes do not cover never reaches a permission check that could refuse it. Four situations, and no permission error among them:
+**A scope problem on a collection answers `200` or `404` — never `403`.** No collection raises a `forbidden` error, and there is nowhere for it to: scopes decide which resources are in a token's graph at all, so a request the scopes do not cover never reaches a permission check that could refuse it. Four situations, and no permission error among them:
 
 | The token's scopes… | Result |
 |---|---|
@@ -1103,6 +1107,8 @@ The endpoint is in the read scope's graph, so the request routes normally; it ju
 | cover it read-only | `200`, and **nothing persists** — the request routes onto members that have no setter |
 | cover it read-only, and the write is a `POST` whose identifiers name no existing record | `400`, reported as a lookup failure against your own identifiers |
 | do not cover it at all | `404` — in every path spelling, on every method but `DELETE` |
+
+The one place that refuses is `/v1/context`, where a write the caller's scopes reach but do not allow is a `403`: see [Refusals](working-with/configuration-store.md#refusals).
 
 > **Changed 2026-08-22.** A path the token does not reach used to answer something other than `404` in two spellings; both answer `404` now, like every other one. A *write* answered `400` for `PATCH /v1/products/com.example.sku=…`, where the trailing identifier segment was read as a comparison rather than as a lookup — only relevant if you branched on that `400`, and it was never a payload problem. A *read* ending in `~count` answered `200 1`, which made a count unusable as an answer about your own data. It is an ordinary count again, so `~where(...)~take(1)~count` can be read at face value and a gate built on `/v1/scopes~where(…)~count` is sound. Separately, a **`DELETE`** reported `deletedCount: 1` whenever a removal was attempted, whether or not anything could be removed — so the count claimed a deletion for every request in this entry. It counts the removals that reached a setter now, which is what makes the paragraph below a reliable check rather than a warning.
 
@@ -1148,10 +1154,10 @@ Worth doing at start-up in anything that syncs: it is the difference between fin
 
 Five related points:
 
-- **An action under a read-only twin is inert too.** `PUT /v1/trade-orders/{key}/actions/tryApprove` with `true` under `orders.sales:read` answers `204` and `PATCH …/actions {"tryApprove": true}` answers `200 null`; the order stays `["New"]` either way. `actions` never appears in a read, so the only confirmation is the `status` you read back.
+- **An action under a read-only twin is inert too.** `PUT /v1/trade-orders/{key}/actions/tryApprove` with `true` under `orders.sales:read` answers `204`, a `POST` at the action's address answers `204` too, `PATCH …/actions {"tryApprove": true}` answers `200 null` and a `DELETE` at the action answers `Nothing happened`; the order stays `["New"]` either way. `actions` never appears in a read, so the only confirmation is the `status` you read back.
 - **A write to a read-only *member* behaves the same way**, even when the token holds the write scope. `PATCH /v1/trade-records/{key} {"items": []}` is a `200` that changes nothing, as is a member the type does not declare at all. Only the writable members of the resource you landed on take a value; everything else in the payload is quietly ignored.
 - **A marker sent alongside a rejected member still lands.** The payload is not rejected as a whole, so a mixed body applies its writable half — see [gotcha 30](#30-an-outer-member-beats-the-same-member-inside-value) for the other way a payload's halves can disagree.
-- **A `403` that does reach your client did not come from the API.** Since nothing in the error layer raises one, it came from whatever sits in front of the API — a gateway, proxy or load balancer — and it will not carry the `@type` error body every API error carries. See [Error Types](overview.md#error-types).
+- **A `403` without the `@type` error body did not come from the API.** The API answers `403` under `/v1/context` only, with `"@type": "forbidden"` ([Refusals](working-with/configuration-store.md#refusals)); any other `403` came from whatever sits in front of the API — a gateway, proxy or load balancer. See [Error Types](overview.md#error-types).
 - **Scopes are not the only cause of this symptom.** A member retained as a deprecated stub swallows a write the same way, for every token — see [gotcha 46](#46-deprecated-does-not-tell-you-whether-a-member-still-works).
 
 Related: [`/v1/scopes`](overview.md#checking-what-a-key-can-do-v1scopes), [Trade Records → Scopes](trade-records.md#scopes), [gotcha 39](#39-a-null-in-a-response-does-not-prove-the-field-exists), [Credentials → Scopes](credentials.md#scope-names).
@@ -1470,12 +1476,14 @@ PUT /v1/people
   "error": "The used identifiers belong to more than one existing 'person'. Writing them would introduce a duplicate.",
   "usedIndex": { "com.example.customerNo": "12345", "com.example.memberId": "M-9" },
   "indexerOwner": "people",
-  "indexType": "'COS database key or common identifiers'",
+  "indexType": "'COS database key' or 'common identifiers'",
   "suggestion": "Check 'usedIndex' above. Every identifier must refer to the same instance of 'person'. In this case, some other 'person' already uses one of them."
 }
 ```
 
-`usedIndex` echoes the identifiers exactly as sent; the type name is in the message rather than in a field of its own. For comparison, identifiers that resolve to *nothing* keep their old wording — `Found no matching 'person' using this index. Check identifiers.` — so the two cases are told apart by the message, not by the status or the `@type`.
+`usedIndex` echoes the identifiers exactly as sent; the type name is in the message rather than in a field of its own. For comparison, identifiers that resolve to *nothing* keep their old wording — `Found no matching 'person' using this index. Check identifiers.` — so the two cases are told apart by the message, not by the status or the `@type`. For an existing object named in a list that takes no new elements (an order's `sellers`, for one), `failed indexing` has a third message, and there `usedIndex` also holds the `key` of the object named: see [Resource Patterns → An Existing Object Named in a List That Takes No New Elements](resource-patterns.md#an-existing-object-named-in-a-list-that-takes-no-new-elements).
+
+**One identifier value that two objects carry is a `409`, not this `400`.** When two records already hold the same value of one identifier, the identifier names neither: a read by it, a write at that address and a body that names the object by it answer `409 failed indexing` with `More than one 'Person' carries the used identifier, so it names none of them.` Find the carriers with `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`, reach each by its `key`, and take the identifier off one of them. See [An Identifier Value That Two Objects Carry Names Neither](overview.md#an-identifier-value-that-two-objects-carry-names-neither).
 
 **Where it applies.** Top-level collections (`POST`, `PUT` and `PATCH` with array bodies), nested references (`owner`, `customerAgent`, `product` on an order item, …) and path lookups on a `;`-separated segment, `GET /v1/people/com.example.a=1;com.example.b=2`. `identifiers.key` takes part like any other identifier: the key of X together with an identifier owned by Y is refused. A **single-object `POST`** whose identifier is already taken keeps answering `409 conflict`, as it always did.
 
@@ -1513,7 +1521,9 @@ POST /v1/people   {"givenName": "x", "familyName": "y", "@If": "!$this"}
        "suggestion": "…"}
 ```
 
-`@ref` is an unknown key like any other — there is no document-local reference directive.
+`@ref` is an unknown key like any other — there is no document-local reference directive. So is `@expect` inside `identifiers`: for "write only an object that is there" send `"@if": "$this"` on the element, and for "only one that is not" `"@if": "!$this"`.
+
+The rule holds in stored JSON documents too. A key-value store document stores the three directive keys and `@type` as written and refuses any other key that begins with `@`, at its top and below it; a key of the store itself cannot begin with `@`; and a mapped type whose `body` holds such a key is refused when it is written.
 
 Two more ways to write a condition that is not one:
 
@@ -2127,6 +2137,8 @@ Related: [POS Carts → What a lock blocks](working-with/pos-carts.md#what-a-loc
 
 `{"parkCart": false}`, `{"discardCart": false}` and any action sent as `null` answer `200` and do nothing. So does an action whose state already holds: `unlock` on an unlocked lane, `confirmAgeRestriction` with nothing pending. Only a string outside the allowed values is a `400`. A `200` from an action is not evidence that anything changed.
 
+The same holds for every boolean action, not only on the POS: `false` and `null` written to an order's `tryApprove` answer `200` and run nothing. No body at all is different: a `PUT`, `PATCH` or `POST` without a body is a `400` `no request body`. See [Methods and Actions → What Does Not Run a Boolean Action](methods-and-actions.md#what-does-not-run-a-boolean-action).
+
 Related: [POS Carts → Routes](working-with/pos-carts.md#routes).
 
 ---
@@ -2165,7 +2177,7 @@ A namespaced name directly under `/v1/context` is a config panel's name and noth
 
 ```bash
 GET /v1/context/com.example.state               → 404  No config panel is named com.example.state
-GET /v1/context/kv/com.example.state            → 200  {}        # a store never lists its keys
+GET /v1/context/kv/com.example.state            → 200  {}        # this route does not list the keys: /v1/key-value-stores/<name>/keys does
 GET /v1/context/kv/com.example.state/cursor     → 200  the value, or null when the key was never written
 GET /v1/context/kv                              → 200  the stores this token reaches, by name
 ```

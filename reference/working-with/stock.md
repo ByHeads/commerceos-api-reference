@@ -1322,6 +1322,8 @@ POST /v1/shipment-orders/@find
 
 > **Note:** Shipment finder only supports `modifiedTag` for incremental sync. Filters such as `sender`, `receiver`, and `carrier` are not supported and will return a 400 error.
 
+`{}` answers every shipment order, a call without a body answers `400`, and an answer with no results has no `modifiedTag` member: keep the one you have. The rules every finder follows are in [Resource Patterns → Finders](../resource-patterns.md#finders).
+
 ---
 
 ## Error Handling and Validation

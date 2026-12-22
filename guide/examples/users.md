@@ -92,7 +92,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users~where(inact
 
 Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. All nine types and their members are in the [Credentials reference](../../reference/credentials.md).
 
-> **Secrets are write-only.** Reads return `"********"` where a secret is set. Sending that placeholder back sets the secret *to those eight characters* — patch only what you are changing, and never include a secret member unless you mean to set it.
+> **Secrets are write-only.** Reads return `"********"` where a secret is set. That placeholder sent back changes nothing: a secret that is set is kept, and a credential created with the placeholder has no secret. Send the value to set a secret and `null` to clear it.
 
 ```bash
 # Email + password

@@ -882,9 +882,46 @@ GET /v1/receipts/after/2025-02-13T00:00:00.000Z~take(100)
 
 ### Receipt Finder
 
-> **Note:** `POST /v1/receipts/@find` is currently unsupported. Use `/v1/receipts/after/{timestamp}` or `~where(timestamp>...)` instead.
+`PUT /v1/receipts/@find` takes a filter object and answers `{"@type": "receipt finder results", "results": [...]}`; `PUT /v1/receipts/@find/results` answers the list alone. `POST` answers as `PUT` does. The finder is under `retail:read`, `retail:write` and `receipts:write`, and it follows the rules of every finder ([Resource Patterns → Finders](resource-patterns.md#finders)): `{}` answers every receipt, a filter whose named members are all `null` answers none, a call without a body answers `400`.
 
-For timestamp-based filtering, use the before/after endpoints shown above, or the `~where` operator:
+| Member | Type | What it is |
+|--------|------|------------|
+| `timestampFrom` | date-time | The earliest timestamp of the receipts to be found. `{"timestampFrom": null}` answers every receipt |
+| `seller` | agent | The agent that sold the goods or services: a reference by an identifier of the agent's own or by `identifiers.key`. A reference nobody has answers `[]` |
+| `prefix` | text | The receipt's own `prefix` |
+| `ordinal` | number | The receipt's own `ordinal`, written as a number: `{"ordinal": 2}` |
+
+Members given together all apply. Store `ST-A` has a receipt of 10 January and one of 10 February:
+
+```bash
+PUT /v1/receipts/@find/results~just(identifiers,timestamp)
+{"seller": {"identifiers": {"com.example.storeId": "ST-A"}}, "timestampFrom": "2026-02-01T00:00:00Z"}
+```
+
+`200`:
+
+```json
+[
+  {
+    "@type": "receipt",
+    "identifiers": { "@type": "receipt identifiers", "key": "94e23c159f8fd30daa3a1e081e7e7a7d", "receiptID": "EXA00000000002" },
+    "timestamp": "2026-02-10T10:00:00.000Z"
+  }
+]
+```
+
+The `seller` filter looks the agent up, so the caller needs a scope that reaches agents beside the retail scope (`customers:read`, for one).
+
+| Request body | Response |
+|--------------|----------|
+| `{"ordinal": "1"}`, `{"prefix": {"a": 1}}`, or a relation other than the seller, such as `{"buyer": {…}}` | `400` `The filter '<name>' cannot be used with this value.` |
+| `{"seller": []}` | `400` `The filter 'seller' must be one agent.` |
+| `{"seller": "<a text>"}` | `400 failed coercion`: `path` `find/seller`, `targetType` `agent`, `The input value was not a valid agent` |
+| `{"timestampFrom": "not-a-date"}` | `400 failed coercion`: `path` `find/timestampFrom`, `targetType` `date-time` |
+| `{"seller": {…}}` under `retail:read` alone | `400` `The filter 'seller' cannot be used: the caller's scopes reach no agents.` |
+| No body | `400` `no request body` |
+
+The finder has no upper bound on the timestamp and no filter on the receipt's ID. Read one receipt at `/v1/receipts/receiptID=<id>`, and bound a window with `/v1/receipts/before/<time>` or with `~where`:
 
 ```bash
 # Using the after endpoint (recommended for incremental sync)
@@ -893,6 +930,83 @@ GET /v1/receipts/after/2025-02-13T00:00:00.000Z~take(100)
 # Using the where operator
 GET /v1/receipts~where(timestamp>2025-02-13T00:00:00.000Z)~orderBy(timestamp)~take(100)
 ```
+
+---
+
+## A Receipt as Text
+
+`~renderTemplate(templateId=<id>)` renders a receipt with a [template](../guide/examples/configuration.md#templates) and answers the text. It is the way to hand a receipt to a customer app, an archive or another system in the layout the tenant has chosen. The operator's full entry is in the [Operators Catalog](operators-catalog.md#rendertemplateparameters).
+
+**Scopes.** The operator is under `pos:read` and `pos:write`, as templates are, and the receipt must be within the caller's scopes too. `retail:read` with `pos:read` renders a receipt. Under `retail:read` alone the request answers `404`, and where the operator is written as a member (`~with(...)`, a mapping) it reads `null`.
+
+**The template.** Its `domainType` must be `Receipt`. The examples use a `Receipt` template `receipt-line` of the MIME type `text/plain` whose text prints the selling store's name.
+
+One receipt answers one text:
+
+```bash
+GET /v1/receipts/receiptID=EXA00000000001~renderTemplate(templateId=receipt-line)
+# 200 "Sold by Harbour store"
+```
+
+With `Accept: text/plain` the body is the text itself, without the JSON quotes.
+
+A collection answers a list, one text for each receipt, in the collection's order. An empty collection answers `[]`, and a receipt that is not there answers `200 null`:
+
+```bash
+GET /v1/receipts~orderBy(timestamp)~renderTemplate(templateId=receipt-line)
+# 200 ["Sold by Harbour store","Sold by Hill store","Sold by Harbour store"]
+```
+
+As a member, the text rides along with each receipt. Write the `~just` first: a `~just` after the `~with` reads a member of the alias's name, which no receipt has, and answers it as `null`.
+
+```bash
+GET /v1/receipts~orderBy(timestamp)~just(identifiers)~with(receipt_string:~renderTemplate(templateId=receipt-line))
+```
+
+`200`:
+
+```json
+[
+  {
+    "@type": "receipt",
+    "identifiers": { "@type": "receipt identifiers", "key": "94142c1920905d057b507820bab21db6", "receiptID": "EXA00000000001" },
+    "receipt_string": "Sold by Harbour store"
+  },
+  {
+    "@type": "receipt",
+    "identifiers": { "@type": "receipt identifiers", "key": "8390bbd9db4f187712722eb6e005d927", "receiptID": "EXB00000000001" },
+    "receipt_string": "Sold by Hill store"
+  }
+]
+```
+
+(the third receipt is left out here). A mapped type body may hold the same selector, `"text": "$this~renderTemplate(templateId=receipt-line)"`, so a [sync webhook](sync-webhooks.md) can send the text.
+
+**Parameters.** They follow the template's identifier, with `;` between them:
+
+| Parameter | What it does |
+|-----------|--------------|
+| `locale=<tag>` | A locale for the rendering, e.g. `sv-se`. Without it the user's preferred locale or the system default locale is used |
+| `format=text` | Converts the rendered text to plain text in lines of fixed width, for a template that has a converter to it, such as a receipt template written for a receipt printer. Without it the text is answered as the template renders it, printer markup included. On a `text/plain` template it changes nothing |
+| `rendition=electronic` | Renders the receipt that a customer reads on a screen, as the receipt link does: it is marked as a copy only when the original went out on paper. Without it the receipt renders as the till would print it at the time of the request, which marks every receipt that has been delivered as a copy |
+
+```bash
+GET /v1/receipts/receiptID=EXA00000000001~renderTemplate(templateId=receipt-line;locale=sv-se;format=text;rendition=electronic)
+```
+
+**Refusals:**
+
+| Request | Response |
+|---------|----------|
+| `~renderTemplate` or `~renderTemplate()` | `400` `Operator 'renderTemplate' requires an argument — write '~renderTemplate(<render template parameters>)'.` |
+| A template nobody has | `404` with `details` `No template found matching the provided identifiers.` |
+| A template of another domain type, or a receipt template on another object | `400` `Cannot pipe objects of type 'person' into renderTemplate().` |
+| A template without `domainType` | `400` `Template 'block' has no domain type, so it cannot be rendered on its own.` |
+| A template in a language the server does not render | `400` `Template 'receipt-line' is written in 'handlebars', which cannot be rendered.` |
+| `;format=pdf` | `400` `Unknown format 'pdf'. The formats are: text.` |
+| `;rendition=paper` | `400` `Unknown rendition 'paper'. The renditions are: electronic.` |
+| `;rendition=electronic` with a template that is not a receipt template | `400` `Template 'store-line' is not a receipt template, so it has no rendition 'electronic'.` |
+| An argument that is no parameter (`~renderTemplate(nonsense)`) | `404` |
 
 ---
 

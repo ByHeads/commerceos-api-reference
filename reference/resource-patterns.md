@@ -70,7 +70,123 @@ PUT /agents/@find/results/0/name
 {"email": "john@example.com"}
 ```
 
-Name filtering uses metaphone (phonetic) matching for approximate name search.
+Name filtering uses metaphone (phonetic) matching for approximate name search. A name only narrows what `email`, `phone` or `nationalId` found: `{"givenName": "John"}` or `{"name": "John Doe"}` alone finds nobody. The rules every finder follows are in [Finders](#finders).
+
+---
+
+## Finders
+
+A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Seven collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries` and `receipts`. A finder answers what the caller's scopes reach, and it works under the read scope of its collection.
+
+### The filter
+
+| Body | Answer |
+|------|--------|
+| `{}` or `null` | Everything |
+| A filter whose named members are all `null`: `{"email": null}`, `{"customer": null}`, `{"sender": null, "receiver": null}` | Nothing |
+| A `null` beside a member that has a value: `{"sender": {…}, "receiver": null}` | The `null` is left out: filtered by the sender |
+| A lone `{"modifiedTag": null}` (on receipts `{"timestampFrom": null}`) | Everything: it means "from the start" |
+| `{"modifiedTag": null, "email": null}` | Nothing |
+| No body | `400` |
+
+Leave a member out when it has no value. Sent as `null`, alone or beside other nulls, it makes the finder answer nothing.
+
+```bash
+PUT /v1/agents/@find/results~just(name)
+{"email": "ada.finder@example.com"}
+# 200 [{"@type":"person","name":"Ada Finder"}]
+
+PUT /v1/agents/@find/results~just(name)
+{"email": null}
+# 200 []
+```
+
+A call without a body answers `400`:
+
+```json
+{
+  "@type": "no request body",
+  "error": "PUT requests require a request body."
+}
+```
+
+A reference written as a text (`{"sender": "text"}`) answers `400 failed coercion`, with `path` `find/sender`, `targetType` `agent` and the message `The input value was not a valid agent`.
+
+### The whole answer
+
+`PUT /v1/agents/@find` answers an object, `PUT /v1/agents/@find/results` the list alone:
+
+```json
+{
+  "@type": "agent finder results",
+  "modifiedTag": "2026-12-22T01:12:19.433Z",
+  "results": [
+    {
+      "@type": "person",
+      "identifiers": { "@type": "common identifiers", "key": "590d2bc17889620eb3b50ab40038d20f", "com.example.personId": "P-1" },
+      "fullName": "Ada Finder",
+      "givenName": "Ada",
+      "familyName": "Finder"
+    }
+  ]
+}
+```
+
+- `modifiedTag` is the value to send as `modifiedTag` in the next call, which then answers what was modified after it. The receipt finder has no `modifiedTag`: its answer is `@type` and `results`, and `timestampFrom` does that work.
+- A trade order, trade relationship, payment order, shipment order or delivery finder that answers nothing leaves `modifiedTag` out (`{"@type":"delivery finder results","results":[]}`): keep the tag you have. The agent finder keeps the member.
+- A path after the method reads into the answer: `/@find/results`, `/@find/results/0/name`, `/@find/results~take(5)`. A filter there is judged by the type of the results: `PUT /v1/agents/@find/results~where(givenName=Ada)` filters, and a key no type declares is [refused](operators-catalog.md#wherepredicates).
+- A projection on the whole answer reaches into `results`: `PUT /v1/agents/@find~with(results~just(identifiers))` answers each result as `@type` and `identifiers`, `@find~with(results~with(addresses))` adds `addresses` to each result, `@find~just(results)` drops `modifiedTag`, and `@find~typeless` drops every `@type`.
+
+### A list of bodies
+
+With an array as the body and a path after `@find`, the finder is called once for each body and the path is read on each answer. The answer is a list in the order of the bodies:
+
+```bash
+PUT /v1/receipts/@find/results~just(identifiers)~typeless
+[{"seller": {"identifiers": {"com.example.storeId": "ST-A"}}},
+ {"seller": {"identifiers": {"com.example.storeId": "ST-B"}}}]
+```
+
+`200`:
+
+```json
+[
+  [ { "identifiers": { "key": "94142c1920905d057b507820bab21db6", "receiptID": "EXA00000000001" } },
+    { "identifiers": { "key": "94e23c159f8fd30daa3a1e081e7e7a7d", "receiptID": "EXA00000000002" } } ],
+  [ { "identifiers": { "key": "8390bbd9db4f187712722eb6e005d927", "receiptID": "EXB00000000001" } } ]
+]
+```
+
+Without a path, `PUT /v1/agents/@find` with an array answers the list of whole answers.
+
+### Each finder's members
+
+| Finder | Member | Type | What it is |
+|--------|--------|------|------------|
+| `agents` | `email` | text | The email address of the agent to search for |
+| | `phone` | text | The phone number of the agent to search for |
+| | `nationalId` | text | The national identification number of the agent to search for |
+| | `name`, `givenName`, `familyName` | text | A name. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody |
+| | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
+| `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
+| | `payment` | payment order | The payment associated with the trade order |
+| | `shipment` | shipment order | The shipment associated with the trade order |
+| | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
+| `trade-relationships` | `customerAgent` | agent | The agent representing the customer in the relationship |
+| | `supplierAgent` | agent | The agent representing the supplier in the relationship |
+| | `modifiedTag` | modified tag | The tag used to filter the search results |
+| `deliveries` | `sender` | agent | The party delivering the goods |
+| | `receiver` | agent | The party receiving the goods |
+| | `order` | trade order | A trade order the deliveries deliver against |
+| | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
+| `payment-orders` | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
+| `shipment-orders` | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
+| `receipts` | `timestampFrom` | date-time | The earliest timestamp of the receipts to be found |
+| | `seller` | agent | The agent that sold the goods or services |
+
+Two finders refuse members their type declares. A payment order finder with `payer`, `payee` or `method` answers `400` `Querying by payer, payee or method not implemented.`, and a shipment order finder with `sender`, `receiver` or `carrier` answers `400` `Querying by sender, receiver or carrier not implemented.`
+
+The receipt finder has rules of its own: see [Receipts → Receipt Finder](receipts.md#receipt-finder).
 
 ---
 
@@ -181,6 +297,8 @@ PATCH /v1/trade-orders/1a29.../labels
 - **Object arrays** (labels, group members, prices, categories): identify the element by its identifiers, e.g. `{"category": {"identifiers": {"com.example.catId": "PHONES"}}}` for `categories`.
 - **Scalar `string[]` arrays** (e.g. a label's `applicableOnlyTo`): pass the string value itself, e.g. `{"remove": ["Product"]}`.
 
+**A `key` has to name an object.** An element named by `identifiers.key` is looked up by that database key, and a key that no object of the collection has is refused: `400` `failed indexing`, `Found no matching 'label' using this index. Check identifiers.`, and nothing is created. That holds under `add`, for an element of a collection `PUT` or `POST`, and for a reference such as `"brand": {"identifiers": {"key": "…"}}`. For a key that may not be there, send `key?` instead: see [Database Key Lookup](#database-key-lookup).
+
 ### The Element Type Is Implied
 
 An element does not need an `@type` — the array already fixes what it holds, so the plain identifier form above is the safe one. Sending a `@type` that is not that element type, or a subtype of it, is a `400` naming what the array holds:
@@ -259,6 +377,101 @@ To remove a record, address it directly with `DELETE /v1/{collection}/{key}` —
 
 > **Changed 2026-08-23.** `replace` and `remove` on a root collection used to answer `200` and do nothing, and `add` used to fold every new element in one request into a single record. Both are fixed: `add` now gives each element its own record, and the two unavailable operations say so instead of appearing to succeed. If a client sends `replace` or `remove` at a root collection it will start seeing the `400` above — the request never did anything, but it did report success.
 
+### What a Write Below a Parent Creates
+
+**A `PUT` by an identifier that nothing holds creates the element with that identifier**, in a list below a parent as in a root collection:
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=W-1/labels/com.example.labelId=L5" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Five"}'
+```
+
+The answer is `200` with the label:
+
+```json
+{
+  "@type": "label",
+  "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.labelId": "L5"},
+  "title": "Five",
+  "appliedToCount": 0,
+  "requiredProperties": [],
+  "applicableOnlyTo": ["TraitInstance"]
+}
+```
+
+The label is created with the identifier of the path and put in the product's list. The same request sent again writes that label and creates no second one. A `PUT` at a member below such an address creates the element too: `PUT /v1/labels/com.example.labelId=L4/title` with `"Four"` creates the label and answers `200` `"Four"`.
+
+A `PATCH` at such an address creates nothing. It answers `404`: see [Overview → A Write Through an Element That Is Not There](overview.md#a-write-through-an-element-that-is-not-there-answers-404).
+
+**Below a parent that is not there, a list write creates the parent too.** No product has `com.example.sku=W-2`:
+
+```bash
+POST /v1/products/com.example.sku=W-2/labels
+[{"identifiers": {"com.example.labelId": "L6"}, "title": "Six"}]
+```
+
+The answer is `200` with the label. The product exists afterwards, the label exists, and the product's `labels` holds it. A request that writes nothing creates nothing: after a read, a `DELETE`, a `remove` or a `PUT` of an empty list there is still no such product.
+
+### An Existing Object Named in a List That Takes No New Elements
+
+Some lists of an object hold objects that live in a collection of their own, and take no new element: an order's `sellers`, `buyers`, `shipments` and `payments`, a delivery's `items`, and other lists of this kind. An element the list holds can be written through it. An object that exists and is not in the list cannot be put there by naming it: the request is refused with `400` `failed indexing`, and nothing is written, a member written beside the refused element included.
+
+The order `O-1` is sold by the store `north`. The store `south` exists and is no seller of the order:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=O-1" \
+  -H "Content-Type: application/json" \
+  -d '{"sellers": [{"identifiers": {"com.example.storeId": "south"}}]}'
+```
+
+The answer is `400`:
+
+```json
+{
+  "@type": "failed indexing",
+  "error": "The used identifiers name an existing 'agent' that is not in 'trade order agents', and it cannot be added there.",
+  "usedIndex": {
+    "com.example.storeId": "south",
+    "key": "5671e98429ab5c9ed5c0b4e4f2d66cb2"
+  },
+  "suggestion": "Check 'usedIndex' above. It names an existing 'agent' outside 'trade order agents'. Write that 'agent' where it is, or name one that 'trade order agents' holds.",
+  "indexerOwner": "trade order agents",
+  "indexType": "'COS database key' or 'common identifiers'"
+}
+```
+
+The refusal is the same for a plain list in a `PATCH` or `PUT` of the parent, in a `POST` of the parent's collection, for a `POST` or `PATCH` of the list itself (`…/trade-orders/{id}/sellers`) and for a `PUT` at the object's address below the list (`…/sellers/com.example.storeId=south`).
+
+`usedIndex` holds what the request wrote to name the object, and the `key` of the object named. So for this refusal `usedIndex` holds one member more than the request sent, and the client can read the object it named without a second lookup.
+
+An order's `items` has a refusal of its own: a line of another order, named in the order's body or at its list, answers `400` `bad request` with the details `Item does not belong to the order.`
+
+### Elements That Name Nothing
+
+An element whose identifiers name nothing, `{"identifiers": {"key": null}}`, is passed over. In a list of elements it answers `null` at its place:
+
+```bash
+PUT /v1/labels
+[{"identifiers": {"key": null}}, {"identifiers": {"com.example.labelId": "L1"}, "title": "One"}]
+```
+
+The answer is `200` `[null, {…the label L1…}]`. One such object `POST`ed alone answers `201` `null` and creates nothing. Under `add` nothing is added, and a `replace` of only such elements leaves the list as it was.
+
+A list that is `[null]` is different: it is an empty list. `PUT /v1/products/com.example.sku=W-2/labels` with `[null]` answers `200` `[null]`, and the product has no labels afterwards.
+
+### An Array Inside an Array Body
+
+Each element of an array body is one body, and none is left out. An element that is itself an array is refused, and nothing of the body is written:
+
+```bash
+PUT /v1/labels
+[{"identifiers": {"com.example.labelId": "L7"}, "title": "Seven"},
+ [{"identifiers": {"com.example.labelId": "L8"}, "title": "Eight"}]]
+```
+
+The answer is `400` `failed coercion` with one entry: `"path": ":1"`, `"targetType": "label"`, `"inputType": "array"`, `"message": "The input value was not a valid label"`. The label `L7` is not written either.
+
 ### Choosing an Operation
 
 | Goal | Use |
@@ -291,7 +504,7 @@ PUT /v1/labels
 
 Those two requests do exactly the same thing. With no overlap between the identifying members and the written ones, the envelope is just a longer way to write the same payload — pick whichever suits the client generating it. What the envelope makes possible is the case the flat form cannot express: **writing the very members that would otherwise be used for identification**, above all `identifiers` itself.
 
-The envelope works on elements of a top-level collection `PUT`/`POST` and in the body of a direct `PATCH` on a single entity, on create and on update alike.
+The envelope works on elements of a top-level collection `PUT`/`POST` and in the body of a direct `PATCH` on a single entity, on create and on update alike. It also works on the body of a method call and on each of the call's parameters: see [Methods and Actions → Write Envelopes on a Call](methods-and-actions.md#write-envelopes-on-a-call).
 
 ### The outer object wins
 
@@ -353,7 +566,11 @@ Here the envelope buys nothing on its own — it is equivalent to sending `{"tit
 
 ## Write Envelopes: `@if`, `@resolveValue` and `@value`
 
-The `@value` envelope above is one member of a small family. A **write envelope** is a JSON object placed where a value is expected in a `POST`/`PUT`/`PATCH` body, carrying one or more *directive keys* — keys starting with `@`, other than the `@type` and `@self` annotations. It works on a member at any depth, on a collection element (the `{"identifiers": …, …}` object of a bulk body), and on the body of a direct member `PATCH`.
+The `@value` envelope above is one member of a small family. A **write envelope** is a JSON object placed where a value is expected in a `POST`/`PUT`/`PATCH` body, carrying one or more *directive keys* — keys starting with `@`, other than the `@type` and `@self` annotations. It works on a member at any depth, on a collection element (the `{"identifiers": …, …}` object of a bulk body), and on the body of a direct member `PATCH`. Three more places read one:
+
+- **The body of a method call, and each parameter of the call.** A finder, a method of an element and an action read their body as an envelope: under a false `@if` the method is not called. See [Methods and Actions → Write Envelopes on a Call](methods-and-actions.md#write-envelopes-on-a-call).
+- **The body of an object the request creates.** A member of a new order or a new stock adjustment can stand under a directive, and the object is made from the values the directives give. A line under a false `@if` is left out before the object is made. What the resource requires of a new object it requires under a directive too: a stock adjustment whose only line stands under a false condition answers `400` `Items are required`, as `"items": []` does, and one whose `timestamp` stands under a false condition answers `400` `Timestamp is required`.
+- **An element under `add`** on an object that exists: see [Worth stating](#worth-stating).
 
 Three directives, evaluated in this order:
 
@@ -372,6 +589,8 @@ Selectors are written in the same language as [mapped types](mapped-types.md). W
 | `$this` | the target's current value — `null` when it does not exist yet or was never set |
 | `$value` | the incoming `@value`; unbound when there is no `@value`, so `$value ?? 'x'` works |
 | `$prior` | the parent, so `$prior/familyName` reads a sibling |
+| `$root` | the position of the directive itself, not the top of the API: on a member, `$root/$prior/familyName` reads the object's family name |
+| `api/v1/…` | a path from the top of the API: `api/v1/now`, `api/v1/people/com.example.personId=P-1/familyName` |
 | `title` | a relative path, navigating from the current value |
 | `'…'` | a string literal |
 | `? :` | the conditional |
@@ -381,6 +600,12 @@ Selectors are written in the same language as [mapped types](mapped-types.md). W
 | `~op` | applies an operator — `$this~count`, `$value~toUpper` |
 
 **`@this` is not a keyword.** A leading `@` makes a string literal, so `@this` is the text `this` and is always truthy. Write `$this`.
+
+**On a new object `$this` is `null`**, also for a member that the creation gives a value. `"name": {"@if": "!$this", "@value": "First"}` names a new brand `First`, and the same member sent later with `Second` leaves `First`. `{"@resolveValue": "$this ?? 'Fallback'"}` writes `Fallback` on a new object.
+
+**A `$prior` chain walked past the top answers nothing.** It is no error in itself, but in a directive it does not resolve: `@if` reads it as false, and `@resolveValue` answers the `400` under [Refusals](#refusals) unless the selector has a fallback, as in `$prior/$prior/$prior/$prior/$prior/title ?? 'Fallback'`.
+
+**In the parameters of a method call** the heads read differently: `$this` is `null`, `$value` is the incoming value, `$prior` is the method, and `$prior/$prior` is what the method stands on. See [Methods and Actions → Write Envelopes on a Call](methods-and-actions.md#write-envelopes-on-a-call).
 
 **Truthiness.** `null`, an unresolvable selector, `false`, `0` and `""` are falsy. *Everything else is truthy, including `[]` and `{}`* — test an array for emptiness with `!$this~count`. A stored **decimal zero is truthy**: on a decimal member (a price, a balance) holding `0`, `{"@if": "!$this", "@value": "1"}` is skipped, so set-if-unset does not overwrite a stored zero, and `{"@if": "$this"}` proceeds. JSON numbers keep the ordinary rule, where `0` is falsy.
 
@@ -417,6 +642,42 @@ PATCH /v1/products/com.example.sku=SKU-1
   → 200                                 (the label is added only when the product had no labels)
 ```
 
+A condition can read another object, with a selector that starts at the top of the API:
+
+```bash
+PUT  /v1/labels  [{"identifiers":{"com.example.labelId":"b"},"@if":"api/v1/labels/com.example.labelId=a","title":"B"}]
+  → 200 [{"identifiers":{"key":"8933…","com.example.labelId":"b"},"title":"B"}]     (the label "a" exists → written)
+
+PUT  /v1/labels  [{"identifiers":{"com.example.labelId":"c"},"@if":"!api/v1/labels/com.example.labelId=a","title":"C"}]
+  → 200 [null]                          (the label "a" exists → skipped, nothing created)
+```
+
+On a method call, the body and each parameter:
+
+```bash
+PUT  /v1/agents/find   {"@if":"false","search":"Berg"}
+  → 200 null                            (the finder is not called)
+
+PUT  /v1/agents/@find/results~count   {"search":{"@if":"false","@value":"Berg"}}
+  → 200 10                              (every agent: the parameter was left out)
+```
+
+In the body of a new object. The stock adjustment is posted with the time of the request, and only when no adjustment has the identifier yet:
+
+```bash
+PUT /v1/stock-adjustments
+[{"identifiers": {"com.example.adjustmentId": "ADJ-1"},
+  "@if": "!$this",
+  "timestamp": {"@resolveValue": "api/v1/now"},
+  "items": [{"product": {"identifiers": {"com.example.sku": "W-1"}},
+             "place": {"identifiers": {"com.example.placeId": "north-floor"}},
+             "reason": {"identifiers": {"com.example.reasonId": "restock"}},
+             "quantity": 2}]}]
+  → 200 [{"@type":"stock adjustment","timestamp":"2026-12-22T01:11:22.736Z","posted":true,…,"items":[{…,"quantity":"2"}]}]
+```
+
+The same request sent again answers `200` with the adjustment as it stands, the same `timestamp` included, and the stock does not move a second time. The status does not tell "created" from "was there": compare the answer.
+
 A server-produced date resolved into a `string` member is stored as its ISO 8601 text:
 
 ```bash
@@ -431,6 +692,14 @@ PUT /v1/people/{key}   {"gdprForgotten": {"@resolveValue": "api/v1/now"}}
 → 400 failedCoercions[0] carries {"inputValue": "2026-09-05T19:02:54.186Z", "inputType": "date-time"}
 ```
 
+A value made at random. [`api/v1/random(<pattern>)`](overview.md#random-text-v1random) in a `@resolveValue` makes the text when the write is applied and stores it. It runs on every write, so the `@if` on the element is what makes the code once:
+
+```bash
+PUT  /v1/labels  [{"identifiers":{"com.example.labelId":"batch-7"},"@if":"!$this","title":{"@resolveValue":"api/v1/random(AP-[1-9]{6})"}}]
+  → 200 [{"identifiers":{"key":"a89d…","com.example.labelId":"batch-7"},"title":"AP-236831",…}]   (absent → created with a new code)
+  → 200 [{…the same element, title still "AP-236831"…}]                                          (present → skipped, no new code)
+```
+
 ### Statuses
 
 **A skip never changes the status.** On the wire it is a write of the current value that changed nothing:
@@ -441,6 +710,9 @@ PUT /v1/people/{key}   {"gdprForgotten": {"@resolveValue": "api/v1/now"}}
 | `POST /…/<collection>`, single object | `201`; skipped members are simply absent |
 | `PATCH /…/<entity>/<member>` | `200` with the current value — never `204` |
 | bulk `PUT`/`POST`, per element | the existing element at that array position, or `null` when nothing matched |
+| a create-only element (`"@if": "!$this"`) sent again | `200` with the object as it stands; nothing is created or changed |
+| a method call, `PUT`/`PATCH`/`POST` | `200` `null`, which is what a `GET` of the method answers; the method is not called |
+| an action at its own address | `200` `null`; the action does not run |
 
 A **single** `POST` object whose identifiers match an existing element is `409` before `@if` is looked at — use `PUT` for create-if-absent. An **array** body is different on every concept, whatever the verb: each element is matched by its identifiers and updated in place when found, so `POST /v1/brands [{"identifiers": {"com.example.id": "x"}, "name": "Second"}]` after a first `POST` with `"First"` answers `200` with the same `identifiers.key` and the record reads `Second`. The single-object `POST` is the create-only form.
 
@@ -466,20 +738,22 @@ A skipped write's payload is **not** validated: `{"@if": "false", "@value": {"ti
 - **Members beside a non-object `@value`** → `Member 'title' at '…' cannot be merged into a string '@value'.` A top-level `key` beside a scalar `@value` on a collection element is refused the same way: `Member 'key' … cannot be merged into a null '@value'`.
 - **A directive inside `identifiers`** → `'@if' is not allowed inside the identifying member 'identifiers': identification must be unconditional.`
 
-**An envelope that reduces to `{}` is written as `{}`.** `{"givenName": {"@if": "!$this"}}` with the condition true carries nothing to write, and the empty object goes to the member: on a scalar member that is an ordinary `failed coercion` naming the member, and on an entity — `PATCH /v1/people/<key> {"@if": "true"}` — it is a `200` that changes nothing.
+- **A condition and nothing to write** → `400` `bad request`. `{"title": {"@if": "true"}}` carries no `@value` and no members, and the details name the place: `Nothing to write at 'title': the envelope carries no '@value' and no members.` On the body of an element, `PATCH /v1/labels/<key> {"@if": "true"}`, the details read `Nothing to write: the envelope carries no '@value' and no members.` On a method call they name the method, and the parameter where it is one: `Nothing to write at 'find': …`, `Nothing to write at 'find/search': …`. Under `add` on an object that exists, a true condition with identifiers alone, `{"add": [{"@if": "true", "identifiers": {…}}]}`, answers `Nothing to write at 'add': …`: put a bare condition around the list operation instead.
+- **A key that begins with `@` and is no directive is refused wherever it stands** → the `unknown directive` above. On an object, in a member's object, in an element of a list: `{"givenName": "J1", "contactMethods": {"@x": 1, "@y": 2}}` answers `400` with `"keys": ["@x", "@y"]`, and `givenName` is not written. `@expect` inside `identifiers` is such a key: for "write only an object that is there" send `"@if": "$this"` on the element, and for "only one that is not" `"@if": "!$this"`.
 
 ### Not envelope positions
 
 - **Index objects.** A directive inside `identifiers` is the refusal above; identification is never conditional.
-- **Dynamic targets.** In a key-value store document or a `dynamic` member the object is *data*, not an envelope: `PUT /v1/context/kv/com.example.x/doc {"@value": 1, "@if": "anything"}` stores and reads back exactly `{"@value": 1, "@if": "anything"}`.
+- **Dynamic targets.** In a key-value store document or a `dynamic` member the object is *data*, not an envelope: `PUT /v1/context/kv/com.example.x/doc {"@value": 1, "@if": "anything"}` stores and reads back exactly `{"@value": 1, "@if": "anything"}`. The three directive keys and `@type` are stored as written, at the top of the document and below it. Any other key that begins with `@` is refused there as everywhere: `{"a": 1, "@z": 7}` answers `400` `unknown directive` with `"keys": ["@z"]`. A key of the store itself cannot begin with `@` either: `PUT /v1/context/kv/com.example.x/%40z` answers `400` `bad request` with the details `A key of a key-value store cannot begin with '@': '@z'`. The body of the store itself is another matter: on `/v1/key-value-stores`, `PUT` or `PATCH` of a store, or a list of stores, is an envelope position as any element's body is, so `{"identifiers": {"name": "com.example.once"}, "@if": "!$this", "@value": {"k": 1}}` makes the store and its key once ([Working with the Configuration Store](working-with/configuration-store.md#the-administrators-route-v1key-value-stores)).
+- **A body of configuration values.** In a config panel and an EPI configuration the path of one value is an envelope position: `PUT /v1/config-panels/com.example.carrier/configuration/retries {"@value": 6}` writes `6`. A body of values is not. A panel refuses the keys (`400` `Unknown config panel member '@if'`), and an EPI configuration stores `@if`, `@value` and `@resolveValue` as keys beside the others, so do not send them there. See [Working with the Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
 - **Config panel placeholders are substituted first.** `{<panel>/<member>}` in a request path or a body is replaced by the member's value before the body is parsed — `PUT /v1/new {"a": "{com.example.carrier/defaultService}"}` answers `{"a": "standard"}` — so it is text substitution, not a directive. See [Working with the Configuration Store → Placeholders](working-with/configuration-store.md#placeholders).
 
 ### Worth stating
 
 - The `{"identifiers": {…}, "@value": {…}}` element envelope keeps every semantic described above: the outer key wins over the same key inside `@value`, identifiers *inside* `@value` are written rather than matched on, and `"@value": null` nulls the identified element.
 - **Members of one object are written in the type's declared order**, and `$prior/<member>` sees an earlier member's write from the same request. On `person`, `givenName` is declared before `familyName`, so `{"givenName": "John", "familyName": {"@if": "$prior/givenName", "@value": "Doe"}}` sets both — while conditioning `givenName` on `$prior/familyName` skips it.
-- **Directives inside `add`/`replace`/`remove` lists are unspecified.** The supported form is an envelope *around* the list operation, as in the `labels` example above.
-- **Mapped types cannot produce directive keys.** A mapped output key loses a leading `@`, so a mapping cannot emit a directive into a write body.
+- **An element under `add` reads a directive.** On an object that exists, `{"add": [{"@if": "false", "identifiers": {…}}]}` adds nothing, and `{"add": [{"@if": "true", "identifiers": {…}, "title": "One, added"}]}` adds the element and writes the member. A true condition with identifiers alone is the `Nothing to write at 'add'` refusal above. Directives inside `replace` and `remove` lists are unspecified: for those the supported form is an envelope *around* the list operation, as in the `labels` example above.
+- **A mapped type cannot name an output key that begins with `@`.** A mapped type whose `body` holds such a key, at its top or below it, is refused when it is written: `400` `unknown directive`, with the key in `keys`. So a mapping cannot emit a directive into a write body.
 
 ---
 
@@ -870,6 +1144,76 @@ GET /products/key=abc123def456
 GET /agents/key=987654321
 ```
 
+**In a body, `key` has to name an object.** A key that no object of the collection has is refused, and nothing is created:
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"key": "293b89c28afe25c848741fdce347a641"}, "givenName": "Ada"}]'
+```
+
+The answer is `400`:
+
+```json
+{
+  "@type": "failed indexing",
+  "error": "Found no matching 'person' using this index. Check identifiers.",
+  "usedIndex": {
+    "key": "293b89c28afe25c848741fdce347a641"
+  },
+  "suggestion": "Check 'usedIndex' above. Ensure that those are the correct identifiers and that an object of type 'person' exists with those identifiers.",
+  "indexerOwner": "people",
+  "indexType": "'COS database key' or 'common identifiers'"
+}
+```
+
+The refusal is the same for an element of a collection `PUT`, for one `POST`ed object, for a key beside an external identifier, for a reference (`"brand": {"identifiers": {"key": "…"}}`) and for an element under `add`. A read is not refused: `GET /v1/people/key=293b89c28afe25c848741fdce347a641` answers `200` `null`.
+
+#### `key?`: a database key the object may have
+
+`identifiers` of every object that has a database key takes one more member on a write:
+
+| Member | Type | What it is |
+|---|---|---|
+| `key?` | COS object key, write-only | A database key the object may have. If an object of the collection has it, that object is the one written. A key no such object has counts as not written. It cannot be given beside `key`. |
+
+It is the way to send an export of one installation to another: the keys of the source name nothing in the target, and `key` would be refused there.
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"key?": "293b89c28afe25c848741fdce347a641", "com.example.personId": "P-1"}, "givenName": "Ada"}]'
+```
+
+Nobody has the key and nobody has `P-1`. The answer is `200` with a new person under a key of its own:
+
+```json
+[
+  {
+    "@type": "person",
+    "identifiers": {
+      "@type": "common identifiers",
+      "key": "6790616ae8f02cfc03d8cb30be57ef23",
+      "com.example.personId": "P-1"
+    },
+    "fullName": "Ada",
+    "givenName": "Ada"
+  }
+]
+```
+
+The key that was sent is not kept. The same body sent again writes that person, found by `P-1`, and `{"key?": "6790616ae8f02cfc03d8cb30be57ef23"}` alone finds the person by the key.
+
+- **No answer lists `key?`**, `~withAll` included. The answer carries `key`.
+- **Send an identifier of your own beside it.** A lone `key?` that names nothing is read as empty identifiers are: in a collection it creates a new object each time it is sent.
+- **With `"@if": "$this"` beside it the write is update only**: `200` `[null]` when no object has the key.
+- **In a path it reads as `key` does.** `GET /v1/people/key%3F=<key>/givenName` answers the name, `GET /v1/people/key%3F=<a key nobody has>` answers `200` `null`, and a `PATCH` there answers `404`.
+
+| Request | Answer |
+|---|---|
+| `key` beside `key?` | `400` `bad request`, details `'key' and 'key?' cannot both be given.` |
+| A value that is no key (`"key?": "new"`) | `400` `failed coercion`, `path` `:0/identifiers/key?`, `targetType` `COS object key`, message `The input value was not a valid COS object key` |
+
 ### Array Index Access
 
 A **plain array** — a list of scalars such as `gtin` or `plu` — supports numeric index access:
@@ -1067,6 +1411,8 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 | `cancelReturn` | Cancels a return |
 
 There is no `createShipment` action; a body that sends it is dropped. See [Working with Orders → Available Actions](working-with/orders.md#available-actions) for the full contract on each.
+
+The rules every action shares (the three ways to run one, what does not run it, what it answers, a list of bodies, an order that does not exist) are in [Methods and Actions → Actions](methods-and-actions.md#actions).
 
 #### createPayment Constraints
 
@@ -1626,7 +1972,7 @@ Each is also a root collection in its own right, addressable directly — `/v1/l
 | `entraIdCredentials` | `/v1/entraid-credentials` | `subject`, `objectId` | — |
 | `oauth2Clients` | `/v1/oauth2-clients` | `clientID` | `secret` |
 
-> **Secrets are write-only.** Reads return the fixed placeholder `"********"`, and writing that placeholder back sets the secret to those eight characters. Patch only what you are changing — see [gotcha 33](common-gotchas.md#33-a-read-modify-write-on-credentials-overwrites-the-secret) and [Credentials](credentials.md#secrets-go-in-they-never-come-out).
+> **Secrets are write-only.** Reads return the fixed placeholder `"********"`, and that placeholder written back changes nothing: a secret that is set is kept, and one that is not stays empty. Send the value to set a secret and `null` to clear it — see [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing) and [Credentials](credentials.md#secrets-go-in-they-never-come-out).
 
 ### Roles and Permissions
 
