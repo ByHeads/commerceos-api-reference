@@ -848,5 +848,6 @@ GET /v1/entra-id-auth-providers~withAll
 - [Sign-in and Audit](sign-in-and-audit.md) — sign-in attempts, lockouts and the lockout policy, the audit log
 - [Operations](operations.md) — system tasks and the message log, where an invitation's e-mail is followed
 - [Provisioning Users and Access](../guide/provisioning-users.md) — the end-to-end walkthrough
+- [Investigate a Sign-in Problem](../guide/investigating-sign-in.md) — a user's attempts, lockouts, links and codes, request by request
 - [Users & Authentication Examples](../guide/examples/users.md) — runnable curl
 - [Array Write Operations](resource-patterns.md#array-write-operations) — `add` / `replace` / `remove` on credential sub-collections

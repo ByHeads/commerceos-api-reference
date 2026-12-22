@@ -225,5 +225,6 @@ The API authorizes a request from the **scopes carried by the credential that ma
 - [Operations](operations.md) — system tasks and the message log
 - [Roles, Permissions and Assignments](user-roles.md) — `user-roles`, `user-permissions`, `user-role-assignments`
 - [Provisioning Users and Access](../guide/provisioning-users.md) — the end-to-end walkthrough
+- [Investigate a Sign-in Problem](../guide/investigating-sign-in.md) — a user's attempts, lockouts, links and codes, request by request
 - [Users & Authentication Examples](../guide/examples/users.md) — runnable curl
 - [Overview → Authentication](overview.md#authentication) — how a request is authenticated in the first place

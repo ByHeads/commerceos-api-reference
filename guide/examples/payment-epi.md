@@ -486,6 +486,8 @@ A `GET` of `fetchTerminals` answers `200 null` and calls nothing. The action nee
 under `integrations:read` the request is answered and your integration is not called. Both members
 answer the same on `/v1/epi-integrations`.
 
+A stored payment terminal gets its `store` when it is created: see [Connect a Till's Hardware → The Payment Terminal](till-hardware.md#step-5-the-payment-terminal).
+
 ## 6. Test amounts
 
 The conformance tool `epi-check` that Heads runs against your endpoint expects the cents of the

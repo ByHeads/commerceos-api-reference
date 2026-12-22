@@ -301,6 +301,7 @@ A CSV export of the reports (`Accept: text/csv`) has a column for each figure.
 
 - [Cash](cash.md) — cash transfers, cash float slips, cash register reports
 - [Sales Reports](sales-reports.md) — period reports and sales statistics
+- [The Audit File of a Till](../guide/examples/pos-audit-reports.md) — a guide: the journal of one till, an X report on request, an audit report and its file
 - [Receipts Data Guide](receipts.md) — the receipts the events and the reports refer to
 - [POS Examples → POS Terminals](../guide/examples/pos.md#pos-terminals) — the terminal, its `posPrefix` and `makeXReport`
 - [Working with VAT → VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports)

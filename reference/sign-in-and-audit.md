@@ -29,7 +29,7 @@ Three read-only collections say what happened around the accounts of a tenant: w
 
 **The three collections are in no OpenAPI document.** A generated client does not have them; this page is their contract.
 
-Each has a finder, called as [every finder](resource-patterns.md#finders) is: `PUT /v1/<collection>/@find` answers an object with `results`, `PUT /v1/<collection>/@find/results` the list alone.
+The attempts and the audit log each have a finder, called as [every finder](resource-patterns.md#finders) is: `PUT /v1/<collection>/@find` answers an object with `results`, `PUT /v1/<collection>/@find/results` the list alone. The lockouts have none: `PUT /v1/authn-lockouts/@find` answers `404`, and the collection is filtered with `~where`.
 
 ---
 
@@ -48,8 +48,8 @@ Each has a finder, called as [every finder](resource-patterns.md#finders) is: `P
 | `user` | `user?` | The user account the sign-in name matched |
 | `holder` | `agent?` | The agent that holds the matched user account |
 
-- An attempt for a name that no account has reads `user` and `holder` as `null`.
-- `provider` and `holder` are references to objects of other areas. `provider` reads `null` for a key that holds `admin:read` alone, and `holder` for a key that holds `admin` alone.
+- An attempt for a name that no account has carries no `user` and no `holder`: a plain read leaves the two members out, and `~just(user,holder)` reads them as `null`.
+- `provider` and `holder` are references to objects of other areas. A key that holds `admin:read` alone reads an attempt without `provider`, and a key that holds `admin` alone reads it without `holder` and its `user` without `agent`.
 - `~where` and `~orderBy` go by each member: `GET /v1/authn-attempts~where(successful=false)~orderBy(timestamp:desc)~take(50)`.
 - Nothing can be written. A `POST` answers `200` `[null]` and makes nothing, and a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
 
@@ -66,18 +66,35 @@ Each has a finder, called as [every finder](resource-patterns.md#finders) is: `P
 | `timestampFrom` | date-time | Finds the attempts made at or after this time |
 | `timestampTo` | date-time | Finds the attempts made before this time |
 
-The failed attempts under one sign-in name. The name is compared trimmed and in lower case, so the body below finds what was typed as `jane.smith@example.com`. The answer is `200`:
+The failed attempts under one sign-in name, newest first. The name is compared trimmed and in lower case, so the body below finds what was typed as `jane.smith@example.com`. The finder answers in no particular order: sort with `~orderBy(timestamp)`. The answer is `200`:
 
 ```bash
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/authn-attempts/@find/results~just(timestamp,successful,source)" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/authn-attempts/@find/results~orderBy(timestamp:desc)~just(timestamp,successful,source)" \
   -H "Content-Type: application/json" \
   -d '{"principal": " Jane.Smith@example.com ", "successful": false}'
 ```
 
 ```json
 [
-  { "@type": "authentication attempt", "timestamp": "2026-11-23T08:14:07.120Z", "successful": false, "source": "203.0.113.24" }
+  { "@type": "authentication attempt", "timestamp": "2026-12-22T03:26:11.800Z", "successful": false, "source": "203.0.113.24" },
+  { "@type": "authentication attempt", "timestamp": "2026-12-22T03:25:49.751Z", "successful": false, "source": "203.0.113.24" },
+  { "@type": "authentication attempt", "timestamp": "2026-12-22T03:25:38.719Z", "successful": false, "source": "203.0.113.24" }
 ]
+```
+
+A whole attempt, read with a key that holds `admin:read` alone:
+
+```json
+{
+  "@type": "authentication attempt",
+  "identifiers": { "@type": "common identifiers", "key": "b9558e29…" },
+  "timestamp": "2026-12-22T03:26:11.800Z",
+  "successful": false,
+  "principal": "jane.smith@example.com",
+  "source": "203.0.113.24",
+  "user": { "@type": "user", "identifiers": { "@type": "user identifiers", "key": "49c533af…", "userId": "U00039" }, "agent": { "…": "…" }, "localCredentials": [ … ] },
+  "holder": { "@type": "person", "identifiers": { "key": "14fc8cdb…" }, "fullName": "Jane Smith", "givenName": "Jane", "familyName": "Smith" }
+}
 ```
 
 Where nothing matches, `@find/results` answers `200` `[]` and `@find` answers `{"@type": "authentication attempt finder results", "results": []}`.
@@ -89,7 +106,7 @@ Where nothing matches, `@find/results` answers `200` `[]` and `@find` answers `{
 | A lone `{"timestampFrom": null}` | Every attempt |
 | `timestampTo` earlier than `timestampFrom` | `400` `bad request`, `details` `The period ends before it starts.` |
 
-To read everything one person did, send the key of the user or of the person as `participant`: it finds the attempts whose `user` or `holder` it is.
+To read everything one person did, send the key of the user or of the person as `participant`: it finds the attempts whose `user` or `holder` it is. `participant` takes a key only: an external identifier such as `com.example.userId=U-1` is refused with `400` `failed coercion`, `The input value was not a valid COS object key`. An attempt under a name no account has is found by `principal` or by `source` and a period, not by `participant`.
 
 ---
 
@@ -150,7 +167,7 @@ Under `admin:read` the `lift` is the silent answer of a read scope: `200`, and t
 
 ## The Lockout Policy
 
-The policy is one document at `/v1/config/authn-lockout`, read and written under `config`. It reads `null` until it is set. Failures are counted for each principal, source and provider; a name that no account has is treated as one that an account has.
+The policy is one document at `/v1/config/authn-lockout`, read and written under `config`. It reads `null` until it is set, and a tenant whose policy reads `null` records failed attempts and imposes no lockout. Failures are counted for each principal, source and provider; a name that no account has is treated as one that an account has.
 
 | Member | Type | What it is |
 |---|---|---|
@@ -278,6 +295,7 @@ Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing
 
 ## Related
 
+- [Investigate a Sign-in Problem](../guide/investigating-sign-in.md) — one user's attempts, lockouts, links and codes and audit entries, request by request
 - [Users](users.md) — the accounts the attempts and lockouts are about
 - [Credentials](credentials.md) — the credentials a sign-in uses; [the links and codes](credentials.md#the-links-and-codes) of local credentials
 - [Operations](operations.md) — system tasks and the message log

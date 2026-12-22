@@ -517,6 +517,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/comparison-repor
 
 ## Related
 
+- [Sales Figures for a Dashboard](../guide/examples/sales-statistics.md) — a guide: the five methods on one month of two stores, and a period report
 - [Receipts Data Guide](receipts.md) — the receipts the figures are summed from
 - [POS Audit](pos-audit.md) — X and Z reports, the sums a till makes of its day
 - [Cash](cash.md) — cash transfers and cash register reports

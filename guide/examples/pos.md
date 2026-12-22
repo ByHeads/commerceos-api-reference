@@ -1230,6 +1230,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/z-reports/before/
 
 ## Devices
 
+> **Guide:** [Connect a Till's Hardware](till-hardware.md) takes one store from its devices to a scanner, printers, a scale, a payment terminal and a device role, request by request.
+
 ```bash
 # List all devices
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/devices"
