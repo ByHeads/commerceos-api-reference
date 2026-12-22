@@ -1822,3 +1822,4 @@ PATCH /v1/sync-webhooks/com.myapp.id=my-webhook
 - [Query Operators](operators.md) - Filter and transform data in `in` requests
 - [Pagination](pagination.md) - Pagination for the CommerceOS API itself (vs. external API pagination configured on `in` requests)
 - [Overview](overview.md) - API authentication and basics
+- [Pulling Changes Without Losing Any](../guide/pulling-changes.md) - A delta pull keyed on `lastStart`, from setup to a failed run

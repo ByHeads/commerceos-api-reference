@@ -477,6 +477,7 @@ Each window is `{ "@type": "supply route window", "start": …, "end": … }`, a
 
 ## Related Guides
 
+- [Calendars and Supply Route Schedules](../../guide/examples/calendars-and-supply-routes.md): one story, request by request, from two time zones to a route's cycles
 - [Replenishment and Order Proposals](replenishment.md): the rules, the proposals whose ordering occasions follow a route's cycles, and the orders placed from them
 - [Purchasing](purchasing.md): the purchase order itself, deliveries and returns
 - [Credentials → Scopes](../credentials.md#scope-names)

@@ -459,6 +459,8 @@ Any write body may also wrap its payload in `@value` to separate the identifiers
 
 A `POST`, `PATCH` or `PUT` with an **array** body is committed in chunks of 200 items rather than as one transaction, so a failure part-way through leaves the earlier chunks written. Set `X-Transaction-Count: all` when a partial write would be worse than no write — see [Transaction chunking](../features/streaming.md#3-transaction-chunking).
 
+For a client that retries, the guide [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md) takes these rules in order, from an identifier of your own to each refusal a second send can meet.
+
 ### A Write Needs a Body
 
 A `PUT`, a `PATCH` or a `POST` without a body answers `400` and writes nothing: at an element, at a member, at a collection, and at a finder or an action.

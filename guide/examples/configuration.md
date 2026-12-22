@@ -510,6 +510,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/shortened-links"
 
 A config panel is a named configuration document an administrator keeps for an integration: a **type schema** and the **values** that fit it. The back office renders the schema as a form, so an administrator fills in an integration's settings there — credentials, defaults, mappings — and the integration reads the values through [`/v1/context`](../../reference/working-with/configuration-store.md) with its own token. The administrator's routes below are `/v1/config-panels`, scope `config`.
 
+Deploying a panel, a store and the tenant's settings from files, and checking the result with one request, is walked through in [Configuration as Files: Apply, Then Assert](../configuration-as-files.md).
+
 A panel is a concept: `GET /v1/config-panels` lists, `POST` (or `PUT` at `/v1/config-panels/<name>`) with `identifiers.name` creates, `DELETE` removes; a panel is addressed by its name, by its COS key or by an external identifier. The name is a [namespaced key](../../reference/primitives.md#namespaced-key) such as `com.example.carrier`, and one name is a panel or a key-value store, never both.
 
 ```bash

@@ -566,6 +566,8 @@ GET /v1/trade-orders/after/-=2000~take(500)
 
 **Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable. A receipt's `timestamp` is taken when its sale begins to commit, and the receipt can be read only after the commit: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=timestamp&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run.
 
+The whole loop, request by request, is in [Pulling Changes Without Losing Any](../guide/pulling-changes.md).
+
 A limiter such as `~take(500)` short-circuits the pipeline ([details](#limiters-stop-the-scan-early)), so an oversized window does not make the *response* larger — but the endpoint still has to walk the records that fall inside the window in order to return them in time order. The width of the window, not the size of the page, sets the floor on what the request costs. A five-minute poll should ask for roughly five minutes of data (plus whatever overlap you want for safety), not for the last three months.
 
 ### Mode parameter

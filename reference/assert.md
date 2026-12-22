@@ -340,4 +340,4 @@ An invalid request is `400`, and nothing is evaluated. The first two are `no req
 - **A whole collection is not compared.** Assert a view, a length or one element.
 - **A member the type does not have is not `null`.** As a path it fails with `The path could not be read.`; as a member of an expected object it never holds. A member that exists and is not set reads `null`.
 
-Related: [Overview → Utility Endpoints](overview.md#utility-endpoints), [Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value), [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out), [Working with the Configuration Store](working-with/configuration-store.md).
+Related: [Overview → Utility Endpoints](overview.md#utility-endpoints), [Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value), [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out), [Working with the Configuration Store](working-with/configuration-store.md), [Configuration as Files: Apply, Then Assert](../guide/configuration-as-files.md).

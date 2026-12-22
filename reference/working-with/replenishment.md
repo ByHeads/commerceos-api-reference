@@ -424,15 +424,18 @@ GET /v1/order-proposals/{key}
   "product": { "@type": "product", …, "name": "Milk 1 l", "gtin": [], "status": "Active" },
   "site": { "@type": "store", …, "name": "Store 1" },
   "supplier": { "@type": "company", …, "name": "Supplier AB" },
-  "route": { "@type": "supply route", …, "name": "Supplier AB to Store 1", … },
-  "status": "Proposed", "proposedQty": "12",
-  "orderDay": "2026-12-05", "nextOrderDay": "2026-12-12", "nextProposedQty": "6" }
+  "route": { "@type": "supply route", …, "name": "Supplier AB to Store 1", …, "transitTime": "P2D" },
+  "status": "Proposed", "proposedQty": "42",
+  "orderDay": "2026-12-22" }
 
-GET /v1/order-proposals/{key}/entries/1
+GET /v1/order-proposals/{key}/entries/0
 200
 { "@type": "order proposal entry", "supplier": { …, "name": "Supplier AB" },
-  "orderingAt": "2026-12-12T11:26:20.892Z", "arriveTime": "2026-12-15T11:26:20.892Z", "qty": "6" }
+  "route": { …, "name": "Supplier AB to Store 1" }, "package": { …, "name": "Carton of 6", "size": "6", … },
+  "orderingAt": "2026-12-22T02:49:29.128Z", "arriveTime": "2026-12-24T02:49:29.128Z", "qty": "42" }
 ```
+
+This proposal was read on 22 December 2026 for a product with 4 units in stock, a `MinMax` policy of 20 to 48, a carton of 6 and a route without calendars: the one occasion is ordered at the moment of the recalculation and arrives after the route's `transitTime`. `nextOrderDay` and `nextProposedQty` are left out when the plan holds no later occasion.
 
 A proposal with nothing due and no planned occasion, read with `~with(policyRule,stockQty,supplierOrderQty,customerOrderQty,needsAttention,entries)`:
 
@@ -458,6 +461,29 @@ GET /v1/order-proposals~where(orderDay>=2026-12-05)
 GET /v1/order-proposals~where(site/identifiers/com.example.storeId=STORE-1)~orderBy(proposedQty:desc)
 ```
 
+### When a Proposal Has an Order Due
+
+A rule with a policy makes the proposal. Whether it proposes an order depends on three more things, and a recalculation after each change:
+
+| What | Without it, the proposal reads |
+|---|---|
+| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above |
+| A [supply route](calendars-and-supply-routes.md#supply-routes) from that supplier to the store that is valid today and can be scheduled | `NothingDue` with the `supplier` and `"entries": []`. A route past its `untilDate` or without a `transitTime` gives no occasion |
+| The route's first open occasion is ordered today | `NothingDue` with the occasion ahead |
+
+The package of the product's supply relation with the supplier is not needed. With one, `proposedQty` is in whole packages.
+
+The third row, for a route whose `orderingCalendar` is open on Monday and Thursday mornings, read on a Tuesday:
+
+```json
+{ "@type": "order proposal",
+  "status": "NothingDue", "proposedQty": "0",
+  "orderDay": "2026-12-24", "nextOrderDay": "2026-12-24", "nextProposedQty": "28",
+  "needsAttention": false }
+```
+
+The proposal is due on its `orderDay`. The whole path, request by request, is in [From Replenishment Rule to Purchase Order](../../guide/examples/replenishment.md).
+
 ### What Is Not Written
 
 Proposals are made and removed by [the recalculation](#the-recalculation): "none is created or deleted here".
@@ -478,7 +504,7 @@ A buyer's decision is `decidedQty`. There are three ways to write it:
 
 | Request | What it does |
 |---|---|
-| `PATCH <proposal> {"decidedQty": "18"}`, `PUT <proposal>/decidedQty`, `DELETE <proposal>/decidedQty` | Writes or withdraws the decision |
+| `PATCH <proposal> {"decidedQty": "48"}`, `PUT <proposal>/decidedQty`, `DELETE <proposal>/decidedQty` | Writes or withdraws the decision |
 | `POST <proposal>/actions/applyProposal` with `true` | "Takes proposedQty as the decision of the current period." `false` and `null` run nothing |
 | `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` | "Records the buyer's decision for the current period, also when decidedQty holds the same number from an earlier period, with the reason that confirms a decision past a soft order limit". `"quantity": null` withdraws |
 
@@ -486,9 +512,9 @@ The two actions can also be sent inside a `PATCH` of `actions`: `{"actions": {"a
 
 ```json
 PATCH /v1/order-proposals/{key}
-{ "decidedQty": "18" }
+{ "decidedQty": "48" }
 200
-{ "@type": "order proposal", …, "status": "Decided", "proposedQty": "12", "decidedQty": "18", "orderDay": "2026-12-05" }
+{ "@type": "order proposal", …, "status": "Decided", "proposedQty": "42", "decidedQty": "48", "orderDay": "2026-12-22" }
 ```
 
 - A decision makes the status `Decided`. `null` withdraws it and the status is `Proposed` or `NothingDue` again. `0` is a decision.
@@ -507,10 +533,18 @@ Where the product's hazard class limits orders, the `ceilingQty` of its replenis
 
 ```json
 POST /v1/order-proposals/{key}/actions/decide
-{ "quantity": "21", "reason": "Campaign week 47" }
+{ "quantity": "28", "reason": "Campaign week 53" }
 ```
 
-The proposal then reads `"decidedQty": "21"`, `"limitOverrideReason": "Campaign week 47"` and `limitOverrideConfirmedBy`, the agent the caller acts for, until another decision within the limit or the order.
+Response `200` `null`. The proposal then reads:
+
+```json
+{ "@type": "order proposal", "status": "Decided", "proposedQty": "16", "decidedQty": "28",
+  "limitOverrideReason": "Campaign week 53",
+  "limitOverrideConfirmedBy": { "@type": "person", "identifiers": { … } } }
+```
+
+`limitOverrideConfirmedBy` is the agent the caller acts for. Both members read until another decision within the limit or the order; `{"quantity": null}` withdraws the decision, and `limitOverrideReason` reads `null` again. In this example the class of the product has `"orderLimitMode": "Soft"`, the ceiling is 20 and 2 units are on hand: the plan proposes 16, and a decision of 28 without a `reason`, by `decidedQty` or by `actions/decide`, answers `400` with `"info": {"ceilingQty": "20", "headroom": "18"}`. The modes are in [Dangerous Goods → The Order Limit of a Hazard Class](dangerous-goods.md#the-order-limit-of-a-hazard-class).
 
 ### Warnings
 
@@ -545,24 +579,32 @@ POST /v1/order-proposals/placeOrders
                  { "identifiers": { "key": "<cheese>" } } ] }
 ```
 
-Response `200`, for three proposals of one store and supplier: one decided at 18, one decided at 0, one undecided:
+Response `200`, for three proposals of one store and supplier: the milk decided at 48, the butter decided at 20, the cheese undecided:
 
 ```json
 { "@type": "order proposal place orders results",
   "orders": [
     { "@type": "trade order", "identifiers": { "@type": "trade order identifiers", "key": "<key>" },
-      "timestamp": "2026-12-05T11:26:21.175Z",
+      "timestamp": "2026-12-22T02:50:17.425Z",
       "supplier": { "@type": "company", …, "name": "Supplier AB" },
       "customer": { "@type": "store", …, "name": "Store 1" },
-      "invoiceAddresses": [], "deliveryAddresses": [],
-      "items": [ { "@type": "trade order item", "identifiers": { … }, "product": { …, "name": "Milk 1 l" },
-                   "quantity": "18", "classification": "Goods", … } ],
+      "currency": { "@type": "currency", "identifiers": { …, "currencyCode": "SEK" } },
+      "invoiceAddresses": [ { "@type": "address", "line1": "Storgatan 1", "postalCode": "11122", "cityName": "Stockholm", "countryCode": "SE" } ],
+      "deliveryAddresses": [],
+      "items": [ { "@type": "trade order item", "identifiers": { … }, "product": { …, "name": "Butter 500 g", … },
+                   "quantity": "20", "classification": "Goods", "totalAmount": "0", "unitAmountInclVat": "0",
+                   "discountAmountInclVat": "0", "vatPercentage": "25" },
+                 { "@type": "trade order item", "identifiers": { … }, "product": { …, "name": "Milk 1 l", … },
+                   "quantity": "48", "classification": "Goods", "totalAmount": "0", "unitAmountInclVat": "0",
+                   "discountAmountInclVat": "0", "vatPercentage": "25" } ],
       "status": ["New"], "totalAmount": "0", "balanceAmount": "0" } ],
-  "ordered": 1, "capped": 0, "blocked": 0, "alreadyOrdered": 0, "withoutDecision": 2,
+  "ordered": 2, "capped": 0, "blocked": 0, "alreadyOrdered": 0, "withoutDecision": 1,
   "earlierDecision": 0, "withoutOccasion": 0, "withoutSupplier": 0, "withoutArrival": 0 }
 ```
 
-The same request again answers `"orders": []`, `"ordered": 0`, `"alreadyOrdered": 1`, `"withoutDecision": 2`.
+The currency is the `defaultCurrency` of the trade relationship between the supplier and the store, and `invoiceAddresses` holds the store's main address. An order placed for a relationship without a currency has none.
+
+The same request again answers `"orders": []`, `"ordered": 0`, `"alreadyOrdered": 2`, `"withoutDecision": 1`.
 
 The answer counts every named proposal once:
 
@@ -682,6 +724,7 @@ The counts are those of the last whole run on the server that answers. A run of 
 
 ## Related Guides
 
+- [From Replenishment Rule to Purchase Order](../../guide/examples/replenishment.md): one story, request by request, from the supplier of a product to the placed order
 - [Calendars and Supply Routes](calendars-and-supply-routes.md): the route a proposal orders by, its cycles and its calendars
 - [Purchasing](purchasing.md): the purchase order that `placeOrders` makes, order rules and supplier instructions, deliveries and returns
 - [Methods and Actions](../methods-and-actions.md): how a call to an action is made and what it answers

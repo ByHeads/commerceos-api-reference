@@ -1697,7 +1697,9 @@ The full order field reference is in [Working with Orders → Field Reference](o
 ## Related Guides
 
 - [Orders](orders.md) — the trade order itself, the purchasing fields, and the record-level return actions
+- [A Purchase Order from Draft to Goods Receipt](../../guide/examples/purchase-orders.md) — one story, request by request: two orders, the supplier's dates, freight, duty, a fixed exchange rate, one delivery for both orders and its approval
 - [Replenishment and Order Proposals](replenishment.md) — replenishment rules, the order proposals computed from them, and the purchase orders placed from a buyer's decisions
+- [From Replenishment Rule to Purchase Order](../../guide/examples/replenishment.md) — one story, request by request: a product's supplier and route, the rules, the proposals, the decision and the placed order
 - [Calendars and Supply Routes](calendars-and-supply-routes.md) — time zones, calendars, and the schedule of a supply route
 - [Stock](stock.md) — where the received units land, and stock levels
 - [Exchange Rates](exchange-rates.md) — the rate that an order and a return read in another currency

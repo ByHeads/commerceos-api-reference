@@ -3324,6 +3324,7 @@ Lines are added, re-priced, replaced and removed while the order is unapproved: 
 - [VAT](vat.md) - Tax calculation on orders
 - [Customers](customers.md) - Customer/supplier agent management
 - [Purchasing](purchasing.md) - Receiving a purchase order with deliveries, and sending goods back to a supplier with returns
+- [A Purchase Order from Draft to Goods Receipt](../../guide/examples/purchase-orders.md) - A guide that takes two purchase orders from the first request to stock on the shelf
 - [Stock](stock.md) - Inventory and shipment management
 - [Receipts](../receipts.md) - Completed transaction records
 - [Trade Records](../trade-records.md) - What the ledger actually did to an order, action by action

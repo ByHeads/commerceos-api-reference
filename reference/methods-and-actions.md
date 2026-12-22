@@ -358,4 +358,5 @@ See [OpenAPI Extensions → `x-cos-method`](openapi-extensions.md#x-cos-method).
 - [Resource Patterns → Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value)
 - [Overview → HTTP Methods](overview.md#http-methods)
 - [Overview → Error Types](overview.md#error-types)
+- [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md)
 - [Working with Orders → Available Actions](working-with/orders.md#available-actions)

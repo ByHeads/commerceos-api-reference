@@ -279,4 +279,5 @@ A write under `returns:read` answers `200` and stores nothing.
 - [Prices](prices.md) - Prices in several currencies
 - [Orders → The Exchange Rate of an Order](orders.md#the-exchange-rate-of-an-order) - The same two members on the orders page
 - [Purchasing](purchasing.md) - Purchase orders, deliveries and supplier returns
+- [A Purchase Order from Draft to Goods Receipt](../../guide/examples/purchase-orders.md) - A guide in which a pair and a rate are made and a rate is fixed on one purchase order
 - [Credentials](../credentials.md) - Scopes

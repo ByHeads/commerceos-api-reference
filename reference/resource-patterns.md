@@ -718,6 +718,8 @@ A **single** `POST` object whose identifiers match an existing element is `409` 
 
 A skipped write's payload is **not** validated: `{"@if": "false", "@value": {"title": 123}}` is a `200`. A proceeding one is, and the `failed coercion` names the property (`…/title`), never `@value`.
 
+Create only, update only and a condition on another object, each sent twice with its answers: [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md).
+
 ### Refusals
 
 - **An unknown directive key is a `400`**, typed `unknown directive`. The comparison is case-sensitive, so a capitalised `@If` is not the directive:
@@ -1181,7 +1183,7 @@ The refusal is the same for an element of a collection `PUT`, for one `POST`ed o
 |---|---|---|
 | `key?` | COS object key, write-only | A database key the object may have. If an object of the collection has it, that object is the one written. A key no such object has counts as not written. It cannot be given beside `key`. |
 
-It is the way to send an export of one installation to another: the keys of the source name nothing in the target, and `key` would be refused there.
+It is the way to send an export of one installation to another: the keys of the source name nothing in the target, and `key` would be refused there. The guide [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md#loading-one-installations-data-into-another) walks through such a load.
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/people" \
