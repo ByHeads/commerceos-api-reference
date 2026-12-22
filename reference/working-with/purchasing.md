@@ -367,7 +367,7 @@ The refusal reads `Cannot cancel order: Only a wholly committed order can be can
 PATCH /v1/trade-orders/com.example.orderId=PO-1/actions   { "cancelRemainder": true }   → 200 { "@type": "trade order actions" }
 ```
 
-Result: order `status: ["Cancelled", "Fulfilled"]`, `deliveryDiscrepancy: ["None"]`, the first line's `statusDetails` `[{ "quantity": "2", "status": "Cancelled" }, { "quantity": "8", "status": "Fulfilled" }]`, the untouched second line `Cancelled`, store stock still 8, one new trade record with a `Cancel` action per line, and a further `POST /v1/deliveries` from the order is `400` `"The order has no committed items to deliver."` A repeat call, and a call on a `New` order, answer `400` `Cannot cancel remainder: There are no undelivered committed units to cancel.` and post no record. Money paid towards the cancelled units is credited back on its payments, and the action is refused when that refund has to be made in the POS — the [refund gate](orders.md#cancel-order-trycancel); a purchase order paid through the API is not affected. To cancel the open units of one line only, use [`cancelItems`](orders.md#cancel-items-cancelitems) with the line and a `cancelledQuantity`.
+Result: order `status: ["Cancelled", "Fulfilled"]`, the first line's `statusDetails` `[{ "quantity": "2", "status": "Cancelled" }, { "quantity": "8", "status": "Fulfilled" }]`, the untouched second line `Cancelled`, store stock still 8, one new trade record with a `Cancel` action per line, and a further `POST /v1/deliveries` from the order is `400` `"The order has no committed items to deliver."` A repeat call, and a call on a `New` order, answer `400` `Cannot cancel remainder: There are no undelivered committed units to cancel.` and post no record. Money paid towards the cancelled units is credited back on its payments, and the action is refused when that refund has to be made in the POS — the [refund gate](orders.md#cancel-order-trycancel); a purchase order paid through the API is not affected. To cancel the open units of one line only, use [`cancelItems`](orders.md#cancel-items-cancelitems) with the line and a `cancelledQuantity`.
 
 **Approve the open delivery first.** `cancelRemainder` run while a delivery of the order is still `New` makes that delivery's approval answer `409` — `2 row(s) were changed or cancelled on their order. Remove them.` for a delivery of two rows — for the units it has counted too. Approve the delivery, then close the remainder. A delivery caught the other way round is deleted, or its rows are removed: see [Safe Receiving](#safe-receiving).
 
@@ -1097,7 +1097,7 @@ GET /v1/returns/com.example.returnId=RET-1/items~just(quantity,unitAmountExclVat
 
 With the first item lowered to 4 the return reads `"350"` and `"280"`.
 
-> **Serial and batch capture on a return line does not work end to end on the first builds of the purchasing loop**, as on a delivery line: the line accepts `productInstances`, but a replacement while the line is `New` answers `200` without storing anything. Return tracked products by `quantity` on those builds.
+> **Serial and batch capture on a return line does not work end to end**, as on a delivery line. A return line accepts `productInstances`. Return tracked products by `quantity`.
 
 ### Editing Return Items
 

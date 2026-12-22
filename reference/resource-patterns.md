@@ -939,7 +939,7 @@ Product nodes share common members:
 | `assortmentContexts` | Assortment relation contexts | **Nested fields writable** (see below) |
 | `categories` | Category assignments with weight | Add/remove; weight settable per assignment |
 | `labels` | Assigned labels | Add/remove |
-| `prices` | Price rules for this product | **Replace on set** |
+| `prices` | Price rules for this product | **The whole list on set**: a price left out is ended and stays in the list |
 | `xrefs.compatibles` | Compatible products | Add/remove |
 | `xrefs.alternatives` | Alternative products | Add/remove |
 | `xrefs.upsales` | Products to offer beside this one | Add/remove |
@@ -988,7 +988,7 @@ PATCH /v1/products/{key}/categories
 ### prices
 
 Gets prices specific to this node.
-- Replace on set means setting the array replaces all existing prices
+- Setting the array is the product's whole list: a price left out is ended (`to` is set) and stays in the list. See [A product's price list](working-with/prices.md#a-products-price-list)
 - On add, price patterns are updated
 - On remove, if no other products remain, price is purged entirely
 
@@ -1301,7 +1301,7 @@ GET /receipts/after/2024-12-01T00:00:00Z
 GET /receipts/before/2024-12-31T23:59:59Z
 ```
 
-> **Note:** These endpoints use JavaScript's `new Date(timestamp)` parsing internally. ISO 8601 timestamps are recommended for consistency. Invalid timestamps return **404** (resource not found), not empty arrays. Relative shorthand like `-=24` (24 hours back) is accepted. Combined ranges are not supported via chained paths—use operators for more complex filtering:
+> **Note:** These endpoints use JavaScript's `new Date(timestamp)` parsing internally. ISO 8601 timestamps are recommended for consistency. A time that cannot be read answers `200` `null`. `404` is for a mode the collection does not have. Relative shorthand like `-=24` (24 hours back) is accepted. Combined ranges are not supported via chained paths—use operators for more complex filtering:
 
 ```bash
 # For time ranges, chain operators instead
@@ -1689,7 +1689,7 @@ The stored window is left untouched. This covers the single-bound case: patching
 
 ### Resource-specific notes
 
-**Project references** are a keyed map on the trade relationship (`/v1/trade-relationships/{key}/projectReferences`). A `PATCH` naming a key that is not already present is a silent no-op — it does not create the reference. Only references that already exist can have their `validFrom` / `validTo` updated this way. A reference is given a new number with the relationship's action `renameProjectReference` (`{"number": "…", "newNumber": "…"}`), and an order names one of its relationship's references in `projectReference`. See [Working with Customers → Project References](working-with/customers.md#project-references).
+**Project references** are a keyed map on the trade relationship (`/v1/trade-relationships/{key}/projectReferences`). The `validFrom` / `validTo` of a reference are updated this way. A reference is given a new number with the relationship's action `renameProjectReference` (`{"number": "…", "newNumber": "…"}`), and an order names one of its relationship's references in `projectReference`. See [Working with Customers → Project References](working-with/customers.md#project-references).
 
 **Period windows** are the two windows on a trade period — `purchaseWindow` (when buying happens) and `salesWindow` (when selling happens). Seasons and campaigns are both periods and carry both windows:
 
@@ -2020,7 +2020,7 @@ GET /receipts/after/2024-12-01T00:00:00Z
 GET /receipts/after/2024-12-01T00:00:00Z~take(100)
 ```
 
-> **Note:** Invalid timestamps return **404** (resource not found), not empty arrays. Relative shorthand like `-=24` (24 hours back) is accepted; ISO 8601 is still recommended for clarity.
+> **Note:** A time that cannot be read answers `200` `null`. `404` is for a mode the collection does not have. Relative shorthand like `-=24` (24 hours back) is accepted; ISO 8601 is still recommended for clarity.
 
 ---
 

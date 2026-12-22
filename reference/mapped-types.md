@@ -152,19 +152,21 @@ Each element in the array is resolved independently, producing an array of value
 
 ---
 
-## Aggregation with $prior
+## Aggregation with $root
 
-Use `$prior` to reference the parent collection when you need aggregate information in your mapping. This is useful for including counts or other collection-level data.
+Use `$root` when a mapping needs a figure of the whole collection it maps, such as the number of elements. `$root` is the input of the `~map`: see [`$root`: the input of the `~map`](#root-the-input-of-the-map).
 
-**Example: Including collection count**
+**Example: Including collection count** (this example was not run)
 ```json
 {
   "name": "name",
-  "totalInCollection": "$prior~count"
+  "totalInCollection": "$root~count"
 }
 ```
 
-When mapped over a collection, each result includes the total count of items.
+When mapped over a collection, each result includes the number of elements mapped.
+
+`$prior` is one step back from the element in the path that led to it. Over a top-level collection that was filtered, that is the collection before its `~where`, so `$prior~count` counts more than was mapped.
 
 **Example: Building a receipt bundle with `$first`**
 ```json
@@ -182,7 +184,7 @@ This array-body format:
 1. Uses `$this` to reference the current receipt being mapped
 2. Limits output to a single result (due to `"$first"`), though the response still serializes as a single-element array
 
-**Note:** Use `$this` for the current item and `$prior` for the parent collection (e.g., `$prior~count` for collection totals).
+**Note:** Use `$this` for the current item and `$root` for the collection being mapped (e.g., `$root~count` for collection totals).
 
 ### `$root`: the input of the `~map`
 

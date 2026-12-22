@@ -901,8 +901,6 @@ PATCH /v1/trade-relationships/com.example.relId=REL-001/projectReferences
 
 A bound you omit keeps its stored value; a bound sent as `null` is cleared, leaving the reference open-ended in that direction. A resulting window whose `validTo` is not later than its `validFrom` — including a single-bound patch that inverts against the stored counterpart — is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the reference unchanged.
 
-> **Updates only.** A `PATCH` naming a key that is not already present is a silent no-op — it does not create the project reference.
-
 **One reference** is read by its number: `GET /v1/trade-relationships/com.example.relId=REL-001/projectReferences/REQ-1` answers `200`:
 
 ```json

@@ -114,7 +114,7 @@ GET /v1/receipts/after/-=24
 GET /v1/receipts/after/-=0:30
 ```
 
-> **Note:** Invalid timestamps return empty arrays (not errors). In the relative form the leading number is hours (`-=h[:m[:s[.ms]]]`), so `-=2000` is about 83 days, not 2000 days — see [Operators → Relative timestamps](../reference/operators.md#relative-timestamps).
+> **Note:** A time that cannot be read answers `200` `null`. `404` is for a mode the collection does not have. In the relative form the leading number is hours (`-=h[:m[:s[.ms]]]`), so `-=2000` is about 83 days, not 2000 days — see [Operators → Relative timestamps](../reference/operators.md#relative-timestamps).
 
 ---
 

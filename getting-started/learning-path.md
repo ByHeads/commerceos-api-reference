@@ -40,7 +40,7 @@ This creates a mapped type that:
 2. Uses the array-body pipeline format
 3. Ends with `"$first"` to return a single result instead of an array when mapping a collection
 
-**Note on `$this` vs `$prior`:** When mapping a collection, `$this` resolves to the current item being mapped (e.g., the individual receipt), while `$prior` resolves to the parent collection. Use `$prior` when you need aggregate data from the collection (e.g., `$prior~count`).
+**Note on `$this` vs `$root`:** When mapping a collection, `$this` resolves to the current item being mapped (e.g., the individual receipt), while `$root` is the collection being mapped. Use `$root` when you need aggregate data from the collection (e.g., `$root~count`). See [Mapped Types → Aggregation with $root](../reference/mapped-types.md#aggregation-with-root).
 
 ## 4) Resource patterns (how to navigate)
 

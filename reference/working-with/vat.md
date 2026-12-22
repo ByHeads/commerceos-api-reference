@@ -198,7 +198,7 @@ Worked numbers, as the order line reads them (`~with(unitAmountExclVat,unitAmoun
 | Price `100` (net), product at 25 % | `unitAmountExclVat` `100`, `unitAmountInclVat` `125` |
 | Price `112` incl, product at 12 %; the rate becomes 25 % | line total incl. VAT stays `112`; the net goes `100` → `89.6` |
 | Price `100` net, same rate change | the net stays `100`; total incl. VAT goes `112` → `125` |
-| Two prices on one product, `100` incl (80 net at 25 %) and `90` net | the line is priced at `80` net, `100` incl: prices compete on their net, the lowest wins |
+| Two prices on one product, `100` incl (80 net at 25 %) and `90` net | the line is priced at `80` net, `100` incl: two prices that tie on the four criteria are compared on their net, and the lower is taken. See [Selection outcome](prices.md#selection-outcome) |
 | Price `100` incl on a product at 0 % | charged as `100` (nothing to remove) |
 | Package price `250` incl on a 10-unit carton, one line at 25 % and one at 0 % | each line is stripped by its own rate |
 | Fixed surcharge `2.5`, `includesTax: true`, on a 100 net product at 25 % | surcharge `2` excl., line total `127.5` |

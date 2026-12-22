@@ -883,7 +883,7 @@ GET /v1/users/com.example.userId=U-1~with(roleAssignments)
 GET /v1/users/com.example.userId=U-1~withAll
 ```
 
-Seven members are absent from the default view: `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `hidden`, `labels`, `config`, `posMode`. The two credential collections are the other half of the trap — an audit that lists "every credential on this account" from a plain `GET` misses PINs and QR cards entirely.
+Eight members are absent from the default view: `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `hidden`, `labels`, `config`, `posMode`. The three credential collections are the other half of the trap — an audit that lists "every credential on this account" from a plain `GET` misses PINs, QR cards and generic OIDC credentials entirely.
 
 Two related points about reading users:
 

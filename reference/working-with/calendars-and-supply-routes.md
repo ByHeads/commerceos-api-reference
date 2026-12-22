@@ -340,13 +340,7 @@ A supply route says how goods get from one agent to another and when. A plain `G
 | `orderingWindows`, `sendingWindows`, `transitWindows`, `receivingWindows` | supply route window[], read-only | When the stage's calendar is open over the 60 days from now. "One window for the whole span when no calendar is assigned." Not in a plain `GET` |
 | `windowsUnavailable` | string, read-only | "Why a stage's windows cannot be computed, one line per stage as <stage>: <reason>; null otherwise." Not in a plain `GET` |
 
-A route has one `sender` and one `receiver`, and its schedule is the four calendars with `transitTime`. A route has no `senders`, `receivers`, `frequency`, `leadDays`, `orderTime` or `deliveryTime`:
-
-| Request | Answer |
-|---|---|
-| `PATCH <route> {"leadDays": 3, "frequency": "Weekly", "senders": [{…}]}` | `200`, and none of the three is stored |
-| `GET <route>/senders` | `404` |
-| `GET /v1/supply-routes~where(leadDays=2)` | `400` `Invalid where key 'leadDays': field not found` |
+A route has one `sender` and one `receiver`, and its schedule is the four calendars with `transitTime`. A client written for other members of a route: see [Upgrading → Supply routes, calendars and time zones](../upgrading-to-26-2-7.md#c1-supply-routes-calendars-and-time-zones).
 
 ### Creating a Route
 
