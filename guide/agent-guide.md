@@ -125,12 +125,12 @@ Unknown 500 errors return a simpler body without `@type`:
 |--------|---------|--------------|
 | 400 | Bad Request | Missing required field, invalid data format, or a bad value on an `Accept` parameter |
 | 401 | Unauthorized | Missing or invalid authentication |
-| 403 | Forbidden | A write under `/v1/context` that your key's scopes reach but do not allow |
+| 403 | Forbidden | A request your key's scopes reach but do not allow, on the configuration store under `/v1/context`, a config panel, a key-value store or an EPI configuration; the personal data export under a key that lacks a scope it needs. The body carries `"@type": "forbidden"` and `authorizedScopes` |
 | 404 | Not Found | Wrong endpoint path, resource doesn't exist, or your key's scopes do not reach it |
 | 409 | Conflict | Duplicate identifier, concurrent modification, or an identifier value that two objects carry (`failed indexing`) |
 | 500 | Server Error | Internal error - check server logs |
 
-**A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — the only `403`s are the write refusals under `/v1/context` — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
+**A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — a `403` comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"

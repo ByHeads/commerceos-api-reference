@@ -1102,7 +1102,7 @@ GET /v1/trade-records/{key}~with(com.example.synced)
 
 The endpoint is in the read scope's graph, so the request routes normally; it just arrives at members that have no setter, and a write with nowhere to go is discarded rather than refused.
 
-**A scope problem on a collection answers `200` or `404` — never `403`.** No collection raises a `forbidden` error, and there is nowhere for it to: scopes decide which resources are in a token's graph at all, so a request the scopes do not cover never reaches a permission check that could refuse it. Four situations, and no permission error among them:
+**A scope problem on a collection answers `200` or `404`.** No collection raises a `forbidden` error, and there is nowhere for it to: scopes decide which resources are in a token's graph at all, so a request the scopes do not cover never reaches a permission check that could refuse it. Four situations, and no permission error among them:
 
 | The token's scopes… | Result |
 |---|---|
@@ -1111,7 +1111,7 @@ The endpoint is in the read scope's graph, so the request routes normally; it ju
 | cover it read-only, and the write is a `POST` whose identifiers name no existing record | `400`, reported as a lookup failure against your own identifiers |
 | do not cover it at all | `404` — in every path spelling, on every method but `DELETE` |
 
-The one place that refuses is `/v1/context`, where a write the caller's scopes reach but do not allow is a `403`: see [Refusals](working-with/configuration-store.md#refusals).
+A `403` carries `"@type": "forbidden"` and `authorizedScopes`. It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export: see [Refusals](working-with/configuration-store.md#refusals) and [Answering a GDPR Access Request](../guide/gdpr-access-request.md). Everywhere else a missing scope is a `404`.
 
 > **Changed 2026-08-22.** A path the token does not reach used to answer something other than `404` in two spellings; both answer `404` now, like every other one. A *write* answered `400` for `PATCH /v1/products/com.example.sku=…`, where the trailing identifier segment was read as a comparison rather than as a lookup — only relevant if you branched on that `400`, and it was never a payload problem. A *read* ending in `~count` answered `200 1`, which made a count unusable as an answer about your own data. It is an ordinary count again, so `~where(...)~take(1)~count` can be read at face value and a gate built on `/v1/scopes~where(…)~count` is sound. Separately, a **`DELETE`** reported `deletedCount: 1` whenever a removal was attempted, whether or not anything could be removed — so the count claimed a deletion for every request in this entry. It counts the removals that reached a setter now, which is what makes the paragraph below a reliable check rather than a warning.
 
@@ -1162,7 +1162,7 @@ Five related points:
 - **An action under a read-only twin is inert too.** `PUT /v1/trade-orders/{key}/actions/tryApprove` with `true` under `orders.sales:read` answers `204`, a `POST` at the action's address answers `204` too, `PATCH …/actions {"tryApprove": true}` answers `200 null` and a `DELETE` at the action answers `Nothing happened`; the order stays `["New"]` either way. `actions` never appears in a read, so the only confirmation is the `status` you read back.
 - **A write to a read-only *member* behaves the same way**, even when the token holds the write scope. `PATCH /v1/trade-records/{key} {"items": []}` is a `200` that changes nothing, as is a member the type does not declare at all. Only the writable members of the resource you landed on take a value; everything else in the payload is quietly ignored.
 - **A marker sent alongside a rejected member still lands.** The payload is not rejected as a whole, so a mixed body applies its writable half — see [gotcha 30](#30-an-outer-member-beats-the-same-member-inside-value) for the other way a payload's halves can disagree.
-- **A `403` without the `@type` error body did not come from the API.** The API answers `403` under `/v1/context` only, with `"@type": "forbidden"` ([Refusals](working-with/configuration-store.md#refusals)); any other `403` came from whatever sits in front of the API — a gateway, proxy or load balancer. See [Error Types](overview.md#error-types).
+- **A `403` without the `@type` error body did not come from the API.** A `403` from the API carries `"@type": "forbidden"` and `authorizedScopes`. It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([Refusals](working-with/configuration-store.md#refusals)); a `403` without that body came from whatever sits in front of the API — a gateway, proxy or load balancer. See [Error Types](overview.md#error-types).
 - **Scopes are not the only cause of this symptom.** A member retained as a deprecated stub swallows a write the same way, for every token — see [gotcha 46](#46-deprecated-does-not-tell-you-whether-a-member-still-works).
 
 Related: [`/v1/scopes`](overview.md#checking-what-a-key-can-do-v1scopes), [Trade Records → Scopes](trade-records.md#scopes), [gotcha 39](#39-a-null-in-a-response-does-not-prove-the-field-exists), [Credentials → Scopes](credentials.md#scope-names).

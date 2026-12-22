@@ -1128,7 +1128,7 @@ PUT /v1/agents/@find/results
 
 ### Finder Response
 
-The finder returns an object with `modifiedTag` and `results`:
+The finder returns an object with `modifiedTag` and `results`. On this finder `modifiedTag` is the time of the call: sent back in the next call it filters nothing.
 
 ```json
 {
@@ -1147,7 +1147,7 @@ The finder returns an object with `modifiedTag` and `results`:
 ### Navigate Finder Results
 
 ```bash
-# Get results with modifiedTag for change tracking
+# The whole answer
 PUT /v1/agents/@find
 {"email": "john@example.com"}
 # Response: { "modifiedTag": "...", "results": [...] }

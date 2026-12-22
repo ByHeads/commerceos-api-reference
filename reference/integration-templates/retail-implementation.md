@@ -650,7 +650,7 @@ Be aware of required fields for key resources:
 | Issue | Impact | Prevention |
 |-------|--------|------------|
 | Missing identifiers | Cannot look up or update resources | Always include namespaced identifier |
-| Invalid scope | A `404`, or a silent `200` that persists nothing — never a `403` | Check the key with `GET /v1/scopes`, and read back after a write ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
+| Invalid scope | On a collection a `404`, or a silent `200` that persists nothing | Check the key with `GET /v1/scopes`, and read back after a write ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
 | Missing `instanceType` | IMEI/instance tracking fails | Set `instanceType: "MobileDevice"` or `"MobilePlan"` on products |
 | Missing required fields | 400 Bad Request | Check required fields for each resource type |
 | A reference by an identifier that names nothing | The write answers `200` or `201` and creates an empty object with that identifier (a POS profile, an adjustment reason) | Load what is referenced first; see [Writes That Are Safe to Send Twice → What a write creates](../../guide/idempotent-writes.md#what-a-write-creates) |

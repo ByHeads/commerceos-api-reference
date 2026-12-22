@@ -76,7 +76,7 @@ Name filtering uses metaphone (phonetic) matching for approximate name search. A
 
 ## Finders
 
-A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`. A finder answers what the caller's scopes reach, and it works under the read scope of its collection.
+A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`.
 
 ### The filter
 
@@ -132,7 +132,7 @@ A reference written as a text (`{"sender": "text"}`) answers `400 failed coercio
 }
 ```
 
-- `modifiedTag` is the value to send as `modifiedTag` in the next call, which then answers what was modified after it. The receipt finder has no `modifiedTag`: its answer is `@type` and `results`, and `timestampFrom` does that work.
+- On the payment order finder and the delivery finder, `modifiedTag` is the value to send as `modifiedTag` in the next call, which then answers what was modified after it. On the agent finder the member is the time of the call, and sending it back filters nothing: every call answers every agent the filter finds. For a trade order, see which writes move the tag in [Operators → Mode parameter](operators.md#mode-parameter). The receipt finder has no `modifiedTag`: its answer is `@type` and `results`, and `timestampFrom` does that work.
 - A trade order, trade relationship, payment order, shipment order or delivery finder that answers nothing leaves `modifiedTag` out (`{"@type":"delivery finder results","results":[]}`): keep the tag you have. The agent finder keeps the member.
 - A path after the method reads into the answer: `/@find/results`, `/@find/results/0/name`, `/@find/results~take(5)`. A filter there is judged by the type of the results: `PUT /v1/agents/@find/results~where(givenName=Ada)` filters, and a key no type declares is [refused](operators-catalog.md#wherepredicates).
 - A projection on the whole answer reaches into `results`: `PUT /v1/agents/@find~with(results~just(identifiers))` answers each result as `@type` and `identifiers`, `@find~with(results~with(addresses))` adds `addresses` to each result, `@find~just(results)` drops `modifiedTag`, and `@find~typeless` drops every `@type`.
@@ -163,11 +163,12 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 
 | Finder | Member | Type | What it is |
 |--------|--------|------|------------|
-| `agents` | `email` | text | The email address of the agent to search for |
+| `agents` | `search` | text | A text to search the agents for, as in the examples of [Methods and Actions → Calling a Method](methods-and-actions.md#calling-a-method) |
+| | `email` | text | The email address of the agent to search for |
 | | `phone` | text | The phone number of the agent to search for |
 | | `nationalId` | text | The national identification number of the agent to search for |
 | | `name`, `givenName`, `familyName` | text | A name. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody |
-| | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
+| | `modifiedTag` | modified tag | A tag indicating the last modification to search for. Sent to this finder it filters nothing |
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
 | | `payment` | payment order | The payment associated with the trade order |
 | | `shipment` | shipment order | The shipment associated with the trade order |
@@ -186,7 +187,7 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 
 Two finders refuse members their type declares. A payment order finder with `payer`, `payee` or `method` answers `400` `Querying by payer, payee or method not implemented.`, and a shipment order finder with `sender`, `receiver` or `carrier` answers `400` `Querying by sender, receiver or carrier not implemented.`
 
-The receipt finder has rules of its own: see [Receipts → Receipt Finder](receipts.md#receipt-finder).
+The table holds the members described so far. Each finder is on its resource's page: [Customers → Agent Finder](working-with/customers.md#agent-finder), [Purchasing → Finding Purchase Orders](working-with/purchasing.md#finding-purchase-orders), [Purchasing → Querying Deliveries](working-with/purchasing.md#querying-deliveries), [Stock → Shipment Finder](working-with/stock.md#shipment-finder-incremental-sync), [Sign-In Attempts and the Audit Log](sign-in-and-audit.md#finding-attempts). The receipt finder has rules of its own: see [Receipts → Receipt Finder](receipts.md#receipt-finder).
 
 ---
 

@@ -979,7 +979,7 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 |------------|--------|----------|
 | 400 Bad Request | No | Fix the payload — or, on a `POST`, check the key's scopes first ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
 | 401 Unauthorized | Yes | Refresh token, retry once |
-| 403 Forbidden | No | From the API only for a write under `/v1/context` that the key's scopes do not allow; otherwise from a gateway or proxy in front of it |
+| 403 Forbidden | No | From the API with `"@type": "forbidden"` and `authorizedScopes`: the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([GDPR Access Request: the Export](#gdpr-access-request-the-export)). Without that body, from a gateway or proxy in front of the API |
 | 404 Not Found | No | Create referenced entities first — or check the key reaches this collection |
 | 409 Conflict | No | A `POST` of what already exists (a trade relationship, a label on a customer): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
 | 429 Rate Limited | Yes | Exponential backoff |
