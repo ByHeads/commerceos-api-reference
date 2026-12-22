@@ -31,6 +31,8 @@ Three kinds of configuration live behind `/v1/context`, and each has a name or a
 
 A panel's name and a store's name are [namespaced keys](../primitives.md#namespaced-key) — exactly three dot-separated parts, no dash in the first, at most 128 characters — and **one name is a panel or a store, never both**. An EPI configuration's `contextConfigId` is four characters.
 
+The tenant's own settings — the e-mail provider, the purchasing settings, the numbering serials and the like — are not behind `/v1/context`: they are documents under `/v1/config`, read and written under the `config` scope. Their table and the rules of a write are in [Configuration examples → Config API](../../guide/examples/configuration.md#config-api-system-settings).
+
 The route an integration uses is decided by the scopes on its OAuth2 client or API key: `<name>:read` or `<name>:write` for a panel or a store of that name, `me` for the integration's own EPI configuration, and the two broad administrative scopes `admin:read` (everything, secrets masked) and `admin` (everything, in clear). `read:api` does **not** reach `/v1/context` at all. The full table is under [Scopes](#scopes).
 
 ---

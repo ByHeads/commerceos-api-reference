@@ -2034,6 +2034,8 @@ A transfer moves **logical** stock inside one agent. Rewrite any store-to-store 
 
 > **Note:** Transfers between agents are not supported yet. To move goods from one agent to another, use a **stock adjustment on each side** — a decrease at the sending agent and an increase at the receiving one. For goods moving to or from a supplier, use [deliveries and returns](../../reference/working-with/purchasing.md) instead, which book the movement against the purchase order.
 
+Goods that move between two stores of one organization can be ordered, picked, sent and received as a store transfer, a trade order with `storeTransfer: true`: see [Purchasing → Store Transfers](../../reference/working-with/purchasing.md#store-transfers).
+
 To move physical stock between two of your own stores today:
 
 1. Create a **decrease adjustment** at the sending store (reason: "Transfer Out")

@@ -1628,6 +1628,90 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-restricti
 
 A bound you omit keeps its stored value; a bound sent as `null` is cleared. A **single-bound** patch that inverts the window against the stored counterpart — pushing `from` past the stored `until` — is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the restriction unchanged. See [Resource Patterns → Validity Windows](../../reference/resource-patterns.md#validity-windows) for the full rules, which are shared with prices, project references, and period windows.
 
+### Notes, and who imposed and released a restriction
+
+A trade restriction has `notes` ("Free-form notes about this trade restriction"; `null` clears it) and two read-only members: `imposer`, "The agent of the user who created this trade restriction", and `releaser`, "The agent of the user who revoked this trade restriction". Both are a person, not a user. A restriction made by a key without a user has no `imposer`. All three are in a plain `GET`, and `actions` is there for a key that can write.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.myapp.restrictionId": "REST-002"},
+    "complyingParties": [{"identifiers": {"com.myapp.companyId": "CHAIN"}}],
+    "restrictedParties": [{"identifiers": {"com.myapp.companyId": "ACME"}}],
+    "restrictedActivities": ["Purchase"],
+    "from": "2026-01-01T00:00:00Z",
+    "notes": "Until the audit is done"
+  }]'
+```
+
+Response `200`:
+
+```json
+[{
+  "@type": "trade restriction",
+  "identifiers": {"@type": "common identifiers", "key": "7ab7…", "com.myapp.restrictionId": "REST-002"},
+  "complyingParties": [{"@type": "company", "identifiers": {…}, "name": "Chain AB"}],
+  "restrictedParties": [{"@type": "company", "identifiers": {…}, "name": "Acme Supplies"}],
+  "restrictedProducts": [],
+  "restrictedActivities": ["Purchase"],
+  "from": "2026-01-01T00:00:00.000Z",
+  "until": "+275760-09-13T00:00:00.000Z",
+  "notes": "Until the audit is done",
+  "imposer": {"@type": "person", "identifiers": {…}},
+  "actions": {"@type": "trade restriction actions"}
+}]
+```
+
+An open end reads `+275760-09-13T00:00:00.000Z`, not `null`.
+
+### Revoking and deleting a restriction
+
+The action `revoke` "Ends the trade restriction now and records the caller's agent as its releaser. On a restriction that has ended, only the releaser changes." It needs `supply-chains:write`.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions/com.myapp.restrictionId=REST-002" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"revoke": true}}'
+```
+
+Response `200`, with `until` at the time of the request:
+
+```json
+{
+  "@type": "trade restriction",
+  "identifiers": {"@type": "common identifiers", "key": "7ab7…", "com.myapp.restrictionId": "REST-002"},
+  "from": "2026-01-01T00:00:00.000Z",
+  "until": "2026-12-22T02:13:21.867Z",
+  "notes": "Until the audit is done",
+  "imposer": {"@type": "person", "identifiers": {…}},
+  "releaser": {"@type": "person", "identifiers": {…}},
+  "actions": {"@type": "trade restriction actions"}
+}
+```
+
+(The parties, products and activities are left out here.)
+
+- `false` and `null` do nothing. A `POST` of `true` at `…/actions/revoke` answers `200` `null`: read the restriction to see the outcome.
+- Revoked by a key without a user, `until` is set and `releaser` stays empty.
+- A restriction is opened again by writing `"until": null`; the `releaser` stays.
+- `"revoke": "yes"` is a `400` `failed coercion` at `/actions/revoke`, `The input value was not a valid boolean`. A restriction that is not there is a `404`.
+- Under `supply-chains:read` a `revoke` answers `200` and does nothing.
+
+`DELETE` removes the restriction:
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions/com.myapp.restrictionId=REST-002"
+```
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+A `GET` at the identifier then answers `200` `null`. The parties and products the restriction named stay. A restriction made again under the old identifier is a new object with a new key. A trade restriction reason is not removed by `DELETE`: the answer is `{"deletedCount": 0, "info": "Nothing happened"}`, and the reason stays.
+
+Restrictions filter on these members: `~where(notes=…)`, `~where(imposer/identifiers/com.myapp.personId=BUYER)`.
+
 ---
 
 ## Discount Caps and Vouchers

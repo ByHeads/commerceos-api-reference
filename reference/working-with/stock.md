@@ -1413,6 +1413,24 @@ Each Incoterm code has a collection of its own, alongside two broader ones. All 
 
 `/v1/incoterm-delivery-terms` holds all eleven kinds; `/v1/delivery-terms` holds those plus terms that carry no Incoterm code at all. A term created in a code-specific collection appears in both of the broader ones.
 
+### The Status of a Code
+
+Each of the eleven code collections has a `status`: "The status of the FOB Incoterm, as the list of Incoterms in the back office shows and sets it. Reads `Active` when none is set." It is one value for the whole code, `Active`, `Inactive` or `Pending`; a term has no status of its own. It is read under `logistics:read` and written under `logistics:write`. `/v1/delivery-terms/status` and `/v1/incoterm-delivery-terms/status` are `404`.
+
+```bash
+GET /v1/fob-delivery-terms/status
+# 200  "Active"
+
+PATCH /v1/fob-delivery-terms/status
+"Inactive"
+# 200  "Inactive"
+```
+
+- A `PATCH` or a `PUT` of a JSON string at the member answers the new value. A `PATCH` of the collection with `{"status": "Pending"}` sets it too, and answers `[]`.
+- `null`, or a `DELETE` at the member (`{"deletedCount": 1, "info": "Deleted 1 items"}`), puts it back: it reads `Active` again.
+- A value outside the set (`"Closed"`) is a `400` `failed coercion`, target type `'Active' or 'Inactive' or 'Pending'`.
+- The status changes nothing else in the API: terms are created under an `Inactive` code, and the list of terms is the same.
+
 ### `incotermCode` Is the Type, Not a Label
 
 A term's code is not a string stored beside it — it is what the record **is**. Creating through a code-specific collection therefore needs no code at all:

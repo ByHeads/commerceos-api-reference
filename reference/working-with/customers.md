@@ -106,12 +106,15 @@ All agents share these common members:
 | `name` | string | Display name |
 | `addresses` | object | Named address slots |
 | `contactMethods` | object | Communication channels |
+| `emailAddresses` | array of strings | "Every e-mail address of the agent. Written whole: the list replaces every e-mail address, and an empty list or null clears them. `contactMethods.email` reads the first". Not in a plain read. See [Every E-mail Address and Phone Number](#every-e-mail-address-and-phone-number) |
+| `phoneNumbers` | array | "Every phone number of the agent, each with its role. Written whole: the list replaces every number of every role, and an empty list or null clears them. `contactMethods` reads one number of each role". Not in a plain read |
+| `postalAddresses` | array | "Every postal address of the agent, each with its role. Written whole: the list replaces every address of every role, and an empty list or null clears them. `addresses` reads one address of each role". Not in a plain read. See [Every Postal Address](#every-postal-address) |
 | `nationality` | string | ISO 3166-1 alpha-2 country code |
 | `languages` | array | ISO 639-1 language codes |
 | `vatId` | string | VAT identification number |
 | `preferredCurrency` | reference | Default currency |
 | `functionalCurrency` | reference (read-only) | "The currency the agent keeps its books in: its own `preferredCurrency`, else the nearest one up its organization (a store's `owner`, a company's `parent`); null when none is set. Change it through `preferredCurrency`." Not in a plain read: `~with(functionalCurrency)` or `/functionalCurrency`. A write to it answers `200` and changes nothing |
-| `attachments` | array | Files attached to the agent: `name`, `mediaType`, `data` (write-only content), `accessControl` (`Public`, `Signed`, `Private`), `contentUrl`, `expiresAt`, `verified`, `verifiedAt`. `/v1/agents/{id}/attachments`; a file nothing holds any more is deleted. Scopes `media:read` / `media:write`. See [Products → Files](products.md#files) for the members |
+| `attachments` | array | Files attached to the agent: `name`, `mediaType`, `data` (write-only content), `accessControl` (`Public`, `Signed`, `Private`), `contentUrl`, `expiresAt`, `verified`, `verifiedAt`, `verifiedBy` (the user who marked the document as verified; read-only). `/v1/agents/{id}/attachments`; a file nothing holds any more is deleted. Scopes `media:read` / `media:write`. See [Products → Files](products.md#files) for the members |
 | `labels` | array | Custom labels |
 
 ### Person-Specific Fields
@@ -123,6 +126,7 @@ All agents share these common members:
 | `fullName` | string | Combined name |
 | `personalNumber` | string | National ID (SSN, personnummer) |
 | `gdprForgotten` | boolean | GDPR erasure flag |
+| `gdprExportData` | method | Answers everything CommerceOS holds about the person, to a write of `true`. Stores nothing and reads `null`. See [GDPR Considerations](#gdpr-considerations) |
 
 ### Company-Specific Fields
 
@@ -131,6 +135,8 @@ All agents share these common members:
 | `organizationNumber` | string | Business registration number |
 | `parent` | reference | Parent company (for subsidiaries) |
 | `fiscalYearStart` | datetime | Fiscal year start date |
+| `gln` | string | "The Global Location Number (GLN) of the company: 13 digits, the last a GS1 check digit. A code that is not valid is refused; null clears it". Not in a plain read. See [The GLN of a Company and a Store](#the-gln-of-a-company-and-a-store) |
+| `contactPersons` | array (read-only) | The contact persons of the company, each with a title and a description, one of them primary. "The list is read-only: they are created and deleted at /v1/contact-person-relationships". Not in a plain read. See [Contact Persons](#contact-persons) |
 
 ### Store-Specific Fields
 
@@ -139,6 +145,27 @@ All agents share these common members:
 | `owner` | reference | Owning company |
 | `organizationNumber` | string | Store registration number |
 | `openingHours` | string | Opening hours, as clauses `[weekdays ]HH:MM-HH:MM` separated by `;`: `Mo-Fr 10:00-21:00; Sa-Su 10:00-18:00`. Weekdays are two letters (`Mo Tu We Th Fr Sa Su`), ranges `Mo-Fr`, lists `Sa,Su`; three-letter names or a comma between clauses are refused |
+| `gln` | string | The Global Location Number of the store: 13 digits, the last a GS1 check digit. A code that is not valid is refused; `null` clears it. Not in a plain read |
+| `fiscalYearStart` | datetime | "The date when the fiscal year starts for this store." The store's own: the company's is another value. A date without a time is midnight UTC; `null` clears it. Not in a plain read |
+| `contactPersons` | array (read-only) | The contact persons of the store, as on a company. See [Contact Persons](#contact-persons) |
+
+### The GLN of a Company and a Store
+
+A company and a store have a `gln`, checked when it is written. Send the 13 digits bare. `PATCH /v1/companies/com.example.companyId=ACME` with `{"gln": "7350012000011"}` answers `200` and the member it wrote:
+
+```json
+{"@type": "company", "identifiers": {"@type": "common identifiers", "key": "c7f3…", "com.example.companyId": "ACME"}, "name": "Acme Supplies", "gln": "7350012000011"}
+```
+
+A code with a wrong check digit, with another length or with letters is refused with `400`, on a create too, and nothing is stored:
+
+```json
+{"@type": "bad request", "error": "The request was invalid and could not be processed.", "details": "The GLN code '7350012000013' is not valid."}
+```
+
+A GLN sent as a JSON number is a `400` `failed coercion` at `/gln` (`The input value was not a valid strict string`). A store's `fiscalYearStart` that is no date is a `400` `failed coercion` at `/fiscalYearStart` (`The input value was not a valid date-time`).
+
+`gln` is not in a plain read: ask with `~just(name,gln)` or `~with(gln)`. It filters (`GET /v1/companies~where(gln=7350012000011)`), and it is not unique: two companies may hold the same GLN. A person has none.
 
 ---
 
@@ -483,6 +510,71 @@ PATCH /v1/people/com.example.customerId=CUST-001
 }
 ```
 
+### Every Postal Address
+
+Beside the slots, every agent has the list `postalAddresses`: "Every postal address of the agent, each with its role. Written whole: the list replaces every address of every role, and an empty list or null clears them. `addresses` reads one address of each role". Each entry is a `role` and the address members beside it.
+
+| `role` | Slot of `addresses` that reads it |
+|--------|-----------------------------------|
+| `mainAddress` | `main` |
+| `homeAddress` | `home` |
+| `invoiceAddress` | `invoice` |
+| `deliveryAddress` | `delivery` |
+| `visitingAddress` | `visiting` |
+| `postalAddress` | none: "The role postalAddress is an address without a role". It is in the list only |
+
+The list is not in a plain read: ask with `~with(postalAddresses)` or read `/postalAddresses`. An agent without addresses reads `[]`. `PATCH /v1/companies/com.example.companyId=ACME` answers `200` with the list it wrote:
+
+```bash
+PATCH /v1/companies/com.example.companyId=ACME
+{
+  "postalAddresses": [
+    {"role": "deliveryAddress", "line1": "Hamngatan 1", "postalCode": "111 47", "cityName": "Stockholm", "countryCode": "SE"},
+    {"role": "mainAddress", "line1": "Sveavägen 23", "postalCode": "111 34", "cityName": "Stockholm", "countryCode": "SE"},
+    {"role": "postalAddress", "line1": "Box 100", "postalCode": "101 21", "cityName": "Stockholm", "countryCode": "SE"}
+  ]
+}
+```
+
+```json
+{
+  "@type": "company",
+  "identifiers": {"@type": "common identifiers", "key": "c7f3…", "com.example.companyId": "ACME"},
+  "name": "Acme Supplies",
+  "postalAddresses": [
+    {"@type": "agent postal address", "role": "deliveryAddress", "line1": "Hamngatan 1", "postalCode": "111 47", "cityName": "Stockholm", "countryCode": "SE"},
+    {"@type": "agent postal address", "role": "mainAddress", "line1": "Sveavägen 23", "postalCode": "111 34", "cityName": "Stockholm", "countryCode": "SE"},
+    {"@type": "agent postal address", "role": "postalAddress", "line1": "Box 100", "postalCode": "101 21", "cityName": "Stockholm", "countryCode": "SE"}
+  ]
+}
+```
+
+`GET /v1/companies/com.example.companyId=ACME~just(addresses)` then reads the same data through the slots, without the address of role `postalAddress`:
+
+```json
+{
+  "@type": "company",
+  "addresses": {
+    "@type": "agent addresses",
+    "main": {"@type": "address", "line1": "Sveavägen 23", "postalCode": "111 34", "cityName": "Stockholm", "countryCode": "SE"},
+    "delivery": {"@type": "address", "line1": "Hamngatan 1", "postalCode": "111 47", "cityName": "Stockholm", "countryCode": "SE"}
+  }
+}
+```
+
+- **The slots and the list are one set of addresses.** A write of `addresses.delivery` replaces the delivery address in the list and leaves the other roles.
+- **The list is written whole, and on its own.** A `PATCH` of the agent with `postalAddresses` leaves `emailAddresses` and `phoneNumbers` as they were. `[]` and `null` clear it.
+- **The list is not read in the order written.** Find an address by its `role`, not by its position.
+- **`addresses` is for agents with one address of each role.** An agent that has several addresses of one role is read through the list.
+
+| Request | Answer |
+|---|---|
+| An entry without `role` | `400` `Each entry of postalAddresses needs a role.` |
+| A `role` outside the set | `400` `failed coercion` at `/postalAddresses:0/role`, one entry for each role of the set |
+| `"countryCode": "Sweden"` | `400` `failed coercion` at `/postalAddresses:0/countryCode`, `The input value was not a valid country code` |
+
+Nothing of a refused request is stored.
+
 ---
 
 ## Contact Methods
@@ -534,6 +626,65 @@ PATCH /v1/people/com.example.customerId=CUST-001
 
 > **Important:** Use `contactMethods`, not `contactPoints`. This is a common mistake.
 
+### Every E-mail Address and Phone Number
+
+Beside the slots, every agent has two lists that hold all of its e-mail addresses and phone numbers. Neither is in a plain read: ask with `~with(emailAddresses,phoneNumbers)`. An agent with none reads `[]` for each.
+
+| Member | What it holds |
+|--------|---------------|
+| `emailAddresses` | "Every e-mail address of the agent. Written whole: the list replaces every e-mail address, and an empty list or null clears them. `contactMethods.email` reads the first". A list of strings |
+| `phoneNumbers` | "Every phone number of the agent, each with its role. Written whole: the list replaces every number of every role, and an empty list or null clears them. `contactMethods` reads one number of each role". Each entry is `{"role": …, "number": …}` |
+
+The `role` of a phone number is `mobilePhone`, `landlinePhone` or `workPhone`, which the slot of the same name reads, or `phone`: "The role phone is a number without a role", which is in the list only.
+
+`PATCH /v1/companies/com.example.companyId=ACME` answers `200` with the lists it wrote:
+
+```bash
+PATCH /v1/companies/com.example.companyId=ACME
+{
+  "emailAddresses": ["orders@acme.example", "invoices@acme.example"],
+  "phoneNumbers": [
+    {"role": "mobilePhone", "number": "+46701234567"},
+    {"role": "workPhone", "number": "+4687654321"},
+    {"role": "phone", "number": "+4681234567"}
+  ]
+}
+```
+
+```json
+{
+  "@type": "company",
+  "identifiers": {"@type": "common identifiers", "key": "c7f3…", "com.example.companyId": "ACME"},
+  "name": "Acme Supplies",
+  "emailAddresses": ["invoices@acme.example", "orders@acme.example"],
+  "phoneNumbers": [
+    {"@type": "agent phone number", "role": "mobilePhone", "number": "+46701234567"},
+    {"@type": "agent phone number", "role": "workPhone", "number": "+4687654321"},
+    {"@type": "agent phone number", "role": "phone", "number": "+4681234567"}
+  ]
+}
+```
+
+`GET /v1/companies/com.example.companyId=ACME~just(contactMethods)` then answers `200`:
+
+```json
+{"@type": "company", "contactMethods": {"@type": "contact methods", "mobilePhone": "+46701234567", "workPhone": "+4687654321", "email": "invoices@acme.example"}}
+```
+
+- **The lists are not read in the order written.** The e-mail addresses above came back in another order than sent, and `contactMethods.email` is the first address of the list as read.
+- **Each list is written whole, and on its own.** A `PATCH` with one list leaves the other and `postalAddresses`. `[]` and `null` clear a list.
+- **A list is also written at its own address, with `PUT`.** `PUT /v1/companies/{id}/phoneNumbers` with a list replaces the numbers and answers the list. A `PATCH` or a `POST` of a list there is refused with `400` `Each entry of phoneNumbers needs a role.`
+- **A write to a slot replaces what the list holds for it.** A write of `contactMethods.email` replaces every e-mail address of the agent with the one. A write of `contactMethods.mobilePhone` replaces every mobile number with the one and leaves the other roles. A client that keeps several addresses or numbers writes the list.
+
+| Request | Answer |
+|---|---|
+| An entry of `phoneNumbers` without `role` | `400` `Each entry of phoneNumbers needs a role.` |
+| A `role` outside the set | `400` `failed coercion` at `/phoneNumbers:0/role`, one entry for each role of the set |
+| A number that is not international (`0812`) | `400` `failed coercion` at `/phoneNumbers:0/number`, `The input value was not a valid phone number`. Numbers start with `+` |
+| `not an address` in `emailAddresses` | `400` `failed coercion` at `/emailAddresses:0`, `The input value was not a valid email address` |
+
+Nothing of a refused request is stored.
+
 ---
 
 ## Trade Relationships
@@ -562,7 +713,6 @@ POST /v1/trade-relationships
   "customerAgent": {"identifiers": {"com.example.companyId": "WHOLESALE-CUST"}},
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
-  "allowsBackOrder": true,
   "acceptedMembershipTerms": true,
   "intervalStart": "2024-01-01T00:00:00Z",
   "intervalEnd": "2024-12-31T23:59:59Z"
@@ -577,13 +727,110 @@ POST /v1/trade-relationships
 | `customerAgent` | reference | Agent receiving goods/services |
 | `defaultCurrency` | reference | Default transaction currency |
 | `creditAllowed` | boolean | Allow credit purchases |
-| `allowsBackOrder` | boolean | Allow backorders |
 | `intervalStart` | datetime | Validity start |
 | `intervalEnd` | datetime | Validity end |
 | `supplierId` | string | Supplier's local reference ID |
 | `customerId` | string | Customer's local reference ID |
 | `acceptedMembershipTerms` | boolean | Membership flag |
 | `acceptedPromotionalMaterial` | boolean | Marketing consent |
+| `supplierStatus` | `Active` \| `Inactive` \| `Pending` | "The status of the supplier, from the customer's side. A new relationship has Active; null clears it" |
+| `customerStatus` | `Active` \| `Inactive` \| `Pending` | "The status of the customer, from the supplier's side. A new relationship has Active; null clears it" |
+| `creditApproved` | boolean | "Whether the supplier has approved the customer for credit purchases, such as invoice payment methods. Apart from creditAllowed; null clears it, which reads false" |
+| `customersDescription`, `suppliersDescription` | string | A description of the relationship, one for each side. `null` clears it |
+| `customersNotes`, `suppliersNotes` | string | Free notes, one for each side. `null` clears it |
+| `underdeliveryPolicy` | `LeaveOpen` \| `Cancel` | "How an underdelivery is handled on the orders of the relationship: a new order copies it. A new relationship has LeaveOpen; empty acts as LeaveOpen" |
+| `overdeliveryPolicy` | `Accept` \| `Warn` \| `Reject` | How an overdelivery is handled on the orders of the relationship: a new order copies it. A new relationship has `Accept` |
+| `subRelationships` | array (read-only) | The buyers that order under the relationship. See [Buyer Sub Trade Relationships](#buyer-sub-trade-relationships) |
+
+### Statuses, Credit Approval, Texts and Delivery Policies
+
+A trade relationship carries each side's view of the other: the two statuses, `creditApproved`, the four texts, and the two delivery policies that a new order copies. They are read under `supply-chains:read` and written under `supply-chains:write`.
+
+**None of the nine is in a plain `GET` or in the answer of a `POST`.** Ask for them with `~with(…)` or `~just(…)`. `~withAll` holds the two statuses, `creditApproved` and the two policies, and a text only when it has a value. A new relationship, and one that an order makes, reads `200`:
+
+```bash
+GET /v1/trade-relationships/com.example.relId=REL-001~just(supplierStatus,customerStatus,creditApproved,underdeliveryPolicy,overdeliveryPolicy)
+```
+
+```json
+{"@type": "trade relationship", "supplierStatus": "Active", "customerStatus": "Active", "creditApproved": false, "underdeliveryPolicy": "LeaveOpen", "overdeliveryPolicy": "Accept"}
+```
+
+A `PATCH` answers `200` with the members it wrote beside the plain ones:
+
+```bash
+PATCH /v1/trade-relationships/com.example.relId=REL-001
+{
+  "supplierStatus": "Inactive",
+  "customerStatus": "Pending",
+  "creditApproved": true,
+  "customersDescription": "Our shoe wholesaler",
+  "suppliersDescription": "A chain in the west",
+  "customersNotes": "Call before delivery",
+  "suppliersNotes": "Pays on time",
+  "underdeliveryPolicy": "Cancel",
+  "overdeliveryPolicy": "Reject"
+}
+```
+
+```json
+{
+  "@type": "trade relationship",
+  "identifiers": {"@type": "common identifiers", "key": "fc91…", "com.example.relId": "REL-001"},
+  "supplierAgent": {"@type": "company", "identifiers": {…}, "name": "Acme Supplies"},
+  "customerAgent": {"@type": "company", "identifiers": {…}, "name": "Chain AB"},
+  "supplierStatus": "Inactive",
+  "customerStatus": "Pending",
+  "creditApproved": true,
+  "customersDescription": "Our shoe wholesaler",
+  "suppliersDescription": "A chain in the west",
+  "customersNotes": "Call before delivery",
+  "suppliersNotes": "Pays on time",
+  "underdeliveryPolicy": "Cancel",
+  "overdeliveryPolicy": "Reject"
+}
+```
+
+- **A status is a record.** With both statuses `Inactive`, a new order between the two parties is still made.
+- **`null` on a status reads `null` afterwards, not `Active`.** Write `Active` to put it back.
+- **`creditApproved` and `creditAllowed` are two members.** A write of one leaves the other. What asks for `creditApproved` at a payment is the payment method's `requiresCreditApproval`: see [Working with Orders → Payment Methods](orders.md#payment-methods).
+- **A new order copies both policies**, and an order made before a change keeps what it had. What the two do when a delivery is approved is in [Working with Purchasing → Delivery Actions](purchasing.md#delivery-actions).
+- **A member is written at its own address as well.** `PUT /v1/trade-relationships/{id}/supplierStatus` with the JSON string `"Inactive"` answers `"Inactive"`. `DELETE /v1/trade-relationships/{id}/customersNotes` answers `{"deletedCount": 1, "info": "Deleted 1 items"}` and the text reads `null`.
+- **Filters and sorting take them:** `~where(supplierStatus=Inactive)`, `~where(creditApproved=true)`, `~where(underdeliveryPolicy=Cancel)`, `~orderBy(customersNotes)`.
+- **`/v1/suppliers/{id}` and `/v1/customers/{id}` read the same members** for the caller's organization, under `suppliers:read` and `customers:read`. Those two collections store nothing: write at `/v1/trade-relationships/{id}`.
+
+| Request | Answer |
+|---|---|
+| A status or a policy outside its set (`"supplierStatus": "Closed"`) | `400` `failed coercion` at `/supplierStatus` (`/customerStatus`, `/underdeliveryPolicy`, `/overdeliveryPolicy`), one entry for each value of the set: `The input value was not a valid 'Active'` |
+| A value in another case (`"active"`) | The same `400`: the match is case-sensitive |
+| `"creditApproved": "yes"` | `400` `failed coercion` at `/creditApproved`, `The input value was not a valid boolean` |
+| A text sent as a number | `400` `failed coercion` at `/customersNotes`, `The input value was not a valid strict string` |
+
+Nothing of a refused request is stored.
+
+### One Relationship for a Supplier and a Customer
+
+There is one trade relationship for a supplier and a customer. Send one `POST` for each pair of parties, keep the identifier you gave the relationship, and change it by `PATCH` at its address: the members a `PATCH` does not name stay as they were. A `POST` that names a pair that is already related does not make a second relationship.
+
+### Deleting a Trade Relationship
+
+"A DELETE ends a relationship whose supplier is a manufacturer; any other answers 409." A manufacturer here is a supplier with `supplierIsManufacturer: true` on the relationship: a factory that the customer uses. The request needs `supply-chains:write`.
+
+For any other relationship `DELETE /v1/trade-relationships/com.example.relId=REL-001` answers `409` and the relationship stays:
+
+```json
+{"@type": "state conflict", "error": "The request conflicts with the current state of the resource.", "details": "Only a trade relationship with a manufacturer can be deleted."}
+```
+
+For a relationship with a manufacturer it answers `200`:
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+After it, a `GET` at the relationship's identifier answers `200` `null`, a `PATCH` there is `404`, and neither the customer's `supplierRelations` nor the supplier's `customerRelations` lists it. The two agents stay, and the identifier is free again.
+
+No request removes a relationship whose supplier is no manufacturer. To mark such a relationship as ended, set `intervalEnd` or the statuses.
 
 ### Querying Relationships
 
@@ -606,7 +853,7 @@ GET /v1/people/com.example.customerId=CUST-001/supplierRelations
 
 The agent sub-collections and the top-level collection are two views of the same set: every row in `customerRelations` / `supplierRelations` is a relationship that also appears in `/v1/trade-relationships`, so counts taken from either side reconcile.
 
-An agent configured to trade under a parent — a store buying on its company's account — has no relationship of its own. The relationship belongs to the parent and is listed there, and a trade order posted for the store uses it. See [Resource Patterns → What the agent sub-collections contain](../resource-patterns.md#what-the-agent-sub-collections-contain) and [→ Relationships created implicitly by a trade order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
+An agent configured to trade under a parent — a store buying on its company's account — has no relationship of its own. The relationship belongs to the parent and is listed there, and a trade order posted for the store uses it. See [Resource Patterns → What the agent sub-collections contain](../resource-patterns.md#what-the-agent-sub-collections-contain) and [→ Relationships created implicitly by a trade order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order). What the store has under the parent's relationship is a record of its own, a buyer sub trade relationship, with the supplier's customer number for the store and the store's delivery address: see [Buyer Sub Trade Relationships](#buyer-sub-trade-relationships).
 
 ### Time-Relative Queries on Agent Relationships
 
@@ -715,6 +962,122 @@ What an order requires of a reference:
 **At the till.** A payment method's `requiresProjectReference` makes the till ask for one of the customer's valid references before it takes the payment; a customer without any pays without one. The flag is the till's rule and is not checked by `createPayment`: see [Working with Orders → Payment Methods](orders.md#payment-methods).
 
 See [Resource Patterns → Validity Windows](../resource-patterns.md#validity-windows) for the shared start/end-pair rules.
+
+### Buyer Sub Trade Relationships
+
+A buyer sub trade relationship is "A buyer, such as a store, that orders from a supplier under the trade relationship between its parent company and that supplier, with the customer ID the supplier gives the buyer and the address the buyer's orders are delivered to." It is a collection of its own, `/v1/buyer-sub-trade-relationships`, read under `supply-chains:read` and written under `supply-chains:write`.
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `parent` | reference | "The trade relationship of the buyer's parent company with the supplier. Required on creation and cannot be changed." |
+| `customerAgent` | reference | "The buyer. It cannot have a trade relationship of its own with the parent's supplier. Required on creation and cannot be changed." |
+| `customerId` | string | "The ID the supplier gives the buyer, shown on its purchase orders" |
+| `deliveryAddress` | address | "The address the buyer's orders from the supplier are delivered to". Written whole |
+
+A plain `GET` holds every member. `POST /v1/buyer-sub-trade-relationships` answers `200`:
+
+```bash
+POST /v1/buyer-sub-trade-relationships
+[{
+  "identifiers": {"com.example.subRelId": "ACME-STORE-12"},
+  "parent": {"identifiers": {"com.example.relId": "REL-001"}},
+  "customerAgent": {"identifiers": {"com.example.storeId": "STORE-12"}},
+  "customerId": "40012",
+  "deliveryAddress": {"line1": "Lagergatan 4", "postalCode": "431 37", "cityName": "Mölndal", "countryCode": "SE"}
+}]
+```
+
+```json
+[{
+  "@type": "buyer sub trade relationship",
+  "identifiers": {"@type": "common identifiers", "key": "babe…", "com.example.subRelId": "ACME-STORE-12"},
+  "parent": {
+    "@type": "trade relationship",
+    "identifiers": {"@type": "common identifiers", "key": "fc91…", "com.example.relId": "REL-001"},
+    "supplierAgent": {"@type": "company", "identifiers": {…}, "name": "Acme Supplies"},
+    "customerAgent": {"@type": "company", "identifiers": {…}, "name": "Chain AB"}
+  },
+  "customerAgent": {"@type": "store", "identifiers": {…}, "name": "Store 12"},
+  "customerId": "40012",
+  "deliveryAddress": {"@type": "address", "line1": "Lagergatan 4", "postalCode": "431 37", "cityName": "Mölndal", "countryCode": "SE"}
+}]
+```
+
+- **It is not a trade relationship.** `/v1/trade-relationships` does not grow, and the buyer's `supplierRelations` stays empty.
+- **From the parent** the records are read at `GET /v1/trade-relationships/{id}/subRelationships`, or with `~with(subRelationships)`; they are not in a plain `GET` of the relationship. One element is read and changed at `/v1/trade-relationships/{id}/subRelationships/{subId}`.
+- **`subRelationships` is a read-only list:** "The list is read-only: they are created and deleted at /v1/buyer-sub-trade-relationships". A `PUT` of `[]` to the list removes nothing.
+- **At the collection** the records filter and sort: `~where(parent/identifiers/com.example.relId=REL-001)`, `~orderBy(customerId)`.
+- **`customerId` and `deliveryAddress` are changed by `PATCH`.** A `deliveryAddress` is written whole: the members the body leaves out are gone.
+- **A buyer may have a sub relationship under each of several suppliers.**
+- **`DELETE /v1/buyer-sub-trade-relationships/{id}`** answers `{"deletedCount": 1, "info": "Deleted 1 items"}`. After it a `GET` at the identifier answers `200` `null` and a `PATCH` is `404`. The buyer and the parent stay.
+- **An order placed under a relationship of the store's own reads nothing of the sub relationship.** When no supplier owner is set on `/v1/config/root-trade-relationship`, a purchase order whose `customer` is the store makes a trade relationship between the supplier and the store itself. The order's `relationship` is that one, its `deliveryAddresses` is empty, and its delivery policies are those of the store's own relationship (`LeaveOpen` and `Accept` on a new one), whatever the company's relationship has. See [Working with Purchasing → What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+
+| Request | Answer |
+|---|---|
+| No `parent`, or one that is not stored | `400` `A buyer sub trade relationship needs a parent: name an existing trade relationship in "parent".` |
+| No `customerAgent`, or one that is not stored | `400` `A buyer sub trade relationship needs a customer: name an existing agent in "customerAgent".` |
+| A buyer that has a trade relationship of its own with the supplier, or the customer of the parent itself | `409` `The customer already has a trade relationship of its own with this supplier.` |
+| A write under its identifier with another `parent` or `customerAgent` | `409` `The parent and the customer of a buyer sub trade relationship cannot be changed.` |
+
+### Contact Persons
+
+A contact person relationship is "A person who is a contact of an organization, with the person's title and role there. An organization has at most one primary contact. Deleting the relationship keeps the person." The collection is `/v1/contact-person-relationships`, read under `supply-chains:read` and written under `supply-chains:write`.
+
+| Member | Type | Description |
+|--------|------|-------------|
+| `organization` | reference | A company or a store that exists. Required on creation, and cannot be changed |
+| `contactPerson` | reference | A person that exists, named by an identifier, or a person the body describes, who is created with the names and contact methods given. Required on creation, and cannot be changed |
+| `title` | string | "The person's title at the organization, e.g. 'Purchasing manager'". `null` clears it |
+| `description` | string | "A free-text description of the contact, e.g. what the person handles". `null` clears it |
+| `primary` | boolean | "Whether the person is the organization's primary contact. Setting it takes the mark from the organization's other contacts." `false` or `null` removes it |
+
+A plain `GET` holds every member. `POST /v1/contact-person-relationships` answers `200`:
+
+```bash
+POST /v1/contact-person-relationships
+[{
+  "identifiers": {"com.example.contactId": "ACME-JANE"},
+  "organization": {"identifiers": {"com.example.companyId": "ACME"}},
+  "contactPerson": {
+    "@type": "person",
+    "identifiers": {"com.example.personId": "JANE"},
+    "givenName": "Jane",
+    "familyName": "Smith",
+    "contactMethods": {"email": "jane@acme.example", "workPhone": "+4681234567"}
+  },
+  "title": "Key account manager",
+  "description": "Handles clothing",
+  "primary": true
+}]
+```
+
+```json
+[{
+  "@type": "contact person relationship",
+  "identifiers": {"@type": "common identifiers", "key": "bff7…", "com.example.contactId": "ACME-JANE"},
+  "organization": {"@type": "company", "identifiers": {…}, "name": "Acme Supplies"},
+  "contactPerson": {"@type": "person", "identifiers": {…}, "fullName": "Jane Smith", "givenName": "Jane", "familyName": "Smith"},
+  "title": "Key account manager",
+  "description": "Handles clothing",
+  "primary": true
+}]
+```
+
+- **Name a person that exists, or describe the person whole.** An identifier in `contactPerson` that names nobody creates a person with no name.
+- **From the organization** the contacts are read whole at `GET /v1/companies/{id}/contactPersons` (a store has the same list), or with `~just(contactPersons)`; they are not in a plain `GET` of the organization. One element is read and changed at `/v1/companies/{id}/contactPersons/{contactId}`.
+- **`contactPersons` is a read-only list:** "The list is read-only: they are created and deleted at /v1/contact-person-relationships". A `PATCH` of the organization with `"contactPersons": []` removes nothing.
+- **The list needs `supply-chains:read`.** It reads `[]` under a key that reaches the organization without that scope, so an empty list is not proof that the organization has no contacts.
+- **At the collection** the contacts filter by either side: `~where(organization/identifiers/com.example.companyId=ACME)`, `~where(contactPerson/identifiers/com.example.personId=JANE)`.
+- **Trade relationships read the same contacts.** A relationship's `primarySupplierContact` is the primary contact of its supplier, also when its own `supplierContacts` is empty, and a new order takes that person as its `supplierContactPerson`.
+- **`DELETE /v1/contact-person-relationships/{id}`** answers `{"deletedCount": 1, "info": "Deleted 1 items"}`. After it a `GET` at the identifier answers `200` `null`. The person stays, and so do the person's contacts at other organizations.
+
+| Request | Answer |
+|---|---|
+| No `organization`, one that is not stored, or a person | `400` `A contact person relationship needs an organization: name an existing company or store in "organization".` |
+| No `contactPerson` | `400` `A contact person relationship needs a contact person: name a person in "contactPerson".` |
+| A write under its identifier with another `organization` or `contactPerson` | `409` `The organization and the contact person of a contact person relationship cannot be changed.` |
+
+Under `supply-chains:read` a `POST` of a new contact answers `400` `Found no matching 'contact person relationship' using this index. Check identifiers.` It reads as a wrong identifier and is the missing write scope.
 
 ---
 
@@ -1145,6 +1508,22 @@ GET /v1/companies/com.example.companyId=COMP-001/timeline~take(50)
 
 The `timeline` returns receipts where the agent is the buyer.
 
+### Orders That Wait for Incoming Goods
+
+Which customer orders wait for goods that are on their way to a store is read from the delivery: a delivery to the store lists the customer orders that wait for its goods in `awaitingCustomerOrders`, each with its `customer`, and the units that go to them in `awaitedProducts`.
+
+```json
+GET /v1/deliveries/com.example.deliveryId=GR-3~just(awaitingCustomerOrders,awaitedProducts)
+200
+{ "@type": "delivery",
+  "awaitingCustomerOrders": [ { "@type": "trade order", "identifiers": { "@type": "trade order identifiers", "key": "…", "com.example.orderId": "SO-3" },
+                                "customer": { "@type": "company", "identifiers": { … "com.example.companyId": "COMP-001" }, "name": "Café Nova" },
+                                "items": [ … ], "status": ["Committed"], … } ],
+  "awaitedProducts": [ { "product": { "@type": "reference identifiers", "key": "…", "com.example.sku": "LAMP" }, "quantity": "4" } ] }
+```
+
+The read takes `deliveries:read` with `orders.sales:read`. Under those two alone the orders are listed without their `customer`: as on any order, the member is filled only when the key also reaches the customer. The members, and what they read once the delivery is approved, are in [Purchasing → The Customer Orders That Wait for a Delivery](purchasing.md#the-customer-orders-that-wait-for-a-delivery).
+
 ---
 
 ## Endpoint Matrix
@@ -1390,7 +1769,6 @@ POST /v1/trade-relationships
   "customerAgent": {"identifiers": {"com.example.companyId": "WHOLESALE-001"}},
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
-  "allowsBackOrder": true,
   "customerId": "WS-001"
 }
 ```
@@ -1548,6 +1926,43 @@ GET /v1/prices~with(buyers)~take(10)
 
 ### GDPR Considerations
 
+**The export.** A person's `gdprExportData` "Answers everything CommerceOS holds about the person, as the back office's "GDPR Export" does: name, identifiers, addresses, trade relationships and consents, and the person's orders, payments, shipments and receipts. Invoked with `true`. For another person than the caller's own, the key needs a scope that reads orders, payments, shipments and receipts too." It is run by writing `true` to it, and stores nothing. `PATCH /v1/people/com.example.customerId=CUST-001/gdprExportData` with the body `true` answers `200` (a `PUT` and a `POST` answer the same):
+
+```json
+{
+  "name": "Karin Kund",
+  "nationalIds": [],
+  "nationalities": [],
+  "emailAddresses": ["karin@example.com"],
+  "phoneNumbers": ["+46701234567"],
+  "postalAddresses": […],
+  "relationships": [
+    {"supplier": "Chain AB", "consents": {"membershipTerms": true, "promotionalMaterial": false}, "from": "2026-12-22T02:13:40.295Z", "to": "+275760-09-13T00:00:00.000Z"}
+  ],
+  "orders": [
+    {"timestamp": "2026-12-22T02:13:40.323Z", "customer": "Karin Kund", "supplier": "Chain AB", "currency": "SEK", "total": "0",
+     "items": [{"name": "Widget", "quantity": "1", "totalAmount": "0", "vatPercentage": "0", …}]}
+  ],
+  "payments": [],
+  "shipments": [],
+  "receipts": []
+}
+```
+
+- **The export is one object, and its parties are names, not references.** The relationships are those where the person is the customer; the orders, payments, shipments and receipts are those where the person is either party. An open end reads `+275760-09-13T00:00:00.000Z`, not `null`.
+- **It is answered to a write of `true` only.** `false`, `null` and a `GET` of the member answer `200` `null`, `~just(gdprExportData)` reads `null`, and the member is not in `~withAll`. A `PATCH` of the person with `{"gdprExportData": true}` answers the person, not the export.
+- **The same member is at `/v1/agents/{id}/gdprExportData` for a person**, at `…/customerAgent/gdprExportData` of a trade relationship (through `/v1/trade-relationships` under `supply-chains:read`, or `/v1/customers` under `customers:read`), and at `/v1/me/gdprExportData` for the caller's own person, which needs the scope `me` alone. A company has no such member (`404`).
+- **The key needs the scope that reaches the person and one scope of each of four families:** `orders.sales:read` (or `:write`), `orders.payments:read` (or `:write`), `logistics:read` (or `:write`), and `retail:read` (or `retail:write`, `receipts:write`).
+
+| Request | Answer |
+|---|---|
+| A key that lacks one of the four families | `403` `You are not authorized to perform this action.`, `details` `The export holds the person's orders, payments, shipments and receipts. The key needs a scope that reads each of them.` `authorizedScopes` names the families the key lacks: `["orders.sales:read","orders.payments:read","logistics:read","retail:read"]` when it holds none |
+| A person erased with `gdprForgotten` | `409` `A forgotten person has no data to export.` |
+| A body that is no boolean (`"yes"`) | `400` `failed coercion`, target type `person GDPR export or boolean` |
+| A person that is not there | `404` |
+
+**The erasure.**
+
 ```bash
 # Mark person as forgotten (GDPR erasure)
 PATCH /v1/people/com.example.customerId=CUST-001
@@ -1577,5 +1992,6 @@ Erasure also clears the national ID, nationality, every email address, phone num
 - [Assortments](assortments.md) - Which assortment a store or company uses, assortment contexts per owner
 - [Prices](prices.md) - Buyer-specific pricing
 - [Orders](orders.md) - Customer/supplier in trade orders
+- [Supplier Compliance](supplier-compliance.md) - Manufacturer relationships, certification standards, certifications and site audits
 - [Stock](stock.md) - Agent stock roots
 - [Receipts](../receipts.md) - Transaction history

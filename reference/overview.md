@@ -253,7 +253,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 | **media** | Images and files: `images` and `files` on product nodes, `attachments` on agents — content sent inline as `data`, served at `contentUrl`. A write without `media:write` is a silent `200`. See [Working with Products → Images](working-with/products.md#images). |
 | **integrations** | Payment, shipment, wallet, loyalty and EPI integrations with their configurations. `integrations` is the single full-access scope; `integrations:read` lists them without the configuration bodies. |
 | **links** | Shortened links. |
-| **config** | System settings and serial number sequences; config panels (`/v1/config-panels`) and key-value stores (`/v1/key-value-stores`) — the administrator's routes that create, read, write and delete them. See [Configuration examples → Config Panels](../guide/examples/configuration.md#config-panels). |
+| **config** | System settings and serial number sequences, and the settings documents under `/v1/config` ([the table of the documents](../guide/examples/configuration.md#config-api-system-settings)); config panels (`/v1/config-panels`) and key-value stores (`/v1/key-value-stores`) — the administrator's routes that create, read, write and delete them. See [Configuration examples → Config Panels](../guide/examples/configuration.md#config-panels). |
 | **advanced** | Mapped types and sync webhooks for custom data transformations and integrations. See [`mapped-types.md`](mapped-types.md), [`mapped-types-dry-run.md`](mapped-types-dry-run.md), and [`sync-webhooks.md`](sync-webhooks.md). |
 
 > **Note:** Scopes control what API clients can access. Most `:write` scopes have a `:read` twin that exposes the same collections read-only. `calendars:write` has none, and `geo:read` does not reach the time zones that `geo:write` lists. `me`, `advanced` and `config` have no read variant; `integrations` and `admin` have restricted ones. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin) for the full table, and your OAuth2 client configuration for assigned scopes.
@@ -589,6 +589,8 @@ DELETE /v1/products/com.example.sku=SKU-1        # 0 — products are not deleta
 DELETE /v1/people/com.example.customerId=CUST-1  # 0 — nor are people; erasure is PATCH {"gdprForgotten": true}
 DELETE /v1/products/com.example.sku=SKU-1/prices/{key}   # 0 from a token holding products:write but not prices:write
 DELETE /v1/prices/com.example.priceId=PRICE-1    # 1 — prices are
+DELETE /v1/trade-restrictions/com.example.restrictionId=REST-1   # 1 — the restriction is removed
+DELETE /v1/trade-relationships/com.example.relId=REL-1   # 409 unless its supplier is a manufacturer; then 1
 DELETE /v1/products/com.example.sku=SKU-1/unit   # 0 — the member is empty, so there is nothing to write
 ```
 

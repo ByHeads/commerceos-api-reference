@@ -64,22 +64,30 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates"
 # Get template by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates/templateId=default-receipt"
 
-# Create a template (templateLanguage + mimeType required)
+# Create a template. templateLanguage is LiquidJS, the language the server renders;
+# domainType names what the template renders, here a receipt
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/templates" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"templateId": "custom-receipt"},
     "name": "Custom Receipt Template",
-    "templateLanguage": "handlebars",
-    "mimeType": "text/html",
-    "text": "RECEIPT\n========\n{{items}}\n--------\nTotal: {{total}}"
+    "templateLanguage": "LiquidJS",
+    "mimeType": "text/plain",
+    "domainType": "Receipt",
+    "text": "RECEIPT\n========\n{% for item in items %}{{ item.quantity }} x {{ item.totalAmount }}\n{% endfor %}--------\nSold by {{ seller.name }}"
   }'
+
+# Render a receipt with it (pos:read beside the scope of the receipt)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=EXA00000000001~renderTemplate(templateId=custom-receipt)"
+# → "RECEIPT\n========\n1 x 1543.13\n--------\nSold by Harbour store"
 
 # Update template
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/templates/templateId=custom-receipt" \
   -H "Content-Type: application/json" \
-  -d '{"text": "RECEIPT v2\n========\n{{items}}\n--------\nTotal: {{total}}\nThank you!"}'
+  -d '{"text": "RECEIPT v2\n========\n{% for item in items %}{{ item.quantity }} x {{ item.totalAmount }}\n{% endfor %}--------\nSold by {{ seller.name }}\nThank you!"}'
 ```
+
+`templateLanguage` is stored as written, and only `LiquidJS` is rendered: a template stored as `handlebars` or `liquid` answers `400` `Template '<id>' is written in '<language>', which cannot be rendered.` at `~renderTemplate`. A template without a `domainType` is a building block of other templates and answers `400` `Template '<id>' has no domain type, so it cannot be rendered on its own.` See [Receipts → A Receipt as Text](../../reference/receipts.md#a-receipt-as-text).
 
 ---
 
@@ -250,6 +258,27 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/return-reasons" 
     "usedForReturns": true,
     "restock": false
   }'
+
+# A return reason for certain product groups only. applicableProductGroups is in the plain read,
+# [] on a reason for every product: "The product groups this reason applies to. Empty means every
+# product. The till offers the reason for a product in one of the groups or below it."
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.myapp.reasonId=DEFECTIVE" \
+  -H "Content-Type: application/json" \
+  -d '{"applicableProductGroups": [{"identifiers": {"com.myapp.groupId": "tools"}}]}'
+# 200, the reason
+
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.myapp.reasonId=DEFECTIVE~just(name,applicableProductGroups)"
+# {"@type":"return reason","name":"Defective Product",
+#  "applicableProductGroups":[{"@type":"product group","identifiers":{"@type":"common identifiers","key":"…","com.myapp.groupId":"tools"},"name":"Tools"}]}
+
+# A list in a PATCH, or a PUT at /return-reasons/{id}/applicableProductGroups, replaces the list;
+# [] and null empty it. One group leaves the list with a DELETE; the group itself stays
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.myapp.reasonId=DEFECTIVE/applicableProductGroups/com.myapp.groupId=tools"
+# 200 {"deletedCount": 1, "info": "Deleted 1 items"}
+
+# The reason is under retail:read and retail:write, and the groups are products' side: under
+# retail:read alone the list reads [], and with products:read beside it the groups. A reason created
+# or changed under retail:write without a products scope answers 200 and stores no group: read it back.
 ```
 
 ---
@@ -297,6 +326,20 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terms" \
 ```
 
 > **`incotermCode` decides the term's type, so a mismatched code moves the record.** Posting to `/v1/cfr-delivery-terms` with `"incotermCode": "DDP"` answers `200` naming a `ddp delivery term`, and that record is then absent from `/v1/cfr-delivery-terms` entirely. Omit the code when the collection already implies it, and check the `@type` you get back against the one the collection implies. See [Incoterms](../../reference/working-with/stock.md#incotermcode-is-the-type-not-a-label) and [gotcha 48](../../reference/common-gotchas.md#48-a-member-write-can-move-a-record-to-another-collection).
+
+Each Incoterm code has a status of its own, `Active`, `Inactive` or `Pending`, at the collection for the code:
+
+```bash
+# Read the status of the FOB code: "Active" when none is set
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/fob-delivery-terms/status"
+
+# Set it; the answer is the new value, "Inactive"
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/fob-delivery-terms/status" \
+  -H "Content-Type: application/json" \
+  -d '"Inactive"'
+```
+
+See [The Status of a Code](../../reference/working-with/stock.md#the-status-of-a-code).
 
 ---
 
@@ -692,6 +735,83 @@ curl -X GET -H "Authorization: Bearer <token>" "https://example.app.heads.com/ap
 
 ## Config API (System Settings)
 
+The tenant's settings are documents under `/v1/config`. Every one of them takes the `config` scope, and no other scope reaches them: `write:api` holds `config`, while a key with `admin`, `admin:read`, `me` or `org:read` gets `404` on each path. `GET /v1/config` lists every document by name, with its type and description, and `GET /v1/config/<name>~metadata` answers a document's members.
+
+| Path | What it holds | Before the first write |
+|---|---|---|
+| `/v1/config/api` | The API's own settings and the [sync-webhook timings](../../reference/sync-webhooks.md#system-configuration-v1configapi) | reads `null` |
+| `/v1/config/webshop` | The webshop: store, currency, catalog, payment methods | reads `null` |
+| `/v1/config/order` | [Purchasing settings](#purchasing-settings-v1configorder) at the caller's organization | an object with its default |
+| `/v1/config/root-order` | The [numbering serials](#order-numbering-serials-v1configroot-order) and the purchasing settings of the root organization | an object with its default |
+| `/v1/config/root-trade-relationship` | The tenant-wide owners of trade relationships and of the [assortment](../../reference/working-with/assortments.md) | an object |
+| `/v1/config/email` | [Which provider sends e-mail](#the-e-mail-provider-v1configemail) | an object |
+| `/v1/config/smtp`, `/v1/config/ms-graph-email` | The two e-mail providers' settings: [Email Integrations](../../reference/email-integrations.md#through-the-api) | reads `null` |
+| `/v1/config/kivra` | [Kivra settings](#kivra-v1configkivra-and-v1configkivra-stores) at the caller's organization | an object with its defaults |
+| `/v1/config/kivra-stores` | The Kivra store id of each store | a list, empty |
+| `/v1/config/retail` | [Heads Retail](#heads-retail-v1configretail): where its REST API is and how to sign in to it | reads `null` |
+| `/v1/config/customer-validation` | Validation rules for customer data: national ID, phone number, e-mail address, names and postal address | reads `null` |
+| `/v1/config/mobile-customer-validation` | [Validation rules for customer data entered in the mobile app](#customer-validation-in-the-mobile-app-v1configmobile-customer-validation) | reads `null` |
+| `/v1/config/validation-rules` | The validation rules the two documents above refer to | a list, empty |
+| `/v1/config/mobile-pick` | [Mobile pick settings](#mobile-pick-v1configmobile-pick), one set for the tenant | an object with its defaults |
+| `/v1/config/root-price-checking-terminal` | The settings the price checker uses: what it shows, its opening hours, rate limits, the QR code | an object with its defaults |
+| `/v1/config/analytics-jobs` | [The batch worker's jobs](#analytics-jobs-v1configanalytics-jobs) | a list, empty |
+| `/v1/config/tax-reference` | [The state of the VAT reference pack](#the-vat-reference-pack-v1configtax-reference); read-only | an object |
+| `/v1/config/desktop-client` | The desktop client release the server offers for download and serves to its tills | an object |
+| `/v1/config/authn-lockout`, `/v1/config/audit-log-rules`, `/v1/config/lifecycle-audit-log-rules`, `/v1/config/mutation-audit-log-rules` | The lockout policy and the audit log rules: [Sign-in and Audit](../../reference/sign-in-and-audit.md) | `authn-lockout` reads `null`; the others are lists |
+| `/v1/config/gateway-api`, `/v1/config/infrasec`, `/v1/config/spar` | The SMS provider, the fiscal control unit and the population register lookup | reads `null` |
+
+`/v1/config/order` and `/v1/config/kivra` act at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the value in effect there (the node's own, else the nearest ancestor's), a write is stored at that node, and `null` removes the node's own value. Every other document is one for the tenant, whoever calls.
+
+**Reading and writing a document.** The rules are the same on every path that reads `null` before its first write:
+
+1. **`null` until written.** `GET` of the document answers `200` `null`, and so does each member's path (`GET /v1/config/retail/username`). The defaults show once the document exists. A tenant set up through the back office may have written a document already.
+2. **The first write is a `PUT`.** `PUT` of the document creates it, with a body of `{}` too. A `PUT` at one member's path creates it as well and stores the member. The body at a member's path is JSON: a text is sent quoted.
+3. **A `PATCH` before the document exists answers `404`** `The requested resource was not found.` and writes nothing. It works once the document exists.
+4. **A `PUT` keeps what it leaves out.** A `PUT` with some of the members writes those and keeps the others, as a `PATCH` does. Send `null` for a member to clear it; a member with a default then reads its default again.
+5. **A value of the wrong type is refused and nothing is stored**: `400` `Invalid data format. A value could not be coerced to the expected target type.`, with the member and the value in `failedCoercions`. A member typed `url` is a text: any text is stored, so check the address before you write it.
+
+The documents that read an object before their first write take a `PATCH` at once.
+
+```bash
+# A document nobody has written
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/retail"
+# → 200  null
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/retail" \
+  -H "Content-Type: application/json" \
+  -d '{"username": "cos-integration"}'
+# → 404  The requested resource was not found.
+
+# The first write is a PUT: of the document, or of one member
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/retail/username" \
+  -H "Content-Type: application/json" \
+  -d '"cos-integration"'
+# → 200  "cos-integration"
+
+# A PUT with other members keeps username. The two secrets read masked
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/retail" \
+  -H "Content-Type: application/json" \
+  -d '{"baseURL": "https://retail.example.com/api", "password": "pw-1", "importKey": "key-1", "importHostnameFilter": "retail01.example.com"}'
+# → 200  { "@type": "retail config", "baseURL": "https://retail.example.com/api", "username": "cos-integration",
+#          "password": "********", "importKey": "********", "importHostnameFilter": "retail01.example.com" }
+
+# A number for a text member
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/retail" \
+  -H "Content-Type: application/json" \
+  -d '{"username": 5}'
+# → 400  Invalid data format. A value could not be coerced to the expected target type.
+
+# The type and description of one member
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/retail/importHostnameFilter~metadata"
+# → { "type": "strict string?", "description": "The host name of the Heads Retail computer that makes import requests.", "examples": ["retail01.example.com"] }
+
+# Clear a member
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/retail" \
+  -H "Content-Type: application/json" \
+  -d '{"importHostnameFilter": null}'
+```
+
+### The API's own settings and the webshop
+
 ```bash
 # Get API config (singleton)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/api"
@@ -709,7 +829,8 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/api" \
 curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/config/api~just(webhookInFlightWindowMs,webhookRecoveryIntervalMs,internalTooOldMaxRetries,internalTooOldRetryDelayMs)"
 
-# Tune sync-webhook timings (all optional numbers; unset reads back as the default)
+# Tune sync-webhook timings (all optional numbers; unset reads back as the default).
+# On a tenant where /v1/config/api was never written the first write is a PUT: a PATCH answers 404
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/api" \
   -H "Content-Type: application/json" \
   -d '{
@@ -738,6 +859,174 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/webshop" \
 ```
 
 The four sync-webhook timings on `/v1/config/api` are **tenant-wide** — they apply to every webhook and have no per-webhook override. See [System Configuration](../../reference/sync-webhooks.md#system-configuration-v1configapi) for what each one controls and when a change takes effect.
+
+### The e-mail provider (`/v1/config/email`)
+
+`/v1/config/email` has one member, `provider`: `"smtp"`, `"msgraph"` or `null`. Writing a provider's name chooses it: its settings (`/v1/config/smtp` or `/v1/config/ms-graph-email`) get `"active": true` and the other's `"active": false`. `null` switches the chosen provider off. Read both providers' settings before you choose: a tenant whose settings hold working credentials sends its queued mail as soon as a provider is switched on. The members of the three documents, and what a write of `active` does, are in [Email Integrations → Through the API](../../reference/email-integrations.md#through-the-api).
+
+```bash
+# Nothing chosen
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/email"
+# → { "@type": "email config" }
+
+# Choose Microsoft Graph by name
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/email" \
+  -H "Content-Type: application/json" \
+  -d '{"provider": "msgraph"}'
+# → { "@type": "email config", "provider": "msgraph" }
+```
+
+### Kivra (`/v1/config/kivra` and `/v1/config/kivra-stores`)
+
+`/v1/config/kivra` holds the Kivra settings at the caller's organization. Each member falls back on its own: a store that has written only `partnerId` reads the other members from the nearest ancestor that has them. Before anything is written the document reads `{"@type": "Kivra config", "active": false, "test": false}`, and it takes a `PATCH` at once.
+
+| Member | Type | What it is |
+|---|---|---|
+| `active` | boolean | "Whether Kivra is activated" |
+| `test` | boolean | "Whether Kivra's test environment is used" |
+| `partnerId` | text | "The partner id at Kivra" |
+| `partnerSecret` | secret | "The partner secret at Kivra". Reads `********` |
+| `chainId` | text | "The chain id at Kivra" |
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/kivra" \
+  -H "Content-Type: application/json" \
+  -d '{"active": true, "test": true, "partnerId": "partner-1", "partnerSecret": "s3cret", "chainId": "chain-1"}'
+# → { "@type": "Kivra config", "active": true, "test": true, "partnerId": "partner-1", "partnerSecret": "********", "chainId": "chain-1" }
+```
+
+`/v1/config/kivra-stores` is a collection: the Kivra store id of each store. An element has `identifiers`, `store` and `storeId` ("The store's id at Kivra"), both required when it is created. A store has one, and neither member changes afterwards; an element is not deleted. The same body posted again changes nothing. The list is filtered and sorted by `storeId`.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/config/kivra-stores" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.example.kivraId": "stockholm"}, "store": {"identifiers": {"com.example.storeId": "A"}}, "storeId": "kivra-A"}]'
+# → [{ "@type": "Kivra store config", "identifiers": { "key": "…", "com.example.kivraId": "stockholm" },
+#      "store": { "@type": "store", "identifiers": {…}, "name": "Store A" }, "storeId": "kivra-A" }]
+
+# A second configuration for the same store
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/config/kivra-stores" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.example.kivraId": "stockholm-2"}, "store": {"identifiers": {"com.example.storeId": "A"}}, "storeId": "other"}]'
+# → 409  The store already has a Kivra store configuration.
+```
+
+| Request | Answer |
+|---|---|
+| A create without `storeId` | `400` `A Kivra store configuration needs a storeId.` |
+| A create without `store` | `400` `Missing or invalid member 'store' of the input object. Expected object of type store` |
+| A second configuration for a store | `409` `The store already has a Kivra store configuration.` |
+| A write of another `storeId` | `400` `The storeId of a Kivra store configuration cannot be changed.` |
+| A write of another `store` | `400` `The store of a Kivra store configuration cannot be changed.` |
+| `DELETE` | `400` `A Kivra store configuration cannot be deleted.` |
+
+### Heads Retail (`/v1/config/retail`)
+
+"Settings of the integration with Heads Retail: where its REST API is, how to sign in to it, and how its import requests are recognised." The document reads `null` until written; its requests are the example at the head of this section.
+
+| Member | Type | What it is |
+|---|---|---|
+| `baseURL` | text | "The base URL of the Heads Retail REST API." |
+| `username` | text | "The user name for the Heads Retail REST API." |
+| `password` | secret | "The password for the Heads Retail REST API." Reads `********` |
+| `importKey` | secret | "The secret key Heads Retail presents with an import request." Reads `********` |
+| `importHostnameFilter` | text | "The host name of the Heads Retail computer that makes import requests." |
+
+### Customer validation in the mobile app (`/v1/config/mobile-customer-validation`)
+
+"Validation rules for the customer data entered in the mobile app: national ID, phone number and email address." The members are `nationalIDValidationRule`, `phoneNumberValidationRule` and `emailAddressValidationRule`, each a validation rule or nothing, named as in `/v1/config/customer-validation`. The two documents keep their own rules: a write to one leaves the other as it was. A rule is given by reference to an element of `/v1/config/validation-rules`, or as a nested body, which creates the rule there. The document reads `null` until written, so the first write is a `PUT`.
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/mobile-customer-validation" \
+  -H "Content-Type: application/json" \
+  -d '{"phoneNumberValidationRule": {"identifiers": {"com.example.ruleId": "phone"}, "mandatory": true,
+       "regexRule": "^\\+?[0-9]{10,15}$", "errorMessage": {"en-US": "Enter a valid phone number"}}}'
+# → { "@type": "mobile customer validation config",
+#     "phoneNumberValidationRule": { "@type": "validation rule", "identifiers": { "key": "…", "com.example.ruleId": "phone" },
+#       "mandatory": true, "errorMessage": { "@type": "localized text", "en-US": "Enter a valid phone number" },
+#       "regexRule": "^\\+?[0-9]{10,15}$" } }
+
+# The same rule for the e-mail address, by reference
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/mobile-customer-validation" \
+  -H "Content-Type: application/json" \
+  -d '{"emailAddressValidationRule": {"identifiers": {"com.example.ruleId": "phone"}}}'
+```
+
+### Mobile pick (`/v1/config/mobile-pick`)
+
+The document has one entry for each organization node, keyed by the node's name, and every entry holds the same seven booleans: the settings are one set for the whole tenant. A write under any node changes them for all, and `null` for a member changes nothing.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/mobile-pick" \
+  -H "Content-Type: application/json" \
+  -d '{"Store A": {"shouldScanShelf": true}}'
+# → { "@type": "mobile pick config",
+#     "Store A": { "@type": "mobile pick config node", "shouldScanShelf": true, "shouldScanBox": false, … },
+#     "Store B": { "@type": "mobile pick config node", "shouldScanShelf": true, "shouldScanBox": false, … }, … }
+
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/mobile-pick/Store%20B"
+# → { "@type": "mobile pick config node", "shouldScanShelf": true, "shouldScanBox": false, "shouldScanItem": false,
+#     "allowSkipOfScanShelf": false, "allowSkipOfScanBox": false, "appendDescriptionToName": false, "defaultExpandedOrderRow": false }
+```
+
+### Analytics jobs (`/v1/config/analytics-jobs`)
+
+A collection of the batch worker's jobs: `POST` creates one, `PUT` and `PATCH` change it, `DELETE` removes it. "A deployment that does not run the batch worker stores jobs and runs none."
+
+| Member | Type | What it is |
+|---|---|---|
+| `identifiers` | identifiers | Your own identifiers for the job |
+| `jobKeyword` | `archive-history-db`, `create-history-db`, `customer-club-full` or `customer-club-basics` | "What the job does" |
+| `jobType` | `prerequisite` or `normal` | "A prerequisite job runs once before the next normal job and is then removed." |
+| `reoccurring` | boolean | "Whether the job recurs" |
+| `interval` | number | "The minutes between two runs of the job". `null` clears it |
+| `periodStart`, `periodEnd` | date-time | The start and the end of the window the job runs in. "The batch worker uses the time of day only, in the server's time zone." |
+| `nextStartTime` | date-time, read-only | "When the batch worker next starts the job; set by the batch worker". A body that names it is accepted and the member is left as it was |
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/config/analytics-jobs" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"com.example.jobId": "nightly-club"}, "jobKeyword": "customer-club-basics", "jobType": "normal",
+        "reoccurring": true, "interval": 1440, "periodStart": "2026-01-01T01:00:00Z", "periodEnd": "2026-01-01T04:00:00Z"}]'
+# → [{ "@type": "analytics job", "identifiers": { "key": "…", "com.example.jobId": "nightly-club" },
+#      "jobKeyword": "customer-club-basics", "jobType": "normal", "reoccurring": true, "interval": 1440,
+#      "periodStart": "2026-01-01T01:00:00.000Z", "periodEnd": "2026-01-01T04:00:00.000Z" }]
+
+# The jobs of one type, by keyword
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/analytics-jobs~where(jobType=normal)~orderBy(jobKeyword)"
+
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config/analytics-jobs/com.example.jobId=nightly-club"
+# → { "deletedCount": 1, "info": "Deleted 1 items" }
+```
+
+An unknown keyword or type, or a text for `reoccurring` or `interval`, is `400` `Invalid data format. A value could not be coerced to the expected target type.` A `periodEnd` that is not after `periodStart` is `400` `The end date, if specified, must be greater than the start date.`
+
+### The VAT reference pack (`/v1/config/tax-reference`)
+
+"The state of the VAT reference pack this build ships, in this tenant. Read-only: the system applies the pack at start and when a pack area is added." A `PATCH` or `PUT` answers `200` and changes nothing.
+
+| Member | Type | What it is |
+|---|---|---|
+| `packVersion` | number | "The version of the reference pack this build ships" |
+| `installedVersion` | number | "The pack version last applied in full; null before the first application" |
+| `failure` | text | "Why the latest application of the reference pack failed. While it is set the tenant's VAT rules may differ from the pack." |
+| `installedAreas` | list of texts | "The ids of the pack areas the tenant has" |
+| `availableAreas` | list of texts | "The pack areas the tenant does not have." Add one as [VAT Areas and the Reference Pack](../../reference/working-with/vat.md#vat-areas-and-the-reference-pack) shows |
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/tax-reference"
+# → { "@type": "tax reference state", "packVersion": 3, "installedVersion": 3,
+#     "installedAreas": ["vat-area-se"], "availableAreas": ["vat-area-no", "vat-area-dk", "vat-area-fi", "vat-area-ax"] }
+```
+
+### The desktop client (`/v1/config/desktop-client`)
+
+The document reads which desktop client release the server offers for download and serves to its tills: `version` (a release tag such as `v1.2.0`, or `latest`; nothing means the release the server was tested with), and the read-only `effectiveVersion` and `releaseVersion`. Only a user with the Heads permission changes `version`; any other caller gets `409` `Only a user with the Heads permission can change the desktop client version.`
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/desktop-client"
+# → { "@type": "desktop client config", "effectiveVersion": "v1.7.3", "releaseVersion": "v1.7.3" }
+```
 
 ---
 
@@ -779,6 +1068,36 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/receiv
 ```
 
 The issued order numbers are read-only — a `PATCH` on `identifiers.customersId` or `suppliersId` is a `200` that changes nothing. The delivery and return numbers are writable, so a document created outside the numbered node can be given one by hand. See [Working with Purchasing → Your Purchase Order Number](../../reference/working-with/purchasing.md#your-purchase-order-number-identifierscustomersid).
+
+### Purchasing settings (`/v1/config/order`)
+
+Beside the serials, `/v1/config/root-order` holds the purchasing setting `exportOnApproval`, a boolean: "Whether approving a supplier order or a supplier return in the back office opens its export dialog. True when not set. The back office reads it at the buyer of the order." It governs the back office only: an approval through the API opens no dialog.
+
+The setting is kept for each organization node. `/v1/config/order` has this one member and works at the caller's organization, the node the key or token is bound to and the root for a caller bound to none: a read answers the value in effect there (the node's own, else the nearest ancestor's, else `true`), a write is stored at that node and changes nothing above or beside it, and `null` removes the node's own value. `/v1/config/root-order` reads and writes the root's value, whoever calls. Both take a `PATCH` at once, and `PUT /v1/config/order` with `{}` changes nothing.
+
+```bash
+# A key bound to store A switches the dialog off for that store
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/order" \
+  -H "Content-Type: application/json" \
+  -d '{"exportOnApproval": false}'
+# → { "@type": "order config", "exportOnApproval": false }
+
+# A key bound to store B reads the value in effect at store B
+curl -X GET -u ":<key bound to store B>" "https://example.app.heads.com/api/v1/config/order"
+# → { "@type": "order config", "exportOnApproval": true }
+
+# The root's value
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/root-order~just(exportOnApproval)"
+# → { "@type": "root order config", "exportOnApproval": true }
+
+# Back to the value of the organization above: the key of store A again
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/order" \
+  -H "Content-Type: application/json" \
+  -d '{"exportOnApproval": null}'
+# → { "@type": "order config", "exportOnApproval": true }
+```
+
+A value that is no boolean is `400` `Invalid data format. A value could not be coerced to the expected target type.`
 
 ---
 

@@ -1555,7 +1555,7 @@ POST /v1/deliveries  [{"identifiers": {"com.example.deliveryId": "GR-2"}, "order
 → {"@type": "internal error", "error": "Internal server error.", "details": "Order row Widget is already on open delivery #GR-1."}
 ```
 
-With `order`, the whole request is refused if any committed row of the order is on an open delivery — pick the free rows with `orderItems`. After `GR-1` is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. A retried `POST` without an identifier of your own is refused the same way instead of creating a duplicate. If a delivery was created by mistake, empty it while it is `New` by removing its lines; the rows are then free again. A delivery cannot be deleted (`DELETE` is a `200` with `deletedCount: 0`).
+With `order`, the whole request is refused if any committed row of the order is on an open delivery — pick the free rows with `orderItems`. After `GR-1` is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. A retried `POST` without an identifier of your own is refused the same way instead of creating a duplicate. If a delivery was created by mistake, delete it while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `deletedCount: 1`, and the rows are then free again. Removing its lines frees them too; an emptied delivery reads `discrepancy: ["None"]`.
 
 Related: [Working with Purchasing → Creating a Delivery](working-with/purchasing.md#creating-a-delivery), [Safe Receiving](working-with/purchasing.md#safe-receiving), [gotcha 53](#53-approve-on-an-uncounted-delivery-posts-nothing-and-spends-the-document).
 
@@ -1571,7 +1571,7 @@ PATCH /v1/deliveries/com.example.deliveryId=GR-1/actions  {"approve": true}
 → 200   delivery ["Delivered"] / discrepancy ["ZeroDelivery"]; order still ["Committed"]; stock unchanged
 ```
 
-The same happens when `"actions": {"approve": true}` rides in a create body that has `order` / `orderItems` and no counted lines. Either way the document is spent: its lines can no longer be edited (`409`), it cannot be deleted, and a fresh delivery has to be created for the goods. A line left at `0` on an otherwise counted delivery is posted as a `ZeroDelivery` for that line and the order keeps it `Committed`.
+The same happens when `"actions": {"approve": true}` rides in a create body that has `order` / `orderItems` and no counted lines. Either way the document is spent: its lines can no longer be edited (`409`), it cannot be deleted (the `DELETE` answers `409` `Approved deliveries cannot be removed.`), and a fresh delivery has to be created for the goods. A line left at `0` on an otherwise counted delivery is posted as a `ZeroDelivery` for that line and the order keeps it `Committed`.
 
 The expensive variant is an order with `underdeliveryPolicy: "Cancel"`: an uncounted approval **cancels every unit it expected**. That is the mechanism for closing the remainder of a partly received order on purpose; by accident it cancels the order's open lines.
 

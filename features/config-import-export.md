@@ -238,6 +238,8 @@ Several configuration resources contain masked secret fields that return `"*****
 | `/v1/config/root-price-checking-terminal` | `totpEncryptionSecret` |
 | `/v1/config/consumer-signin` | `signinTokenSigningKey` |
 
+Settings documents outside the whitelist mask their secrets the same way: `/v1/config/retail` (`password`, `importKey`), `/v1/config/kivra` (`partnerSecret`) and `/v1/config/ms-graph-email` (`clientSecret`).
+
 ### Export Behavior
 
 When exporting resources:

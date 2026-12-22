@@ -390,7 +390,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 }
 ```
 
-Two stores of different organizations answer `400` `Could not approve order. The stores must belong to the same organization.` A write of the member on an approved order is `400` `Only an editable order can change its internal transport setup.` Picking and receiving an internal order are in [Working with Purchasing](purchasing.md).
+Two stores of different organizations answer `400` `Could not approve order. The stores must belong to the same organization.` A write of the member on an approved order is `400` `Only an editable order can change its internal transport setup.` Picking and receiving an internal order are in [Working with Purchasing → Store Transfers](purchasing.md#store-transfers).
 
 ### Order Fields (Read-Only - Set via Actions)
 
@@ -780,6 +780,7 @@ It documents the advance, not a sale. A receipts reader that books `totalAmount`
 - `payments`: one payment order for the full amount, `Debited`.
 - `records`: a second trade record whose line carries three actions in this order — `Unreserve`, `Commit`, `Fulfill`.
 - `pickingOrders []` — the picking order is gone once the line is fulfilled. `shipments []`.
+- While the picking order is there, its rows can be begun, finished and cancelled through the API under `logistics:write`: see [Purchasing → Picking Rows](purchasing.md#picking-rows).
 - A second receipt, this one with the full `totalAmount`, its line's `orderItems` pointing at the order line and `orders` at the order, now `Fulfilled`. **This is the receipt to count as the sale.**
 - Stock level at the seller store: `totalQuantity` down by the line quantity, `reservedQuantity` back down.
 - No new POS slip.
@@ -1649,6 +1650,16 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 | a third bare `createPayment` | `400` `Nothing to pay: nothing is owed on the listed items.` |
 | an explicit `amount` beyond what is owed (`"200"` against the 125 still open) | `400` `Amount exceeds the unpaid amount (125).`, nothing recorded |
 
+**A line that is not priced yet.** A line is unpriced when it has no unit amount and no price applies to it; it reads `totalAmount "0"`. On an order of one such line:
+
+| Call | Answer |
+|---|---|
+| a bare `createPayment` (no `amount`) | `400` `Nothing to pay: the listed items are not priced yet.` |
+| `createPayment` with `amount: "50"` | `200`, the payment is recorded |
+| `createPayment` with `amount: "9999"` | `200`, the payment is recorded: an `amount` on an unpriced line is not capped |
+
+Price the lines first (`unitAmountExclVat`) when the cap matters.
+
 A negative `amount` is not capped: it records an **unreferenced payout** — a payment order of its own, `limitAmount "50"`, `status ["Debited"]` for `amount: "-50"` — that does not settle against the order: the order's `payments` and `balanceAmount` do not change, and the payout's payment order has no related trade orders. To refund money that was paid towards released units, use the cancel actions, `fulfillReturn` or [`reversePayment`](#reverse-a-payment-reversepayment) instead. Other refusals, all `400` with nothing recorded: `Currency not found.` for an unknown currency, `Order item not found.` for an unknown item (the same text in `createWalletPayment`); an unpriced line with an explicit amount is refused as well, since nothing is owed on it.
 
 **Retry and idempotency:**
@@ -1705,7 +1716,7 @@ Because `tryCancel`, `cancelRemainder`, `cancelItems` and `fulfillReturn` credit
 | `Nothing to reverse: no unit paid by this payment has been cancelled or returned.` | nothing is reversible |
 | `Reversal amount must be positive.` | `amount` ≤ 0 |
 | `Amount exceeds the reversible amount (<n>).` | `amount` beyond the reversible remainder |
-| `Use createWalletPayment with direction Credit to refund onto a wallet.` | the payment's method is a wallet |
+| `Use createWalletPayment with action Credit to refund onto a wallet.` | the payment's method is a wallet: a payment made with a gift card, a voucher or store credit is refunded with `createWalletPayment` and `"action": "Credit"` |
 | `reversePayment is not supported for payment methods associated with an integration; reverse the payment where it was taken.` | the method has a payment integration |
 | `This payment was taken in a till; reverse it there so that the refund is documented.` | the payment was taken in a till |
 
@@ -2576,6 +2587,17 @@ A negative `createPayment` is still accepted, but it is an **unreferenced payout
 
 > **Note:** Payment orders can be created directly via POST or via the `createPayment` action on trade orders.
 
+A payment order's `identifiers` hold two numbers beside `key` and `processorsId`:
+
+| Member | What it holds |
+|---|---|
+| `identifiers.payersId` | The number the payer's series gave the payment order |
+| `identifiers.payeesId` | The number the payee's series gave the payment order, by which the back office titles a customer payment |
+
+- Each has a value only where the payer or the payee numbers its payment orders. A payment order without one shows neither member.
+- Both name the payment order in a URL: `GET /v1/payment-orders/payeesId=<n>`. A number no payment order has answers `200` with `null`.
+- Both are read-only: a `PATCH` with `{"identifiers": {"payeesId": "999"}}` answers `200` and stores nothing.
+
 ### Shipment Orders
 
 | Operation | Method | Endpoint | Use Case |
@@ -2738,6 +2760,7 @@ All `400`, the text in `details`, nothing moved:
 | `tryApprove` | `Could not approve order. An internal order requires two different stores.`, `Could not approve order. The stores must belong to the same organization.` | `storeTransfer: true` on an order that is no transfer between two stores of one organization |
 | `createPayment` | `Amount exceeds the unpaid amount (<n>).` | Explicit `amount` beyond what is still owed |
 | `createPayment` | `Nothing to pay: nothing is owed on the listed items.` | A bare call on a fully paid order or lines |
+| `createPayment` | `Nothing to pay: the listed items are not priced yet.` | A bare call when a listed line is not priced yet. With an `amount` the payment is recorded, and the amount is not capped |
 | `createPayment`, `createWalletPayment` | `Currency not found.`, `Order item not found.`, `Item does not belong to the order.` | Unknown currency, an item no lookup finds, or a line of another order. A `POST /v1/trade-orders` whose `actions.createPayment` names a line of the same body finds it, also when the database restarts the transaction after a commit conflict |
 | `reversePayment` | `Nothing to reverse: …`, `Amount exceeds the reversible amount (<n>).`, … | See [Reverse a Payment](#reverse-a-payment-reversepayment) |
 | `commitReturn` | `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` | The line is `ReturnCancelled`, `Committed`, …, or part of it is returned and the request has no `returnedQuantity` |

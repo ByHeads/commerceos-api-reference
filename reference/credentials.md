@@ -468,14 +468,14 @@ A `:write` scope has a `:read` twin that exposes the same collections read-only,
 | `trade-records:write` | `trade-records:read` | |
 | `payment-records:write` | `payment-records:read` | |
 | `shipment-records:write` | `shipment-records:read` | |
-| `logistics:write` | `logistics:read` | |
+| `logistics:write` | `logistics:read` | `logistics:write` runs the actions of a picking row (`begin`, `finish`, `cancel`) and deletes `New` picking rows and `New` picking orders; under `logistics:read` those writes answer `200` and change nothing. `/v1/picking-records` reads under `logistics:read` and is a `404` under `logistics:write` alone. See [Purchasing → Picking Rows](working-with/purchasing.md#picking-rows) |
 | `orders.sales:write` | `orders.sales:read` | |
 | `orders.payments:write` | `orders.payments:read` | |
 | `stock:write` | `stock:read` | |
 | `periods:write` | `periods:read` | |
 | `labels:write` | `labels:read` | |
 | `media:write` | `media:read` | |
-| `wallet:write` | `wallet:read` | see [Gift Cards & Vouchers → Before You Start](../guide/examples/wallets.md#before-you-start) |
+| `wallet:write` | `wallet:read` | see [Gift Cards & Vouchers → Before You Start](../guide/examples/wallets.md#before-you-start). Both also read `wallet-liability-records` ([The Books](../guide/examples/wallets.md#the-books-liability-and-totals)) |
 | `links:write` | `links:read` | |
 | `enrollment:write` | `enrollment:read` | "Read access to device enrollment token metadata. Secrets are never returned." |
 | `<name>:write` | `<name>:read` | one config panel or key-value store under `/v1/context`; see [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
@@ -526,7 +526,7 @@ Each opens the collections below at their usual paths. The `find` methods work a
 | `links:read` | `shortened-links` |
 | `pos.carts:read` | No collection of its own. It opens the `session`, `cart`, `parkedCarts` and `resumableCarts` members of `pos-terminals`, read-only, and gives a key without a `pos:*` scope a read-only `pos-terminals`. Unlike the others in this table, `read:api` carries it |
 | `prices.purchase:read` | `prices`, limited to the price rules that name the key's organization, or one above it, among the `buyers`. It is the buyer-side counterpart of `prices.sales:read`. A key without a `node` lists none |
-| `integrations:read` | `payment-integrations`, `shipment-integrations`, `wallet-integrations`, `native-wallet-integrations`, `loyalty-integrations`, `epi-integrations`, `epi-configurations`, `wallet-providers` |
+| `integrations:read` | `payment-integrations`, `shipment-integrations`, `wallet-integrations`, `native-wallet-integrations`, `loyalty-integrations`, `loyalty-providers`, `epi-integrations`, `epi-configurations`, `wallet-providers` |
 | `enrollment:read` | `enrollment-tokens`, each with the `orgNode` it belongs to, without the secret |
 | `admin:read` | `users`, `systems`, `oauth2-clients`, `local-credentials`, `retail-credentials`, `mobile-credentials`, `bankid-credentials`, `entraid-credentials`, `oidc-generic-credentials`, `pin-credentials`, `scan-token-credentials`, `apikey-credentials`, `local-credentials-binding-grants`, `authn-attempts`, `authn-lockouts`, `audit-log-entries`, `system-tasks`; and every config panel and key-value store under `/v1/context`, secrets masked (`/v1/config-panels` and `/v1/key-value-stores` stay `404`) |
 

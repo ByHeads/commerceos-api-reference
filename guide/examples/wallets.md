@@ -48,7 +48,7 @@ The answer to the issue request holds `identifiers`, `walletId`, `code`, `masked
 | `identifiers.walletId`, `walletId` | string | no | The serial number of the card at its provider: `10000001`, `10000002`, … Unique within one provider only |
 | `code` | string | no | The whole code the customer presents, prefix included: `GFT-3GGL-L2DV-V8D8`. It is in the answer to the issue request; store it from there. A card issued under a number of your own has that number, without a prefix: `224548634817671001` |
 | `maskedCode` | string | no | The code with all but the last four characters starred: `***-****-****-V8D8`. For display and receipts |
-| `status` | string | no | `active` after issue. Later `redeemed`, `expired`, `cancelled` or `closed` |
+| `status` | string | no | `active` after issue. `unactivated` for a card issued with `activate: false` or from a product ([Cards Sold From a Product](#cards-sold-from-a-product)). Later `redeemed`, `expired`, `cancelled` or `closed` |
 | `isIssued` | boolean | no | `true` for every wallet made by `wallets/issue` |
 | `provider` | wallet provider | no | The card type. Reads only when the credential also has `integrations:read` (see [Before You Start](#before-you-start)) |
 | `balance.available` | decimal string | no | What is left: `"500"`. Trailing zeros are not kept: `"500.00"` in, `"500"` out |
@@ -58,7 +58,12 @@ The answer to the issue request holds `identifiers`, `walletId`, `code`, `masked
 | `initialAmount` | decimal string | no | The amount the card was issued with |
 | `validThru` | date-time | no | The same instant as `balance.validThru` |
 | `recipientName`, `recipientEmail` | string | yes | Free text stored with the card. The issue request sends nothing to the address |
-| `actions` | object | write-only | Operations on the card. Not part of this guide |
+| `issuedAt` | date-time | no | When the card was issued: the time of its first liability record. `null` for a card never activated |
+| `lastUsedAt` | date-time | no | When the balance last changed: the timestamp of the card's last transaction |
+| `transactions` | wallet transaction[] | no | What has happened to the balance, oldest first ([The history of a card](#the-history-of-a-card)) |
+| `templateId` | string | no | The provider's template the card was issued from, taken from its wallet product ([Cards Sold From a Product](#cards-sold-from-a-product)) |
+| `issueTransactionId` | string | no | The provider's transaction id of the issue. A UUID for a card of a native card type |
+| `actions` | object | write-only | `addFunds`, `cancel`, `repurchase` and `checkBalance`: [Top Up, Cancel, Buy Back](#top-up-cancel-buy-back) |
 
 ### Three Ways to Name a Wallet
 
@@ -80,7 +85,11 @@ Store the `key` and the `code` from the issue answer, and use the key in URLs. E
 | Tell a card type which numbers are cards (`barcodePattern` on its wallet provider) | `integrations`. With `integrations:read` alone the request answers `200` and stores nothing; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) |
 | Add the payment method to a POS profile (step 2) | `pos:write` together with `retail:read` (or `retail:write`). With `pos:write` alone the request answers `200` and adds nothing |
 | Issue a card (step 3), and find a card by its code (step 6) | `wallet:write` |
+| Issue a card from a product ([Cards Sold From a Product](#cards-sold-from-a-product)) | `wallet:write` together with a scope that reads products, such as `products:read`. Under `wallet:write` alone the product is not found: `400` |
+| Top up, cancel or buy back a card ([Top Up, Cancel, Buy Back](#top-up-cancel-buy-back)) | `wallet:write` |
 | Read cards and balances by key (step 6) | `wallet:read` is enough. Under it `code` is absent from every answer and `~where(code=…)` matches nothing. It does not issue; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) |
+| Read a card's history, and the liability records ([The Books](#the-books-liability-and-totals)) | `wallet:read` is enough |
+| Read a card type's totals ([The Books](#the-books-liability-and-totals)) | `integrations:read` |
 | See `provider` on a wallet, filter wallets by provider, and read `/v1/wallet-providers` | `integrations:read` beside the wallet scope. Without it `provider` is absent, a filter on `provider/…` matches nothing, and `/v1/wallet-providers` answers `404` |
 | Read the receipt of a sale a card paid (step 6) | A scope that reads receipts, such as `retail:read`. The wallet scopes do not: `404` |
 
@@ -246,11 +255,17 @@ The answer is `200`:
   "supportsIncoming": true,
   "supportsOutgoing": true,
   "supportsReversal": true,
+  "supportsPartialRedemption": true,
+  "walletsIssued": 0,
+  "totalIssued": "0",
+  "totalDebited": "0",
+  "totalCredited": "0",
+  "outstandingLiability": "0",
   "codePrefix": "GFT"
 }
 ```
 
-Three members matter here. `providerId` is what you name the card type by when you issue. `name` is what the cashier sees. `codePrefix` is the prefix of every code of this type; it is fixed once set. Check that it is the prefix you asked for before you issue the first card. Before step 1c the same read answers `200` with `null`.
+Three members matter here. `providerId` is what you name the card type by when you issue. `name` is what the cashier sees. `codePrefix` is the prefix of every code of this type; it is fixed once set. Check that it is the prefix you asked for before you issue the first card. Before step 1c the same read answers `200` with `null`. `supportsAddFunds` decides whether a card of this type can be topped up ([Top Up, Cancel, Buy Back](#top-up-cancel-buy-back)), and the five members from `walletsIssued` to `outstandingLiability` are the card type's totals ([The Books](#the-books-liability-and-totals)).
 
 Your card type has the provider id `com.heads.gift-card` and the prefix `GFT`.
 
@@ -333,18 +348,21 @@ The answer is `200`:
 }
 ```
 
-The card exists with 500 SEK and expires 730 days after issue. Store `key` and `code` from this answer. The request is not idempotent: sent twice, it makes two cards. A request that names a `code` is the exception, on a release that reads the member: the second send answers `400` and makes nothing ([Cards the Customers Already Hold](#cards-the-customers-already-hold)).
+The card exists with 500 SEK and expires 730 days after issue. Store `key` and `code` from this answer. The request is not idempotent: sent twice, it makes two cards. A request that names a `code` is the exception: the second send answers `400` and makes nothing ([Cards the Customers Already Hold](#cards-the-customers-already-hold)).
 
 | Member | Required | What it does |
 |---|---|---|
 | `provider.identifiers.providerId` | yes | The card type. Only `providerId` names it here; the provider's `key` in its place is refused |
-| `amount` | yes | The balance to start with, as a decimal string or a number (`"500.00"`, `125.5`). Above zero and at most the card type's `maxCardValue` |
-| `code` | no | The number the card is issued under, as a string. Only on a release that reads it, and for a card type whose `barcodePattern` accepts it: [Cards the Customers Already Hold](#cards-the-customers-already-hold). Left out: the card type makes the code |
-| `validThru` | no | The instant the card expires, later than now. Read by the same releases as `code`. Left out: the card type's `validityDays` decides |
+| `amount` | yes, except with a `walletProduct` that has a fixed price | The balance to start with, as a decimal string or a number (`"500.00"`, `125.5`). Above zero and at most the card type's `maxCardValue`. With a `walletProduct` that has a fixed price and no `amount`, the price is the amount |
+| `code` | no | The number the card is issued under, as a string, for a card type whose `barcodePattern` accepts it: [Cards the Customers Already Hold](#cards-the-customers-already-hold). Left out: the card type makes the code |
+| `validThru` | no | The instant the card expires, later than now. Left out: the card type's `validityDays` decides |
+| `activate` | no | Whether the card is activated at once. Left out: `true`, and `false` with a `walletProduct`. `false` makes a card with `status` `unactivated` ([Cards Sold From a Product](#cards-sold-from-a-product)) |
+| `walletProduct` | no | A product that is a wallet product of the card type, named by its identifiers. The card takes the product's template and is left unactivated until it is sold ([Cards Sold From a Product](#cards-sold-from-a-product)) |
 | `recipientName`, `recipientEmail` | no | Stored on the card; read back with `~with(recipientName,recipientEmail)`. No message is sent |
+| `personalMessage` | no | A text stored with the card. No member of the wallet reads it back |
 | `reason` | no | A word stored with the issue: `sale` (the default), `store_credit` or `promotion` |
 
-The card type decides the currency: `currency` in an issue request is ignored. It also makes the code and sets the expiry, unless the request names them on a release that reads them ([Cards the Customers Already Hold](#cards-the-customers-already-hold)).
+The card type decides the currency: `currency` in an issue request is ignored. It also makes the code and sets the expiry, unless the request names them ([Cards the Customers Already Hold](#cards-the-customers-already-hold)).
 
 With a recipient and a reason:
 
@@ -407,6 +425,145 @@ The answer is `200`:
 ```
 
 Each element of the answer is a whole wallet, as in step 3. Store the `key` and the `code` of each.
+
+---
+
+## Cards Sold From a Product
+
+A card that a store sells as an article is issued from a product. The card exists before the sale, with a code, and holds nothing: its `status` is `unactivated` until a till sells it. Three requests: make the product a wallet product, give it a price, issue.
+
+### Make the product a wallet product
+
+`walletProduct` on a product marks it as a card of one card type. The request needs a scope that writes products, such as `products:write`.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=CARD500" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "walletProduct": {
+      "provider": {"identifiers": {"providerId": "com.heads.gift-card"}},
+      "templateId": "tpl-500"
+    }
+  }'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "product",
+  "identifiers": {
+    "@type": "common identifiers",
+    "key": "8808d77cbc0f73c6cb4957fc0f6a6cf5",
+    "com.example.sku": "CARD500"
+  },
+  "name": "Gift card 500",
+  "gtin": [],
+  "status": "Active",
+  "walletProduct": {
+    "provider": { "identifiers": { "providerId": "com.heads.gift-card" } },
+    "isPhysicalCard": false,
+    "templateId": "tpl-500"
+  }
+}
+```
+
+| Member of `walletProduct` | What it holds |
+|---|---|
+| `provider` | The card type, named by its `providerId` |
+| `templateId` | A name of your choosing for the kind of card. Every card issued from the product reads it as `templateId` |
+| `isPhysicalCard` | A boolean. `false` when the request leaves it out |
+
+`walletProduct` is not in a plain read of the product: ask for it with `~with(walletProduct)`. `{"walletProduct": null}` makes the product an ordinary product again.
+
+### Give the product a price
+
+The card's amount is the product's fixed price.
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=CARD500/prices" \
+  -H "Content-Type: application/json" \
+  -d '[{"amount": "500", "currency": {"identifiers": {"currencyCode": "SEK"}}}]'
+```
+
+The answer is `200` with the price. A product without a fixed price is a card of any amount: every issue from it names an `amount`.
+
+### Issue a card from the product
+
+The request needs `wallet:write` together with a scope that reads products.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/wallets/issue" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider": {"identifiers": {"providerId": "com.heads.gift-card"}},
+    "walletProduct": {"identifiers": {"com.example.sku": "CARD500"}}
+  }'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet",
+  "identifiers": {
+    "@type": "wallet identifiers",
+    "key": "b6049c6c58cad7063da2ed4cc0a5def4",
+    "walletId": "10000024"
+  },
+  "walletId": "10000024",
+  "code": "GFT-UZ8Q-JGN4-GDBE",
+  "maskedCode": "***-****-****-GDBE",
+  "status": "unactivated",
+  "isIssued": true,
+  "provider": {
+    "@type": "wallet provider",
+    "identifiers": {
+      "@type": "wallet provider identifiers",
+      "key": "56961453415866638a0db6a10392b15e",
+      "providerId": "com.heads.gift-card"
+    },
+    "providerId": "com.heads.gift-card"
+  }
+}
+```
+
+The answer has no `balance`. Read the card by its key:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/b6049c6c58cad7063da2ed4cc0a5def4~just(status,initialAmount,templateId,issuedAt,balance)"
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet",
+  "status": "unactivated",
+  "initialAmount": "500",
+  "templateId": "tpl-500",
+  "issuedAt": null,
+  "balance": null
+}
+```
+
+- `initialAmount` is the product's price. An `amount` in the request wins over the price: `"amount": "150"` beside the product gives a card of `"150"`.
+- The card has no balance, no `issuedAt` and no transactions, and no liability record is made for it.
+- The card becomes `active` when a till sells it. No request of the API activates it, and `addFunds` and `cancel` refuse it with `400` `Wallet is not active (status: unactivated)`.
+- `GET /v1/wallets~where(templateId=tpl-500)` lists the cards issued from the product's template.
+- `"activate": false` in an issue request without a product makes an unactivated card of the `amount` sent. `"activate": true` beside a `walletProduct` is refused.
+
+Each of these is a `400`:
+
+| Request | `details` |
+|---|---|
+| `walletProduct` names no product, or the credential reads no products | `Invalid walletProduct — must match exactly one existing product.` |
+| The product is not a wallet product, or is one of another card type | `The product is not a wallet product of this provider.` |
+| The product has no fixed price and the request no `amount` | `This product requires a price rule with a fixed amount to be set up before issuing wallets.` |
+| `walletProduct` with `"activate": true` | `A wallet linked to a product is always unactivated.` |
+
+The card `GFT-UZ8Q-JGN4-GDBE` exists and holds nothing until a till sells it.
 
 ---
 
@@ -594,6 +751,76 @@ The answer is `200`:
 }
 ```
 
+### The history of a card
+
+`transactions` lists what has happened to a card's balance, oldest first: the issue, top-ups, payments, refunds onto the card, a buy-back, a cancellation and the expiry. `wallet:read` is enough. The card below was issued with 500, topped up with 100, and paid 100 of an order.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fe58b38bd4333faed12c6dbbd2b187b1/transactions"
+```
+
+The answer is `200`:
+
+```json
+[
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:27.245Z", "amount": "500", "type": "issuance", "reason": "sale" },
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:29.327Z", "amount": "100", "type": "issuance", "reason": "top_up" },
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:31.000Z", "amount": "-100", "type": "redemption", "reason": "redemption" }
+]
+```
+
+| Member | What it holds |
+|---|---|
+| `timestamp` | When the transaction happened. An expiry is dated at the card's expiry, or at the card's last transaction when that is later |
+| `amount` | The amount, in the card's currency. Positive when it adds to the balance, negative when it draws from it |
+| `type` | `issuance` (sold, issued, activated or topped up), `redemption` (paid with), `redemption_reversal` (a payment refunded onto the card), `repurchase` (the balance bought back from the holder) or `breakage` (the balance cancelled or expired) |
+| `reason` | The kind within the type, such as `sale`, `store_credit`, `promotion`, `activation`, `top_up`, `cancellation` or `expiration`. Other values occur |
+| `receipt` | The receipt the transaction was made on, when it was made in a sale at a till. Ask for it with `~with(receipt)`. `null` for a transaction that was not made in a sale at a till |
+
+What each request of this page adds to the list:
+
+| Request | `type` | `reason` |
+|---|---|---|
+| `wallets/issue` | `issuance` | `sale`, or the `reason` of the issue request |
+| `addFunds` | `issuance` | `top_up` |
+| A payment of an order with the card ([`createWalletPayment`](../../reference/working-with/orders.md#available-actions)) | `redemption` | `redemption` |
+| That payment refunded onto the card (`createWalletPayment` with `"action": "Credit"`) | `redemption_reversal` | `redemption_reversal` |
+| `repurchase` | `repurchase` | The `reason` written to the action |
+| `cancel` | `breakage` | `cancellation` |
+
+A refund onto a card is of the whole payment: an `amount` below it answers `400` `Partial refund-to-wallet is not supported. Refund amount must equal the original wallet payment (100).`
+
+The amounts add up to `balance.available`: 500 + 100 − 100 is the 500 the card holds.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fe58b38bd4333faed12c6dbbd2b187b1~just(balance,issuedAt,lastUsedAt)"
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet",
+  "balance": {
+    "@type": "wallet balance",
+    "available": "500",
+    "currency": "SEK",
+    "validThru": "2028-12-21T02:14:27.246Z",
+    "status": "active"
+  },
+  "issuedAt": "2026-12-22T02:14:27.245Z",
+  "lastUsedAt": "2026-12-22T02:14:31.000Z"
+}
+```
+
+- `transactions`, `issuedAt` and `lastUsedAt` are not in a plain read of a wallet. Ask for them with `~with(transactions,issuedAt,lastUsedAt)`, or read the list at `/transactions`.
+- The list takes filters: `GET /v1/wallets/<key>/transactions~where(type=redemption)` answers the payments alone. So does the collection: `GET /v1/wallets~where(lastUsedAt>2026-12-22T00:00:00Z)` lists the cards whose balance changed after that instant.
+- The timestamp of a payment is the `timestamp` the payment was recorded with.
+- An unactivated card reads `"issuedAt": null` and `"transactions": []`.
+- The list is read-only: a `PATCH` of the wallet with `transactions` answers `200` and changes nothing.
+
 ### The receipt of the sale
 
 A payment made with a card is a payment line on the receipt whose `method` is the card type's method id. Its `means` names the card and is asked for with `~with(means)`. The request needs a scope that reads receipts, such as `retail:read`.
@@ -648,10 +875,46 @@ The answer is `200`:
 |---|---|
 | `walletId` | The card's serial number at its provider. Together with `providerId` it identifies the card |
 | `providerId` | The card type's provider id |
-| `provider` | The card type's name |
+| `title` | A text for display: the card type's name and the last four characters of the code |
+| `provider` | The display name recorded with the payment. For a gift card it is the name of the card type's integration, which can differ from the wallet provider's `name` |
 | `maskedCode` | The masked code. Safe to show |
+| `validThru` | The expiry as recorded when the card first paid. The card's current expiry is `balance.validThru` on the wallet |
 
 A sale that a card and another method pay together has two payment lines: the card's, with its `means`, and the other method's.
+
+The same `means` reads on a payment record and in `/v1/payment-means`, for a payment at a till and for a payment of an order through the API alike. Two filters find the payments of a card or of a card type:
+
+```bash
+# The payment records of one card
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/payment-records~where(means/walletId=10000021)"
+
+# The means of every card of one card type that has paid
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/payment-means~where(providerId=com.heads.gift-card)"
+```
+
+The second answers `200`, one element per card that has paid:
+
+```json
+[
+  {
+    "@type": "wallet payment means",
+    "identifiers": {
+      "@type": "common identifiers",
+      "key": "4df1969573ad32f033d3696feb617609"
+    },
+    "title": "Gift Card **** MBRK",
+    "walletId": "10000021",
+    "providerId": "com.heads.gift-card",
+    "provider": "Gift Card",
+    "maskedCode": "***-****-****-MBRK",
+    "validThru": "2028-12-21T02:14:27.246Z"
+  }
+]
+```
+
+`walletId` is counted per card type: filter the payment records by `means/providerId` as well when you have more than one card type.
 
 From a receipt's payment line to the wallet, filter by provider and then by `walletId`. The request needs `integrations:read` beside the wallet scope and answers an array with the one wallet:
 
@@ -664,11 +927,377 @@ You can read what is left, by key or by code.
 
 ---
 
+## Top Up, Cancel, Buy Back
+
+A wallet has four actions. Each is run by a `PATCH` of the wallet with `{"actions": {"<action>": <value>}}`, and each needs `wallet:write`.
+
+| Action | Written as | What it does |
+|---|---|---|
+| `addFunds` | `{"amount": "100"}` | Adds the amount to the balance of an active card |
+| `cancel` | `true` | Ends the card: `status` `cancelled`, balance `0`. What was left is written off |
+| `repurchase` | `{"reason": "…"}` | Buys the card back: `status` `closed`, balance `0`. What was left is the holder's, and paying it out is yours to do |
+| `checkBalance` | `true` | Asks the card's provider for the balance and stores nothing |
+
+The answer to the `PATCH` is the wallet as it is after the action: `status` and `balance` are the ones a read made right after answers.
+
+### Top up
+
+A card type takes top-ups when its wallet provider reads `"supportsAddFunds": true`. A provider is made with `false`. Set it once, with the scope `integrations`:
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-providers/providerId=com.heads.gift-card" \
+  -H "Content-Type: application/json" \
+  -d '{"supportsAddFunds": true}'
+```
+
+The answer is `200` with `"supportsAddFunds": true`. Until then a top-up adds nothing, and the answer's `details` reads `This gift card's provider takes no top-ups.`
+
+The card of [The history of a card](#the-history-of-a-card), right after its issue with 500:
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fe58b38bd4333faed12c6dbbd2b187b1" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"addFunds": {"amount": "100"}}}'
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet",
+  "identifiers": {
+    "@type": "wallet identifiers",
+    "key": "fe58b38bd4333faed12c6dbbd2b187b1",
+    "walletId": "10000021"
+  },
+  "walletId": "10000021",
+  "code": "GFT-S987-UY5P-MBRK",
+  "maskedCode": "***-****-****-MBRK",
+  "status": "active",
+  "isIssued": true,
+  "provider": { "…": "…" },
+  "balance": {
+    "@type": "wallet balance",
+    "available": "600",
+    "currency": "SEK",
+    "validThru": "2028-12-21T02:14:27.246Z",
+    "status": "active"
+  },
+  "actions": { "@type": "wallet actions" }
+}
+```
+
+The card holds 600. Its history has a new entry of `type` `issuance` and `reason` `top_up`, and the expiry is unchanged.
+
+### Cancel
+
+`cancel` is for a card that must not pay any longer: a lost card, a card issued by mistake. The card of this example was issued with 80.
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/1238dd80b0b80cc67fd28ed34b2bb31e" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"cancel": true}}'
+```
+
+The answer is `200`, here without `identifiers`, `code` and `provider`:
+
+```json
+{
+  "@type": "wallet",
+  "walletId": "10000023",
+  "maskedCode": "***-****-****-Z793",
+  "status": "cancelled",
+  "isIssued": true,
+  "balance": {
+    "@type": "wallet balance",
+    "available": "0",
+    "currency": "SEK",
+    "validThru": "2028-12-21T02:14:34.675Z",
+    "status": "cancelled"
+  },
+  "actions": { "@type": "wallet actions" }
+}
+```
+
+The history of the card ends with the amount written off:
+
+```json
+[
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:34.673Z", "amount": "80", "type": "issuance", "reason": "sale" },
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:35.731Z", "amount": "-80", "type": "breakage", "reason": "cancellation" }
+]
+```
+
+### Buy back
+
+`repurchase` is for a holder who gets the money back. The action closes the card and records the buy-back; it pays nothing out and makes no payment. Pay the holder yourself, and record that payment where your books need it. The card of this example is active and inside its validity, and was issued with 300.
+
+```bash
+curl -X PATCH -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/9cd4cbb9106b98cec35d44ffb526efae" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"repurchase": {"reason": "customer-request"}}}'
+```
+
+The answer is `200`, here without `identifiers`, `code` and `provider`:
+
+```json
+{
+  "@type": "wallet",
+  "walletId": "10000022",
+  "maskedCode": "***-****-****-E7J3",
+  "status": "closed",
+  "isIssued": true,
+  "balance": {
+    "@type": "wallet balance",
+    "available": "0",
+    "currency": "SEK",
+    "validThru": "2028-12-21T02:14:32.553Z",
+    "status": "closed"
+  },
+  "actions": { "@type": "wallet actions" }
+}
+```
+
+The history of the card ends with the amount bought back, under the reason you sent:
+
+```json
+[
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:32.552Z", "amount": "300", "type": "issuance", "reason": "sale" },
+  { "@type": "wallet transaction", "timestamp": "2026-12-22T02:14:33.610Z", "amount": "-300", "type": "repurchase", "reason": "customer-request" }
+]
+```
+
+`cancel` and `repurchase` both end the card for good, and the card keeps its code. They differ in who keeps the money: after `cancel` it is yours (`breakage`), after `repurchase` it is the holder's.
+
+### Check the balance
+
+`checkBalance` answers the balance at its own address:
+
+```bash
+curl -X PUT -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fe58b38bd4333faed12c6dbbd2b187b1/actions/checkBalance" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+```
+
+The answer is `200`:
+
+```json
+{
+  "balance": {
+    "available": "500",
+    "currency": "SEK",
+    "validThru": "2028-12-21T02:14:27.246Z",
+    "status": "active"
+  }
+}
+```
+
+Inside a `PATCH` of the wallet the action answers the whole wallet, and a `GET` of the address answers `null`. For a card of a native card type the answer is the stored balance, the same as `GET /v1/wallets/<key>/balance`.
+
+### An action at its own address
+
+Every action has an address, `/v1/wallets/<key>/actions/<action>`, that takes the action's value in a `PUT` or a `POST`:
+
+```bash
+curl -X POST -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallets/fe58b38bd4333faed12c6dbbd2b187b1/actions/addFunds" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": "25"}'
+```
+
+The answer is `204` without a body, and the card is topped up. The status of a call at an action's address is not the outcome: read the wallet afterwards. Use the `PATCH` of the wallet when you want the new balance in the answer.
+
+### When an action is refused
+
+Each of these is a `400` with the text in `details`, and the card is unchanged:
+
+| Request | `details` |
+|---|---|
+| `addFunds` with an `amount` of `0` or below | `Amount must be greater than zero` |
+| `addFunds` without an `amount` | `Amount is required for addFunds` |
+| `addFunds` or `cancel` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status: `unactivated`, `closed` or `cancelled` |
+| `addFunds` on a card past its `validThru` | `Wallet has expired` |
+
+You can top a card up, end it, and buy it back.
+
+---
+
+## The Books: Liability and Totals
+
+The money on the cards is owed to their holders. Two reads follow it: the liability records list every movement, and the wallet provider holds the card type's totals. The numbers of this section are of a card type whose only cards are the four of the sections above:
+
+| Card | What happened to it |
+|---|---|
+| `10000021` | Issued with 500, topped up with 100, paid 100 of an order |
+| `10000022` | Issued with 300, bought back |
+| `10000023` | Issued with 80, cancelled |
+| `10000024` | Issued from the product at 500, not sold yet |
+
+### The liability records
+
+`/v1/wallet-liability-records` holds one record per issue, top-up, payment, refund onto a card, buy-back and write-off. CommerceOS makes the records; the collection takes no write. `wallet:read` reads it.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-liability-records~where(providerId=com.heads.gift-card)~orderBy(timestamp)~just(timestamp,totalIssued,totalRedeemed,totalRedemptionReversed,totalRepurchased,totalBreakage)"
+```
+
+The answer is `200`:
+
+```json
+[
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:27.245Z", "totalIssued": "500", "totalRedeemed": "0", "totalRedemptionReversed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:29.327Z", "totalIssued": "100", "totalRedeemed": "0", "totalRedemptionReversed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:31.000Z", "totalIssued": "0", "totalRedeemed": "100", "totalRedemptionReversed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:32.552Z", "totalIssued": "300", "totalRedeemed": "0", "totalRedemptionReversed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:33.610Z", "totalIssued": "0", "totalRedeemed": "0", "totalRedemptionReversed": "0", "totalRepurchased": "300", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:34.673Z", "totalIssued": "80", "totalRedeemed": "0", "totalRedemptionReversed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:35.731Z", "totalIssued": "0", "totalRedeemed": "0", "totalRedemptionReversed": "0", "totalRepurchased": "0", "totalBreakage": "80" }
+]
+```
+
+Seven events made seven records. The unactivated card made none: it owes nothing until it is sold.
+
+| Member | What it holds |
+|---|---|
+| `identifiers.key` | The record's key: `GET /v1/wallet-liability-records/<key>` |
+| `timestamp` | When the record was made |
+| `providerId` | The id of the wallet provider of the record's wallets |
+| `currencyCode` | The currency of the record's amounts |
+| `totalIssued` | The amount issued onto wallets. A top-up counts here |
+| `totalRedeemed` | The amount paid with wallets |
+| `totalRedemptionReversed` | The amount refunded back onto wallets |
+| `totalRepurchased` | The amount of wallet balance bought back |
+| `totalBreakage` | The amount of wallet balance written off, by expiration or cancellation |
+| `provider` | The wallet provider. With `~with(provider)`; resolves only when the credential also has `integrations:read`, and is `null` otherwise |
+| `counterparty` | The store or company on whose books the liability sits. With `~with(counterparty)`; resolves only when the credential also reads agents, and is `null` otherwise |
+| `receiptId` | The receipt id of the receipt the record belongs to, when it was made at a till; `null` otherwise. With `~with(receiptId)` |
+| `items` | One item per wallet event of the record. With `~with(items)` |
+
+A plain read answers the members from `identifiers` to `totalBreakage`. The record of the payment, with its items:
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-liability-records/69c0afbf82e90f2f8f92a99499eae921~with(items)"
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet liability record",
+  "identifiers": {
+    "@type": "common identifiers",
+    "key": "69c0afbf82e90f2f8f92a99499eae921"
+  },
+  "timestamp": "2026-12-22T02:14:31.000Z",
+  "providerId": "com.heads.gift-card",
+  "currencyCode": "SEK",
+  "totalIssued": "0",
+  "totalRedeemed": "100",
+  "totalRedemptionReversed": "0",
+  "totalRepurchased": "0",
+  "totalBreakage": "0",
+  "items": [
+    {
+      "@type": "wallet liability record item",
+      "wallet": { "@type": "wallet", "identifiers": { "key": "fe58b38bd4333faed12c6dbbd2b187b1", "walletId": "10000021" }, "…": "…" },
+      "walletId": "10000021",
+      "providerId": "com.heads.gift-card",
+      "maskedCode": "***-****-****-MBRK",
+      "intent": "redemption",
+      "reason": "redemption",
+      "amount": "100",
+      "paymentTransactionId": "PAY-7001"
+    }
+  ]
+}
+```
+
+| Member of an item | What it holds |
+|---|---|
+| `wallet` | The wallet the event touches |
+| `walletId` | The card's serial number at its provider. Unique only within `providerId` |
+| `providerId` | The id of the wallet's provider |
+| `maskedCode` | The masked code |
+| `intent` | What the event did: `issuance`, `redemption`, `redemption_reversal`, `repurchase`, `breakage` or `unknown` |
+| `reason` | Why, within the intent, such as `sale`, `top_up`, `expiration` or `cancellation` |
+| `amount` | The amount the event moved. Not signed: the intent says which way |
+| `externalTransactionId` | The provider's transaction id for the event, if any. An issue and a top-up carry one |
+| `paymentTransactionId` | The transaction id of the payment record of a payment or of a refund onto a card: the id by which `/v1/payment-records` finds the payment |
+
+**Read the records made after your last run** with `/after/<instant>`; `/before/<instant>` reads the older ones. Both leave out a record made at the instant itself.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-liability-records/after/2026-12-22T02:14:31Z~where(providerId=com.heads.gift-card)~just(timestamp,totalIssued,totalRedeemed,totalRepurchased,totalBreakage)"
+```
+
+The answer is `200`, the four records made after the payment:
+
+```json
+[
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:32.552Z", "totalIssued": "300", "totalRedeemed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:33.610Z", "totalIssued": "0", "totalRedeemed": "0", "totalRepurchased": "300", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:34.673Z", "totalIssued": "80", "totalRedeemed": "0", "totalRepurchased": "0", "totalBreakage": "0" },
+  { "@type": "wallet liability record", "timestamp": "2026-12-22T02:14:35.731Z", "totalIssued": "0", "totalRedeemed": "0", "totalRepurchased": "0", "totalBreakage": "80" }
+]
+```
+
+The collection is read-only. A `POST` makes no record, a `PATCH` of a record answers `200` and changes nothing, and a `DELETE` answers `200` with `"deletedCount": 0`.
+
+### The card type's totals
+
+The wallet provider holds five totals over every card of the card type, in every store. They are computed when they are read. The request needs `integrations:read`; under a wallet scope alone the provider answers `404`.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/wallet-providers/providerId=com.heads.gift-card~just(supportsPartialRedemption,walletsIssued,totalIssued,totalDebited,totalCredited,outstandingLiability)"
+```
+
+The answer is `200`:
+
+```json
+{
+  "@type": "wallet provider",
+  "supportsPartialRedemption": true,
+  "walletsIssued": 4,
+  "totalIssued": "1380",
+  "totalDebited": "480",
+  "totalCredited": "0",
+  "outstandingLiability": "500"
+}
+```
+
+| Member | What it holds | In the example |
+|---|---|---|
+| `walletsIssued` | The number of wallets of this provider that are issued | 4: an unactivated card counts |
+| `totalIssued` | The sum of the initial amounts of the issued wallets | 500 + 300 + 80 + 500. The top-up of 100 is not in it, and the unactivated card's 500 is |
+| `totalDebited` | Everything paid out of the balances: payments, buy-backs and write-offs | 100 + 300 + 80 |
+| `totalCredited` | Everything refunded back onto the balances | 0 |
+| `outstandingLiability` | The balance left on the cards | 500, on card `10000021` |
+| `supportsPartialRedemption` | Whether a card of this type can pay less than its whole balance. When `false`, the till applies the whole balance at once | `true` |
+
+None of the six is in a plain read of the provider. The five totals take no write: a `PATCH` that names one answers `200` and the total reads as before. `supportsPartialRedemption` is written with a `PATCH` under the scope `integrations`; a value that is no boolean is a `400` with `@type` `failed coercion`.
+
+### Reconcile the two
+
+`outstandingLiability` is what the liability records add up to: issued, less redeemed, plus refunded back, less bought back, less written off. In the example 980 − 100 + 0 − 300 − 80 = 500. It is not `totalIssued` less `totalDebited`: `totalIssued` leaves the top-ups out and counts cards that are not sold yet.
+
+A finance integration that follows the liability reads the records made after its last run from `/after/<instant>`, books each by its five totals, and matches a payment to `/v1/payment-records` by the item's `paymentTransactionId`. One card's side of the same movements is its [history](#the-history-of-a-card).
+
+You can follow what the card type owes, movement by movement and in total.
+
+---
+
 ## Cards the Customers Already Hold
 
 This section is for a move from another gift card system, and for cards that were printed with their numbers before they are issued. The customers hold those cards, so each card is issued under the number printed on it. The request is the one of [step 3](#step-3-issue-a-card) with two more members: `code` names the number, and `validThru` names the expiry when the card has one of its own.
-
-> **Availability:** release 26.2.4.1 and later. An older release ignores `code`, `validThru` and `barcodePattern` and answers `200`: the card gets a code and an expiry of the card type's making. Check that the answer's `code` is the number you sent.
 
 The card type is made and allowed on the tills as in steps 1 and 2. The examples use the card type of this page, and cards with numbers of 18 digits.
 
@@ -924,7 +1553,12 @@ Each of these is a `400` with the text below in `details`.
 
 | Request | `details` |
 |---|---|
-| `wallets/issue` without `amount` | `amount is required for wallet issuance` |
+| `wallets/issue` with neither `amount` nor `walletProduct` | `amount is required for wallet issuance` |
+| `wallets/issue` with an `amount` of `0` or below, with or without a `walletProduct` | `Invalid amount. Must be a positive number.` |
+| `wallets/issue` with a `walletProduct` that names no product, or under a credential that reads no products | `Invalid walletProduct — must match exactly one existing product.` |
+| `wallets/issue` with a product that is not a wallet product of the card type | `The product is not a wallet product of this provider.` |
+| `wallets/issue` with a `walletProduct` and `"activate": true` | `A wallet linked to a product is always unactivated.` |
+| `wallets/issue` with a `walletProduct` that has no fixed price, and no `amount` | `This product requires a price rule with a fixed amount to be set up before issuing wallets.` |
 | `wallets/issue` without `provider`, or with the provider named by anything but `providerId` | `A valid provider is required for wallet issuance` |
 | `wallets/issue` with a `providerId` no provider has | `No wallet provider found with id 'com.example.nothing'` |
 | `wallets/issue` with a `code` the card type's `barcodePattern` does not accept, or for a card type without a pattern | `The provider's barcodePattern does not accept the code` |
@@ -936,6 +1570,10 @@ Each of these is a `400` with the text below in `details`.
 | `native-wallet-integrations` without `identifiers.name` | `Missing name` |
 | `native-wallet-integrations` with `codeNumeric` and a `codeBodyLength` below 12 | `codeBodyLength must be a whole number from 12 to 32` |
 | A new `codePrefix` on a wallet provider that has one | `Wallet provider codePrefix is sealed once set; cannot change from 'GFT' to 'ABC'.` |
+| `addFunds` with an `amount` of `0` or below | `Amount must be greater than zero` |
+| `addFunds` without an `amount` | `Amount is required for addFunds` |
+| `addFunds` or `cancel` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status |
+| `addFunds` on a card past its `validThru` | `Wallet has expired` |
 
 ```json
 {
@@ -970,16 +1608,23 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 2. **A card type made after a POS profile is not in that profile.** Repeat step 2 for every profile, and for every card type you add later.
 3. **Name a wallet by its `key` in URLs.** `walletId` is counted per card type, so two card types each have a wallet `10000001`.
 4. **`code` is a filter, not an identifier in the path.** Use `~where(code=…)`.
-5. **Issue requests are not idempotent.** Two sends are two cards. Only a `code` of your own stops the second, on a release that reads it.
+5. **Issue requests are not idempotent.** Two sends are two cards. Only a `code` of your own stops the second.
 6. **Finding a card by its code needs `wallet:write`.** Under `wallet:read` the filter matches nothing and no answer has a `code`.
 7. **`provider` on a wallet, a filter by provider and `/v1/wallet-providers` need `integrations:read`.**
-8. **`currency` in an issue request is ignored.** The card type decides it. So are `code` and `validThru` on a release that does not read them yet ([Cards the Customers Already Hold](#cards-the-customers-already-hold)): the answer is `200`, with a code and an expiry of the card type's making. Check that the answer's `code` is the number you sent.
+8. **`currency` in an issue request is ignored.** The card type decides it.
 9. **Leave `pinThreshold` out** of a card type whose cards you issue through the API.
 10. **Adding the payment method to a profile needs `pos:write` together with `retail:read`.**
 11. **An emptied card reads `status` `redeemed` with `available` `"0"`.** A card with money left stays `active`.
 12. **Send a card's number as a string.** A JSON number of 18 digits has lost its last digits before it arrives.
 13. **A number is issued once.** A card that is cancelled or bought back keeps its number, and no request frees it or changes its expiry. Try a move on a test instance first.
 14. **Send the expiry as an instant with a zone.** A date alone ends the card at 00:00 UTC that day.
+15. **A card from a product, or with `activate: false`, is `unactivated`.** It has no balance, no `issuedAt` and no transactions, and `addFunds` and `cancel` refuse it. It becomes active when a till sells it. Issue without both to get a card that pays at once ([Cards Sold From a Product](#cards-sold-from-a-product)).
+16. **`repurchase` does not pay the customer.** It closes the card and records the buy-back. Pay the money out yourself.
+17. **`cancel` writes the balance off; `repurchase` hands it back.** Both end the card for good. Pick by who keeps the money.
+18. **`checkBalance` answers the balance only at its own address.** Inside a `PATCH` of the wallet it answers the whole wallet, and a `GET` of the address answers `null`. To read the balance, `GET /v1/wallets/<key>/balance` is enough.
+19. **A top-up needs `supportsAddFunds` on the wallet provider.** A provider is made with `false` ([Top up](#top-up)).
+20. **A liability record's `provider` needs `integrations:read` beside the wallet scope.** Under `wallet:read` alone it reads `null`; `providerId` reads under both. The card type's totals are on the wallet provider and need `integrations:read` too.
+21. **`totalIssued` less `totalDebited` is not what is owed.** Read `outstandingLiability` ([Reconcile the two](#reconcile-the-two)).
 
 ---
 
@@ -987,6 +1632,7 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 
 - [Point of Sale](./pos.md#pos-profiles) — POS profiles and terminals.
 - [Working with Orders → Available Actions](../../reference/working-with/orders.md#available-actions) — `createWalletPayment`, paying an order through the API with a card.
+- [Methods and Actions](../../reference/methods-and-actions.md) — how an action is written, in a `PATCH` and at its own address.
 - [Configuration → Installation Flow](./configuration.md#installation-flow) — the same install and configure requests for a payment integration.
 - [Credentials](../../reference/credentials.md) — the scope table.
 - [Resource Patterns → Array Write Operations](../../reference/resource-patterns.md#array-write-operations) — `add` and the other array operations.

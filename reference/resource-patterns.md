@@ -1483,11 +1483,16 @@ Trade relationships define B2B or B2C connections between agents.
 | Field | Description |
 |-------|-------------|
 | `creditAllowed` | Whether credit is allowed |
-| `allowsBackOrder` | Whether backorders are allowed |
 | `supplierId` / `customerId` | External IDs |
 | `intervalStart` / `intervalEnd` | Validity period |
 | `acceptedMembershipTerms` | Membership acceptance flag |
 | `acceptedPromotionalMaterial` | Marketing consent flag |
+| `supplierStatus` / `customerStatus` | Each side's status of the other: `Active` (a new relationship), `Inactive` or `Pending` |
+| `creditApproved` | Whether the supplier has approved the customer for credit purchases. Apart from `creditAllowed` |
+| `customersDescription` / `suppliersDescription`, `customersNotes` / `suppliersNotes` | Free texts, one of each for each side |
+| `underdeliveryPolicy` / `overdeliveryPolicy` | How an underdelivery (`LeaveOpen`, `Cancel`) and an overdelivery (`Accept`, `Warn`, `Reject`) are handled on the orders of the relationship: a new order copies them |
+
+The statuses, `creditApproved`, the texts and the policies are not in a plain `GET`: ask with `~just(…)` or `~with(…)`. See [Working with Customers → Statuses, Credit Approval, Texts and Delivery Policies](working-with/customers.md#statuses-credit-approval-texts-and-delivery-policies), and [→ Deleting a Trade Relationship](working-with/customers.md#deleting-a-trade-relationship) for what a `DELETE` does.
 
 ### Agent-Side Access
 
@@ -1512,6 +1517,10 @@ GET /v1/trade-relationships~where(supplierAgent/identifiers/key=<that agent's ke
 ```
 
 An organizational child that trades under a parent's relationship — a chain store ordering against the parent company's account with a supplier — does **not** get a row of its own. The relationship belongs to the parent and appears in the *parent's* `supplierRelations`, not the store's. To find which relationship a store trades under, resolve its owner first; see [Relationships created implicitly by a trade order](#relationships-created-implicitly-by-a-trade-order).
+
+What such a child has under the parent's relationship is a **buyer sub trade relationship**: a record at `/v1/buyer-sub-trade-relationships` with the supplier's customer number for the buyer and the buyer's delivery address, listed in the relationship's `subRelationships`. It is not a trade relationship and is in neither sub-collection. See [Working with Customers → Buyer Sub Trade Relationships](working-with/customers.md#buyer-sub-trade-relationships).
+
+`/v1/suppliers` and `/v1/customers` list trade relationships too, not agents: the relationships of the caller's organization, under `suppliers:read` and `customers:read`. They read the members of the relationship, the statuses and policies among them, and reach the party through `…/supplierAgent` and `…/customerAgent`. They store nothing: write at `/v1/trade-relationships` and at the agent.
 
 > **Changed 2026-08-19 — these lists got shorter for some agents.** Both sub-collections previously carried one extra row per organizational child of this kind, and the row had nothing behind it: no `customerAgent`, no `supplierAgent`, no `customerId` / `supplierId`, no status and no validity span. Under the default `skipNulls` those members are omitted rather than sent as `null`, so what arrived was a stub carrying little beyond `@type` and `identifiers` — and it appeared in neither the top-level `/v1/trade-relationships` collection nor the counts taken from it, which is why the two views disagreed.
 >
@@ -1552,6 +1561,39 @@ GET /v1/stores/com.example.storeId=STORE-01/supplierRelations   # empty
 A second order for the same pair reuses that relationship rather than creating another.
 
 **Explicit creation does not resolve owners.** `POST /v1/trade-relationships` uses exactly the two agents named in the payload. If either agent has an owner configured, a relationship created directly against the child is not the one a trade order will find or use — name the owner in the payload when the setup has one.
+
+**What such a relationship reads.** A relationship that an order makes is as a new one: `supplierStatus` and `customerStatus` `Active`, `creditApproved` `false`, `underdeliveryPolicy` `LeaveOpen`, `overdeliveryPolicy` `Accept`, and no `supplierId` or `customerId`. It has no identifier beyond its `key`: read it from the order's `relationship` or from the customer's `supplierRelations`.
+
+**A supplier the system does not know is created when the order names it with a `name`.** A `supplier` reference that carries a `name` and matches nothing is created as a company, a trade relationship with the customer is made, and the order is placed on it. `sellers` may name the same new supplier. The request needs `supply-chains:write` beside the order's write scope. A supplier that exists is found by its identifier, and its name is left alone, whatever name the reference carries.
+
+```bash
+POST /v1/trade-orders
+[{
+  "identifiers": {"com.example.orderId": "PO-NEW"},
+  "supplier": {"identifiers": {"com.example.supplierId": "NEW-SUP"}, "name": "New Supplier AB"},
+  "customer": {"identifiers": {"com.example.companyId": "COMPANY"}},
+  "sellers": [{"identifiers": {"com.example.supplierId": "NEW-SUP"}, "name": "New Supplier AB"}],
+  "currency": {"identifiers": {"currencyCode": "SEK"}},
+  "items": [{"product": {"identifiers": {"com.example.sku": "PROD-001"}}, "quantity": "1"}]
+}]
+```
+
+The order answers `200`, and `GET /v1/agents/com.example.supplierId=NEW-SUP` then answers:
+
+```json
+{"@type": "company", "identifiers": {"@type": "common identifiers", "key": "c931…", "com.example.supplierId": "NEW-SUP"}, "name": "New Supplier AB"}
+```
+
+A `supplier` reference without a `name` that matches nothing is refused with `400`, and nothing is created:
+
+```json
+{
+  "@type": "bad request",
+  "error": "The request was invalid and could not be processed.",
+  "details": "Invalid supplier match. All suppliers must match exactly one existing agent",
+  "info": {"invalidItem": {"identifiers": {"com.example.supplierId": "NOBODY"}}}
+}
+```
 
 ### Time-Relative Queries on Agent Sub-Collections
 

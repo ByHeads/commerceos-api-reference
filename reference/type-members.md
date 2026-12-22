@@ -12,8 +12,11 @@ confirmationAttempts, customerGroups, customerRelations, supplierRelations,
 manufacturerRelations, labels, timeline, stockRoots, assortmentOwner,
 assortmentRoots, assortment, preferredCurrency,
 functionalCurrency (read-only, non-essential), attachments (non-essential),
-timeZone (non-essential)
+timeZone (non-essential), emailAddresses (non-essential),
+phoneNumbers (non-essential), postalAddresses (non-essential)
 ```
+
+`emailAddresses` (a list of strings), `phoneNumbers` (entries of `role`, `number`) and `postalAddresses` (entries of `role` and the address members) hold every e-mail address, phone number and postal address of the agent. Each is written whole; `contactMethods` and `addresses` read one value of each role from them. See [Working with Customers → Every E-mail Address and Phone Number](working-with/customers.md#every-e-mail-address-and-phone-number) and [→ Every Postal Address](working-with/customers.md#every-postal-address).
 
 `timeZone` is a reference to a `time zone` (`{"identifiers": {"tzId": "Europe/Stockholm"}}`): "The time zone in which the agent keeps its business calendar. Reads the nearest owning organization's zone when not set on the agent itself; writes always set the agent's own zone." Ask with `~with(timeZone)`. It reads `null` without `geo:write`. See [Calendars and Supply Routes → Time Zones](working-with/calendars-and-supply-routes.md#time-zones).
 
@@ -30,20 +33,27 @@ Every member of an `address` is optional; an address with only `countryCode` is 
 ## Person-specific Members
 
 ```
-givenName, familyName, fullName, personalNumber, gdprForgotten
+givenName, familyName, fullName, personalNumber, gdprForgotten,
+gdprExportData (a method: answers the export to a write of true)
 ```
+
+See [Working with Customers → GDPR Considerations](working-with/customers.md#gdpr-considerations).
 
 ## Company-specific Members
 
 ```
-organizationNumber, parent, fiscalYearStart
+organizationNumber, parent, fiscalYearStart, gln (non-essential),
+contactPersons (read-only, non-essential)
 ```
 
 ## Store-specific Members
 
 ```
-owner, organizationNumber, openingHours
+owner, organizationNumber, openingHours, gln (non-essential),
+fiscalYearStart (non-essential), contactPersons (read-only, non-essential)
 ```
+
+`gln` is the Global Location Number: 13 digits, the last a GS1 check digit; a code that is not valid is refused. `contactPersons` lists the organization's contact person relationships. See [Working with Customers → The GLN of a Company and a Store](working-with/customers.md#the-gln-of-a-company-and-a-store) and [→ Contact Persons](working-with/customers.md#contact-persons).
 
 ## Customer Group-specific Members
 
@@ -146,8 +156,11 @@ data (write-only)
 ```
 identifiers (key, external ids, url), name, mediaType, contentUrl (read-only),
 data (write-only), accessControl ('Public', 'Signed', 'Private') (non-essential),
-expiresAt (non-essential), verified (non-essential), verifiedAt (read-only, non-essential)
+expiresAt (non-essential), verified (non-essential), verifiedAt (read-only, non-essential),
+verifiedBy (read-only, non-essential)
 ```
+
+`verifiedBy` is "The user who last marked the document as verified; set by writing `verified`". It reads `null` without `users:read`.
 
 Reached only as `files` on a product node and `attachments` on an agent; there is no `/v1/files`. A file that nothing holds any more is deleted. See [Working with Products → Files](working-with/products.md#files).
 
@@ -277,13 +290,63 @@ tradeOrderItemEffects (non-essential), return (non-essential)
 identifiers, supplierAgent, supplierContacts, primarySupplierContact,
 customerAgent, customerContacts, primaryCustomerContact, supplierId, customerId,
 defaultDeliveryTerm, defaultPaymentTerm, defaultCurrency, groups, intervalStart,
-intervalEnd, acceptedMembershipTerms, acceptedPromotionalMaterial, creditAllowed, allowsBackOrder,
-supplierIsManufacturer, defaultSupplierInstruction (non-essential)
+intervalEnd, acceptedMembershipTerms, acceptedPromotionalMaterial, creditAllowed,
+supplierIsManufacturer, defaultSupplierInstruction (non-essential),
+supplierStatus, customerStatus, creditApproved, customersDescription,
+suppliersDescription, customersNotes, suppliersNotes, underdeliveryPolicy,
+overdeliveryPolicy (the nine non-essential), subRelationships (read-only, non-essential)
 ```
+
+`supplierStatus` and `customerStatus` are `Active`, `Inactive` or `Pending`; `underdeliveryPolicy` is `LeaveOpen` or `Cancel` and `overdeliveryPolicy` is `Accept`, `Warn` or `Reject`, and a new order copies both. See [Working with Customers → Statuses, Credit Approval, Texts and Delivery Policies](working-with/customers.md#statuses-credit-approval-texts-and-delivery-policies).
 
 `defaultSupplierInstruction` is a reference to a supplier instruction: "The supplier instruction pre-selected on new purchase orders in the trade relationship". `null` clears it. See [Working with Purchasing → Supplier Instructions](working-with/purchasing.md#supplier-instructions).
 
 `supplierIsManufacturer` (boolean): "Indicates if the supplier manufactures for the customer, e.g. a factory that a supplier uses. Such a supplier is listed among the customer's manufacturers (Fabriker), and changes to the link are logged in the activity history of both." See [Working with Assortments → Suppliers and Manufacturers as Owners](working-with/assortments.md#suppliers-and-manufacturers-as-owners).
+
+## Buyer Sub Trade Relationship Members
+
+```
+identifiers, parent, customerAgent, customerId, deliveryAddress
+```
+
+`/v1/buyer-sub-trade-relationships`, and `subRelationships` of a trade relationship. See [Working with Customers → Buyer Sub Trade Relationships](working-with/customers.md#buyer-sub-trade-relationships).
+
+## Contact Person Relationship Members
+
+```
+identifiers, organization, contactPerson, title, description, primary
+```
+
+`/v1/contact-person-relationships`, and `contactPersons` of a company and a store. See [Working with Customers → Contact Persons](working-with/customers.md#contact-persons).
+
+## Manufacturer Relationship Members
+
+```
+identifiers, manufacturerId, monitor, manufacturer, manufacturerStatus,
+intervalStart, intervalEnd, monitorsDescription, labels
+```
+
+## Certification Standard Members
+
+```
+identifiers, name
+```
+
+## Certification Members
+
+```
+identifiers, certifiedEntity, certificationStandard, certifyingBody,
+validFrom, validTo, status (read-only)
+```
+
+## Site Audit Members
+
+```
+identifiers, audited, auditor, timestamp, outcome ('Pass', 'ConditionalPass', 'Fail'),
+correctiveActions
+```
+
+`/v1/manufacturer-relationships`, `/v1/certification-standards`, `/v1/certifications` and `/v1/site-audits`: see [Supplier Compliance](working-with/supplier-compliance.md).
 
 ---
 

@@ -4,18 +4,7 @@
 
 CommerceOS provides unified email delivery supporting both SMTP and Microsoft Graph (MS Graph) providers. A single **Email** settings page lets administrators enable providers using per-provider **active** toggles with mutual-exclusion behavior (enabling one provider disables the other).
 
-Email functionality is split across four packages:
-- `@commerceos/email-provider` – Provider abstraction layer with registry and selection API
-- `@commerceos/connector-smtp` – SMTP provider implementation (self-registers on import)
-- `@commerceos/connector-msgraph` – MS Graph provider implementation (self-registers on import)
-- `@commerceos/email` – Orchestrator that registers the unified SendEmailTask handler
-
-The `@commerceos/email-provider` package defines the `EmailProvider` interface and provides the provider registry used by connectors and the orchestrator:
-- **Interface:** `EmailProvider<T>` – connectors implement `isActive()`, `validateConfig()`, `decode()`, and `send()`
-- **Registration:** `registerEmailProvider()` – connectors call this at module load to self-register
-- **Selection:** `selectActiveProvider()` – orchestrator calls this to find the active provider based on `EmailConfig.provider` and each provider's `active` flag
-
-**Startup requirement:** Connectors self-register providers when their modules are imported. The bootloader loads connectors before the email orchestrator to ensure providers are registered before the unified handler is created.
+The same settings are three documents of the API, under the `config` scope: `/v1/config/email` (which provider is chosen), `/v1/config/smtp` and `/v1/config/ms-graph-email` (each provider's settings). See [Through the API](#through-the-api).
 
 ---
 
@@ -36,10 +25,10 @@ Each panel contains an **Enable** toggle. Enabling one provider automatically di
 
 Each provider has an **active** flag in its configuration:
 
-| Provider | Toggle Label | Config Class |
-|----------|--------------|--------------|
-| SMTP | "Enable SMTP" | `SMTPConfig.active` |
-| MS Graph | "Enable Microsoft Graph" | `MSGraphMailConfig.active` |
+| Provider | Toggle Label | Member |
+|----------|--------------|--------|
+| SMTP | "Enable SMTP" | `active` of `/v1/config/smtp` |
+| MS Graph | "Enable Microsoft Graph" | `active` of `/v1/config/ms-graph-email` |
 
 When a provider is enabled (active=true), its configuration **must** be valid or email sending will fail hard.
 
@@ -64,51 +53,116 @@ When a provider is enabled (active=true), its configuration **must** be valid or
 
 ### Provider Selection Rules
 
-Provider selection at runtime is driven by `EmailConfig.provider` (defaults to `"smtp"`) combined with each provider's `active` flag:
+Which provider sends is decided by `provider` of `/v1/config/email` together with each provider's `active`:
 
-1. **Primary path:** If `EmailConfig` is configured, the orchestrator looks up the provider by `EmailConfig.provider` value (`"smtp"` or `"msgraph"`) and uses it only if that provider's `active` flag is true.
-2. **Legacy fallback:** If `EmailConfig` is empty (no provider explicitly selected), the orchestrator iterates through registered providers and uses the first one with `active=true`.
+1. **A provider is chosen:** mail goes through the provider that `provider` names (`"smtp"` or `"msgraph"`), and only if that provider's `active` is true.
+2. **No provider was ever chosen:** mail goes through the first provider whose `active` is true.
 3. If no provider is active, email sending fails.
 
-The UI handles this transparently: enabling a provider sets both its `active` flag and updates `EmailConfig.provider`, while disabling clears both.
+The settings page handles this transparently: enabling a provider sets its `active` and chooses it in `/v1/config/email`, while disabling clears both.
 
 ### Required Fields
 
-| Config Class | Required Fields |
-|--------------|-----------------|
-| `SMTPConfig` | `url`, `username`, and either `password` (basic auth) or `oauth2ClientId` + `oauth2ClientSecret` (OAuth2) |
-| `MSGraphMailConfig` | `tenantId`, `clientId`, `clientSecret`, `defaultSender` |
+| Document | Required Fields |
+|----------|-----------------|
+| `/v1/config/smtp` | `url`, `username`, and either `password` (basic auth) or `oauth2ClientId` + `oauth2ClientSecret` (OAuth2) |
+| `/v1/config/ms-graph-email` | `tenantId`, `clientId`, `clientSecret`, `defaultSender` |
 
 ### Optional Fields
 
-| Config Class | Optional Fields |
-|--------------|-----------------|
-| `SMTPConfig` | `defaultSender`, `defaultSenderName`, `demandSTARTTLS`, `oauth2TenantId` (defaults to `"common"`) |
-| `MSGraphMailConfig` | `defaultSenderName`, `saveToSentItems` |
+| Document | Optional Fields |
+|----------|-----------------|
+| `/v1/config/smtp` | `defaultSender`, `defaultSenderName`, `demandSTARTTLS`, `oauth2TenantId` (defaults to `"common"`) |
+| `/v1/config/ms-graph-email` | `defaultSenderName`, `saveToSentItems` |
 
-- If a provider is **active** (flag is true), its configuration must include all required fields or sending fails hard.
+- If a provider is **active** (`active` is true), its settings must include all required fields or sending fails hard.
 - If a provider is **inactive**, it is ignored even if partially configured.
+
+### Through the API
+
+Three documents hold the settings, all under the `config` scope: `/v1/config/email`, `/v1/config/smtp` and `/v1/config/ms-graph-email`. They are read and written like every settings document: see [Configuration Examples → Config API](../guide/examples/configuration.md#config-api-system-settings).
+
+> **Switching a provider on sends mail.** A tenant whose `/v1/config/smtp` or `/v1/config/ms-graph-email` holds working credentials sends its queued mail as soon as that provider's `active` is true. Before you choose a provider or write `active`, read both documents with `GET`. On a tenant that must not send, clear the credentials there first, or keep the queue empty.
+
+**`/v1/config/email`** has one member:
+
+| Member | Type | What it is |
+|---|---|---|
+| `provider` | `smtp`, `msgraph` or `null` | "The provider that sends e-mail, as chosen in the back office. Writing one switches `active` on in its settings (`/v1/config/smtp` or `/v1/config/ms-graph-email`) and off in the other's. Null switches the chosen one off. A write of `active` in either of those settings records no choice here." |
+
+Before a provider is chosen the document reads `{"@type": "email config"}`, and it takes a `PATCH` at once. A provider is chosen by name:
+
+```
+PUT /v1/config/email
+{"provider": "msgraph"}
+
+200  {"@type": "email config", "provider": "msgraph"}
+
+GET /v1/config/ms-graph-email
+
+200  {"@type": "microsoft graph mail config", "active": true, "saveToSentItems": false}
+
+PATCH /v1/config/email
+{"provider": "smtp"}
+
+200  {"@type": "email config", "provider": "smtp"}
+```
+
+After the last request `/v1/config/smtp` reads `"active": true` and `/v1/config/ms-graph-email` reads `"active": false`.
+
+- Choosing a provider whose settings were never written creates them with `"active": true`, and leaves the other provider's settings unwritten.
+- Choosing the other provider switches the first one off.
+- `PUT /v1/config/email/provider` with the body `"msgraph"` chooses it as well.
+- `{"provider": null}` switches off the provider that was chosen and leaves the other as it is; `provider` then reads nothing. `DELETE /v1/config/email/provider` does the same.
+- A write of `active` on a provider's own document switches that provider on or off and leaves `provider` and the other provider's `active` as they are, so both can read `"active": true` at once. To move a tenant from one provider to the other, write `provider`.
+- Any other value for `provider` is `400` `Invalid data format. A value could not be coerced to the expected target type.`
+
+**`/v1/config/smtp`**:
+
+| Member | Type | What it is |
+|---|---|---|
+| `active` | boolean | "Is the SMTP configuration active?" |
+| `url` | text | "The URL of the SMTP server", such as `smtp://mail.example.com:587` |
+| `username` | text | "The username for SMTP authentication" |
+| `password` | secret | "The password for SMTP authentication". Reads `********` |
+| `defaultSender` | e-mail address | "The default email address of the sender" |
+| `defaultSenderName` | text | "The default name of the sender" |
+| `demandSTARTTLS` | boolean | "Whether to demand STARTTLS for the connection" |
+| `useOAuth2` | boolean | "Whether to use OAuth2/XOAUTH2 authentication instead of basic auth" |
+| `oauth2ClientId` | text | "The OAuth2 client ID (Application ID) from the identity provider" |
+| `oauth2ClientSecret` | secret | "The OAuth2 client secret from the identity provider". Reads `********` |
+| `oauth2TenantId` | text | "The OAuth2 tenant ID (for Microsoft 365, use Azure AD tenant ID)" |
+
+**`/v1/config/ms-graph-email`**:
+
+| Member | Type | What it is |
+|---|---|---|
+| `active` | boolean | "Is the ms graph configuration active?" |
+| `tenantId` | text | "The Azure AD tenant ID (directory ID)" |
+| `clientId` | text | "The OAuth2 client ID (Application ID)" |
+| `clientSecret` | secret | "The OAuth2 client secret". Reads `********` |
+| `defaultSender` | e-mail address | "The email address to send from" |
+| `defaultSenderName` | text | "The display name for the sender" |
+| `saveToSentItems` | boolean | "Whether to save sent emails to Sent Items folder" |
+
+```
+GET /v1/config/ms-graph-email
+
+200  {"@type": "microsoft graph mail config", "active": false, "saveToSentItems": false}
+```
+
+The mask written back to a secret member changes nothing: see [Common Gotchas → The Mask Written Back to a Secret Changes Nothing](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 
 ## Runtime Behavior
 
-### Package Roles
+When an e-mail is sent:
 
-- `@commerceos/email-provider` defines the `EmailProvider` interface and provides the registry/selection API (`registerEmailProvider()`, `selectActiveProvider()`). It has no dependencies on connectors.
-- `@commerceos/connector-smtp` contains SMTP send logic and self-registers as a provider on import via `registerEmailProvider()`.
-- `@commerceos/connector-msgraph` contains MS Graph send logic and self-registers as a provider on import via `registerEmailProvider()`.
-- `@commerceos/email` registers the **only** SendEmailTask handler and orchestrates provider selection via `selectActiveProvider()` (imported from `@commerceos/email-provider`).
-
-### Orchestrator Flow
-
-1. Select the active provider based on `EmailConfig.provider` and `active` flags (see [Provider Selection Rules](#provider-selection-rules)).
-2. If no active provider is found, fail with a configuration error.
-3. Validate the active provider's configuration; if invalid, fail with a detailed error listing missing fields.
-4. Decode the email task using the provider's `decode()` method.
-5. Send via the provider's `send()` method.
-
-This design ensures only one handler is active and avoids load-order conflicts.
+1. The provider is selected from `provider` of `/v1/config/email` and the providers' `active` (see [Provider Selection Rules](#provider-selection-rules)).
+2. If no active provider is found, sending fails with a configuration error.
+3. The selected provider's settings are validated; if they are invalid, sending fails with an error that lists the missing fields.
+4. The e-mail is sent through that provider.
 
 ---
 

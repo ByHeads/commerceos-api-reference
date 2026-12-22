@@ -473,8 +473,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
     "supplierAgent": {"identifiers": {"com.heads.id": "ourcompany"}},
     "customerAgent": {"identifiers": {"com.myapp.companyId": "COMP-001"}},
     "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
-    "creditAllowed": true,
-    "allowsBackOrder": true
+    "creditAllowed": true
   }'
 
 # Update relationship
@@ -537,15 +536,80 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/a
 
 ## Picking Orders
 
-> **Note:** Picking orders are **read-only** — they are created automatically as part of shipment processing.
+> **Note:** Picking orders are created by the platform, for an order a store has to hand over and for a store transfer. Their rows take the actions `begin`, `finish` and `cancel`, and a `New` row can be deleted, under `logistics:write`.
 
 ```bash
 # List all picking orders
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-orders"
 
-# Get picking order by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-orders/pickingOrderId=PICK-001"
+# The picking orders of one trade order, with their rows (takes an order scope)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
 ```
+
+A picking order the platform makes has no identifier a client can read: it reads `"identifiers": {"@type": "picking order identifiers"}`, without a key, so it has no address of its own. Its rows do have keys. Reach the rows through the order, as above, or at `/v1/picking-order-items`.
+
+### Picking Rows From an App of Your Own
+
+A picking app lists the rows to pick, begins a row when the picker takes it, and finishes it when the goods are on the shelf for the customer. The order `ORD-2024-005` has two lines, four units of one product and one of another, and the store has both in stock.
+
+```bash
+# 1. The rows of the order's picking order. Each row has a key, a quantity, a status and its actions
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
+# [{"@type":"picking order","identifiers":{"@type":"picking order identifiers"},
+#   "issuer":{"@type":"store", … ,"name":"Downtown Store"},"status":["New"],
+#   "items":[{"@type":"picking order item","identifiers":{"@type":"common identifiers","key":"0061eda69ff79298c52826b0819b5c68"},
+#             "product":{"@type":"product", … ,"name":"Widget"},"quantity":"4",
+#             "source":{"@type":"stock place", … ,"name":"Downtown stockroom"},"destination":{"@type":"stock place", … ,"name":"Downtown stockroom"},
+#             "status":["New"],"actions":{"@type":"picking order item actions"}},
+#            {"@type":"picking order item","identifiers":{"@type":"common identifiers","key":"0a1a0e6809131b6fa459df2f2883f436"},
+#             "product":{"@type":"product", … ,"name":"Gadget"},"quantity":"1", … ,"status":["New"],"actions":{"@type":"picking order item actions"}}],
+#   "tradeOrders":[{"@type":"trade order", … }]}]
+
+# Every row that is left to pick, across orders. Under logistics:read or logistics:write alone a row
+# reads its key, quantity, status and actions, without product, source and destination
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items~where(status=New)"
+
+# 2. Begin the first row. The PATCH answers the row with its status after the action
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items/0061eda69ff79298c52826b0819b5c68" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"begin": true}}'
+# 200 {"@type":"picking order item","identifiers":{"@type":"common identifiers","key":"0061eda69ff79298c52826b0819b5c68"}, … ,
+#      "quantity":"4","status":["Ongoing"],"actions":{"@type":"picking order item actions"}}
+# The same request again:
+# 409 {"@type":"state conflict","error":"The request conflicts with the current state of the resource.",
+#      "details":"The picking row is not New."}
+
+# 3. Finish it, at the action's own address. The answer is 200 null: read the row for the outcome
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items/0061eda69ff79298c52826b0819b5c68/actions/finish" \
+  -H "Content-Type: application/json" \
+  -d 'true'
+# 200 null
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items/0061eda69ff79298c52826b0819b5c68~just(quantity,status)"
+# {"@type":"picking order item","quantity":"4","status":["Completed"]}
+
+# 4. Each action left a picking record (read under logistics:read)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-records"
+# [ … ,
+#  {"@type":"picking record","identifiers":{"@type":"common identifiers","key":"d90bd768e9394d74bcaf05ecd8e0c81e"},
+#   "actions":[{"@type":"picking record action","type":"Begin","quantity":"4"}]},
+#  {"@type":"picking record","identifiers":{"@type":"common identifiers","key":"19ad96cef3070194165f9ebc50e85f36"},
+#   "actions":[{"@type":"picking record action","type":"Finish","quantity":"4"}]}]
+
+# 5. A row that will not be picked is deleted while it is New
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items/0a1a0e6809131b6fa459df2f2883f436"
+# 200 {"deletedCount": 1, "info": "Deleted 1 items"}
+# The order's picking order then reads status ["Completed"] with the one row that was picked.
+```
+
+What to know before you build on it:
+
+- **A row is begun, finished and cancelled whole.** `{"actions": {"begin": {"quantity": "2"}}}` on a row of an ordinary order answers `400` `A quantity can be given for an internal order's picking row only.` A quantity is for the rows of a store transfer.
+- **`finish` and `cancel` take an `Ongoing` row.** On a `New` row they answer `409` `The picking row is not Ongoing.` `cancel` leaves the row `Cancelled`, and a cancelled row is not begun again.
+- **Only a `New` row is deleted.** A row that is begun answers `409` `Only New picking order items can be removed.`
+- **A write under `logistics:read` is a silent `200`.** An action answers `200` and the row is unchanged; a `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}`.
+- **`/v1/picking-records` is read under `logistics:read`.** Under `logistics:write` alone it answers `404`: a picking app that reads the records holds both scopes.
+
+The actions' descriptions, the rows of a store transfer and every refusal are in [Working with Purchasing → Picking Rows](../../reference/working-with/purchasing.md#picking-rows).
 
 ---
 

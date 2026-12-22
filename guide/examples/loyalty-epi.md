@@ -19,13 +19,13 @@ A loyalty integration is one kind of EPI (External Partner Interface) integratio
 | The error body `{ "errors": [ { "message", "code"?, "params"? } ] }` on a non-2xx | [§ 7](payment-epi/reference.md#7-errors) |
 | The calls your integration makes back: token, the configuration behind a context id, your key-value store | [§ 8](payment-epi/reference.md#8-calls-from-your-integration-to-commerceos) |
 
-On the CommerceOS side the integration is a record on `/v1/loyalty-integrations` with the members every EPI integration has: `name`, `baseUrl`, `status`, `configurations`, and the actions `install`, `uninstall` and `test`. It does not expose your providers or their capability flags: those are visible only in your own answer to `GET {baseUrl}/methods`. The same record reads on `/v1/epi-integrations`, which lists every kind at once. Setup follows the payment tutorial's [Connect it to CommerceOS](payment-epi.md#5-connect-it-to-commerceos) with `loyalty-integrations` for `payment-integrations`, and without the POS-profile step: a loyalty integration has no payment method to allow.
+On the CommerceOS side the integration is a record on `/v1/loyalty-integrations` with the members every EPI integration has: `name`, `baseUrl`, `status`, `configurations`, and the actions `install`, `uninstall` and `test`. It lists the loyalty programmes your service reported in `providers`, and `/v1/loyalty-providers` reads them with their capability flags ([What CommerceOS keeps of your `/methods` answer](#what-commerceos-keeps-of-your-methods-answer)). The same record reads on `/v1/epi-integrations`, which lists every kind at once. Setup follows the payment tutorial's [Connect it to CommerceOS](payment-epi.md#5-connect-it-to-commerceos) with `loyalty-integrations` for `payment-integrations`, and without the POS-profile step: a loyalty integration has no payment method to allow.
 
 ```bash
-# The integration record; name and baseUrl are required
+# The integration record; identifiers.name and baseUrl are required
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/loyalty-integrations" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.integrationId": "loyalty"}, "name": "My loyalty", "baseUrl": "https://loyalty.example.com/epi"}]'
+  -d '[{"identifiers": {"name": "My loyalty", "com.myapp.integrationId": "loyalty"}, "baseUrl": "https://loyalty.example.com/epi"}]'
 
 # Install, then configure one organization node (see the payment tutorial, steps 2-6)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/loyalty-integrations/com.myapp.integrationId=loyalty" \
@@ -75,6 +75,66 @@ X-EPI-Context-Config-Id: v5EX
 # An identifier no member has
 → 404 { "errors": [ { "code": "UnknownMember", "message": "No member has M-100234" } ] }
 ```
+
+### What CommerceOS keeps of your `/methods` answer
+
+When a configuration is configured, CommerceOS calls `GET {baseUrl}/methods` and stores each provider of the answer as a **loyalty provider**. The integration lists them in `providers`, which is not in a plain read: ask for it with `~with(providers)`. The requests need `integrations:read`; under another scope, such as `pos:read`, they answer `404`.
+
+```bash
+curl -X GET -u ":banana" \
+  "https://example.app.heads.com/api/v1/loyalty-integrations/com.myapp.integrationId=loyalty~with(providers)"
+```
+
+The answer is `200`, here without `status`:
+
+```json
+{
+  "@type": "loyalty integration",
+  "identifiers": {
+    "@type": "EPI integration identifiers",
+    "key": "e1e27abc731417bebd4c2cb7ce8a13b7",
+    "name": "My loyalty",
+    "com.myapp.integrationId": "loyalty"
+  },
+  "baseUrl": "https://loyalty.example.com/epi",
+  "providers": [
+    {
+      "@type": "loyalty provider",
+      "identifiers": {
+        "@type": "loyalty provider identifiers",
+        "key": "a1c5d2397e40247551f7a1dc3dd407f1",
+        "providerId": "com.example.club"
+      },
+      "providerId": "com.example.club",
+      "name": "Example Club",
+      "supportsTiers": true,
+      "supportsRewards": true,
+      "supportsSearch": false,
+      "supportsOnIdentify": true,
+      "customerExternalIdNamespace": "com.example.customerId",
+      "customerGroupExternalIdNamespace": "com.example.tier",
+      "storeExternalIdNamespace": "com.example.storeId",
+      "terminalExternalIdNamespace": "com.example.terminalId"
+    }
+  ]
+}
+```
+
+| Member of a loyalty provider | From your `/methods` answer | What it holds |
+|---|---|---|
+| `providerId` | `providerId` | The id of the programme. `GET /v1/loyalty-providers/providerId=<id>` reads one |
+| `name` | `name` | The display name of the programme |
+| `supportsTiers` | `supports.tiers` | Whether the provider supports tier-based membership levels |
+| `supportsRewards` | `supports.rewards` | Whether the provider supports rewards and coupons |
+| `supportsSearch` | `supports.search` | Whether the provider answers a member search by name |
+| `supportsOnIdentify` | `supports.onIdentify` | Whether the provider wants `POST /on-identify` when a customer is attached at the till |
+| `customerExternalIdNamespace`, `customerGroupExternalIdNamespace`, `storeExternalIdNamespace`, `terminalExternalIdNamespace` | the same names | The four external-id namespaces |
+
+`GET /v1/loyalty-providers` lists the providers of every loyalty integration, each with the same members.
+
+- An integration that no configuration has been configured for lists `"providers": []`.
+- A provider that your service stops reporting stays listed: a later `configure` whose `/methods` answer leaves it out removes nothing.
+- The providers are read-only. A `POST` to `/v1/loyalty-providers` answers `400` `Found no matching 'loyalty provider' using this index. Check identifiers.`, and a `PATCH` of a provider answers `200` and changes nothing. They change only through your `/methods` answer.
 
 ## 4. Capability flags
 

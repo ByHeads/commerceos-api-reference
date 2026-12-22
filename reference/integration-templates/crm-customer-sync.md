@@ -80,6 +80,7 @@ All agents share these members relevant to CRM sync:
 | `name` | string | Display name |
 | `addresses` | object | Named address slots (main, home, invoice, delivery) |
 | `contactMethods` | object | Email, phone, mobile |
+| `emailAddresses`, `phoneNumbers`, `postalAddresses` | array | Every e-mail address, phone number (with its `role`) and postal address (with its `role`) of the agent. Each list is written whole. `contactMethods` and `addresses` read one value of each role from them, and a write to `contactMethods.email` replaces every e-mail address with the one: a CRM that keeps several per customer writes the lists. `~with(emailAddresses,phoneNumbers,postalAddresses)`. See [Every E-mail Address and Phone Number](../working-with/customers.md#every-e-mail-address-and-phone-number) |
 | `labels` | array | Custom tags for segmentation |
 | `customerGroups` | array | Customer groups **owned** by this agent (not membership) |
 | `preferredCurrency` | reference | Default transaction currency |
@@ -373,7 +374,6 @@ Content-Type: application/json
   },
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
-  "allowsBackOrder": true,
   "customerId": "CUST-5678",
   "intervalStart": "2024-01-01T00:00:00Z"
 }
@@ -645,6 +645,23 @@ function resolveConflict(crmRecord, commerceOsRecord) {
 ---
 
 ## Phase 4: GDPR and Consent Management
+
+### GDPR Access Request: the Export
+
+When a customer asks what is held about them, one request answers it. Write `true` to the person's `gdprExportData`:
+
+```bash
+PATCH /v1/people/com.acme.crm-id=CRM-CONT-00001234/gdprExportData
+true
+```
+
+The answer is `200` with one object: `name`, `nationalIds`, `nationalities`, `emailAddresses`, `phoneNumbers`, `postalAddresses`, `relationships` (each with its `supplier`, `consents`, `from` and `to`), `orders`, `payments`, `shipments` and `receipts`. Parties are names, not references. Nothing is stored.
+
+- The key needs the scope that reaches the person and one scope of each of four families: `orders.sales:read`, `orders.payments:read`, `logistics:read` and `retail:read` (or the write scope of the family). Without one of them the answer is `403`, and `authorizedScopes` names the families the key lacks.
+- A `GET` of the member, and `~just(gdprExportData)`, read `null`: the export is answered to the write only.
+- A person erased with `gdprForgotten` answers `409` `A forgotten person has no data to export.` Run the export before the erasure when a request asks for both.
+
+See [GDPR Considerations](../working-with/customers.md#gdpr-considerations) for the whole answer and the refusals.
 
 ### GDPR Erasure Flow
 
@@ -1130,7 +1147,6 @@ Content-Type: application/json
   },
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
-  "allowsBackOrder": true,
   "acceptedMembershipTerms": true,
   "acceptedPromotionalMaterial": false,
   "customerId": "CUST-5678",

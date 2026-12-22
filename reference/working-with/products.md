@@ -1193,6 +1193,11 @@ GET /v1/products/com.example.sku=PROD-001~with(stockLevels)
   ]
 }
 
+# Goods on their way to a store in a store transfer are in that store's totalQuantity and not in
+# its availableQuantity. 5 units sent and not yet received read, at the receiving store:
+#   "totalQuantity": "5", "reservedQuantity": "0", "availableQuantity": "0"
+# See Purchasing -> Store Transfers (purchasing.md#store-transfers)
+
 # Get designated stock places
 GET /v1/products/com.example.sku=PROD-001~with(designatedStockPlaces)
 
@@ -1391,6 +1396,7 @@ A file is a document — a datasheet, a certificate — attached to a product no
 | `expiresAt` | read/write | When the document stops being valid, for example a certificate |
 | `verified` | read/write | Whether the document has been checked. Setting it records `verifiedAt` |
 | `verifiedAt` | read-only | When the document was last marked as verified |
+| `verifiedBy` | read-only | "The user who last marked the document as verified; set by writing `verified`". Not in a plain read, and `null` without `users:read`. See [Supplier Compliance → Who Verified a Document](supplier-compliance.md#who-verified-a-document) |
 
 ```bash
 # Attach a datasheet whose link expires

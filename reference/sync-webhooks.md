@@ -1416,7 +1416,7 @@ curl -X PATCH -u ":banana" \
   -d '{ "internalTooOldRetryDelayMs": null }'
 ```
 
-> **A read never shows `null`.** An unset field reads back as its default, so `GET /v1/config/api` always reports the value actually in force. To tell "explicitly set to the default value" apart from "never set", you'd have to track that yourself — for tuning purposes the two are equivalent. Send `null` to clear an override.
+> **Once the document exists, an unset field reads back as its default.** `GET /v1/config/api` then reports the value actually in force. Before the first write the whole document reads `null`, and a `PATCH` answers `404`: create it with `PUT /v1/config/api` and a body of `{}` ([Configuration Examples → Config API](../guide/examples/configuration.md#config-api-system-settings)). To tell "explicitly set to the default value" apart from "never set", you'd have to track that yourself — for tuning purposes the two are equivalent. Send `null` to clear an override.
 
 Changes take effect on the **next** run that reads the field: `internalTooOld*` at the start of the next retried operation, `webhookInFlightWindowMs` at the next claim or sweep, `webhookRecoveryIntervalMs` only after the currently-pending sweep fires, `webhookUnreachableRetryMs` at the next unreachable run, and the `webhookIdleBackoff*` knobs at the next reschedule.
 

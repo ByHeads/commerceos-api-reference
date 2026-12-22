@@ -304,6 +304,19 @@ Each payment records a transaction:
 - `currencyCode`: Always matches the receipt's currency; derived from the payment record
 - `transactionId`: Auto-generated UUID when importing receipts; read-only after creation
 
+**The means of a payment.** `means` names what paid and is asked for with `~with(means)`: `GET /v1/receipts/{id}~just(payments~with(means))`. A payment made with a gift card, a voucher or store credit reads it as a `wallet payment means`:
+
+| Member of `means` | What it holds |
+|---|---|
+| `title` | A text for display, such as `Gift Card **** V8D8` |
+| `walletId` | The wallet's serial number at its provider. Together with `providerId` it identifies the wallet |
+| `providerId` | The id of the wallet's provider |
+| `provider` | The display name recorded with the payment |
+| `maskedCode` | The masked code of the wallet |
+| `validThru` | The wallet's expiry as recorded with its first payment. The current one is `balance.validThru` on the wallet |
+
+The answer in full, and the filters that find a wallet's payments, are in [Gift Cards & Vouchers → The receipt of the sale](../guide/examples/wallets.md#the-receipt-of-the-sale).
+
 ### External Settlements Structure
 
 External settlements balance a receipt against payments that happened outside the POS system. Used when an order was partially or fully paid elsewhere—like through a webshop payment or an invoice—before being completed at the register.
