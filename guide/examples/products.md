@@ -43,10 +43,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16"
 
 # Get product by GTIN (use ~where, NOT direct indexer)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~where(=7311250449246))~first"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any(=7311250449246))~first"
 
 # Get product by PLU
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(plu~where(=4011))~first"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(plu~any(=4011))~first"
 
 # Get product with prices
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.heads.id=iphone16~with(prices)"
@@ -1045,7 +1045,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 - Both need `media:read` / `media:write`
 
 ### Lookups
-- **GTIN/PLU Lookup**: Use `~where(gtin~where(=...))~first` and `~where(plu~where(=...))~first`, NOT direct indexer. Add `~just(...)` to read the product's `gtin`: without a projection the answer prints the list cut down to the matching code, and one member named after the predicate ([GTIN Lookup Patterns](../../reference/working-with/products.md#gtin-lookup-patterns))
+- **GTIN/PLU Lookup**: Use `~where(gtin~any(=...))~first` and `~where(plu~any(=...))~first`, NOT direct indexer. Without a `~just(...)` after it the answer carries one member more, named after the predicate ([GTIN Lookup Patterns](../../reference/working-with/products.md#gtin-lookup-patterns))
 - **External IDs**: Use reverse domain notation for namespacing (e.g., `com.myapp.sku`)
 
 ### Reading Variants

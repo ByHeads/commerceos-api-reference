@@ -71,9 +71,7 @@ The `$prior` selector reads the collection the mapped element stands in. `"~firs
 
 ### Request Mapping (X-Request-Map)
 
-> **Warning: Currently Blocked/Unsupported**
->
-> The `X-Request-Map` header is currently blocked/unsupported. The resolver treats selectors as reference paths (`regularStringsMapping="reference"`), but raw JSON request bodies lack Pillow type context, so resolution fails. Use normal payloads or `~map(...)` on reads until the resolver supports literal mapping for raw JSON.
+A `PUT` with the header `X-Request-Map: <mapped type name>` has each item of its body mapped with that mapped type before it is written. The header works on `PUT` only: a `POST` or a `PATCH` that carries it fails, and nothing is stored. See [Mapped Types → Request Mapping](mapped-types.md#request-mapping-x-request-map).
 
 ---
 

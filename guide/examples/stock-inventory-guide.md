@@ -262,20 +262,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
 
 #### Creating child stock places (zones, aisles, shelves)
 
-The `parent` setter requires the **database key** (the internal `identifiers.key`), not external identifiers. This is a two-step process:
+The `parent` is named by an external identifier of its own, or by its key (`identifiers.key`):
 
 ```bash
-# Step 1: Get the parent's database key
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.id=stockholm-store/identifiers/key"
-# Returns the database key, e.g., "abc123def456..."
-
-# Step 2: Create the child using the database key
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": { "com.example.id": "stockholm-backroom" },
     "name": "Backroom",
-    "parent": { "identifiers": { "key": "abc123def456..." } }
+    "parent": { "identifiers": { "com.example.id": "stockholm-store" } }
   }'
 ```
 
@@ -2881,7 +2876,7 @@ An entry of the [count queue](#the-count-queue), `/v1/stock-count-requests`.
 
 - **`owner` on stock places is computed.** It's derived from `stockRoots`, not stored directly. Use `POST /v1/stores/{id}/stockRoots` to establish ownership. Setting `owner` on the stock place is a shorthand that manipulates `stockRoots` behind the scenes.
 
-- **`parent` setter on stock places requires the database key.** You cannot use external identifiers (like `com.example.id`) when setting a stock place's `parent`. You must first fetch the parent's database key via `/identifiers/key`, then use `{ "identifiers": { "key": "..." } }`.
+- **The `parent` of a stock place is named by external identifier or by key.** `{ "parent": { "identifiers": { "com.example.id": "stockholm-store" } } }` and `{ "parent": { "identifiers": { "key": "..." } } }` both set it, in a `POST` and in a `PATCH`.
 
 - **`instance` is a single object, not an array.** For tracked products in stock adjustments, the `instance` field is a single dynamic object (e.g., `{ "imei": "..." }`). For multiple instances, use `productInstances` (an array).
 

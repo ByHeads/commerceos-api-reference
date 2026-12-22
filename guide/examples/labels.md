@@ -34,9 +34,8 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 | `color` | string (optional) | Color value — any CSS-parsable string (e.g., `#FF0000`, `red`) |
 | `applicableOnlyTo` | string[] (optional) | Restricts which entity types the label can be applied to. Left out: the label applies to every entity type. **Do not send `[]`** — see [Type Restrictions](#type-restrictions-with-applicableonlyto) |
 | `appliedToCount` | number (read-only) | Number of entities currently using this label |
-| `owner` | agent reference (optional) | The owning agent (organization node). Uses `identifiers.key` for the setter |
 
-A label whose `applicableOnlyTo` names a type that does not exist is refused with `400` `Type <name> does not exist`. A label whose `requiredProperties` names a property that does not exist is refused with `400` `Property <name> does not exist`.
+A label has no `owner`: a write that sends one answers `200` and stores nothing. A label whose `applicableOnlyTo` names a type that does not exist is refused with `400` `Type <name> does not exist`. A label whose `requiredProperties` names a property that does not exist is refused with `400` `Property <name> does not exist`.
 
 ---
 
@@ -77,19 +76,6 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
     "title": "Flagged for Review",
     "color": "#FFA500",
     "applicableOnlyTo": ["TradeOrder"]
-  }'
-```
-
-### Create a label with an owner
-
-```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "identifiers": {"com.myapp.labelId": "seasonal"},
-    "title": "Spring 2026",
-    "color": "#ffAAff",
-    "owner": {"identifiers": {"com.myapp.companyId": "our-company"}}
   }'
 ```
 
@@ -355,7 +341,7 @@ Labels can be restricted to specific entity types using `applicableOnlyTo`. When
 
 ### Type names
 
-Use Heidi type names in `applicableOnlyTo`:
+`applicableOnlyTo` takes these type names:
 
 | Entity | Type name |
 |--------|-----------|
@@ -373,7 +359,7 @@ Use Heidi type names in `applicableOnlyTo`:
 | POS terminals | `POS terminal` |
 | Devices | `device` |
 
-> Type checking uses the Heidi type hierarchy — if an instance's type or any ancestor type matches a value in `applicableOnlyTo`, the label is applicable.
+> Type checking follows the hierarchy of types — if an instance's type or any ancestor type matches a value in `applicableOnlyTo`, the label is applicable.
 
 ### Examples
 

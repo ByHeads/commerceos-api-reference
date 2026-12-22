@@ -2263,7 +2263,7 @@ POST /v1/labels
 }
 ```
 
-> **Note:** `applicableOnlyTo` uses Heidi type names. For trade orders, use `"TradeOrder"` (PascalCase). Labels without `applicableOnlyTo` (or with an empty array) are applicable to all entity types.
+> **Note:** `applicableOnlyTo` takes type names. For trade orders, use `"TradeOrder"` (PascalCase). Labels without `applicableOnlyTo` (or with an empty array) are applicable to all entity types.
 
 ### Assigning Labels
 

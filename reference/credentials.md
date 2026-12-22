@@ -165,7 +165,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 | `identifiers` | ✓ | `key`, `email`, `username`, plus your own namespaced identifiers |
 | `password` | ✓ where one is set | The password. Reads `********` |
 | `passwordHash` | — | Write-only. A password in its stored form. In no read. See [A stored password: `passwordHash`](#a-stored-password-passwordhash) |
-| `passwordResetRequired` | ✓ | `true` makes the user choose a new password at the next login. See [A new password at the next login](#a-new-password-at-the-next-login) |
+| `passwordResetRequired` | ✓ | `true` sends the user to the password reset page at the next login, to choose a new password. See [A new password at the next login](#a-new-password-at-the-next-login) |
 | `actions` | ✓ under `admin` | `sendInvitationEmail`, `sendResetEmail`, `revokeLinksAndCodes`. A read shows the member empty: `{"@type": "local credentials actions"}` |
 | `issueInvitationCode`, `issueResetCode` | — | Two methods, each called at its own address. See [A code instead of a link](#a-code-instead-of-a-link) |
 | `bindingGrants` | — | The links and codes issued for these credentials. Request with `~with(bindingGrants)`. See [The links and codes](#the-links-and-codes) |
@@ -233,7 +233,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 
 #### A new password at the next login
 
-`passwordResetRequired` set to `true` makes the user choose a new password at the next login. It can be set on credentials that have a password, or that get one in the same request. `null` is stored as `false`.
+While `passwordResetRequired` reads `true`, the right password does not sign the user in. The sign-in page opens its password reset page instead, which asks for the user name and offers to request a password reset or to type a reset code ([The links and codes](#the-links-and-codes)). With a reset code the user chooses the new password there; `passwordResetRequired` then reads `false`, and the new password signs in. The login that was sent to the reset page writes no row in `/v1/authn-attempts`; a wrong password is refused and written there as a failed attempt. It can be set on credentials that have a password, or that get one in the same request. `null` is stored as `false`.
 
 ```bash
 PATCH /v1/local-credentials/email=ada@example.com

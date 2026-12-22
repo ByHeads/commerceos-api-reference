@@ -95,6 +95,10 @@ commerceos-api-reference/
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any
 │   ├── configuration-as-files.md # Guide: apply configuration from files, then assert
+│   ├── many-paths-in-one-request.md # Guide: many paths in one request, with /v1/write and /v1/read
+│   ├── which-server.md           # Guide: which server am I talking to
+│   ├── oauth2.md                 # Guide: connect with OAuth2
+│   ├── moving-an-installation.md # Guide: move an installation
 │   ├── investigating-sign-in.md  # Guide: sign-in attempts, links and codes, the audit log
 │   ├── gdpr-access-request.md    # Guide: answering a GDPR access request
 │   └── creating-skills.md        # How to create Claude skills
@@ -102,6 +106,9 @@ commerceos-api-reference/
 │   ├── overview.md               # API basics, auth, endpoints
 │   ├── upgrading-to-26-2-7.md    # What changed for clients written against an older release
 │   ├── assert.md                 # PUT /v1/assert: say what paths hold, get one answer
+│   ├── write-and-read.md         # PUT /v1/write and PUT /v1/read: many paths in one request
+│   ├── about.md                  # GET /v1/about: the build, the environment, the feature flags; where the OpenAPI documents are served
+│   ├── oauth2.md                 # The OAuth2 server: clients, grants, tokens, revocation, introspection, discovery
 │   ├── methods-and-actions.md    # How a method, a finder and an action are called and what they answer
 │   ├── cash.md                   # Cash register reports, cash transfers, float slips
 │   ├── pos-audit.md              # POS audit events and reports, X and Z reports
@@ -152,7 +159,7 @@ commerceos-api-reference/
 ├── features/                     # Feature-specific documentation
 │   ├── streaming.md              # Streaming and batch processing guide
 │   ├── sql-export.md             # SQL export specification
-│   └── config-import-export.md   # Config utility spec
+│   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
     └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
 ```
@@ -186,6 +193,10 @@ commerceos-api-reference/
 | Safe Retries | [`guide/idempotent-writes.md`](guide/idempotent-writes.md) |
 | Pulling Changes | [`guide/pulling-changes.md`](guide/pulling-changes.md) |
 | Configuration from Files, Assert | [`guide/configuration-as-files.md`](guide/configuration-as-files.md), [`reference/assert.md`](reference/assert.md) |
+| Many Paths in One Request | [`reference/write-and-read.md`](reference/write-and-read.md), [`guide/many-paths-in-one-request.md`](guide/many-paths-in-one-request.md) |
+| Which Server, Which Build | [`reference/about.md`](reference/about.md), [`guide/which-server.md`](guide/which-server.md) |
+| OAuth2 | [`reference/oauth2.md`](reference/oauth2.md), [`guide/oauth2.md`](guide/oauth2.md) |
+| Moving an Installation | [`guide/moving-an-installation.md`](guide/moving-an-installation.md) |
 | Methods and Actions | [`reference/methods-and-actions.md`](reference/methods-and-actions.md) |
 | Purchasing and Replenishment | [`guide/examples/purchase-orders.md`](guide/examples/purchase-orders.md), [`guide/examples/replenishment.md`](guide/examples/replenishment.md), [`guide/examples/calendars-and-supply-routes.md`](guide/examples/calendars-and-supply-routes.md), [`guide/examples/suppliers.md`](guide/examples/suppliers.md) |
 | Stock Counts and Transfers | [`guide/examples/stock-counts.md`](guide/examples/stock-counts.md), [`guide/examples/store-transfers.md`](guide/examples/store-transfers.md) |
@@ -244,10 +255,10 @@ PUT /v1/products
 
 - Sync webhook `in` requests only use `url`; `method`, `headers`, and `body` are ignored, and `out.body` is ignored because sync webhooks always send the mapped item JSON.
 - `~map` only accepts mapped type names, not inline selectors like `~map(name)`. Use `~just(...)` for simple projections or define a mapped type.
-- `X-Request-Map` resolves selectors against raw JSON without type context, so path-based selectors can fail unless the input already matches API type structures; preprocess complex imports client-side.
+- `X-Request-Map` maps the body of a `PUT` with a mapped type before it is written. A `POST` or a `PATCH` that carries the header fails and stores nothing: use `PUT`, or transform the data on your side.
 - Query parameters are normalized into a fixed operator order; `orderby` runs before `offset/limit`, so sorting happens before pagination. If you need a different operator sequence, use path operators.
 - Customer group membership is managed on trade relationships (`/v1/trade-relationships/{id}/groups`); `/v1/people|companies/{id}/customerGroups` lists groups owned by the agent, not membership.
-- Place/stock place `parent` setters accept only database keys (`identifiers.key`), not external identifiers; fetch the key first via `/identifiers/key` before assigning parents.
+- A place's or stock place's `parent` is named by an external identifier or by its key (`identifiers.key`), in a `POST` and in a `PATCH`.
 - `fields=a,b` uses projection (`~just`/`~simpleJust`) unless `fields=all/none/default`; use `~with(...)` when you need expansion semantics.
 - Operator chains run in URL order; rearranging operators can change results, so keep them in a logical sequence.
 - `~orderBy` accepts a single selector; there is no compound sort, and multi-field ordering is rejected with a `400`.

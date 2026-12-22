@@ -173,8 +173,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
   }'
 
 # Delete order: an order is not deleted. This answers 200 {"deletedCount": 0, "info": "Nothing happened"} and
-# the order reads as before, whether it is New, Committed, Fulfilled or Cancelled. To call an order off,
-# cancel it with tryCancel or cancelRemainder, above
+# the order reads as before, whether it is New, Reserved, Committed, Fulfilled or Cancelled, and also when
+# its picking order is Completed. To call an order off, cancel it with tryCancel or cancelRemainder, above
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001"
 ```
 
@@ -548,7 +548,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-orders"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
 ```
 
-A picking order the platform makes has no identifier a client can read: it reads `"identifiers": {"@type": "picking order identifiers"}`, without a key, so it has no address of its own. Its rows do have keys. Reach the rows through the order, as above, or at `/v1/picking-order-items`.
+A picking order has a number of its own and no key: it reads `"identifiers": {"@type": "picking order identifiers", "pickingOrderId": "1000003"}`, and its address is `/v1/picking-orders/pickingOrderId=1000003`. The bare number (`/v1/picking-orders/1000003`) answers `404`. Its rows have keys. Reach the rows through the order, as above, or at `/v1/picking-order-items`.
 
 ### Picking Rows From an App of Your Own
 
@@ -557,7 +557,7 @@ A picking app lists the rows to pick, begins a row when the picker takes it, and
 ```bash
 # 1. The rows of the order's picking order. Each row has a key, a quantity, a status and its actions
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
-# [{"@type":"picking order","identifiers":{"@type":"picking order identifiers"},
+# [{"@type":"picking order","identifiers":{"@type":"picking order identifiers","pickingOrderId":"1000003"},
 #   "issuer":{"@type":"store", … ,"name":"Downtown Store"},"status":["New"],
 #   "items":[{"@type":"picking order item","identifiers":{"@type":"common identifiers","key":"0061eda69ff79298c52826b0819b5c68"},
 #             "product":{"@type":"product", … ,"name":"Widget"},"quantity":"4",
@@ -607,7 +607,8 @@ What to know before you build on it:
 
 - **A row is begun, finished and cancelled whole.** `{"actions": {"begin": {"quantity": "2"}}}` on a row of an ordinary order answers `400` `A quantity can be given for an internal order's picking row only.` A quantity is for the rows of a store transfer.
 - **`finish` and `cancel` take an `Ongoing` row.** On a `New` row they answer `409` `The picking row is not Ongoing.` `cancel` leaves the row `Cancelled`, and a cancelled row is not begun again.
-- **Only a `New` row is deleted.** A row that is begun answers `409` `Only New picking order items can be removed.`
+- **Only a `New` row is deleted.** A row that is begun answers `409` `Only New picking order items can be removed.`, and so does a `Completed` one.
+- **A picking order is deleted while it is `New`.** `DELETE /v1/picking-orders/pickingOrderId=1000004` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`: the picking order then reads `200` `null`, the order's `pickingOrders` is `[]`, and the order stays `["Committed"]`. On a `Completed` picking order the answer is `409` `Only New picking orders can be removed.`
 - **A write under `logistics:read` is a silent `200`.** An action answers `200` and the row is unchanged; a `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}`.
 - **`/v1/picking-records` is read under `logistics:read`.** Under `logistics:write` alone it answers `404`: a picking app that reads the records holds both scopes.
 

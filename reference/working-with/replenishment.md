@@ -529,9 +529,8 @@ PATCH /v1/order-proposals/{key}
 Where the product's hazard class limits orders, the `ceilingQty` of its replenishment is the allowed maximum order point, and stock on hand and on open supplier orders counts against it.
 
 - A hard limit refuses the commit of a purchase order past it: `tryApprove` answers `400` `Exceeding the allowed maximum order point is not possible: <product name>` with `info.breaches[]` of `product`, `ceilingQty` and `headroom`. The request and its answer are in [Dangerous Goods → The Order Limit of a Hazard Class](dangerous-goods.md#the-order-limit-of-a-hazard-class).
+- A hard limit refuses a decision past it too, with or without a `reason`: see [Refusals](#refusals).
 - A soft limit takes a decision above it with a `reason` through `actions/decide`:
-
-This example was not run.
 
 ```json
 POST /v1/order-proposals/{key}/actions/decide
@@ -565,10 +564,10 @@ Response `200` `null`. The proposal then reads:
 | A `POST` to an action without a body | `400` `POST requests require a request body.` |
 | A decision on a proposal that was ordered today | `409` `Orders were placed for this proposal today; the decision opens again tomorrow.` |
 | A decision while `warningSummary` is `Blocking` | `409` `A warning must be acknowledged before changing the decision.` |
-| A decision above a hard limit, with or without a reason | `400` `Exceeding the allowed maximum order point is not possible.` with `"info": {"ceilingQty": "20", "headroom": "20"}` |
+| A decision above a hard limit, with or without a reason | `400` `Exceeding the allowed maximum order point is not possible.` with `"info": {"ceilingQty": "20", "headroom": "18"}`: a ceiling of 20 with 2 units on hand |
 | A decision above a soft limit without a reason | `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` with the same `info` |
 
-The last two rows were not run. The refusal of a hard limit that was measured is at the commit of a purchase order: see [Dangerous Goods → The Order Limit of a Hazard Class](dangerous-goods.md#the-order-limit-of-a-hazard-class).
+After either of the last two refusals the proposal reads as before. The refusal of a hard limit at the commit of a purchase order: see [Dangerous Goods → The Order Limit of a Hazard Class](dangerous-goods.md#the-order-limit-of-a-hazard-class).
 
 ---
 

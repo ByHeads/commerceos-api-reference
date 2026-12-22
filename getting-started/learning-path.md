@@ -63,6 +63,10 @@ This creates a mapped type that:
 - [`../guide/pulling-changes.md`](../guide/pulling-changes.md): a pull that loses no record.
 - [`../reference/methods-and-actions.md`](../reference/methods-and-actions.md): how finders, methods and actions are called.
 - [`../guide/configuration-as-files.md`](../guide/configuration-as-files.md) and [`../reference/assert.md`](../reference/assert.md): apply, then check what the tenant holds.
+- [`../guide/many-paths-in-one-request.md`](../guide/many-paths-in-one-request.md) and [`../reference/write-and-read.md`](../reference/write-and-read.md): many paths written, or read, in one request.
+- [`../guide/which-server.md`](../guide/which-server.md) and [`../reference/about.md`](../reference/about.md): which build a server runs and what it can do.
+- [`../guide/oauth2.md`](../guide/oauth2.md) and [`../reference/oauth2.md`](../reference/oauth2.md): clients, tokens and the sign-in of a person.
+- [`../guide/moving-an-installation.md`](../guide/moving-an-installation.md): what is carried from one installation to another, and what is not.
 - [`../guide/investigating-sign-in.md`](../guide/investigating-sign-in.md): what a sign-in problem leaves behind, from the attempts to the audit log.
 - [`../guide/gdpr-access-request.md`](../guide/gdpr-access-request.md): answering a GDPR access request.
 

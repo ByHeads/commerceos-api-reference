@@ -192,7 +192,7 @@ GET /v1/products~where(status=Active)
 GET /v1/products~where(status!=Discontinued)
 GET /v1/products~where(name=~Phone)
 GET /v1/people~where(languages=~sv)
-GET /v1/products~where(gtin~where(=7312345000017))
+GET /v1/products~where(gtin~any(=7312345000017))
 GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))
 GET /v1/products~where(hidden)
 GET /v1/products~where(!hidden)
@@ -815,7 +815,7 @@ Return the first item from a collection.
 GET /v1/products~orderBy(name)~first
 
 # Filter first, then reduce — stops at the first match
-GET /v1/products~where(gtin~where(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678901))~first
 ```
 
 **Notes:**

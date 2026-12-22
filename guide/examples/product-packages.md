@@ -34,7 +34,7 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 
 > **The member is `size`, and it is not `quantity`.** `quantity` is what the entries of the deprecated `manifest` call it, and it is not a member of the package itself — so a payload putting `quantity` next to `product` has its value dropped like any unknown member, and the create then fails for having no size. You get a `400` naming the size rather than the member you actually mistyped, which is the one thing to recognise about that message.
 
-> **There is no such thing as a mixed package.** A package cannot hold two different products: "a pallet of 24 chips + 24 nuts" is not expressible. It used to be, as a multi-entry manifest, and a manifest carrying more than one entry is now rejected with a `400`. For a group of different products, use a [product set](#section-3-packages-vs-sets) instead.
+> **There is no such thing as a mixed package.** A package cannot hold two different products: "a pallet of 24 chips + 24 nuts" is not expressible. A manifest carrying more than one entry is rejected with a `400`. For a group of different products, use a [product set](#section-3-packages-vs-sets) instead.
 
 ---
 
@@ -297,7 +297,7 @@ Prefer the second. Everything the manifest can express, `product` and `size` exp
 
 ## Section 3: Packages vs Sets
 
-`product package` and `product set` both extend `product composition`, but that base carries no members of its own — each subtype declares its own shape, and the two shapes are no longer alike:
+`product package` and `product set` both extend `product composition`, but that base carries no members of its own — each subtype declares its own shape, and the two shapes are not alike:
 
 | Aspect | Product Package | Product Set |
 |--------|----------------|-------------|

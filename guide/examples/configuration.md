@@ -136,17 +136,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.
 # {"receipts": [{"Receipt ID": "EXA00000000001", …}, …], "items": [{"Receipt ID": "EXA00000000001", …}, …]}
 # The default mapped type com.heads.receipts-zip ends in "$first" and answers 200 null: do not use it
 
-# Map request bodies on write (NOT CURRENTLY WORKING - see note below)
-# This example shows intended usage but X-Request-Map is blocked pending resolver changes.
+# Map request bodies on write: a PUT whose body is mapped with the named mapped type
+# (body {"identifiers": {"com.myapp.sku": "sku"}, "name": "title", "status": "state"}) before it is written
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -H "X-Request-Map: com.myapp.product-import" \
   -d '[{"sku":"P-001","title":"Mapped Product","state":"Active"}]'
 ```
 
-> **Important: X-Request-Map is currently blocked**
+> **`X-Request-Map` works on `PUT` only**
 >
-> Request-body mapping via `X-Request-Map` is not reliable yet. The resolver treats selectors like `"sku"` as reference paths (`regularStringsMapping="reference"`), but raw JSON has no Pillow type context, so resolution fails. Until the resolver supports literal mapping of raw JSON, this feature is effectively unsupported. Use normal payloads or `~map(...)` on reads instead.
+> A `POST` or a `PATCH` that carries the header fails, and nothing is stored. A header that names no active mapped type answers `404`. See [Mapped Types → Request Mapping](../../reference/mapped-types.md#request-mapping-x-request-map).
 
 ---
 
@@ -309,15 +309,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/delivery-terms"
 
 # Create a delivery term through the collection for its code.
 # The collection fixes the code, so there is no incotermCode to send.
-# NOTE: location setter requires a database key. First, get the place key:
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/places/address.cityName=Stockholm/identifiers/key"
-# Then use that key in the location field:
+# The location is a place, named by an external identifier of its own or by its key (identifiers.key).
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fob-delivery-terms" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.termId": "FOB-STOCKHOLM"},
     "location": {
-      "identifiers": {"key": "plc123456789012345678901234567890"}
+      "identifiers": {"com.myapp.placeId": "STOCKHOLM-PORT"}
     }
   }'
 
@@ -399,17 +397,15 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/c
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.myapp.groupId=vip/members"
 
 # Create a customer group
-# NOTE: owner setter requires a database key. First, get the agent key:
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/identifiers/key"
+# The owner is named by an external identifier of its own, or by its key (identifiers.key).
 #   (`com.heads.id=ourcompany` stands for an identifier of your own company: use the one your tenant has)
-# Then use that key in the owner field:
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/customer-groups" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.groupId": "vip"},
     "name": "VIP Customers",
     "memberMoniker": "VIP",
-    "owner": {"identifiers": {"key": "agt123456789012345678901234567890"}}
+    "owner": {"identifiers": {"com.heads.id": "ourcompany"}}
   }'
 
 # Assign a customer to a group (via trade relationship)
@@ -1231,7 +1227,7 @@ To build the integration behind `baseUrl`, read [Build a payment integration](./
 
 ### OAuth2 Client Prerequisites
 
-Installing an EPI integration requires a **confidential OAuth2 client** associated with the integration's user (`User.byHolder(integration)`). The install action will fail if:
+Installing an EPI integration requires a **confidential OAuth2 client** associated with the integration's user: the user whose `agent` is the integration. The install action will fail if:
 
 - No associated OAuth2 client exists
 - Multiple OAuth2 clients exist for the integration user

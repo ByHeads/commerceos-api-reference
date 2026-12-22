@@ -156,18 +156,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   }'
 
 # Create child stock place (zone within warehouse)
-# NOTE: The parent setter requires the database key (identifiers.key), not external IDs.
-# Step 1: Get the parent's database key
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.myapp.stockPlaceId=WH-001/identifiers/key"
-# Returns the database key, e.g., "abc123..."
-
-# Step 2: Create the child using the database key
+# The parent is named by an external identifier of its own, or by its key (identifiers.key).
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.stockPlaceId": "WH-001-A"},
     "name": "Zone A",
-    "parent": {"identifiers": {"key": "abc123..."}}
+    "parent": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}
   }'
 
 # Update stock place
@@ -176,7 +171,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-places/co
   -d '{"name": "Central Distribution Warehouse"}'
 ```
 
-> **Important:** The `parent` setter on stock places only accepts the database key via `identifiers.key`. External identifiers (like `com.myapp.stockPlaceId`) are not supported for relationship setters. Always fetch the parent's database key first using `/identifiers/key`.
+> The `parent` of a stock place takes a reference by external identifier (like `com.myapp.stockPlaceId`) or by key (`identifiers.key`), in a `POST` and in a `PATCH`. The answer prints the `parent` it stored.
 
 ---
 

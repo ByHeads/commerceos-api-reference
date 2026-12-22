@@ -1115,7 +1115,7 @@ Invalid `when` expressions (e.g., URLs that don't return a date-time) immediatel
 
 ### Retries & Failure Handling
 
-Failures are handled in two layers — a **per-request transient retry** inside a single run (fires only for internal-target operations that hit a known-transient transactor error), and the **task-scheduler retry** that reschedules the whole webhook after the run finishes.
+Failures are handled in two layers — a **per-request transient retry** inside a single run (fires only for internal-target operations that hit a known-transient transaction error), and the **task-scheduler retry** that reschedules the whole webhook after the run finishes.
 
 #### Per-request transient retry (internal targets)
 
@@ -1129,7 +1129,7 @@ It means the per-item transaction's read snapshot aged out under load — the re
 
 The operation retries up to **`internalTooOldMaxRetries`** times (default **50**) with a flat **`internalTooOldRetryDelayMs`** delay (default **3000 ms**) between attempts. The implicit per-operation ceiling is `maxRetries × delayMs` — **150 s** at the defaults — after which the error propagates to the task-scheduler retry layer below.
 
-**Optimistic-lock conflicts are not retried here.** A conflict (`"The transaction conflicted with another transaction"` in `details`) is auto-retried by the transactor itself on the normal write path; when it does escape — the upsert-PUT-to-a-potential-target case, where auto-retry is off — it goes straight to the task-scheduler layer and takes the fast **10 s** reschedule described below. The `internalTooOld*` knobs have no effect on it.
+**Optimistic-lock conflicts are not retried here.** A conflict (`"The transaction conflicted with another transaction"` in `details`) is retried by the server itself on the normal write path; when it does escape — the upsert-PUT-to-a-potential-target case, where auto-retry is off — it goes straight to the task-scheduler layer and takes the fast **10 s** reschedule described below. The `internalTooOld*` knobs have no effect on it.
 
 **External (`http://...`) targets do not engage this retry** — stale-snapshot semantics don't apply across the network. The 401-refresh path on external targets is independent and unaffected by these knobs, as is the [unreachable-target retry](#task-scheduler-retry-whole-run) below.
 
@@ -1146,7 +1146,7 @@ When a run finishes with an error — either because the failure wasn't transien
 1. **Error recorded** — The `error` field is set with `"Error while executing: <message>"`, and stays set while the retries run; `lastFailed` is stamped and `lastError` takes the same text.
 2. **Attempts incremented** — The `attempts` counter increases by 1.
 3. **Retry scheduled** — If `attempts < maxAttempts`:
-   - **Transient transactor errors** (stale snapshot, or an escaped optimistic-lock conflict): retry **10 s** later.
+   - **Transient transaction errors** (stale snapshot, or an escaped optimistic-lock conflict): retry **10 s** later.
    - **All other errors**: retry **60 s** later.
 4. **Stopped** — If `attempts >= maxAttempts`, the webhook stops (`when` becomes `"never"`).
 

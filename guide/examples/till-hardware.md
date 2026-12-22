@@ -603,7 +603,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). That refusal was not run: the terminal of this guide, which names the counter's device in `connectedDevice`, is removed.
+Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). That refusal was not run: no request puts a terminal in use, and the terminal of this guide, which names the counter's device in `connectedDevice`, is removed.
 
 ---
 
@@ -668,7 +668,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | 5 | `400` | `Found no matching 'payment method' using this index. Check identifiers.` | A `methodId` that no payment method has, under a key with `retail:read` |
 | 7 | `404` | `The requested resource was not found.` | The device role collections under a key without `admin`. `admin:read` does not open them |
 | 7 | `400` | `Found no matching 'device' using this index. Check identifiers.` | An assignment for a device identifier that no device has, under a key with `pos:read` |
-| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. Not run |
+| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. Not run: no request puts a terminal in use |
 
 Five things answer `200` and still go wrong:
 

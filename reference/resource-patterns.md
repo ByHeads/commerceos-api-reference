@@ -66,13 +66,13 @@ PUT /agents/@find/results/0/name
 {"email": "john@example.com"}
 ```
 
-This example was not run.
-
 ```bash
 # Find by national ID
 PUT /agents/@find/results
-{"nationalId": "1990010112345"}
+{"nationalId": "198506151239"}
 ```
+
+`nationalId` finds a person by its `personalNumber` and a company by its `organizationNumber`. The whole text is compared as it is stored: a person whose `personalNumber` reads `198506151239` is not found by `19850615-1239`.
 
 `givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email` or `phone` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. A filter with `name` finds nobody, beside `email` too: `{"email": "john@example.com", "name": "John Doe"}` answers `[]`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
 
@@ -91,7 +91,7 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 | `trade-relationships` | `supply-chains:write`. Under `supply-chains:read` alone the collection reads and the finder answers `200` `null` | The relationships made or modified after it. A write of `creditAllowed` brings the relationship back; a write of `customersNotes` alone does not | `supplierAgent`, `customerAgent` |
 | `deliveries` | `deliveries:read` | The deliveries modified after it. `registerArrival` and a counted line bring the delivery back; a write of `sendersId` alone does not | `sender`, `receiver`, `order` |
 | `payment-orders` | `orders.payments:read` | The payment orders whose payment was made after it. A payment order posted to the collection with no payment has no `timestamp`: `{}` answers it, a call with a tag does not | none: `payer`, `payee` and `method` are refused |
-| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A call after a change to a shipment order was not run. A shipment order posted to the collection has no modify time: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
+| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A call after a change to a shipment order was not run: no write on the API changes one. A shipment order posted to the collection has no modify time: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
 | `receipts` | `retail:read` | It has none. `timestampFrom` answers the receipts whose `timestamp` is later | `timestampFrom`, `seller`, `prefix`, `ordinal` |
 | `authn-attempts` | `admin:read` | It has none. `timestampFrom` answers the attempts made at that time or later, `timestampTo` those made before it | `participant`, `principal`, `source`, `successful`, `timestampFrom`, `timestampTo` |
 | `audit-log-entries` | `admin:read` | It has none. `timestampFrom` and `timestampTo` bound the period | `participant`, `subject`, `timestampFrom`, `timestampTo` |
@@ -100,7 +100,6 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 - **Under the read scope alone a result lacks the members that point into another area.** A trade order is answered without `supplier`, `customer`, `currency` and the `product` of its lines; a delivery without `sender`, `receiver`, `currency` and the `product` of its lines; a payment order without `payer`, `payee`, `method` and `currency`; a receipt without `seller`, `buyer` and the `product` of its lines; a sign-in attempt without `provider`. Add the scope of the other area to read them ([Credentials → What each read twin opens](credentials.md#what-each-read-twin-opens)).
 - **A filter by an agent needs a scope that reaches agents**: `customers:read`, `suppliers:read` or `supply-chains:read` beside the finder's own. Without one the receipt finder answers `400` `The filter 'seller' cannot be used: the caller's scopes reach no agents.`, and the trade order finder and the delivery finder answer `200` with no results. The delivery finder's `order` needs `orders.sales:read` in the same way: without it the answer is `200` with no results.
 - **`modifiedTag` is a date-time written as a text**, the one the last answer held. An object (`{"modifiedTag": {"tag": "…"}}`) answers `400 failed coercion` with `path` `find/modifiedTag`.
-- The members of the audit log entry finder were not run on a tenant that holds entries: each answered `200` with empty `results`.
 
 ### The filter
 
@@ -191,14 +190,14 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | `agents` | `search` | text | A text to search the agents for. It finds an agent by its name, its email address, its phone number or the value of an identifier. Examples in [Methods and Actions → Calling a Method](methods-and-actions.md#calling-a-method) |
 | | `email` | text | The email address of the agent to search for |
 | | `phone` | text | The phone number of the agent to search for |
-| | `nationalId` | text | The national identification number of the agent to search for. Not run on an agent that has one |
+| | `nationalId` | text | The national identification number of the agent to search for: the `personalNumber` of a person, the `organizationNumber` of a company. It is compared as the whole text, as stored |
 | | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email` or `phone` found; alone it finds nobody |
 | | `name` | text | A filter with `name` finds nobody, alone or beside `email` |
 | | `modifiedTag` | modified tag | Beside another member it filters nothing; alone it answers no agent |
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
 | | `keywords` | text | Words to search the orders for. It finds an order by the value of an identifier of the order, by the name of an agent on it (supplier, customer, buyer) and by the name of a product on its lines. It does not find by `customersReference`, by an identifier of a line or by an identifier of a product |
 | | `payment` | payment order | The payment associated with the trade order. An order paid with `createPayment` was not found by its payment order: the answer was `200` with no results |
-| | `shipment` | shipment order | The shipment associated with the trade order. Not run on an order that has one |
+| | `shipment` | shipment order | The shipment associated with the trade order. Not run on an order that has one: no write on the API gives an order a shipment order. A shipment order posted to the collection is on no order, and the filter answers no results |
 | | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
 | `trade-relationships` | `customerAgent` | agent | The agent representing the customer in the relationship |
 | | `supplierAgent` | agent | The agent representing the supplier in the relationship |
@@ -1765,7 +1764,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-PROMO
 {"from": "2026-06-04T05:00:00Z", "to": "2026-06-16T21:59:00Z"}
 ```
 
-The new `from` (June) is later than the *stored* `to` (February), but that pairing is never the resulting window, so the request succeeds. Patching the far bound first and the near bound second still works and remains valid — it is simply no longer necessary.
+The new `from` (June) is later than the *stored* `to` (February), but that pairing is never the resulting window, so the request succeeds. Patching the far bound first and the near bound second, in two requests, works too.
 
 ### Clearing a bound
 
@@ -1975,7 +1974,7 @@ PATCH /v1/discount-rules/com.example.discountRuleId=spring-sale
 {"time": {"start": "2026-09-01T00:00:00", "end": "2026-11-30T23:59:59"}}
 ```
 
-The new `start` (September) is later than the *stored* `end` (May), but that combination is never the resulting window, so the request succeeds. Patching `end` first and `start` second still works and remains valid — it is simply no longer necessary.
+The new `start` (September) is later than the *stored* `end` (May), but that combination is never the resulting window, so the request succeeds. Patching `end` first and `start` second, in two requests, works too.
 
 #### Clearing a bound
 

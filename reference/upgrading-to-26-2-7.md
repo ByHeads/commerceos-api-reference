@@ -32,7 +32,99 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
     | `GET /v1/vat-areas/com.heads.seedID=vat-area-se` | `GET /v1/vat-areas/com.heads.cid=vat-area-se` |
     | `"vatClass": {"identifiers": {"com.heads.seedID": "vat-class-standard"}}` | `"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}` |
 
+- **A pack id under any other key makes an empty area.** `POST /v1/vat-areas` with `[{"identifiers": {"com.heads.seedID": "vat-area-no"}}]` answers `200` and makes an area without a name, a country or a rule; the pack area is not installed. Send the id under `com.heads.cid`. See [Working with VAT → Installing a Pack Area](working-with/vat.md#installing-a-pack-area-one-request) and [gotcha 168](common-gotchas.md#168-a-vat-pack-id-under-any-key-but-comheadscid-makes-an-empty-area).
+
 - **`com.heads.id` in an example is an example identifier.** The examples of the OpenAPI documents and of this reference write `com.heads.id=ourcompany`, `com.heads.id=store1` and the like where they wrote `com.heads.seedID=…`. These name example data, not rows of a tenant: a tenant holds none of them unless it created them. Use identifiers of your own (`com.example.storeId=…`), as [External Identifiers](overview.md#external-identifiers) describes.
+
+### G2. OAuth2: requests that stop working
+
+- **Client credentials need a confidential client with a stored secret.** A client without `isConfidential: true`, or with it and no secret, got a token without sending a secret. It gets `401` `invalid_client`.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | a token request with `client_id` alone, for a client with no `isConfidential` | `PATCH /v1/oauth2-clients/clientID=<id>` with `{"isConfidential": true, "secret": "<secret>"}`, then the token request with the secret |
+
+    See [OAuth2 → Client Credentials](oauth2.md#client-credentials) and [gotcha 179](common-gotchas.md#179-an-oauth2-client-that-is-not-marked-confidential-is-public).
+- **A token whose user has no `agent` is `401` on the API.** The token endpoint still answers `200` to the client; the API answers `401` to the token, introspection reads `{"active": false}` and `/userinfo` answers `401`. Give the user an `agent`: the same token then works. See [OAuth2 → Access Tokens](oauth2.md#access-tokens) and [gotcha 141](common-gotchas.md#141-an-api-key-or-a-token-of-a-user-without-an-agent-answers-401).
+- **A public client cannot introspect.** `POST /oauth2/v1/introspect` answers `401` `invalid_client` to a client that is not confidential. Introspect with a confidential client that holds the grant `client_credentials`. See [OAuth2 → Introspection](oauth2.md#introspection).
+- **Introspection answers `{"active": false}` for every token the API would not take**: a token changed after it was signed (it read active, with the changed claims), the token of an inactive user, of a user with no `agent`, of a deleted client and of a client no user holds, and a refresh token that is revoked or rotated out. A service that read `"active": true` as "the signature is good" reads it as "the API takes this token". See [OAuth2 → Introspection](oauth2.md#introspection).
+- **An authorization code lives 60 seconds.** It lived 15 minutes. Exchange the code at once. See [OAuth2 → Step 2: the code and its exchange](oauth2.md#step-2-the-code-and-its-exchange).
+- **`/authorize` takes a `redirect_uri` only when it is a registered address of the client, compared whole**: scheme, port, path and query. Any other answers `401` `invalid_client`, `Invalid redirect_uri`. Only an `http` address on `localhost` or `127.0.0.1` may vary its port. Register every address the client uses, exactly. See [OAuth2 → Step 1: `/authorize`](oauth2.md#step-1-authorize).
+- **`/authorize` refuses a client that does not hold the grant `authorization_code`** with `unauthorized_client`. An unknown client is `401` `invalid_client`; it was `500`. Give a login client the grant.
+- **An inactive user cannot sign in through `/authorize` and gets no refresh** (`400`, `Token has been revoked`), and a code issued before is refused at the exchange. See [OAuth2 → Refresh](oauth2.md#refresh).
+- **Discovery names less.** `response_types_supported` is `["code"]` and `token_endpoint_auth_methods_supported` is `client_secret_basic`, `client_secret_post` and `none`. `id_token`, `token id_token`, `private_key_jwt` and `token_endpoint_auth_signing_alg_values_supported` are not in the document; they were. A client that picked a flow from discovery uses the code flow. See [OAuth2 → Discovery and the Key List](oauth2.md#discovery-and-the-key-list).
+- **A client that holds a scope outside the catalogue gets `400` `invalid_scope` for a token request with no `scope`**, under a Basic header too. It answered `200`. Take the name off the client's `scopes`, or name the scopes in the request. See [gotcha 91](common-gotchas.md#91-a-client-credentials-token-never-carries-a-scope-its-client-does-not-hold).
+- **A confidential client that sends an empty secret under Basic is `401` `invalid_client`.** It was `400` `invalid_request`. See [OAuth2 → How a Client Authenticates](oauth2.md#how-a-client-authenticates).
+
+### G3. Requests and writes
+
+- **`passwordHash` on local credentials is a write.** A body that named `passwordHash` was ignored with `200`. It gives the credentials the password the text stands for, or answers `400` for a text that is no stored password. A client that sent the name by accident changes passwords: take it out of the body. See [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash).
+- **A write through a star segment on an object is `400`.** A path with `*<segment>` on an object answered `404` to a read and to a write, and `200` to a `DELETE`. A read answers `200` with an object, and `PUT`, `PATCH`, `POST` and `DELETE` answer `400`. A client that took the `404` for "no such member" looks at the values. See [Operators → Star Segments, On an object](operators.md#on-an-object).
+- **`default` in an assertion of `/v1/assert` is read.** It was ignored. Beside `is`, `is in`, `same as` or `not same as` the request answers `400`, also where the assertion would hold. Take `default` out of such an assertion. See [Assert → A Default](assert.md#a-default).
+- **A JSON string as the body of `/v1/assert` is an assertion.** It answered `400`. It is a path written alone, and answers `200` or `409`. Four refusal texts of `/v1/assert` changed with it: the text for a body that is no object, the text for an element of an array body, the text for a key that begins with `@` (it names `'default'` among the places a directive stands), and `an object` where a text said `a object`. A client that matched the texts reads the status and `@type`. See [Assert → A Path Written Alone](assert.md#a-path-written-alone) and [Refusals](assert.md#refusals).
+- **A `replace` that leaves a return row without a unit is `400`.** `PATCH /v1/return-items/<row>` with `{"productInstances": {"replace": []}}` answers `400` `A return item must have a quantity greater than zero.`, and the row keeps its units. It answered `200` and emptied the row. See [Product Instances → Replacing a Row's Units](../guide/examples/product-instances-tracking.md#48-replacing-a-rows-units).
+- **`actions.addProjectReference` and `actions.removeProjectReference` of a trade relationship are gone.** A `POST` at their address answers `404`, and named inside `actions` in a `PATCH` of the relationship they are ignored with `200`.
+
+    | You wrote | Write |
+    |-----------|-------|
+    | `actions.addProjectReference` with a number and its window | `PATCH /v1/trade-relationships/{id}` with `{"projectReferences": {"<number>": {"validFrom": "…", "validTo": "…"}}}` |
+    | `actions.removeProjectReference` with a number | `{"projectReferences": {"<number>": null}}` |
+
+    See [Working with Customers → Project References](working-with/customers.md#project-references) and [gotcha 171](common-gotchas.md#171-addprojectreference-inside-actions-in-a-patch-answers-200-and-does-nothing).
+- **A number member of a unit takes a number.** A text that is not all of one number (`"storage": "128GB"` in a unit's `domain`) answers `400` `'storage' takes a number.` Another number was stored. Send `128` or `"128"`. See [Product Instances → Directives in domain, and What a Member Takes](../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
+- **`primaryManufacturer` of an assortment context takes one of the owner's manufacturers.** Another company answers `400`; it was stored. The member shares its value with `primarySupplier`: a write of it sets both, and `null` on it clears both. A client that wrote any company there writes the trade relationship with `supplierIsManufacturer` first. See [Assortments → The primary manufacturer](working-with/assortments.md#the-primary-manufacturer).
+
+### G4. Reads
+
+- **`text/csv` prints dates, decimals and objects as their values.** A date is its ISO text (it printed `""`), a decimal its number (it printed `value=…`), and an object in a list `key=value` pairs (it printed `[object Object]`). An empty list prints `""`. A loader that worked around the old output is changed. See [Response Formats → What a Value Prints](overview.md#what-a-value-prints).
+- **A cancelled shortfall stays in an order's `deliveryDiscrepancy`.** An order whose shortfall was cancelled (`cancelRemainder`, `cancelItems`, the `Cancel` underdelivery policy) reads `Underdelivery` or `ZeroDelivery` where it read `None`. Units cancelled that no approved delivery expected still read `None`. A client that took `None` for "received in full" reads `status` and the rows' `statusDetails`. See [Working with Purchasing → Cancelling, and Closing the Rest of a Partly Received Order](working-with/purchasing.md#cancelling-and-closing-the-rest-of-a-partly-received-order).
+- **A product without a warning reads `"warning": null`** where the member is named, and has no `warning` in `~withAll`, under the read scopes as under `products:write`. Under the read scopes it read `""`. A client that tested for the empty text tests for `null`. See [Working with Products → Optional Fields](working-with/products.md#optional-fields-require-with-to-include).
+- **`inspectedBy` of a cash register report is the person who approved it.** The member is absent from a plain `GET` until the report is approved (named in `~just(…)` it reads `null`), and then names the approver. It named the reporter. A client that read the reporter there reads `reportedBy`. See [Cash → Cash Register Reports](cash.md#cash-register-reports).
+
+### G5. OAuth2: what else changed
+
+- **Introspection answers `200` `{"active": false}` for a value that is no token.** It answered `500`.
+- **`/revoke` takes the request of RFC 7009**: `token` with the client's authentication, for an access token or a refresh token, expired or not. A request with no token is `401` with `WWW-Authenticate: Bearer`, and a value that is no token is `200` with nothing done; such requests answered `500`. A token of another client is `400` `invalid_grant`. See [OAuth2 → Revocation](oauth2.md#revocation) and [gotcha 177](common-gotchas.md#177-revoke-answers-200-whether-or-not-a-token-was-revoked).
+- **`/userinfo` answers `401` with a `WWW-Authenticate` header** for a request with no token and for a value that is no token. The second was `500`. See [OAuth2 → Userinfo](oauth2.md#userinfo).
+- **A token request with no `scope` gets the client's scopes under a Basic header too.** It got `"scope": ""`. A refresh with no `scope` keeps the scopes of the token; it answered `400` `invalid_scope` or `"scope": ""`.
+- **A refresh that names a scope its client has lost answers the scopes the client still holds.** It answered the old scope. A scope cut from a client is cut from the tokens it has issued, at their next request. See [OAuth2 → The Client Record](oauth2.md#the-client-record).
+- **A secret with `+`, `/`, `=`, `&` or a space works in a form body**, url-encoded. A JSON body that does not parse is `400` `invalid_request`; it was `500`.
+- **An error of `/authorize` for a loopback address sent with a port goes back to that port.**
+- **Every token carries `kid` in its header, an access token carries `iss`, and the key list can hold more than one key.** A client that verifies tokens itself picks the key by the token's `kid`. See [OAuth2 → Discovery and the Key List](oauth2.md#discovery-and-the-key-list).
+
+### G6. What else changed
+
+- **A list element written as `{"@value": {"identifiers": {…}}}` links the stored object.** It made a second object with the same identifier. A tenant that used the form can hold such pairs from before: a read by the identifier answers `409` for them, and one of the two is given another value by its key. See [Resource Patterns → Identifiers inside `@value` only](resource-patterns.md#identifiers-inside-value-only).
+- **A `replace` of a row's `productInstances` holds every element sent, and an empty `replace` empties the row.** It kept the last element, and an empty one did nothing. The form is `{"productInstances": {"replace": […]}}` in a `PATCH` of the row. A `New` return row refuses an empty one (G3), and a delivered, fulfilled or posted row answers `409` to any. See [Product Instances → Replacing a Row's Units](../guide/examples/product-instances-tracking.md#48-replacing-a-rows-units) and [gotcha 158](common-gotchas.md#158-a-put-of-units-at-a-rows-productinstances-stores-nothing).
+- **A directive in a unit's `domain` is decided.** `domain` and each member of it take a write envelope. See [Product Instances → Directives in domain, and What a Member Takes](../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
+- **A second delivery row for one order row shares the order row's units.** It copied the committed quantity, so two rows expected the units twice. See [Working with Purchasing → Several Rows for One Order Row](working-with/purchasing.md#several-rows-for-one-order-row).
+- **A stock revaluation row that names units of a batch revalues that batch's units.** See [Working with Stock → Revaluation Item Fields](working-with/stock.md#revaluation-item-fields).
+- **An age restriction lists its overrides**, in `overrides` of its read and at `/v1/age-restrictions/{id}/overrides`, and an override is read, written and deleted by its key or an identifier of yours below its restriction. See [Working with Products → Age Restrictions](working-with/products.md#age-restrictions) and [gotcha 172](common-gotchas.md#172-an-age-restriction-override-is-deleted-below-its-restriction-only).
+- **The OpenAPI documents hold no reference that leads nowhere**: every `$ref` resolves inside its document, and a list of a type is an array of its component. A generator that patched the documents stops. See [About → Where the OpenAPI Documents Are Served](about.md#where-the-openapi-documents-are-served).
+
+### G7. Additive, for strict consumers
+
+**Endpoints.** `PUT /v1/write` writes a set of paths in one transaction, all or none, and `PUT /v1/read` reads a set of paths; a path that is refused answers `400` `refused paths` for the whole request. See [Write and Read](write-and-read.md) and [Many Paths in One Request](../guide/many-paths-in-one-request.md).
+
+**Operators and paths.** `~any` and `~any(<predicate>)` answer whether there is an element: a client that filtered a list member on its side filters on the server, `~where(labels~any(…))`. `*<segment>` on an object reads the segment on each member. See [Operators → `~any`](operators.md#any-whether-there-is-an-element) and [Star Segments](operators.md#star-segments).
+
+**`/v1/assert`.** An assertion takes `default` beside `is not` and `is not in`, and a path written alone as a body asserts that the path holds a truthy value. See [Assert → A Default](assert.md#a-default) and [A Path Written Alone](assert.md#a-path-written-alone).
+
+**`/v1/about`.** `env` and `cos-base-version` in the object, and the feature flag `cos-config-api`. See [About](about.md) and [Which Server Am I Talking To](../guide/which-server.md).
+
+**Members.** `passwordHash` on local credentials, write-only and in no read. `overrides` on an age restriction, in a plain `GET`.
+
+**Config panels.** The config panel `com.heads.i18n` says which countries a tenant is used in and which languages in each. On a tenant that has it and has written no country, `GET /v1/context/com.heads.i18n` answers `{}`; on a tenant without the panel the same request answers `404`. See [Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
+
+### G8. Fixed
+
+- `repurchase` on a wallet that is not active answers `400` `Wallet is not active (status: …)`, and on an active card past its `validThru` `400` `Wallet has expired`; both answered `500`. See [Wallets → When an action is refused](../guide/examples/wallets.md#when-an-action-is-refused).
+- An observation, or a `replace` of the counted units, on a stock count that is `Approved` or `Cancelled` answers `409`; it answered `500`. See [Stock & Inventory Guide → Recording Observations](../guide/examples/stock-inventory-guide.md#42-recording-observations).
+- `POST /v1/receipts` with a negative `quantity` or `unitAmount` on a line answers `400`; it answered `500`. See [Receipts → What an Import Refuses on a Line](receipts.md#what-an-import-refuses-on-a-line).
+
+### G9. Corrected in the reference
+
+- **The last step of a mapped type's array body is `"~first"`.** Nothing changed on the server: the reference printed `"$first"`. `"$first"` is not read as a step, and a `~map` of such a body answers `200` `null` over a collection and `404` over one element. A mapped type written from the old pages is rewritten with `"~first"`. See [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline) and [gotcha 146](common-gotchas.md#146-first-in-an-array-body-is-not-read-the-step-is-first).
 
 ---
 

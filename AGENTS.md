@@ -68,6 +68,10 @@ commerceos-api-reference/
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any
 │   ├── configuration-as-files.md # Guide: apply configuration from files, then assert
+│   ├── many-paths-in-one-request.md # Guide: many paths in one request, with /v1/write and /v1/read
+│   ├── which-server.md           # Guide: which server am I talking to
+│   ├── oauth2.md                 # Guide: connect with OAuth2
+│   ├── moving-an-installation.md # Guide: move an installation
 │   ├── investigating-sign-in.md  # Guide: sign-in attempts, links and codes, the audit log
 │   ├── gdpr-access-request.md    # Guide: answering a GDPR access request
 │   └── creating-skills.md        # How to create Claude skills
@@ -75,6 +79,9 @@ commerceos-api-reference/
 │   ├── overview.md               # API basics, auth, endpoints
 │   ├── upgrading-to-26-2-7.md    # What changed for clients written against an older release; the one page that names versions
 │   ├── assert.md                 # PUT /v1/assert: say what paths hold, get one answer
+│   ├── write-and-read.md         # PUT /v1/write and PUT /v1/read: many paths in one request
+│   ├── about.md                  # GET /v1/about: the build, the environment, the feature flags; where the OpenAPI documents are served
+│   ├── oauth2.md                 # The OAuth2 server: clients, grants, tokens, revocation, introspection, discovery
 │   ├── methods-and-actions.md    # How a method, a finder and an action are called and what they answer
 │   ├── cash.md                   # Cash register reports, cash transfers, float slips
 │   ├── pos-audit.md              # POS audit events and reports, X and Z reports
@@ -125,7 +132,7 @@ commerceos-api-reference/
 ├── features/
 │   ├── streaming.md              # Streaming and batch processing guide
 │   ├── sql-export.md             # SQL export specification
-│   └── config-import-export.md   # Config utility spec
+│   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
     └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
 ```
@@ -157,6 +164,10 @@ commerceos-api-reference/
 | Writes that are safe to send twice | [`guide/idempotent-writes.md`](guide/idempotent-writes.md) |
 | Pulling changes | [`guide/pulling-changes.md`](guide/pulling-changes.md) |
 | Checking what a tenant holds (`/v1/assert`) | [`reference/assert.md`](reference/assert.md), [`guide/configuration-as-files.md`](guide/configuration-as-files.md) |
+| Many paths in one request (`/v1/write`, `/v1/read`) | [`reference/write-and-read.md`](reference/write-and-read.md), [`guide/many-paths-in-one-request.md`](guide/many-paths-in-one-request.md) |
+| Which server, which build (`/v1/about`) | [`reference/about.md`](reference/about.md), [`guide/which-server.md`](guide/which-server.md) |
+| OAuth2: clients, tokens, the code flow | [`reference/oauth2.md`](reference/oauth2.md), [`guide/oauth2.md`](guide/oauth2.md) |
+| Moving an installation | [`guide/moving-an-installation.md`](guide/moving-an-installation.md) |
 | Calling methods, finders and actions | [`reference/methods-and-actions.md`](reference/methods-and-actions.md) |
 | Common pitfalls | [`reference/common-gotchas.md`](reference/common-gotchas.md) |
 | Data transformation | [`reference/mapped-types.md`](reference/mapped-types.md) |

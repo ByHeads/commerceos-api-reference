@@ -240,7 +240,7 @@ A member left out of the first `PUT` gets a value: `{"enabled": true, "maxFailed
 
 **What is logged.** An entry is written when a signed-in user or a background job changes an object that an audit log rule covers. **A change made through the API or at the till writes no entry**: the audit log shows what users did in the back office and what background jobs did, not what an integration did. The rules that say which types are audited are under `/v1/config`: see [Audit log rules](#audit-log-rules).
 
-No entry can be produced through the API: with a lifecycle rule and a mutation rule on a type, an object of the type created and then changed through the API leaves `/v1/audit-log-entries` as it was. The member tables below are those of the types and were not read from an entry.
+No entry can be produced through the API: with a lifecycle rule and a mutation rule on a type, an object of the type created and then changed through the API leaves `/v1/audit-log-entries` as it was. The entries printed under [What an entry reads](#what-an-entry-reads) were made by a user signed in to the back office.
 
 | Member | Type | In a plain GET | What it is |
 |---|---|---|---|
@@ -255,6 +255,8 @@ No entry can be produced through the API: with a lifecycle rule and a mutation r
 | `changes` | `audit log change[]` | — | The property changes of the entry |
 
 Ask for the last three with `~with(device,context,changes)` or `~withAll`. A change made on a back-office page that is saved later is one entry that spans from its first change (`timestamp`) to the save (`until`).
+
+`user` reads the whole user, as `/v1/users` does: the identifiers, the `agent` and the credentials, with every secret masked. An entry without a device has no `device` member under `~withAll`, and reads `"device": null` when the member is asked for by name.
 
 **A change** is one property of the entry:
 
@@ -271,12 +273,110 @@ Ask for the last three with `~with(device,context,changes)` or `~withAll`. A cha
 | Member | Type | What it is |
 |---|---|---|
 | `identifiers` | `reference identifiers?` | The key and the external identifiers of the object; absent for a plain value |
-| `type` | `string?` | The name of the object's type, or of the plain value's type: `String`, `Numeral`, `Time`, `Flag` or an enumeration's name |
+| `type` | `string?` | The name of the object's type, or of the plain value's type: `String`, `Numeral`, `Time`, `Flag`, `EmailAddress` or an enumeration's name |
 | `caption` | `string?` | The text the back office's history prints for the object or value |
 
 A period reads in a `caption` as `<start>/<end>`, with `..` for an open end.
 
+The `caption` of a `subject` is the object's name when the entry is read, not when it was written: the entry of a company's creation reads the name the company has today.
+
 **Secrets are masked.** A `caption` reads `********` for every value of a credentials or configuration object, of a token, and for a stored secret of another object, such as a wallet's PIN or a one-time code. The mask stays after the object is removed. A plain value that a rule's `context` path ends in reads `********` too.
+
+### What an entry reads
+
+Two entries of one company, read with `GET /v1/audit-log-entries~with(context,changes)`. The tenant has a lifecycle rule on `Company` and mutation rules on `Agent` `name` and `Agent` `nationality`, among others. A user made the company as a supplier on its back-office page and saved, and later changed its name and its nationality there. `user` is cut here.
+
+The creation, the entry of the lifecycle rule:
+
+```json
+{
+  "@type": "audit log entry",
+  "identifiers": { "@type": "common identifiers", "key": "6c67ebf6…" },
+  "kind": "Create",
+  "timestamp": "2026-12-22T20:32:02.250Z",
+  "until": "2026-12-22T20:32:10.395Z",
+  "subject": {
+    "@type": "audit log reference",
+    "identifiers": { "@type": "reference identifiers", "key": "20f4a933…", "com.example.companyId": "S-1" },
+    "type": "Company",
+    "caption": "Nordic Tools Norge AB"
+  },
+  "user": { "@type": "user", "identifiers": { "@type": "user identifiers", "key": "c7ff23c9…", "userId": "U00044" }, "agent": { "…": "…" }, "localCredentials": [ … ] },
+  "context": [],
+  "changes": [
+    {
+      "@type": "audit log change",
+      "property": "TradeRelationship::supplierId",
+      "operation": "Set",
+      "added": [{ "@type": "audit log reference", "type": "String", "caption": "1017" }],
+      "removed": [],
+      "changedObject": { "@type": "audit log reference", "type": "TradeRelationship" }
+    },
+    {
+      "@type": "audit log change",
+      "property": "TradeRelationship::supplierStatus",
+      "operation": "Set",
+      "added": [{ "@type": "audit log reference", "type": "ActiveStatus", "caption": "Active" }],
+      "removed": [],
+      "changedObject": { "@type": "audit log reference", "type": "TradeRelationship" }
+    },
+    {
+      "@type": "audit log change",
+      "property": "Instance::name",
+      "operation": "Set",
+      "added": [{ "@type": "audit log reference", "type": "String", "caption": "Nordic Tools" }],
+      "removed": []
+    }
+  ]
+}
+```
+
+A `Create` entry holds the values the object was made with, as changes with nothing in `removed`: here the name and what the page set on the supplier relationship, two of whose four changes are printed. The `subject` reads the identifier and the name the company got afterwards. The same save wrote a second entry, an `Update` of the company that buys from the new supplier, with the same `timestamp` and `until` and one change, `TradeRelationship::customerStatus`.
+
+The later change, an entry of the mutation rules:
+
+```json
+{
+  "@type": "audit log entry",
+  "identifiers": { "@type": "common identifiers", "key": "afd62a7f…" },
+  "kind": "Update",
+  "timestamp": "2026-12-22T20:33:19.796Z",
+  "until": "2026-12-22T20:33:34.034Z",
+  "subject": {
+    "@type": "audit log reference",
+    "identifiers": { "@type": "reference identifiers", "key": "20f4a933…", "com.example.companyId": "S-1" },
+    "type": "Company",
+    "caption": "Nordic Tools Norge AB"
+  },
+  "user": { "@type": "user", "identifiers": { "@type": "user identifiers", "key": "c7ff23c9…", "userId": "U00044" }, "agent": { "…": "…" }, "localCredentials": [ … ] },
+  "context": [],
+  "changes": [
+    {
+      "@type": "audit log change",
+      "property": "Agent::nationality",
+      "operation": "Set",
+      "added": [{ "@type": "audit log reference", "identifiers": { "@type": "reference identifiers", "key": "ed7baa46…" }, "type": "Country", "caption": "Norway" }],
+      "removed": []
+    },
+    {
+      "@type": "audit log change",
+      "property": "Instance::name",
+      "operation": "Set",
+      "added": [{ "@type": "audit log reference", "type": "String", "caption": "Nordic Tools Norge AB" }],
+      "removed": [{ "@type": "audit log reference", "type": "String", "caption": "Nordic Tools AB" }]
+    }
+  ]
+}
+```
+
+What the two show:
+
+- **One save is one entry for each object it changed**, with every audited property changed on the page in `changes`. `timestamp` is the first change on the page, `until` the save: fourteen seconds apart in the second entry.
+- **`property` names the type that declares the property**, not the type of the subject: a company's name reads `Instance::name`, its nationality `Agent::nationality`.
+- **`added` is the new value and `removed` the old one.** A reference to an object, such as the country, has `identifiers` with its key; a plain value has `type` and `caption` only. A property that had no value before reads `"removed": []`, or one reference with its `type` and no `caption`.
+- **`changedObject` is there when the change was made on another object than the subject**, here the supplier relationship of the company. It read its `type` alone.
+- **Every change of these entries read `"operation": "Set"`**, a language added to the company's list of languages in the second save, left out above, too: `added` held the language that came and `removed` was empty.
+- **A change through the API is in no entry of its own.** Between the two saves the company was renamed `Nordic Tools AB` through the API. No entry was written for it, and the second entry reads that name in `removed`.
 
 ### Audit log rules
 
@@ -350,6 +450,8 @@ Send `path` with every mutation rule. A rule that names something the type does 
 | `timestampTo` | date-time | Finds the entries whose span starts before this time |
 
 A period matches the entries whose span overlaps it, so `timestampFrom` alone answers every entry saved at or after that time.
+
+`participant` and `subject` take a key. An external identifier there, such as `com.example.companyId=S-1`, answers `400`, a `failed coercion`. The entries a user made are found with the user's key as `participant`, not as `subject`.
 
 ```bash
 # Everything in the history of one object from the first of December on

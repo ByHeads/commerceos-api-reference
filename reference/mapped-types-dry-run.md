@@ -139,7 +139,7 @@ Values are arbitrary JSON and are wrapped the same way `input` is wrapped.
 
 ### `outputType` — optional, string
 
-A COS API type name (`agent`, `trade-order`, `product`, `discount-coupon`, ...). When supplied, the resolved output is validated against the named type using the same coercion path Pillow runs on inbound writes. The response gains a `validation` object enumerating any errors and warnings.
+A COS API type name (`agent`, `trade-order`, `product`, `discount-coupon`, ...). When supplied, the resolved output is validated against the named type with the same coercion a write of that type goes through. The response gains a `validation` object enumerating any errors and warnings.
 
 - A type name the schema doesn't recognise produces a 400 (`Unknown outputType ...`). The error message hints at known types.
 - A valid type name with a structurally-wrong output **does not** produce a 400. The response is still 200 with a non-empty `validation.errors[]` array. This mirrors how inbound writes surface coercion failures.

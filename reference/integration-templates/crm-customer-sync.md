@@ -767,7 +767,7 @@ CRM                              Integration                     CommerceOS
 
 ### Mark Person as Forgotten
 
-This example was not run.
+This example was not run: the erasure cannot be undone.
 
 ```bash
 PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234

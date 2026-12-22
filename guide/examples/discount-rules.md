@@ -1453,14 +1453,13 @@ To use customer groups with discount rules:
 4. **Create a discount rule** — with `buyer.include` referencing the customer group
 
 ```bash
-# 1. Create the customer group (owner requires database key)
-#    First: GET /v1/companies/com.example.companyId=our-company/identifiers/key
+# 1. Create the customer group (the owner is named by an identifier of the company, or by its key)
 POST /v1/customer-groups
 {
   "identifiers": {"com.example.groupId": "employee-customers"},
   "name": "Employees",
   "memberMoniker": "Employee",
-  "owner": {"identifiers": {"key": "<company-database-key>"}}
+  "owner": {"identifiers": {"com.example.companyId": "our-company"}}
 }
 
 # 2. Create a trade relationship (embeds customer creation)

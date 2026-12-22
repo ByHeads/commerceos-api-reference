@@ -57,7 +57,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=
 ```
 
 - `"password": "********"` says a password is set. Credentials without the member have none: the user was invited and has not chosen one, and step 6 shows whether the invitation can still be used.
-- `passwordResetRequired` `true` means the user must choose a new password at the next login.
+- `passwordResetRequired` `true` means the password does not sign the user in: the sign-in page sends the user to its password reset page, to choose a new password with a reset link or a reset code. Such a login writes no sign-in attempt.
 - An answer of `200` `null` means no local credentials carry the address. Try `username=…`, or the user signs in through another provider and has credentials of [another type](../reference/credentials.md#the-ten-types).
 
 The credentials do not name their user. The attempts do.
@@ -422,6 +422,42 @@ Nothing, and that is no proof that nothing changed. Know what the log holds befo
 - **A sign-in is not an audited change.** It is an attempt, and the attempts are steps 2 and 3.
 
 `subject` narrows the search to the entries that changed the object itself, and `timestampFrom` and `timestampTo` to a period: `{"subject": "49c533af…", "timestampFrom": "2026-12-01T00:00:00Z"}` answered `200` `[]` here as well. Where entries exist, ask for the changes with `~with(changes)`; what an entry and a change read is in [The Audit Log](../reference/sign-in-and-audit.md#the-audit-log). Values of credentials read `********` there.
+
+The user and the person are two objects, and each has a history of its own. A name, an e-mail address or a phone number is the person's: to find who changed those, send the person's key, `14fc8cdb…` here. On a tenant where a colleague had typed an e-mail address on the person's back-office page, this request found the entry:
+
+```bash
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/audit-log-entries/@find/results~with(changes)~just(kind,timestamp,until,subject,changes)" \
+  -H "Content-Type: application/json" \
+  -d '{"participant": "14fc8cdb…"}'
+```
+
+```json
+[
+  {
+    "@type": "audit log entry",
+    "kind": "Update",
+    "timestamp": "2026-12-22T20:41:04.412Z",
+    "until": "2026-12-22T20:41:06.817Z",
+    "subject": {
+      "@type": "audit log reference",
+      "identifiers": { "@type": "reference identifiers", "key": "14fc8cdb…", "com.example.personId": "P-1042" },
+      "type": "Person",
+      "caption": "Jane Smith"
+    },
+    "changes": [
+      {
+        "@type": "audit log change",
+        "property": "Agent::email",
+        "operation": "Set",
+        "added": [{ "@type": "audit log reference", "type": "EmailAddress", "caption": "jane.smith@example.com" }],
+        "removed": [{ "@type": "audit log reference", "type": "EmailAddress" }]
+      }
+    ]
+  }
+]
+```
+
+`added` is the address that was typed. `removed` has no `caption`: the person had no address before. `timestamp` is the first change on the page and `until` the save. Without `~just`, the entry also reads its `user`: who made the change. [What an entry reads](../reference/sign-in-and-audit.md#what-an-entry-reads) prints the entries of a company that was made and then changed.
 
 ---
 

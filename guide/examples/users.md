@@ -150,7 +150,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
   -d '{"actions": {"revokeLinksAndCodes": true}}'
 
 # For credentials that HAVE a password: a reset link by e-mail (valid for one hour),
-# a reset code (valid for 8 hours), or a new password required at the next login
+# a reset code (valid for 8 hours), or passwordResetRequired, which sends the user to the
+# password reset page at the next login (the user then needs a reset link or a code)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"sendResetEmail": true}}'
@@ -474,7 +475,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/revoke" \
   -d "token=<access token>"
 ```
 
-The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md).
+The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md). [Connect with OAuth2](../oauth2.md) walks them from the first request to the last.
 
 A `DELETE` of a client under its user takes the client off the user and does not remove it: it stays in `/v1/oauth2-clients`. Delete it at `/v1/oauth2-clients/clientID=…`. See [gotcha 137](../../reference/common-gotchas.md#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients).
 

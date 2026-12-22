@@ -543,13 +543,9 @@ Extra `items` are for lines the shape did **not** bring in: unreferenced product
 | A negative `quantity` | rejected |
 | Bare, a party with several stock roots | `Could not add delivery item: <name> has several stock roots; a trade needs exactly one.` — the goods need one place to land on |
 
-**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are **refused** while the committed order row already sits on another delivery that is not yet approved (a second row on the same delivery is a split: see [Several Rows for One Order Row](#several-rows-for-one-order-row)); the body's `details` names the open delivery by its number: its `receiversId`, its `sendersId` when it has no `receiversId` (`… open delivery #DN-4711.`), and its key, without the `#`, when it has neither:
+**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take an order row that already sits on another delivery that is not yet approved (a second row on the same delivery is a split: see [Several Rows for One Order Row](#several-rows-for-one-order-row)). The request fails and nothing is stored: no delivery is made, and no row is added.
 
-```json
-{ "details": "Order row Widget is already on open delivery #GR-1." }
-```
-
-With `order`, the whole request is refused if **any** committed row of the order is on an open delivery — pick the free rows with `orderItems` instead: with WIDGET on open `GR-1`, `{ "order": PO-1 }` is refused and `{ "orderItems": [the GADGET line] }` is `200`. Once the first delivery is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. Rows cannot be added to a delivery once any of its rows is approved — `409` `Items can only be added while the delivery is New.`
+With `order`, the whole request fails if **any** committed row of the order is on an open delivery — pick the free rows with `orderItems` instead: with WIDGET on open `GR-1`, `{ "order": PO-1 }` fails and `{ "orderItems": [the GADGET line] }` is `200`. Once the first delivery is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. Rows cannot be added to a delivery once any of its rows is approved — `409` `Items can only be added while the delivery is New.`
 
 ### A Receipt in One Request
 
@@ -583,7 +579,7 @@ POST /v1/deliveries
 | `POST [{ "identifiers": { "com.example.deliveryId": "GR-1" }, "order": {…PO-1…} }]` twice | one — the second `POST` is an update of `GR-1` and adds no lines |
 | `POST [{ "identifiers": { "com.example.deliveryId": "GR-1" }, "sender", "receiver", "currency", "items": [{ "orderItem": …, "quantity": "8" }] }]` twice while `GR-1` is `New` | one — with the line **a second time**: `200`, the same delivery, two lines of 8 |
 | the one-request receipt, same body with `"actions": { "approve": true }`, twice | one, `Delivered` — the replay is `400` `Items can only be added while the delivery is New.` and changes nothing; the `approve` in the body is a no-op on a `Delivered` delivery |
-| `POST [{ "order": {…PO-1…} }]` once more, without identifiers, while `GR-1` is `New` | still one — refused, `details` `Order row Widget is already on open delivery #GR-1.` |
+| `POST [{ "order": {…PO-1…} }]` once more, without identifiers, while `GR-1` is `New` | still one — the request fails and nothing is stored |
 
 After a timeout on a body with inline `items`, read the delivery before you resend:
 
@@ -595,7 +591,7 @@ Compare `status` and the number of lines with what you sent, and resend only wha
 
 A delivery created without an identifier of your own cannot be retried safely, and the duplicate it leaves behind is exactly the situation the warning below is about.
 
-> **One `New` delivery per order line — the API enforces it.** A second delivery that names an order row already on an open delivery is refused with `Order row <product> is already on open delivery #<number>.` (see [Creating a Delivery](#creating-a-delivery)), so two open deliveries can no longer expect the same units. Approve a delivery before creating the next one from the same order; the next one then expects only what is still open. A `POST [{ "order": {…PO-1…} }]` without an identifier of your own is refused for the same reason while `GR-1` is open, instead of creating a duplicate.
+> **One `New` delivery per order line — the API enforces it.** A second delivery that names an order row already on an open delivery is not made: the request fails and nothing is stored (see [Creating a Delivery](#creating-a-delivery)), so two open deliveries do not expect the same units. Approve a delivery before creating the next one from the same order; the next one then expects only what is still open. A `POST [{ "order": {…PO-1…} }]` without an identifier of your own fails for the same reason while `GR-1` is open, and creates no duplicate.
 >
 > If a delivery was created by mistake, delete it while it is `New` — `DELETE /v1/deliveries/{id}` answers `deletedCount: 1` (see [What Can Be Changed, and When](#what-can-be-changed-and-when)) — and the rows are free for the next one. Removing its lines frees them too. See [gotcha 52](../common-gotchas.md#52-a-second-open-delivery-on-an-order-row-is-refused).
 
@@ -767,7 +763,7 @@ After the approval the order row reads 10 `Fulfilled` and the order `deliveryDis
 
 - **Give the rows identifiers.** A body with inline `items` that carry no identifier of their own, sent twice, counts twice. `{ "order": PO-1, "items": [{ "orderItem": <WIDGET line>, "quantity": "8" }] }` sent a second time adds a fourth row: the delivery then reads `8` of `8`, `8` of `2` with `["Overdelivery"]`, and `0` of `0`, and on an order that accepts overdelivery its approval puts 16 in stock for the 10 ordered. The same body with an `identifiers` on each inline row is sent again without a change
 - **Only `quantity` moves units between the rows.** `productInstances` written on a row of a split answers `200` and does not change what the rows expect
-- **A product that takes serial numbers or batches is not split.** A second row for an order row of such a product is not made, and the delivery stays as it was
+- **A product that takes serial numbers or batches is not split.** A second row for an order row of such a product is not made: the request fails, and the delivery stays as it was
 - **An order row with nothing committed left takes no row.** `POST /v1/deliveries/{id}/items` with an `orderItem` that is received in full answers `400` `Could not add delivery item from order item: The source item has no product instance in an eligible status.`
 - No action of the API splits a row or receives everything at once: the rows are made and counted with the requests above
 

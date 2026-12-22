@@ -926,7 +926,7 @@ Transform data using mapped types:
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/after/-=24~map(com.heads.receipt-csv)"
 ```
 
-> **Note:** `~map` returns **one result per source item**. To aggregate a collection into a single result, use an array-body mapped type ending with `"~first"` (see [Mapped Types Reference](../reference/mapped-types.md)). The legacy `@merge` directive is no longer supported.
+> **Note:** `~map` returns **one result per source item**. To aggregate a collection into a single result, use an array-body mapped type ending with `"~first"` (see [Mapped Types Reference](../reference/mapped-types.md)).
 
 ### 7.5 Bulk Import (NDJSON)
 

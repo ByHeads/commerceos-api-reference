@@ -13,13 +13,13 @@ Products cannot be indexed by GTIN or PLU directly.
 GET /products/gtin=7312345678901
 
 # RIGHT - Use ~where() to filter by GTIN
-GET /products~where(gtin~where(=7312345678901))~first
+GET /products~where(gtin~any(=7312345678901))~first
 
 # The same for a PLU
-GET /products~where(plu~where(=4011))~first
+GET /products~where(plu~any(=4011))~first
 ```
 
-`gtin` and `plu` are lists. Without a `~just(…)` after the lookup, the product in the answer prints the list cut down to the matching code and carries one member more, named after the predicate (`"gtin~where(=7312345678901)": ["7312345678901"]`). `~where(gtin=7312345678901)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
+`gtin` and `plu` are lists, and `~any(=<code>)` asks whether one element is the code. Without a `~just(…)` after the lookup, the product in the answer carries one member more, named after the predicate (`"gtin~any(=7312345678901)": true`). `~where(gtin=7312345678901)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
 
 ---
 
@@ -1539,16 +1539,17 @@ Retired: described a difference of an older release.
 
 ## 52. A Second Open Delivery on an Order Row Is Refused
 
-An order row sits on at most one delivery that is not yet approved. `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, are refused while the committed row is already on an open delivery; the body's `details` names that delivery by its number:
+An order row sits on at most one delivery that is not yet approved. `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take a committed row that is already on an open delivery. The request fails and nothing is stored:
 
 ```bash
 # PO-1: 10 WIDGET ordered and approved
 POST /v1/deliveries  [{"identifiers": {"com.example.deliveryId": "GR-1"}, "order": {…PO-1…}}]   # 200, expects 10
-POST /v1/deliveries  [{"identifiers": {"com.example.deliveryId": "GR-2"}, "order": {…PO-1…}}]
-→ {"@type": "internal error", "error": "Internal server error.", "details": "Order row Widget is already on open delivery #GR-1."}
+POST /v1/deliveries  [{"identifiers": {"com.example.deliveryId": "GR-2"}, "order": {…PO-1…}}]   # fails
+GET /v1/deliveries/com.example.deliveryId=GR-2
+→ 200  null
 ```
 
-With `order`, the whole request is refused if any committed row of the order is on an open delivery — pick the free rows with `orderItems`. After `GR-1` is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. A retried `POST` without an identifier of your own is refused the same way instead of creating a duplicate. If a delivery was created by mistake, delete it while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `deletedCount: 1`, and the rows are then free again. Removing its lines frees them too; an emptied delivery reads `discrepancy: ["None"]`.
+With `order`, the whole request fails if any committed row of the order is on an open delivery — pick the free rows with `orderItems`. After `GR-1` is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. A retried `POST` without an identifier of your own fails the same way and creates no duplicate. If a delivery was created by mistake, delete it while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `deletedCount: 1`, and the rows are then free again. Removing its lines frees them too; an emptied delivery reads `discrepancy: ["None"]`.
 
 Related: [Working with Purchasing → Creating a Delivery](working-with/purchasing.md#creating-a-delivery), [Safe Receiving](working-with/purchasing.md#safe-receiving), [gotcha 53](#53-approve-on-an-uncounted-delivery-posts-nothing-and-spends-the-document).
 
@@ -2212,7 +2213,7 @@ POST /oauth2/v1/token   grant_type=client_credentials&scope=me%20kv
 → 400  {"error": "invalid_scope", "error_details": "Check the `kv` scope(s)"}
 ```
 
-Read `scope` in the token response before using the token. A scope cut from the client is cut from the tokens it has issued, at their next request, and from its next token. A client that itself holds a name outside the catalogue gets `400 invalid_scope` for a request with no `scope`.
+Read `scope` in the token response before using the token. A scope cut from the client is cut from the tokens it has issued, at their next request, and from its next token. A client that itself holds a name outside the catalogue gets `400 invalid_scope` for a request with no `scope`. `/authorize` drops a scope the client lacks in the same way, without an error: the `scope` of the token answer after the exchange says what was granted.
 
 Related: [Credentials → OAuth2 clients](credentials.md#oauth2-clients), [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes).
 
@@ -2643,6 +2644,8 @@ PATCH  /v1/config/retail   {"username": null}   → 200  {"@type": "retail confi
 
 A `PUT` keeps what it leaves out, as a `PATCH` does. A member is cleared by sending it as `null`, one member at a time.
 
+The status differs from one document to the next and says nothing: `/v1/config/click-and-collect` answers `204` to `PUT null` and `{"deletedCount": 0, "info": "Nothing happened"}` to `DELETE`, and keeps its values as well. And `PUT null` on a document that was never written makes it: the document reads as an object from then on, where it read `null`.
+
 The other end of a document's life has its own trap: a document nobody has written reads `200` `null`, defaults included, and a `PATCH` of it answers `404` `The requested resource was not found.` The first write is a `PUT`, of the document (`{}` is enough) or of one member at its path. A deployment script that patches settings works on the tenant it was written against and fails on a new one.
 
 Related: [Configuration examples → Config API (System Settings)](../guide/examples/configuration.md#config-api-system-settings), [Configuration as Files → A tenant setting](../guide/configuration-as-files.md#step-7--a-tenant-setting).
@@ -2749,7 +2752,7 @@ A scope opens the route. A few writes also ask who the caller is, and a key that
 
 | Write | Refusal |
 |---|---|
-| `approve` and `revise` of a cash register report | `409`; the permission comes from a role assignment of the key's user |
+| `approve` and `revise` of a cash register report | `409`; the permission comes from a role assignment of the key's user at the key's `node` or at the root organization above it. A key without a `node`, or an assignment without one, is refused too |
 | `retryNow`, `unschedule` and `DELETE` of a system task | `409`; the user needs the Heads permission |
 | `version` of `/v1/config/desktop-client` | `409` `Only a user with the Heads permission can change the desktop client version.` |
 | `macosPath` or `windowsPath` of a local app function | `409` `Only a user with the Heads permission can change the path of a local app function.` |
@@ -3087,6 +3090,8 @@ GET /v1/scopes                                                # with the same ke
 
 Create the person first and the user with its `agent`. When a new key or a new token answers `401`, read the user's `agent` before the key.
 
+The token endpoint does not check what the API checks, so a `200` there is not a token the API takes. Two more tokens are issued and then refused: the token of a client that no user holds ([gotcha 137](#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients)), and a token whose request named only scopes the client lacks ([gotcha 91](#91-a-client-credentials-token-never-carries-a-scope-its-client-does-not-hold)). Read `scope` in the token answer, and call `GET /v1/scopes` once with a new token.
+
 Related: [Provisioning Users and Access](../guide/provisioning-users.md), [Users → Creating a user](users.md#creating-a-user), [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 
 ---
@@ -3166,17 +3171,17 @@ GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000031)~ju
 → 200  []
 ```
 
-`~where(gtin=<code>)` finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the filter answers as for a code nobody has. Filter the list inside the predicate instead, which is the lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) and matches a product that has the code among its GTINs:
+`~where(gtin=<code>)` finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the filter answers as for a code nobody has. Ask the list with `~any` inside the predicate instead, which is the lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) and matches a product that has the code among its GTINs:
 
 ```bash
 # PHONE has gtin ["7312345000024", "7312345000031"]
-GET /v1/products~where(gtin~where(=7312345000031))~first~just(name,gtin)
+GET /v1/products~where(gtin~any(=7312345000031))~first~just(name,gtin)
 → 200  {"@type": "product", "name": "Phone", "gtin": ["7312345000024", "7312345000031"]}
-GET /v1/products~where(gtin~where(=7312345000031))~first
-→ 200  {"@type": "product", "identifiers": {…}, "name": "Phone", "gtin": ["7312345000031"], "status": "Active", "gtin~where(=7312345000031)": ["7312345000031"]}
+GET /v1/products~where(gtin~any(=7312345000031))~first
+→ 200  {"@type": "product", "identifiers": {…}, "name": "Phone", "gtin": ["7312345000024", "7312345000031"], "status": "Active", "gtin~any(=7312345000031)": true}
 ```
 
-Without a projection the answer prints `gtin` cut down to the matching code and carries one member more, named after the predicate. Read `gtin` with `~just(…)` after the lookup. `~where(gtin~any(=7312345000031))~first` finds the same product, prints `gtin` whole and carries `"gtin~any(=7312345000031)": true`. `~where(gtin~any=7312345000031)`, with the predicate outside the parentheses, answers `[]`.
+Without a projection the answer carries one member more, named after the predicate; `~just(…)` after the lookup leaves it out. `~where(gtin~any=7312345000031)`, with the predicate outside the parentheses, answers `[]`. `~where(gtin~where(=7312345000031))~first` finds the same product, but prints its `gtin` cut down to the matching code (`"gtin": ["7312345000031"]`): do not use it for the lookup.
 
 See [Products → GTIN Lookup Patterns](working-with/products.md#gtin-lookup-patterns).
 
@@ -3224,7 +3229,7 @@ GET /v1/products~where(identifiers/com.example.sku=WIDGET)~map(com.example.names
 → 200  {"name": "Widget"}
 ```
 
-`"$first"` is not read as a step of an array body: the map answers `null` with `200`. The simplest body answers `null`, and so does a body that aggregates with `$prior` and ends in `"$first"`. `POST /v1/mapped-types/dry-run` with such a mapping answers `200` without `resolved`. The step is `"~first"`: write it as the last step of the body, or leave the step out and take `~first` after the `~map`.
+`"$first"` is not read as a step of an array body: the map answers `null` with `200`. The simplest body answers `null`, and so does a body that aggregates with `$prior` and ends in `"$first"`. `POST /v1/mapped-types/dry-run` with such a mapping answers `200` without `resolved`. Over one element, `GET /v1/products/com.example.sku=WIDGET~map(com.example.first-name)`, the answer is `404`. The step is `"~first"`: write it as the last step of the body, or leave the step out and take `~first` after the `~map`. A body that ends in `"~first"` answers `404`, not `[]`, when the collection it maps is empty.
 
 Related: [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline), [Mapped Types Dry Run](mapped-types-dry-run.md).
 
@@ -3248,6 +3253,878 @@ GET /v1/stores/com.example.storeId=STORE-R~just(name,owner~just(name,@type))
 A client that reads `type` as the kind of the object reads `"type"`. Leave `@type` out of a `~just`: the answer has it without being asked.
 
 Related: [Advanced Queries](../guide/advanced-queries.md), [Operators → Projection](operators.md#projection).
+
+---
+
+## 148. `PATCH /v1` With a Map of Paths Answers `200` and Stores Nothing
+
+```bash
+PATCH /v1
+{"api/v1/people/com.example.personId=anna/givenName": "Annie"}
+→ 200  {"count": {…}, "first": {…}, "last": {…}, …}          # the directory of /v1
+
+GET /v1/people/com.example.personId=anna/givenName
+→ 200  "Anna"
+```
+
+`PATCH /v1` takes an object keyed by the names of root collections (`people`, `config-panels`). A key that is no such name is passed over, as a mistyped root name is, and the answer is the directory with `200`. A map of paths goes to `PUT /v1/write`, which refuses a path it cannot write, by name.
+
+Related: [Write and Read → Beside `PATCH /v1` and `/v1/new`](write-and-read.md#beside-patch-v1-and-v1new), [Resource Patterns → Several roots in one body](resource-patterns.md#several-roots-in-one-body-patch-v1).
+
+---
+
+## 149. In `/v1/write` a Value That Nothing Takes Is Not Refused
+
+```bash
+PUT /v1/write
+{"api/v1/about/cos-tag": "x", "api/v1/people/com.example.personId=anna/givenName": "Anna"}
+→ 200  {"api/v1/about/cos-tag": null, "api/v1/people/com.example.personId=anna/givenName": "Anna"}
+
+GET /v1/about/cos-tag
+→ 200  "unknown"                # as before the write: this build has no tag
+```
+
+A path whose value nothing takes answers `null`, and nothing is stored for it: a member of `/v1/about`, a panel's `configurationHash`, a `~count`. The request is not refused for it, and its other paths are written. Compare each value of the answer with what was sent.
+
+Related: [Write and Read → Limits and Pitfalls](write-and-read.md#limits-and-pitfalls).
+
+---
+
+## 150. A Key After `/v1/@write/` or `/v1/@read/` That Is Not Fully Percent-Encoded Answers `null`
+
+```bash
+PUT /v1/@read/api%2Fv1%2Fpeople%2Fcom.example.personId%3Danna~just(givenName)
+["api/v1/people/com.example.personId=anna~just(givenName)"]
+→ 200  null
+
+PUT /v1/@read/api%2Fv1%2Fpeople%2Fcom.example.personId%3Danna%7Ejust%28givenName%29
+["api/v1/people/com.example.personId=anna~just(givenName)"]
+→ 200  {"@type": "person", "givenName": "Anna"}
+```
+
+Where the keys of the answer are paths, a key after the method is one segment of the address: `/` is `%2F`, `=` is `%3D`, `~` is `%7E`, `(` and `)` are `%28` and `%29`. `encodeURIComponent` leaves `~`, `(` and `)` as they are, and a key with one of them left matches nothing: `200` `null`. After `/v1/@write/` the paths of the body are still written. Encode the three as well.
+
+Related: [Write and Read → A Path After the Method](write-and-read.md#a-path-after-the-method).
+
+---
+
+## 151. A Format Suffix After an Identifier in a `/v1/read` Path Is Part of the Identifier
+
+```bash
+PUT /v1/read
+["api/v1/people/com.example.personId=anna.csv", "api/v1/people/com.example.personId=anna/givenName"]
+→ 200  {"api/v1/people/com.example.personId=anna.csv": null, "api/v1/people/com.example.personId=anna/givenName": "Anna"}
+```
+
+The first path is the person whose identifier is `anna.csv`. Nobody has it, an element nobody has reads `null`, and the request is not refused. A read answers JSON: leave the suffix off the path.
+
+Related: [Write and Read → Limits and Pitfalls](write-and-read.md#limits-and-pitfalls).
+
+---
+
+## 152. `~any` on an Element Nobody Has Answers `true`
+
+```bash
+GET /v1/products/com.example.sku=NOPE
+→ 200  null
+GET /v1/products/com.example.sku=NOPE~any
+→ 200  true
+GET /v1/products~any(identifiers/com.example.sku=NOPE)
+→ 200  false
+```
+
+An element nobody has reads `200` `null`, and one `null` is one thing: `~any` after it is `true`, as `~count` after it is `1`. To ask whether an element is there, ask the collection with the identifier as the predicate.
+
+Related: [Operators → `~any`](operators.md#any-whether-there-is-an-element).
+
+---
+
+## 153. Every Segment After a Star on an Object Answers `200`
+
+```bash
+GET /v1/people/com.example.personId=anna/*nosuch
+→ 200  {"identifiers": null, "fullName": null, "givenName": null, "familyName": null}
+```
+
+A star segment on an object reads the segment on each member the object shows, and keeps a member it reads nothing on as `null`. A name no member has is no `404`: the answer is an object of `null`s. Look at the values, not at the status.
+
+Related: [Operators → Star Segments, On an object](operators.md#on-an-object).
+
+---
+
+## 154. `~just(x:*length)` Answers `"x": {}`
+
+```bash
+GET /v1/people/com.example.personId=anna~just(x:*length)
+→ 200  {"@type": "person", "x": {}}
+
+GET /v1/people/com.example.personId=anna~with(x:*length)
+→ 200  {"@type": "person", "identifiers": {…}, "fullName": "Anna Lind", "givenName": "Anna", "familyName": "Lind",
+        "x": {"identifiers": null, "fullName": 9, "givenName": 4, "familyName": 4}}
+```
+
+`~just` empties the selection first, so the star has no member left to read. Write `~with(x:*length)`.
+
+Related: [Operators → Star Segments, In an operator argument](operators.md#in-an-operator-argument).
+
+---
+
+## 155. A Path Written Alone in `/v1/assert` Holds for a Decimal Zero and for `{}`, and Fails for `[]`
+
+```bash
+GET /v1/products/com.example.sku=A/maxDiscountPercentage
+→ 200  "0"
+PUT /v1/assert
+"api/v1/products/com.example.sku=A/maxDiscountPercentage"
+→ 200  null
+
+PUT /v1/assert
+"api/v1/context/com.example.kiosk"                    # the panel holds no value: {}
+→ 200  null
+
+PUT /v1/assert
+"api/v1/products/com.example.sku=A/gtin"              # the product has no GTIN: []
+→ 409  {"@type": "failed assertion", …, "failures": {"api/v1/products/com.example.sku=A/gtin": {"was": [], "expected": "truthy", "type": "strict string[]"}}}
+```
+
+A path alone asserts a truthy value. A decimal prints as text, so a zero prints `"0"` and holds; a number that is zero prints `0` and fails. An empty object holds and an empty array fails. Where zero must fail, assert `{"is not in": ["0", null]}`. Where an empty list is fine, do not write the path alone.
+
+Related: [Assert → A Path Written Alone](assert.md#a-path-written-alone).
+
+---
+
+## 156. A `default` in an Assertion Is Not Checked, and Its Selectors Are Not Read While the Assertion Holds
+
+```bash
+PUT /v1/assert                                        # familyName is "Lind"
+{"api/v1/people/com.example.personId=anna/familyName": {"is not": "Lind", "default": 5}}
+→ 409  {…, "failures": {"…/familyName": {"was": "Lind", "expected": {"is not": "Lind"}, "default": 5, "type": "strict string?"}}}
+
+PUT /v1/assert
+{"api/v1/people/com.example.personId=anna/familyName":
+  {"is not": "Berg", "default": {"@resolveValue": "api/v1/people/com.example.personId=nobody/nosuch/x"}}}
+→ 200  null
+
+PUT /v1/assert                                        # the same default, and an assertion that fails
+{"api/v1/people/com.example.personId=anna/familyName":
+  {"is not": "Lind", "default": {"@resolveValue": "api/v1/people/com.example.personId=nobody/nosuch/x"}}}
+→ 400  The 'default' of '…/familyName' could not be resolved: the '@resolveValue' selector '…/nosuch/x' addresses nothing.
+```
+
+A `default` is not compared with its assertion or with the type of the path: a number is handed back for a text. A selector in it is read only when the assertion fails, so a selector that addresses nothing shows on the day the assertion fails, as a `400` for the whole request, the assertions that hold included. An unknown `@` key in a default is `400` at once. A `PUT` of the default to the path is what checks it: try each default once.
+
+Related: [Assert → A Default](assert.md#a-default), [Assert → Pitfalls](assert.md#pitfalls).
+
+---
+
+## 157. `[null]` Empties a List Only Where the Write Replaces the List
+
+```bash
+# the product has one label
+PATCH /v1/products/com.example.sku=A
+{"labels": [null]}
+→ 200  {…, "labels": [{"@type": "label", …}]}
+
+POST /v1/products/com.example.sku=A/labels
+[null]
+→ 200  [null]
+GET /v1/products/com.example.sku=A/labels~count
+→ 200  1
+
+PUT /v1/products/com.example.sku=A/labels
+[null]
+→ 200  [null]
+GET /v1/products/com.example.sku=A/labels~count
+→ 200  0
+```
+
+In a `PUT` of the list and under `replace` (`{"labels": {"replace": [null]}}`), `[null]` is an empty list. In a `POST` or a `PATCH` of the list, and as a plain list in a `PATCH` of the parent, it changes nothing. The answer is `200` both ways: read the list.
+
+Related: [Resource Patterns → Elements That Name Nothing](resource-patterns.md#elements-that-name-nothing).
+
+---
+
+## 158. A `PUT` of Units at a Row's `productInstances` Stores Nothing
+
+```bash
+# a delivery row that is New, quantity 5
+PUT /v1/delivery-items/{key}/productInstances
+[{"quantity": "4"}, {"quantity": "6"}]
+→ 200  [null]                   # the row still reads "quantity": "5"
+
+PATCH /v1/delivery-items/{key}
+{"productInstances": {"replace": [{"quantity": "4"}, {"quantity": "6"}]}}
+→ 200                           # the row reads "quantity": "10"
+```
+
+A `PUT` of units at the list's own address answers `200` and the row keeps what it had. A plain list in a `PATCH` of the row (`{"productInstances": [ … ]}`) changes nothing either. Send the units under `replace` in a `PATCH` of the row. A `PUT` of `[]` at the list does empty the row.
+
+Related: [Product Instances → Replacing a Row's Units](../guide/examples/product-instances-tracking.md#48-replacing-a-rows-units).
+
+---
+
+## 159. Units Written to a Second Delivery Row of One Order Row Are Not Stored
+
+```bash
+# GR-1 has two rows for the order row PO-1-1; GR-1-B is the second, 0 of 0
+PATCH /v1/delivery-items/com.example.deliveryItemId=GR-1-B
+{"productInstances": [{"quantity": 6}]}
+→ 200                           # the row reads "quantity": "0", "productInstances": []
+
+PATCH /v1/delivery-items/com.example.deliveryItemId=GR-1-B
+{"quantity": "6"}
+→ 200                           # the row reads 6 of 6, and the first row expects 4
+```
+
+The rows of one order row share its units, and `quantity` is what moves them between the rows. `productInstances` on such a row answers `200`, stores nothing and moves no unit.
+
+Related: [Working with Purchasing → Several Rows for One Order Row](working-with/purchasing.md#several-rows-for-one-order-row).
+
+---
+
+## 160. A Delivery Body Whose Inline Rows Carry No Identifier Receives Twice When Sent Twice
+
+```bash
+POST /v1/deliveries                                   # the order row PO-1-1 is 10 of WIDGET
+[{"identifiers": {"com.example.deliveryId": "GR-1"}, "order": {"identifiers": {"com.example.orderId": "PO-1"}},
+  "items": [{"orderItem": {"identifiers": {"com.example.itemId": "PO-1-1"}}, "quantity": "8"}]}]
+→ 200                           # rows for WIDGET: 0 of 2 and 8 of 8
+
+POST /v1/deliveries                                   # the same body, after a lost answer
+→ 200                           # rows for WIDGET: 0 of 0, 8 of 8 and 8 of 2
+```
+
+The delivery is found by its identifier and is not made twice. Its inline row has no identifier, so the second send adds the row again: approved on an order that accepts an overdelivery, the delivery puts 16 units into stock for 10 ordered. Give each inline row an identifier of its own: the second send then changes nothing.
+
+Related: [Working with Purchasing → Several Rows for One Order Row](working-with/purchasing.md#several-rows-for-one-order-row), [Writes That Are Safe to Send Twice](../guide/idempotent-writes.md).
+
+---
+
+## 161. `DELETE` of a Mapped Type Removes Nothing
+
+```bash
+DELETE /v1/mapped-types/mappedTypeName=com.example.counted
+→ 200  {"deletedCount": 0, "info": "Nothing happened"}
+
+GET /v1/products~where(identifiers/com.example.sku=A)~map(com.example.counted)
+→ 200  [{"name": "Widget", …}]                        # the map still answers
+
+PATCH /v1/mapped-types/mappedTypeName=com.example.counted
+{"body": null}
+→ 200  {"@type": "mapped type", "identifiers": {…}, "active": false}
+
+GET /v1/products~where(identifiers/com.example.sku=A)~map(com.example.counted)
+→ 404  There is no active mapped type with name 'com.example.counted'
+```
+
+A mapped type stays at its address after a `DELETE`, by its name and by its key. What stops it is its `body` written as `null`. `active` does not: a mapped type created without the member reads `"active": false` and maps, and `{"active": false}` in a `PATCH` leaves it mapping.
+
+Related: [Mapped Types](mapped-types.md).
+
+---
+
+## 162. `$prior` in a Mapped Type Reads the Collection Before a `~where` or a `~take`
+
+```bash
+# com.example.counted: {"name": "name", "prior": "$prior~count", "root": "$root~count"}
+GET /v1/products~where(identifiers/com.example.sku=A)~map(com.example.counted)
+→ 200  [{"name": "Widget", "prior": 402, "root": 1}]
+```
+
+`$prior` is the collection the element stands in, as it was before the path filtered or cut it: the tenant's 402 products here. A body that sums, counts or bundles with `$prior` covers the whole collection whatever the request selected. `$root` is what the `~map` was applied to. Write `$root` in a body that is used after a `~where` or a `~take`.
+
+Related: [Mapped Types → `$root`: the input of the `~map`](mapped-types.md#root-the-input-of-the-map).
+
+---
+
+## 163. An Array Body Whose Elements Are SQL Statements Answers Only the Last
+
+A mapped type body written as a list of statements, `[{"--": …}, {"DELETE FROM": …}, {"INSERT INTO": …}, {"GO": true}]`, answers `200` with the last one alone: the `GO`. The elements of an array body are steps, each applied to the result of the one before, and the answer is the last step's. No statement before it is in the answer, and nothing says so.
+
+For several statements for each record, write two steps: a template with the statements in a list, then a step that flattens the lists.
+
+```json
+[
+  { "statements": [
+      { "DELETE FROM": "'dbo.Products'", "WHERE": { "SKU": ["identifiers/com.example.sku"] } },
+      { "INSERT INTO": "'dbo.Products'", "VALUES": [{ "SKU": "identifiers/com.example.sku", "Name": "name" }] },
+      { "GO": true }
+  ]},
+  "*statements~flat"
+]
+```
+
+Related: [SQL Export → Delete-then-Insert Pattern](../features/sql-export.md#33-delete-then-insert-pattern), [Mapped Types → Array Body (Pipeline)](mapped-types.md#array-body-pipeline).
+
+---
+
+## 164. A Write Envelope as the Value of an Identifier Is Not a Form to Send
+
+```bash
+PUT /v1/labels
+[{"identifiers": {"com.example.labelId": {"@if": "true", "@value": "L3"}}, "title": "Sale"}]
+→ 200
+
+PUT /v1/labels                                        # the same body again
+→ 200
+
+GET /v1/labels/com.example.labelId=L3
+→ 409  More than one 'Label' carries the used identifier, so it names none of them.
+```
+
+An element is found by the identifiers it is sent with, and an identifier whose value is a write envelope finds nothing: each send makes one more object with the same identifier, and a read by it then answers `409`. Write the value of an identifier as plain text. A condition goes on the element (`"@if"` beside `identifiers`), not inside an identifier.
+
+Related: [Resource Patterns → Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value), [Overview → An Identifier Value That Two Objects Carry Names Neither](overview.md#an-identifier-value-that-two-objects-carry-names-neither).
+
+---
+
+## 165. A Write of `passwordHash` Under a Read Scope Answers `200` or `204` and Stores Nothing
+
+```bash
+PATCH /v1/local-credentials/username=anna             # key: users:read
+{"passwordHash": "scrypt-16384-8-1-64:a1b2…:e94d…"}
+→ 200  {"@type": "local credentials", "identifiers": {…}, "passwordResetRequired": false, "password": "********"}
+
+PUT /v1/local-credentials/username=anna/passwordHash  # the same key
+"scrypt-16384-8-1-64:a1b2…:e94d…"
+→ 204
+```
+
+Under `users:read`, `admin:read` and `read:api` both writes answer as a write that worked, and neither stores a password: the old password still signs in, and a reset code issued before stays active. No read shows `passwordHash`, so the answer cannot be checked against the value. Write it with a key that holds `admin` or `write:api`, and call `GET /v1/scopes` once with the key that a provisioning script runs under.
+
+Related: [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash).
+
+---
+
+## 166. `"passwordHash": null` Is No Write
+
+```bash
+PATCH /v1/local-credentials/username=anna
+{"passwordHash": null}
+→ 200  {"@type": "local credentials", …, "password": "********", …}
+
+GET /v1/local-credentials/username=anna/password
+→ 200  "********"
+```
+
+`null` on `passwordHash` changes nothing: the credentials keep their password, and no link or code is revoked. To remove a password, write `{"password": null}`.
+
+Related: [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
+
+---
+
+## 167. A `passwordHash` Other Than the Stored One Signs the User Out and Revokes the Unused Links and Codes
+
+```bash
+# the credentials hold the password of H1, and one reset code is active
+PATCH /v1/local-credentials/username=anna
+{"passwordHash": "<H1>"}
+→ 200
+GET /v1/local-credentials/username=anna/bindingGrants~just(active,purpose)
+→ 200  [{"@type": "local credentials binding grant", "active": true, "purpose": "Reset"}]
+
+PATCH /v1/local-credentials/username=anna
+{"passwordHash": "<H2>"}
+→ 200
+GET /v1/local-credentials/username=anna/bindingGrants~just(active,purpose)
+→ 200  [{"@type": "local credentials binding grant", "active": false, "purpose": "Reset"}]
+```
+
+A stored password that differs from the one held is a new password: the user's sessions end, and the invitations, reset links and codes not yet used are revoked. The text that is already stored changes nothing. So a script that writes a stored password to a user who was already invited takes the invitation away, and a script that "puts the password back" twice signs the user out once. Write `passwordHash` before the user is invited, not after.
+
+Related: [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash), [Credentials → Revoking links and codes](credentials.md#revoking-links-and-codes).
+
+---
+
+## 168. A VAT Pack Id Under Any Key but `com.heads.cid` Makes an Empty Area
+
+```bash
+POST /v1/vat-areas
+[{"identifiers": {"com.example.areaId": "vat-area-fi"}}]
+→ 200  [{"@type": "VAT area", "identifiers": {"@type": "common identifiers", "key": "46a1…", "com.example.areaId": "vat-area-fi"}}]
+
+GET /v1/vat-rules~where(vatArea/identifiers/com.example.areaId=vat-area-fi)~count
+→ 200  0
+```
+
+The pack is found by `com.heads.cid` and by nothing else. The same id under another key is an area of your own: no name, no country, no rule, and `/v1/config/tax-reference` does not list it as installed. Nothing in the answer says the pack was not used. Send `[{"identifiers": {"com.heads.cid": "vat-area-fi"}}]`, and read the area's name in the answer.
+
+Related: [Working with VAT → Installing a Pack Area](working-with/vat.md#installing-a-pack-area-one-request).
+
+---
+
+## 169. `/v1/config/click-and-collect` Is Written at the Organization of the Caller's Key
+
+```bash
+PATCH /v1/config/click-and-collect                    # key: config, node STORE-B
+{"orderPickedSmsTemplate": {"identifiers": {"templateId": "store-b-sms"}}}
+→ 200
+
+GET /v1/config/click-and-collect                      # the same key: the store's SMS template, the root's e-mail template
+GET /v1/config/click-and-collect                      # a key of STORE-C, or a key with no node: the root's two templates
+```
+
+The document a key reads and writes is that of the key's `node`. A key bound to a store changes that store only. The same request under a key bound to nothing changes the root, and every store that has no template of its own reads the change. Run a deployment script under a key whose `node` is the organization it means to change, and read the document back under a key of another store.
+
+Related: [Configuration Examples → Click and collect](../guide/examples/configuration.md#click-and-collect-v1configclick-and-collect-v1configroot-click-and-collect).
+
+---
+
+## 170. `PUT null` and `DELETE` on the Map `projectReferences` Remove Nothing
+
+```bash
+PUT /v1/trade-relationships/com.example.relId=TR-1/projectReferences      # the map holds REQ-1 and REQ-2
+null
+→ 204
+
+DELETE /v1/trade-relationships/com.example.relId=TR-1/projectReferences
+→ 200  {"deletedCount": 0, "info": "Nothing happened"}
+
+PATCH /v1/trade-relationships/com.example.relId=TR-1
+{"projectReferences": {"REQ-1": null}}
+→ 200                           # REQ-1 is gone, REQ-2 stays
+```
+
+No request empties the map at once, and the `204` reads like one that did. Remove number by number: `null` for each number in a write of the map, or a `DELETE` at `…/projectReferences/<number>`.
+
+Related: [Working with Customers → Project References](working-with/customers.md#project-references).
+
+---
+
+## 171. `addProjectReference` Inside `actions` in a `PATCH` Answers `200` and Does Nothing
+
+```bash
+PATCH /v1/trade-relationships/com.example.relId=TR-1
+{"actions": {"addProjectReference": {"number": "REQ-3", …}}}
+→ 200  {…, "actions": {"@type": "trade relationship actions"}}             # no REQ-3 in projectReferences
+```
+
+`addProjectReference` and `removeProjectReference` are not actions of a trade relationship. At their own address a `POST` answers `404`; named inside `actions` they are passed over, and the map is as it was. Write the map: `{"projectReferences": {"REQ-3": {"validFrom": "…", "validTo": "…"}}}` adds a number and `{"REQ-3": null}` removes it.
+
+Related: [Working with Customers → Project References](working-with/customers.md#project-references).
+
+---
+
+## 172. An Age Restriction Override Is Deleted Below Its Restriction Only
+
+```bash
+DELETE /v1/age-restriction-overrides/com.example.overrideId=alcohol-dk
+→ 200  {"deletedCount": 0, "info": "Nothing happened"}
+GET /v1/age-restrictions/com.example.restrictionId=alcohol/overrides~count
+→ 200  1
+
+DELETE /v1/age-restrictions/com.example.restrictionId=alcohol/overrides/com.example.overrideId=alcohol-dk
+→ 200  {"deletedCount": 1, "info": "Deleted 1 items"}
+GET /v1/age-restrictions/com.example.restrictionId=alcohol/overrides~count
+→ 200  0
+```
+
+An override is read and changed at both addresses, and deleted at one. After the `DELETE` below the restriction, the restriction has no such override, and `GET /v1/age-restriction-overrides/com.example.overrideId=alcohol-dk` still answers it: read the restriction's `overrides` for what applies, not the root collection.
+
+Related: [Working with Products → Age Restrictions](working-with/products.md#age-restrictions).
+
+---
+
+## 173. An Integration's `status` Is Stored as Written
+
+```bash
+PUT /v1/payment-integrations
+[{"identifiers": {"name": "Example Pay"}, "status": "Active"}]
+→ 200                           # reads "status": "Active"; nothing was installed
+```
+
+`install` is what makes an integration active. A `status` in a body is taken as written, so an integration copied from another installation with its read arrives `Active` before any install was sent to it. Leave `status` out of a body, or write `Inactive` and send the install.
+
+Related: [Config Import/Export → Import Flow](../features/config-import-export.md#import-flow), [Build a Payment Integration → Connect it to CommerceOS](../guide/examples/payment-epi.md#5-connect-it-to-commerceos).
+
+---
+
+## 174. A `users` Element in an Integration Body Makes a User With No `agent`
+
+```bash
+PUT /v1/payment-integrations
+[{"identifiers": {"name": "Example Pay"},
+  "users": [{"identifiers": {"com.example.userId": "U-PAY"}, "oauth2Clients": [{"identifiers": {"clientID": "example-pay"}, …}]}]}]
+→ 200  [{…, "users": []}]
+
+GET /v1/payment-integrations/name=Example%20Pay/users
+→ 200  []
+GET /v1/users/com.example.userId=U-PAY
+→ 200  {"@type": "user", …}       # a user with no agent, holding the client
+```
+
+The user is made and is not the integration's: it has no `agent`, so its client's tokens answer `401` ([gotcha 141](#141-an-api-key-or-a-token-of-a-user-without-an-agent-answers-401)), and the integration's `users` stays empty. Write the user at `/v1/users` with the integration as its `agent`.
+
+Related: [Build a Payment Integration → Connect it to CommerceOS](../guide/examples/payment-epi.md#5-connect-it-to-commerceos).
+
+---
+
+## 175. A Refresh Token Introspects Inactive Without `token_type_hint=refresh_token`
+
+```bash
+POST /oauth2/v1/introspect      token=<refresh token>
+→ 200  {"active": false}
+
+POST /oauth2/v1/introspect      token=<refresh token>&token_type_hint=refresh_token
+→ 200  {"client_id": "web-shop", "access_token_id": "…", "refresh_token_id": "…", "scope": "email me openid profile", "user_id": "…", "expire_time": 1800561580, "active": true, "token_type": "refresh_token"}
+```
+
+Without the hint the value is looked up as an access token, and a live refresh token reads as dead. Send the hint whenever the token may be a refresh token.
+
+Related: [OAuth2 → Introspection](oauth2.md#introspection).
+
+---
+
+## 176. Revocation With a `Bearer` Header Ignores the Body
+
+```bash
+# A is an access token that was revoked, B a live one
+POST /oauth2/v1/revoke          Authorization: Bearer <A>      token=<B>
+→ 200
+
+GET /v1/scopes                  Authorization: Bearer <B>
+→ 200  ["me", "products:read"]
+```
+
+A request with a `Bearer` header revokes the token of the header, and its body is not read. When the header's token is no live access token, the answer is `200` and nothing is revoked, the token named in the body included. To revoke a token by naming it, send the standard form: `token` with the client's authentication, and no `Bearer` header.
+
+Related: [OAuth2 → Revocation](oauth2.md#revocation).
+
+---
+
+## 177. `/revoke` Answers `200` Whether or Not a Token Was Revoked
+
+```bash
+POST /oauth2/v1/revoke          -u "erp-integration:<secret>"   token=not-a-token
+→ 200                           # an empty body
+```
+
+The answer is `200` with an empty body for a value that is no token, for a token already revoked and for a token that the request did revoke. A `200` does not say a token was revoked. Introspect the token afterwards, or call the API with it.
+
+Related: [OAuth2 → Revocation](oauth2.md#revocation).
+
+---
+
+## 178. The Login Scopes Open Nothing on the API
+
+```bash
+POST /oauth2/v1/token           grant_type=client_credentials&scope=openid%20profile     # the client holds both
+→ 200  {"token_type": "Bearer", "expires_in": 3599, "access_token": "eyJ…", "scope": "openid profile"}
+
+GET /v1/scopes                  Authorization: Bearer eyJ…
+→ 401  An authorization key or token is missing or invalid.
+
+GET /oauth2/v1/userinfo         Authorization: Bearer eyJ…
+→ 200  {"iss": "…", "sub": "…", "aud": "erp-integration", "name": "Anna Lind", "given_name": "Anna", "family_name": "Lind"}
+```
+
+`openid`, `profile`, `email`, `phone`, `address` and `identity` say what `/userinfo` and the ID token carry. None of them is an API scope, and the API answers `401` to a token that has no other. A login for `openid profile` signs the person in and gives a token the API refuses. Ask for `me` or another API scope beside them, and give the client that scope.
+
+Related: [OAuth2 → Access Tokens](oauth2.md#access-tokens).
+
+---
+
+## 179. An OAuth2 Client That Is Not Marked Confidential Is Public
+
+```bash
+POST /v1/users/com.example.userId=U-1/oauth2Clients
+[{"identifiers": {"clientID": "erp-integration"}, "secret": "<secret>", "grants": ["client_credentials"], "scopes": ["me"]}]
+→ 200  [{"@type": "oauth2 client", …, "secret": "********", …}]             # no isConfidential: it reads false
+
+POST /oauth2/v1/token           -u "erp-integration:<secret>"   grant_type=client_credentials
+→ 401  {"error": "invalid_client", "error_description": "Client authentication failed", "error_details": "Client has been revoked or is invalid."}
+```
+
+A stored secret does not make a client confidential: `isConfidential: true` does. Without it the client is public whatever secret it holds, a public client that sends a secret is refused, and client credentials need a confidential client. The error reads like a wrong secret. Write `{"isConfidential": true}` on the client.
+
+Related: [OAuth2 → How a Client Authenticates](oauth2.md#how-a-client-authenticates), [OAuth2 → Client Credentials](oauth2.md#client-credentials).
+
+---
+
+## 180. An OAuth2 Client Written Under `admin` Alone Has No `node`
+
+```bash
+PATCH /v1/oauth2-clients/clientID=erp-integration     # key: admin
+{"node": {"identifiers": {"com.example.companyId": "C-1"}}}
+→ 200  {"@type": "oauth2 client", "identifiers": {…}, …, "scopes": ["me"]}               # no node
+
+GET /v1/oauth2-clients/clientID=erp-integration~just(node)
+→ 200  {"@type": "oauth2 client", "node": null}
+```
+
+`admin` writes the client and does not read the agent, so the reference is dropped with a `200`. A sync webhook that names a client without a `node` stops with `Webhook's oauth2Client has no node (tenant) set.` Write `node` under a key that reads the company or store, such as `supply-chains:read` beside `admin`, and read `node` in the answer.
+
+Related: [OAuth2 → The Client Record](oauth2.md#the-client-record), [gotcha 111](#111-a-reference-outside-the-keys-scopes-is-dropped-with-a-200-and-a-list-is-stored-empty).
+
+---
+
+## 181. A `POST` Naming an Existing `clientID` Under a Second User Puts the Client on Both Users
+
+```bash
+POST /v1/users/com.example.userId=U-2/oauth2Clients   # erp-integration is a client of U-1
+[{"identifiers": {"clientID": "erp-integration"}}]
+→ 200
+
+GET /v1/me~just(fullName)                             # with a token of the client
+→ 200  {"@type": "person", "fullName": "Anna Lind, Bo Ek"}
+```
+
+A `clientID` names one client in the tenant. A `POST` that names one that exists writes that client, and under another user it puts the same client on that user too: no `409`, and no second client. Give each client its own `clientID`, and read `/v1/oauth2-clients/clientID=<id>` before creating one.
+
+Related: [OAuth2 → The Client Record](oauth2.md#the-client-record).
+
+---
+
+## 182. Introspection Is Active for a Token With No API Scope Left
+
+```bash
+# the token was issued with "scope": "me products:read"; the client's scopes were then cut to ["openid"]
+POST /oauth2/v1/introspect      token=eyJ…
+→ 200  {"iss": "…", "cid": "erp-integration", "scope": "", …, "active": true, "client_id": "erp-integration", "token_type": "access_token"}
+
+GET /v1/scopes                  Authorization: Bearer eyJ…
+→ 401  An authorization key or token is missing or invalid.
+```
+
+Introspection answers `"active": true` exactly when the API would take the token, with this one exception. A service that lets a token in on `active` alone lets in a token that can do nothing. Read `scope` beside `active`.
+
+Related: [OAuth2 → Introspection](oauth2.md#introspection).
+
+---
+
+## 183. A Webhook Does Not Use Its Client's Secret
+
+A sync webhook runs with the `scopes`, the user and the `node` of its `oauth2Client`, read from the client record at each run. It asks the token endpoint for nothing: a client with no `secret`, no `grants` and `isConfidential` `false` runs a webhook. So changing or removing the secret of a client does not stop the webhooks that name it. Cutting a scope does, at the next run: a webhook whose client cannot read its `in.url` finds nothing ([gotcha 138](#138-a-webhook-whose-client-cannot-read-inurl-reports-success-and-sends-nothing)), and a client with no scope pauses its webhooks. To stop a webhook, write its `when` as `"never"`.
+
+Related: [OAuth2 → Sync Webhooks and OAuth2 Clients](oauth2.md#sync-webhooks-and-oauth2-clients), [Sync Webhooks → Authorized Scopes](sync-webhooks.md#authorized-scopes).
+
+---
+
+## 184. The `redirect_uri` of the Exchange Is the Text of the Authorization Request
+
+```bash
+# registered: https://app.example.com/cb
+GET /oauth2/v1/authorize?response_type=code&client_id=web-shop&redirect_uri=https%3A%2F%2FAPP.example.com%2Fcb&…
+→ 302                           # accepted: the host is compared without its case
+
+POST /oauth2/v1/token           grant_type=authorization_code&code=eyJ…&redirect_uri=https://app.example.com/cb
+→ 400  {"error": "invalid_request", …, "error_details": "Invalid redirect URI"}
+```
+
+`/authorize` compares the address with the registered one as a parsed URL. The exchange compares it with the text that was sent to `/authorize`, character for character: a host sent in another case, or a loopback address sent with a port, is sent the same way at the exchange. Keep the string the authorization request was built with, and send that.
+
+Related: [OAuth2 → Step 2: the code and its exchange](oauth2.md#step-2-the-code-and-its-exchange).
+
+---
+
+## 185. A Login With No `redirect_uri` Still Needs One at the Exchange
+
+```bash
+GET /oauth2/v1/authorize?response_type=code&client_id=web-shop&scope=openid%20me&state=af0ifjsldkj      # no redirect_uri
+→ 302                           # the code comes back at the client's first address
+
+POST /oauth2/v1/token           grant_type=authorization_code&code=eyJ…
+→ 400  {"error": "invalid_request", …, "error_details": "Check the `redirect_uri` parameter"}
+```
+
+Without a `redirect_uri` the authorization request uses the client's first address, and the exchange must name that address. "First" is first as `redirectURIs` reads: the list reads back sorted, so the first address may not be the one written first. Read the client's `redirectURIs` and send its first element, or name the address in both requests.
+
+Related: [OAuth2 → Step 2: the code and its exchange](oauth2.md#step-2-the-code-and-its-exchange), [OAuth2 → The Client Record](oauth2.md#the-client-record).
+
+---
+
+## 186. A Refresh Ends the Old Access Token at Once
+
+```bash
+POST /oauth2/v1/token           grant_type=refresh_token&refresh_token=<R1>
+→ 200  {"token_type": "Bearer", "expires_in": 3600, "access_token": "<A2>", "refresh_token": "<R2>", "scope": "…"}
+
+GET /v1/me                      Authorization: Bearer <A1>      # the access token from before the refresh
+→ 401  An authorization key or token is missing or invalid.
+
+POST /oauth2/v1/token           grant_type=refresh_token&refresh_token=<R1>
+→ 400  {"error": "invalid_request", …, "error_details": "Token has been revoked"}
+```
+
+A refresh rotates both tokens: the old access token stops working at that moment, whatever time it had left, and the old refresh token is refused from then on. Two workers that share one refresh token cannot both refresh, and the one that did not gets `401` on its next API request. Keep one refresher for a session, and store both new tokens before using either.
+
+Related: [OAuth2 → Refresh](oauth2.md#refresh).
+
+---
+
+## 187. A Used Code and a Dead Refresh Token Answer `invalid_request`, Not `invalid_grant`
+
+```bash
+POST /oauth2/v1/token           grant_type=authorization_code&code=<a code used before>&redirect_uri=…
+→ 400  {"error": "invalid_request", …, "error_details": "Authorization code is expired or revoked"}
+
+POST /oauth2/v1/token           grant_type=refresh_token&refresh_token=<rotated out>
+→ 400  {"error": "invalid_request", …, "error_details": "Token has been revoked"}
+```
+
+A client that waits for `invalid_grant` to send the person back to the sign-in never sees it for these two. Tell them from a malformed request by `error_details`. `invalid_grant` is the answer to a wrong `code_verifier`.
+
+Related: [OAuth2 → Errors](oauth2.md#errors).
+
+---
+
+## 188. `/v1/config/oauth2` Is `404` Under `admin`
+
+```bash
+GET /v1/config/oauth2           # key: admin
+→ 404  {"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/config/oauth2"}
+```
+
+OAuth2 clients are read and written under `admin`. The server's configuration is a `/v1/config` document and needs the scope `config`: under `admin` or `admin:read` without it the path is `404`, which reads like a server that was never set up. A key that sets the server up and makes its clients holds both scopes.
+
+Related: [OAuth2 → Setting the Server Up](oauth2.md#setting-the-server-up).
+
+---
+
+## 189. A Client Secret With a Colon Is Refused Under HTTP Basic
+
+```bash
+POST /oauth2/v1/token           -u "erp-integration:pa:ss"      grant_type=client_credentials
+→ 401  {"error": "invalid_client", "error_description": "Client authentication failed", "error_details": "Client has been revoked or is invalid."}
+
+POST /oauth2/v1/token           grant_type=client_credentials&client_id=erp-integration&client_secret=pa%3Ass
+→ 200  {"token_type": "Bearer", "expires_in": 3600, "access_token": "eyJ…", "scope": "me"}
+```
+
+The secret is stored as written and works in the body. Under a Basic header `/token` and `/introspect` answer `401` to it. Generate secrets without a colon, or send the secret in the body.
+
+Related: [OAuth2 → How a Client Authenticates](oauth2.md#how-a-client-authenticates).
+
+---
+
+## 190. `redirectURIs` of an OAuth2 Client Takes No `add`
+
+```bash
+PATCH /v1/oauth2-clients/clientID=web-shop
+{"redirectURIs": {"add": ["https://app.example.com/cb"]}}
+→ 400  {"@type": "failed coercion", …, "failedCoercions": [{"path": "redirectURIs:0", "targetType": "string", …, "message": "The input value was not a valid string"}]}
+```
+
+The list is written whole: read it, add the address and send every address. A list sent replaces the one stored, so an address left out is refused at `/authorize` from then on.
+
+Related: [OAuth2 → The Client Record](oauth2.md#the-client-record).
+
+---
+
+## 191. `PUT /v1/read` With a Write Body Is Refused With a Text About the Value
+
+```bash
+PUT /v1/read
+{"api/v1/people/com.example.personId=anna/givenName": "Anna"}
+→ 400  The path 'Anna' must start at the base: 'api/…'.
+```
+
+A read body is a list of paths, or an object of name to path. In a body of path to value, the value is read as the path, and the refusal names it. When the text quotes a value of yours, the body went to the wrong one of the two endpoints.
+
+Related: [Write and Read → Refusals](write-and-read.md#refusals).
+
+---
+
+## 192. `/v1/read` Answers a Collection Whole
+
+A path of a read that names a collection is answered with every element of it, in the one document: `{"all": "api/v1/products"}` holds the whole catalogue. No limit is applied for the caller. Take a part in the path, `api/v1/products~take(100)`, or name the members (`~just(…)`), as in a `GET`.
+
+Related: [Write and Read → Limits and Pitfalls](write-and-read.md#limits-and-pitfalls), [Pagination](pagination.md).
+
+---
+
+## 193. `cos-tag-version` Is `unknown` on a Build Whose Tag Carries No Version
+
+```bash
+GET /v1/about/cos-tag-version
+→ 200  "unknown"
+GET /v1/about/cos-base-version
+→ 200  "<release>"
+```
+
+`unknown` is a value with `200`, not an error, and a client that parses `cos-tag-version` as a version fails on such a server. Every build answers `cos-base-version`: branch on that, and compare it number by number.
+
+Related: [About → The Members](about.md#the-members), [Which Server Am I Talking To](../guide/which-server.md).
+
+---
+
+## 194. A Node Client Loses an Error Answer Whose `Error-Info` Header Passes 16 kB
+
+An error answer carries its document in the `Error-Info` response header too, with the value that was refused in it. A `400` for a value of 20,000 characters has a header of more than 20,000 characters, and Node's HTTP client refuses response headers past about 16 kB: `fetch` throws `TypeError: fetch failed` with the cause `UND_ERR_HEADERS_OVERFLOW`, and `node:http` reports `HPE_HEADER_OVERFLOW`. The client sees no status and no body, for a request the server answered.
+
+Start Node with a larger limit, `node --max-http-header-size=1000000`: the same request then reads `400` and its body.
+
+Related: [Overview → Error Types](overview.md#error-types).
+
+---
+
+## 195. One Record Without an Identifier a Column Reads Fails the Whole SQL Export
+
+```bash
+# com.example.product-insert: {"INSERT INTO": "'dbo.Products'", "VALUES": [{"SKU": "identifiers/com.example.sku", "Name": "name"}]}
+GET /v1/products~map(com.example.product-insert)      Accept: application/sql
+→ 400  SQL serialization error: Cannot serialize Symbol values in column 'SKU'
+```
+
+A column that reads an identifier is `NULL`-safe for a member that is not set, and not for an identifier a record does not carry: one product without `com.example.sku` refuses the export of all of them. Filter on the identifier first: `GET /v1/products~where(identifiers/com.example.sku)~map(…)`.
+
+Related: [SQL Export → Validation Errors](../features/sql-export.md#91-validation-errors).
+
+---
+
+## 196. In `application/sql` the Mid-Stream Marker Is a Comment Line
+
+With `;stream=true` a failure after the first batch cannot change the status: the answer is `200`, and the failure is the last line of the body, written as a SQL comment:
+
+```sql
+-- {"@type":"mid-stream error","error":"An error occured while streaming the response body. The status code and headers might still indicate success.","innerError":{"@type":"bad request",…}}
+```
+
+A script that pipes the body into a database runs the statements before the marker and skips the marker as a comment: a half export loads without an error. Look at the last line of a streamed SQL body before running it.
+
+Related: [SQL Export → Mid-Stream Errors](../features/sql-export.md#92-mid-stream-errors), [Streaming → Mid-Stream Errors on a Streamed Export](../features/streaming.md#mid-stream-errors-on-a-streamed-export).
+
+---
+
+## 197. `'a' or 'b'?` in a Panel Schema Fails the Whole Schema
+
+```bash
+PUT /v1/config-panels/com.example.kiosk
+{"configurationType": "kiosk settings",
+ "schema": {"kiosk settings": {"description": "Kiosk", "members": {"service": {"type": "'standard' or 'express'?", "description": "Service"}}}}}
+→ 400  Unknown type ''standard' or 'express'?' for 'kiosk settings/service'
+```
+
+A quoted literal takes no `?`, and one type the schema cannot resolve refuses the schema whole: the panel is not made. A choice that may be absent is written `'standard' or 'express' or null`.
+
+Related: [Configuration Examples → Config Panels](../guide/examples/configuration.md#config-panels).
+
+---
+
+## 198. `addFunds` Is Not Taken on a Card Whose Provider Takes No Top-Ups
+
+A wallet provider says whether its cards can be topped up, in `supportsAddFunds`. On a card of a provider where the member is `false`, `addFunds` is not taken, in a `PATCH` of the wallet and at the action's own address: the card keeps its balance and no transaction is recorded. Read `supportsAddFunds` of the card's provider before offering a top-up. With `true` on the provider the same request tops the card up.
+
+Related: [Wallets → Top up](../guide/examples/wallets.md#top-up).
+
+---
+
+## 199. An Integration Is Not Addressed by Its Bare Name, an EPI Configuration Is by Its Bare `contextConfigId`
+
+```bash
+PUT /v1/payment-integrations/Example%20Pay/install
+{"install": true}
+→ 404  {"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/payment-integrations/Example%20Pay/install"}
+
+GET /v1/payment-integrations/name=Example%20Pay
+→ 200
+GET /v1/epi-configurations/EPI1
+→ 200
+```
+
+An integration is addressed by its key or as `name=<name>`. An EPI configuration is addressed by its key, and by its `contextConfigId` written bare. A script that builds both addresses the same way gets a `404` on one of them, and the integration stays as it was.
+
+Related: [Config Import/Export → Implementation Details](../features/config-import-export.md#implementation-details).
 
 ---
 

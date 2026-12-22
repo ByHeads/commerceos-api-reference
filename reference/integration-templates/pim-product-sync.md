@@ -175,7 +175,7 @@ GET /v1/products/com.acme.pim-id=PIM-PROD-00012345
 GET /v1/products/com.acme.sku=SKU-WIDGET-BLU-M
 
 # Find by GTIN (use ~where, not direct indexer)
-GET /v1/products~where(gtin~where(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678901))~first
 ```
 
 ### Adding an Identifier to Products Already in the Catalog
@@ -1262,7 +1262,7 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 **Three things answer `200` and are not errors, so look for them after a load:**
 
 - **A reference to an identifier nothing holds creates the object it names.** A product whose `parentGroup` names a group that was never loaded gets a group called `Unnamed product group node`; an assortment context whose `owner` names a company that is not there gets an agent with that identifier and no name; a price in a `currencyCode` that does not exist creates the currency. Load in the order of this guide, or search for the unnamed objects afterwards. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
-- **A GTIN that another product already has is accepted.** Both products then carry it. Check with `GET /v1/products~where(gtin~where(=…))` before the write if the PIM does not guarantee uniqueness.
+- **A GTIN that another product already has is accepted.** Both products then carry it. Check with `GET /v1/products~where(gtin~any(=…))` before the write if the PIM does not guarantee uniqueness.
 - **A `GET` at an identifier nothing holds answers `200` with `null`**, not `404`.
 
 ### Retry Strategy
@@ -1578,7 +1578,7 @@ GET /v1/products~with(labels)~take(100)
 GET /v1/products~where(labels~any(identifiers/com.acme.label-id=new-arrival))~with(labels)~take(100)
 
 # Get products by GTIN
-GET /v1/products~where(gtin~where(=7312345670999))~first
+GET /v1/products~where(gtin~any(=7312345670999))~first
 
 # Get category tree
 GET /v1/product-categories/com.acme.cat-id=ROOT~with(childCategories~with(childCategories))

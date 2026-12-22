@@ -315,7 +315,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 
 **Applies to:** Property schemas within object types
 
-**Purpose:** Provides additional type metadata from the internal Pillow type system.
+**Purpose:** Provides additional type metadata of the property.
 
 **Structure:**
 

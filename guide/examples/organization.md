@@ -336,7 +336,7 @@ The `parent` setter on companies and the `owner` setter on stores accept a refer
 ```
 
 - **Read the response back.** A reference whose identifier matches nothing is not refused: the write answers `200`, a nameless agent is created, and the company or store hangs under it. The response then shows a `parent` or `owner` without a name
-- On an older release where an external identifier does not resolve this way, use the database key: `GET /v1/companies/com.myapp.companyId=COMP-001/identifiers/key`
+- The database key of a company is read with `GET /v1/companies/com.myapp.companyId=COMP-001/identifiers/key`, which answers it as a JSON string
 - The top company's `parent` is the root organization (`GET /v1/root-organization`; see [The Root Organization](#the-root-organization)). A company without `parent` and a store without `owner` are outside the organization, and the tenant-wide assortment default does not reach them. See [Working with Assortments](../../reference/working-with/assortments.md#organization-first)
 
 ### Customer Groups and Trade Relationships

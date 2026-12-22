@@ -156,7 +156,55 @@ Inside a body of values no envelope is applied: the keys are refused as keys the
 - `DELETE /v1/context/<panel>` is `403 Panel scopes cannot create or delete panels`: the panel is the administrator's, whatever the caller's scope.
 - A name no panel has is `404 No config panel is named <name>`. A store's name at the root answers the same: stores are under `kv` ([below](#key-value-stores)).
 - A panel whose values have never been written answers `{}`.
-- `com.heads.i18n` is the name of the panel that says which countries a tenant is used in and which languages in each; on a tenant that has no such panel, `GET /v1/context/com.heads.i18n` answers `404` `No config panel is named com.heads.i18n` like any other name no panel has, and `GET /v1/config-panels/com.heads.i18n` answers `200` `null`.
+- `com.heads.i18n` is the name of the panel that says which countries a tenant is used in and which languages in each ([below](#the-countries-and-languages-panel-comheadsi18n)). Not every tenant has it: on one that does not, `GET /v1/context/com.heads.i18n` answers `404` `No config panel is named com.heads.i18n` like any other name no panel has, and `GET /v1/config-panels/com.heads.i18n` answers `200` `null`.
+
+### The countries and languages panel: `com.heads.i18n`
+
+The panel's title is "Countries and languages". Its values are a map from a country to a language to `true`: a country key is a `lowercase country code` (the two letters of ISO 3166-1 alpha-2 in lower case, as `se`), a language key is a `language code` (ISO 639-1 in lower case, as `sv`), and the value is a `boolean`. The panel's type is `i18n countries`, and a country's languages are an `i18n languages`; `GET /v1/context/com.heads.i18n~metadata` answers both with their descriptions. The scopes are a panel's ([Scopes](#scopes)). Under `read:api` alone the route is `404`.
+
+```bash
+# A tenant that has the panel and has written no country
+curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n"
+# → {}
+
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n" \
+  -H "Content-Type: application/json" \
+  -d '{"se": {"sv": true}, "fi": {"fi": true, "sv": true}}'
+# → { "se": { "sv": true }, "fi": { "fi": true, "sv": true } }
+
+curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/fi/sv"
+# → true
+curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/dk"
+# → null
+curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n~entries~count"
+# → 2
+curl -g -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/*sv~entries~count(value)"
+# → 2
+```
+
+- **`{}` is not "no panel".** The values read `{}` while no country is written, `~entries~count` answers `0` and `~entries~any` answers `false`. A tenant without the panel answers `404`. Ask `~entries~any` for "is a country set".
+- **What is not there reads `200` `null`**: a country, a language, a language below a country that is not there.
+- **Writes are merged, as for any panel.** A body adds its countries and languages to those held, `null` for a country or a language removes it, and `PUT …/dk/da` with `true` makes the country with the language.
+- **A country may hold no language.** `"no": {}` is stored and `…/no` reads `{}`, which is not `null`.
+- **A language written as `false` is stored and reads `false`.** `{"is not": null}` holds for it in [an assertion](../assert.md), and `…/*sv~entries~count(value)` does not count it. Remove a language with `null`.
+- **`/*<language>~entries` has an entry for every country.** `…/*da~entries~any` answers `true` once the panel holds any country, with `"value": null` where the country lacks the language. `…/*da~entries~any(value)` answers whether a country uses it.
+- **Asserted** with [`PUT /v1/assert`](../assert.md): `"api/v1/context/com.heads.i18n~entries~any": {"is": true}` holds from the first country on, and `"api/v1/context/com.heads.i18n/se": {"is not": null}` fails with `"was": null` until Sweden is written.
+- **A key that is no code is refused.** In a body it is `400` `failed coercion` and nothing of the write is stored. The path of the refused key carries a caret:
+
+```json
+{
+  "@type": "failed coercion",
+  "error": "Invalid data format. A value could not be coerced to the expected target type.",
+  "targetType": "lowercase country code",
+  "failedCoercions": [
+    { "success": false, "path": "^SE", "targetType": "lowercase country code", "inputValue": "SE",
+      "inputType": "string", "message": "The input value was not a valid lowercase country code" }
+  ],
+  "suggestion": "Check 'failedCoercions' above. Somewhere in your input data one or more values could not be converted to their expected target types."
+}
+```
+
+A language key is refused the same way (`"path": "se/^SV"`, `The key 'SV' is not a valid language code`), and so is a value that is no boolean (`"path": "se/sv"`). By its own path a refused key is `404`: `GET` and `PUT /v1/context/com.heads.i18n/SE`.
 
 ---
 

@@ -187,7 +187,7 @@ The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}
 
 Figures are decimal strings. Purchase prices and margins are not answered.
 
-**The figures lag the receipts.** A receipt is in the figures some seconds after it is made: an empty answer right after a sale is not yet the answer. Read again.
+**The figures lag the receipts.** A receipt is in the figures some seconds after it is made: an empty answer right after a sale is not yet the answer. Read again. Receipts imported with `POST /v1/receipts` were not in the figures four seconds after the import and were all there two seconds later.
 
 **On a server where the read model has not been built, every method answers `409`** `Sales statistics are not available: the sales read model has not been built on this server.`
 
@@ -359,11 +359,15 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 |---|---|
 | `nodeId`, `nodeName` | "The node's id", "The node's name" |
 | `parentId` | "The parent node's id; null for a root node" |
-| `nodeType` | "category, subcategory, product_group or product". A product group read `group`, not `product_group` |
+| `nodeType` | "category, subcategory, product_group or product". In figures summed from receipts a product group reads `group`, at the root and below another group, a product family reads `family`, and a product reads `product`: the description names neither `group` nor `family` |
 | `depth` | "The depth in the tree; 0 for a root node" |
 | `hasChildren` | "Whether the node has children". Send the `nodeId` of such a row as `parent` to read the level below |
 
 A `parent` without children answers `"rows": []`.
+
+A root node that sold nothing in the period is answered too, with `"0"` for every figure, after the nodes that sold. With `store`, the rows are the same nodes with the figures of that store.
+
+With `discount` a row holds the movement figures in place of the sales figures: `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` beside the node's members, and only the nodes the discount was given on are answered.
 
 ---
 
@@ -421,6 +425,8 @@ With `"groupBy": "pos"` there is a row for each group in `rows`, and no totals:
 | `averageReceiptAmount` | "The average amount of a receipt" |
 | `averageLinesPerReceipt` | "The average number of lines of a receipt" |
 
+A row grouped by `pos` names the till and its store, as above. A row grouped by `hour` names the hour by its `id` alone, without a `name`: `"dimensions": {"hour": {"id": "9"}}` for the receipts made from 09:00 to 10:00 in the till's local time.
+
 A `groupBy` outside the four answers `400` `groupBy is one of store, pos, user and hour.`
 
 ---
@@ -448,7 +454,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 }
 ```
 
-The ids are what `values` of a `groupBy` or a filter, and `store` of `productNodes` and `receipts`, take. The id of a till is `pos:` followed by its name (`pos:Till 1`), of a user the user's number (`U00001`), of a currency its code. A dimension without values answers `"values": []`.
+The ids are what `values` of a `groupBy` or a filter, and `store` of `productNodes` and `receipts`, take. The id of a till is `pos:` followed by its name (`pos:Till 1`), of a user the user's number (`U00001`), of a currency its code, of a payment method the method's name (`Cash`), of an hour its number, `0` to `23`. A dimension without values answers `"values": []`.
 
 ---
 

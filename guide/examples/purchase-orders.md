@@ -588,7 +588,7 @@ Two refusals belong to this step:
   }
   ```
 
-- **A second delivery for the same rows.** An order row sits on one open delivery at a time. While `GR-1` is `New`, a `POST /v1/deliveries` with `"order"` naming `PO-1` is refused, creates nothing, and its `details` reads `Order row Widget is already on open delivery #DN-4711.` A delivery made by mistake is deleted while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `"deletedCount": 1`.
+- **A second delivery for the same rows.** An order row sits on one open delivery at a time. While `GR-1` is `New`, a `POST /v1/deliveries` with `"order"` naming `PO-1` fails and creates nothing. A delivery made by mistake is deleted while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `"deletedCount": 1`.
 
 The other refusals of `addItemsFromOrder`, an order of another supplier, receiver or currency among them, are in [One Delivery for Several Orders](../../reference/working-with/purchasing.md#one-delivery-for-several-orders).
 

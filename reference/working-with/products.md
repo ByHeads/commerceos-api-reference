@@ -351,7 +351,7 @@ PATCH /v1/products/com.example.sku=PROD-004
 
 ```bash
 # Find product by GTIN (use ~where, NOT direct indexer)
-GET /v1/products~where(gtin~where(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678901))~first
 
 # Access first GTIN of a product
 GET /v1/products/com.example.sku=PROD-004/gtin/0
@@ -363,12 +363,12 @@ GET /v1/products/com.example.sku=PROD-004/gtin/-1
 GET /v1/products/com.example.sku=PROD-004/gtin/count
 ```
 
-`gtin` is a list. The inner `~where(=7312345678901)` keeps the elements of the list equal to the code, and the product matches when one is left, however many GTINs it has. The lookup answers `200` `null` when no product has the code. Write the code without quotes. `gtin=7312345678901`, in a `~where` or as a query parameter, compares the whole list instead: it matches only a product whose one GTIN is that code, and a product with a unit code and a pack code is found by neither. `plu` is a list too and is looked up the same way.
+`gtin` is a list. `gtin=7312345678901`, in a `~where` or as a query parameter, compares the whole list: it matches only a product whose one GTIN is that code, and a product with a unit code and a pack code is found by neither. `gtin~any(=7312345678901)` asks whether one element of the list is the code ([`~any`](../operators.md#any-whether-there-is-an-element)), and the product matches however many GTINs it has. The lookup answers `200` `null` when no product has the code. Write the code without quotes, and inside the parentheses: `~where(gtin~any=7312345678901)` answers `[]`. `plu` is a list too and is looked up the same way, with `plu~any(=4011)`.
 
-**Read the answer's `gtin` with a projection.** Without one, the product in the answer prints `gtin` cut down to the codes the inner filter kept, and carries one member more, named after the predicate. For a product `com.example.sku=PHONE` with the GTINs `7312345000024` and `7312345000031`:
+Without a projection after it, the product in the answer carries one member more, named after the predicate. For a product `com.example.sku=PHONE` with the GTINs `7312345000024` and `7312345000031`:
 
 ```bash
-GET /v1/products~where(gtin~where(=7312345000031))~first
+GET /v1/products~where(gtin~any(=7312345000031))~first
 ```
 
 ```json
@@ -376,23 +376,25 @@ GET /v1/products~where(gtin~where(=7312345000031))~first
   "@type": "product",
   "identifiers": {"@type": "common identifiers", "key": "…", "com.example.sku": "PHONE"},
   "name": "Phone",
-  "gtin": ["7312345000031"],
+  "gtin": ["7312345000024", "7312345000031"],
   "status": "Active",
-  "gtin~where(=7312345000031)": ["7312345000031"]
+  "gtin~any(=7312345000031)": true
 }
 ```
 
+`~just(…)` after the lookup leaves the extra member out:
+
 ```bash
-GET /v1/products~where(gtin~where(=7312345000031))~first~just(name,gtin)
+GET /v1/products~where(gtin~any(=7312345000031))~first~just(name,gtin)
 ```
 
 ```json
 {"@type": "product", "name": "Phone", "gtin": ["7312345000024", "7312345000031"]}
 ```
 
-Nothing is stored by the lookup: `GET /v1/products/com.example.sku=PHONE/gtin` answers both codes afterwards. The PLU lookup prints `"plu": ["4011"]` and `"plu~where(=4011)": ["4011"]` the same way.
+The PLU lookup carries `"plu~any(=4011)": true` the same way, and prints `plu` only when a `~just(…)` or `~with(plu)` asks for it.
 
-The lookup can also be written with [`~any`](../operators.md#any-whether-there-is-an-element): `GET /v1/products~where(gtin~any(=7312345000031))~first` finds the same product. Its answer prints `gtin` whole and carries the member `"gtin~any(=7312345000031)": true`; with `~just(name,gtin)` after it the two forms answer alike. The predicate goes inside the parentheses: `~where(gtin~any=7312345000031)` answers `[]`.
+Do not write the lookup as `~where(gtin~where(=7312345000031))~first`: it finds the same product, but its answer prints the product's `gtin` cut down to the matching code (`"gtin": ["7312345000031"]`), which is not the list the product has.
 
 ### PLU (Price Look-Up Codes)
 
@@ -409,7 +411,7 @@ POST /v1/products
 }
 
 # Find product by PLU
-GET /v1/products~where(plu~where(=4011))~first
+GET /v1/products~where(plu~any(=4011))~first
 
 # Get product with PLU expanded
 GET /v1/products/com.example.sku=PRODUCE-001~with(plu)
@@ -1854,8 +1856,8 @@ A product's dangerous good, its net content (`netVolume`, `netMass`), its `fireC
 | Update product | PATCH | `/v1/products/{id}` | Partial update |
 | Delete product | DELETE | `/v1/products/{id}` | **No-op**, and the response says so (`deletedCount: 0`) — use a status change instead |
 | Retire product | PATCH | `/v1/products/{id}` | Use `{"status": "Inactive"}` to retire |
-| Find by GTIN | GET | `/v1/products~where(gtin~where(=...))~first` | Use ~where, not indexer |
-| Find by PLU | GET | `/v1/products~where(plu~where(=...))~first` | Use ~where |
+| Find by GTIN | GET | `/v1/products~where(gtin~any(=...))~first` | Use ~where, not indexer |
+| Find by PLU | GET | `/v1/products~where(plu~any(=...))~first` | Use ~where |
 | Get categories | GET | `/v1/products/{id}/categories` | Product's categories |
 | Assign category | POST | `/v1/products/{id}/categories` | Add to category |
 | Get stock levels | GET | `/v1/products/{id}~with(stockLevels)` | Inventory across locations |
@@ -2210,7 +2212,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
    GET /v1/products/gtin=7312345678901
 
    # RIGHT - filters products by GTIN
-   GET /v1/products~where(gtin~where(=7312345678901))~first
+   GET /v1/products~where(gtin~any(=7312345678901))~first
    ```
 
 2. **Namespaced identifiers are required:**
@@ -2255,7 +2257,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 | Mistake | Result | Fix |
 |---------|--------|-----|
 | Bare identifier keys | 400 Bad Request | Use `com.namespace.key` format |
-| Direct GTIN indexing | 404 Not Found | Use `~where(gtin~where(=...))~first` |
+| Direct GTIN indexing | 404 Not Found | Use `~where(gtin~any(=...))~first` |
 | Missing `~with` for PLU | Empty field | Add `~with(plu)` |
 | Wrong instance type | Order validation fails | Check product's instanceType |
 

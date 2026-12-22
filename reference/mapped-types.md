@@ -346,18 +346,8 @@ Arrays are emitted as arrays of resolved values.
 
 ## Request Mapping (X-Request-Map)
 
-> **⚠️ Experimental Feature**
->
-> The `X-Request-Map` header is currently **experimental and non-functional** for most use cases. Selectors in mapped type bodies become REST paths during resolution, which requires type context that raw JSON request bodies lack. Until the resolver is updated to handle literal selectors for raw JSON input, **preprocessing data client-side is the recommended approach**.
+A `PUT` that names a mapped type in the `X-Request-Map` header has its body mapped before it is written: each item of the body is mapped with the mapped type's body, and the result is written as if it had been sent. The selectors read the members of the incoming JSON (`"sku"`, or `"article/number"` for a nested one).
 
-Write operations can transform incoming JSON by specifying the `X-Request-Map` header.
-
-**Intended behavior:**
-- The incoming body is deserialized.
-- Each item is mapped using the mapped type body.
-- The mapped result is JSON-serialized to materialize computed values before write.
-
-**Example (currently non-functional):**
 ```
 PUT /v1/products
 X-Request-Map: com.myapp.product-import
@@ -365,6 +355,10 @@ X-Request-Map: com.myapp.product-import
 [
   {"sku":"P-1","title":"Widget","state":"Active"}
 ]
+```
+
+```json
+[{"@type": "product", "identifiers": {"@type": "common identifiers", "key": "…", "com.myapp.sku": "P-1"}, "name": "Widget", "gtin": [], "status": "Active"}]
 ```
 
 Mapped type body:
@@ -376,22 +370,14 @@ Mapped type body:
 }
 ```
 
-### Why X-Request-Map Fails
-
-The core issue is that selectors (e.g., `"sku"`, `"title"`, `"state"`) are resolved with `regularStringsMapping="reference"`, which converts them to REST paths (e.g., `/sku`). The REST pipeline then attempts to navigate these paths against the raw JSON object, but:
-
-1. **Raw JSON lacks type information** — the resolver needs the API's type descriptors to navigate property paths
-2. **No property descriptors** — `unify()` creates a dynamic Unit without `possibleTypes` or member definitions
-3. **Path resolution fails** — without type context, the pipeline cannot resolve property access
-
-**Potential future fixes:**
-- Add a "dynamic object" type that wraps JSON and exposes properties as members
-- Modify the resolver to use `regularStringsMapping="literal"` for X-Request-Map operations
-- Create a custom Unit wrapper that provides type descriptors for JSON object keys
+- The body is one object or a list of them, on the collection or on one element (`PUT /v1/products/com.myapp.sku=P-1`). The answer is a list in each case
+- A second `PUT` of the same body updates the same products
+- A header that names no active mapped type answers `404` `There is no active mapped type with name '<name>'`, and nothing is written
+- **The header works on `PUT` only.** A `POST` or a `PATCH` that carries it fails, and nothing is stored
 
 ### Alternative: Client-Side Preprocessing
 
-Until X-Request-Map is fixed, transform data client-side before sending:
+For a `POST` or a `PATCH`, transform the data on your side before sending:
 
 ```javascript
 // Client-side transformation

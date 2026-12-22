@@ -176,7 +176,9 @@ A refusal for a terminal or an owner carries the reference that was sent in `inf
 | `mode` | `string`, read-only | "Withdraw or Deposit" |
 | `reason` | `string?`, read-only | "The reason given at the till" |
 
-A slip is addressed by its `slipId`. Under `retail:read` alone it answers without `posTerminal` and `user`. This example was not run:
+A slip is addressed by its `slipId`. Under `retail:read` alone it answers without `posTerminal` and `user`.
+
+This example was not run. A slip is made by a till, and no request makes one.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cash-float-slips/slipId=cf1700000000000-0a1b2c3d"
@@ -196,41 +198,66 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cash-float-slips/
 
 `/v1/cash-float-slips/after/{timestamp}` and `/before/{timestamp}` list the slips by time, in the mode `create` only.
 
-A `POST` to `/v1/cash-float-slips` answers `200` `[null]` and makes nothing.
+On a tenant whose tills made no slip the collection and its time lists answer `200` `[]`, and `GET /v1/cash-float-slips/slipId=<id>` for a slip that does not exist answers `200` `null`.
+
+A `POST` to `/v1/cash-float-slips` makes nothing. Without `identifiers` in the body it answers `200` `[null]`; with a `slipId` it answers `400` `Found no matching 'cash float slip' using this index. Check identifiers.`
 
 ---
 
 ## Cash Register Reports
 
-A cash register report is opened by the till and covers the cash of one POS terminal over an interval. While it is `pending` a client writes its notes and counts it; then the report is reported, approved, and revised when it was wrong.
+A cash register report is opened by the till and covers the cash of one POS terminal over an interval. While it is `pending` a client writes its notes and counts it; then the report is reported, and after that approved, or revised when it was wrong. [Closing the Till](../guide/examples/closing-the-till.md) walks one report from the start of the day to its approval.
 
 **How a report comes to exist.** No request makes one. A till whose POS profile has `countables` shows its start-of-day dialog when the terminal has no report open, and the cashier's confirmation of the float opens the report. A profile without `countables` has no cash register report at all. The till's "End of day" closes the report, which makes it `pending`; a report left open is closed by the server in the first minute of the next day. To work with a report on a test tenant, open and close a day at a till first.
 
 **The six values of `status`:**
 
-| `status` | What brings it | What it takes |
-|---|---|---|
-| `open` | The till's start of day. The report has no end yet | Nothing: every write and every action answers `409` |
-| `locked` | The report is closed, and the terminal's report before it is not reported yet. The reports of one terminal are reported in order | Nothing: every write and every action answers `409` |
-| `pending` | The till's end of day, or the first minute of the next day | `notes`, `diffExplanation`, `bankBagId`, `count`, `countDenominations`, `report` |
-| `reported` | `actions.report` | `approve`, `revise` |
-| `inspected` | `actions.approve` | No write |
-| `revised` | `actions.revise` on this report: its revision is a new `pending` report | No write |
+| `status` | What brings it | What it takes | What it reads |
+|---|---|---|---|
+| `open` | The till's start of day, when the terminal's report before it is reported or the terminal has none | Nothing | No `intervalEnd`. `empty` is `true`, `cashSummation` has no currency, and `counting` holds `incoming` and `declaredInItStart` with every other figure `0`, whatever was sold |
+| `locked` | The till's start of day, when the terminal's report before it is not reported yet. The report stays `locked` through its day and after the till's end of day, until the report before it is reported. The reports of one terminal are reported in order | Nothing | As `open`; `intervalEnd` is set once the day has ended. `incoming` is `0` |
+| `pending` | The till's end of day, or the first minute of the next day; for a `locked` report whose day has ended, the `report` of the report before it; for a revision, `revise` | `notes`, `diffExplanation`, `bankBagId`, `count`, `countDenominations`, `report` | `intervalEnd`, `empty` `false`, and `counting` with the transfers, the sales and `expected`. `incoming` is the `leaveForTomorrow` of the report before it |
+| `reported` | `actions.report` | `approve`, `revise` | `savedAt`, `reportedBy`, and `cashSummation` with the counted amounts |
+| `inspected` | `actions.approve` | Nothing | `inspectedBy` |
+| `revised` | `actions.revise` on this report: its revision is a new `pending` report | Nothing | `revision` |
 
-The refusals are `409` `Only a pending cash register report can be changed.` for a write or a count and `409` `Only a pending cash register report can be reported.` for `report`. The states `open` and `locked` are described from the till's behaviour and were not read from a report.
+What a state does not take is refused with `409`, in every state alike:
+
+| Request | `details` |
+|---|---|
+| A write of `notes`, `diffExplanation` or `bankBagId`, `count` or `countDenominations`, on a report that is not `pending` | `Only a pending cash register report can be changed.` |
+| `report` on a report that is not `pending` | `Only a pending cash register report can be reported.` |
+| `approve` on a report that is not `reported` | `Only a reported cash register report can be approved.` |
+| `revise` on a report that is not `reported` | `Only a reported cash register report can be revised.` |
+
+A write of a member with the value it already has answers `200` on a report that is not `pending` too, and so does an action set to `false`. An `inspected` report is not revised: `revise` is for a report that is `reported`. `~where(status=pending)` lists the reports that wait for a count.
+
+A terminal's next report does not wait for a revision: when a report is revised, the report after it stays `pending`, and its `incoming` keeps the amount the original left. A report opened after the revision is approved reads the original's amount in `incoming` too, not the revision's.
 
 `/v1/cash-register-reports/{id}`: a report is addressed by `reportId`, the terminal's prefix followed by `CRR` and ten digits (`KASCRR0000000001`). A revision adds `-001`.
 
-The plain GET answers `identifiers`, `intervalStart`, `intervalEnd`, `posTerminal`, `status`, `bankBags`, `cashSummation`, `cashSummationEntries`, `empty` and, when they are set, `savedAt`, `reportedBy`, `lastReceipt`, `notes` and `diffExplanation`. The members below are read with `~with(…)`, `~just(…)` or `~withAll`:
+The plain GET answers `identifiers`, `intervalStart`, `posTerminal`, `status`, `bankBags`, `cashSummation`, `cashSummationEntries`, `empty` and, when they are set, `intervalEnd`, `savedAt`, `reportedBy`, `inspectedBy`, `lastReceipt`, `notes` and `diffExplanation`. Named in `~just(…)`, a member that is not set reads `null`.
+
+| Member | When it is set | What it is |
+|---|---|---|
+| `savedAt` | `report` | "The timestamp when the report was saved" |
+| `reportedBy` | `report` | "The agent that reported the cash register report": the person of the key's user |
+| `inspectedBy` | `approve` | "The agent that inspected the cash register report": the person of the user who approved it. A report that is not approved has none |
+| `lastReceipt` | The till's end of day, when the day had a receipt | "The last receipt in the report" |
+| `bankBags` | `report` with a `bankBagId` | One element with the bag's `bagId`; `[]` before |
+| `cashSummation`, `cashSummationEntries` | `pending` and after | For each currency `bank`, `leave`, `declared`, `expected` and `difference`. `bank`, `leave` and `declared` read `0` until the report is reported, whatever `counting` holds |
+
+The members below are read with `~with(…)`, `~just(…)` or `~withAll`:
 
 | Member | Type | What it is |
 |---|---|---|
 | `name` | `string`, read-only | "The name of the report: the terminal's name and the report's number, with the revision number of a revision" (`Till 1-KASCRR0000000001`) |
 | `node` | `agent?` | "The organization node the terminal belonged to when the report was opened. Read under a scope that reaches agents" |
 | `device` | `device?` | "The device the terminal was assigned when the report was opened. Read under a scope that reaches devices" |
+| `createdBy` | `agent?` | "The agent whose user opened the report" |
 | `counting` | `cash register report counting[]`, read-only | "One entry for each currency the report counts, with its incoming, expected and counted figures. Written through actions/count and actions/countDenominations" |
 | `denominationCounts` | `cash register report denomination count[]`, read-only | "The pieces of each denomination counted to the bank and left for tomorrow. Written through actions/countDenominations" |
-| `incomingCashTransfers` | `cash transfer[]`, read-only | "The cash transfers into the terminal's cash box in the report's period" |
+| `incomingCashTransfers` | `cash transfer[]`, read-only | "The cash transfers into the terminal's cash box in the report's period". A transfer that is `New` is listed too |
 | `outgoingCashTransfers` | `cash transfer[]`, read-only | "The cash transfers out of the terminal's cash box in the report's period" |
 | `bankBagId` | `string?` | "The id of the bank bag the money to the bank goes in. Written under retail:write while the report is pending" |
 | `revisionNumber` | `number?`, read-only | "The number of the revision, from 1; null for an original report" |
@@ -239,7 +266,7 @@ The plain GET answers `identifiers`, `intervalStart`, `intervalEnd`, `posTermina
 | `next` | `cash register report?` | "The next cash register report of the terminal" |
 | `actions` | `cash register report actions` | `count`, `countDenominations`, `report`, `approve`, `revise`, `sendDocumentEmail` |
 
-`notes`, `diffExplanation` and `bankBagId` are written while `status` is `pending`. This example was not run:
+`notes`, `diffExplanation` and `bankBagId` are written while `status` is `pending`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001" \
@@ -252,10 +279,18 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-r
 ```json
 {
   "@type": "cash register report",
-  "…": "…",
+  "identifiers": { "@type": "POS report identifiers", "key": "7bbf3c27…", "reportId": "KASCRR0000000001" },
+  "intervalStart": "2026-12-22T20:32:41.800Z",
+  "intervalEnd": "2026-12-22T20:33:36.368Z",
+  "posTerminal": { "…": "…" },
+  "lastReceipt": { "…": "…" },
   "status": "pending",
+  "bankBags": [],
   "notes": "Counted twice.",
-  "diffExplanation": "A 100 note was in the wrong drawer."
+  "diffExplanation": "A 100 note was in the wrong drawer.",
+  "cashSummation": { "@type": "cash currency summation", "SEK": { "@type": "cash summation", "bank": "0", "leave": "0", "declared": "0", "expected": "340", "difference": "-340" } },
+  "cashSummationEntries": [ { "@type": "cash summation entry", "bank": "0", "leave": "0", "declared": "0", "expected": "340", "difference": "-340", "currency": "SEK" } ],
+  "empty": false
 }
 ```
 
@@ -265,7 +300,7 @@ What the collection does not take:
 
 | Request | Answer |
 |---|---|
-| `POST /v1/cash-register-reports` | `200` `[null]`: a report is opened by the till, never by a `POST` ([how a report comes to exist](#cash-register-reports)) |
+| `POST /v1/cash-register-reports` | Without `identifiers` in the body `200` `[null]`; with a `reportId` `400` `Found no matching 'cash register report' using this index. Check identifiers.` Nothing is made either way: a report is opened by the till, never by a `POST` ([how a report comes to exist](#cash-register-reports)) |
 | `DELETE` | `200` `{"deletedCount": 0, "info": "Nothing happened"}` |
 | `/v1/cash-register-reports/after/{timestamp}`, `/before/{timestamp}` | `404`: the collection has no time-relative lists |
 | `PATCH /v1/cash-register-reports/properties/dynamic` | `200`, and nothing is registered: see [Dynamic Properties](resource-patterns.md#which-scope-registers-which-collection) |
@@ -290,45 +325,68 @@ The currencies a report counts are the countables of the terminal's POS profile.
 
 Every figure is a decimal string and read-only. The two counted figures are set through the actions.
 
-**`actions.count`** takes one object or a list, one for each currency: `type` (the currency code), `sendToBank` and `leaveForTomorrow`. "An absent amount is left as it is." This example was not run:
+**What the figures read, state by state.** While the report is `open` or `locked`, `incomingTransfer`, `outgoingTransfer`, `netSales` and `expected` read `0`. From `pending` on they are filled in, the two transfer figures with the completed transfers of the period. `expected` is `incoming` plus `incomingTransfer` less `outgoingTransfer` plus `netSales`. `declaredInItStart` is not part of it: a till that declares a float of 500 on its first report, where `incoming` is `0`, reads an `expected` that is 500 below the cash in its drawer.
+
+**`actions.count`** takes one object or a list, one for each currency: `type` (the currency code), `sendToBank` and `leaveForTomorrow`. "An absent amount is left as it is."
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001~just(status,counting)" \
   -H "Content-Type: application/json" \
-  -d '{"actions": {"count": [{"type": "SEK", "sendToBank": "4500.00", "leaveForTomorrow": "1500.00"}]}}'
+  -d '{"actions": {"count": [{"type": "SEK", "sendToBank": "40.00", "leaveForTomorrow": "300.00"}]}}'
 ```
 
-**`actions.countDenominations`** takes one object or a list: `denomination` (a [currency denomination](../guide/examples/pricing.md#currency-denominations)), `toBank` and `leaveForTomorrow`, in pieces. "An absent count is left as it is." The `sendToBank` and `leaveForTomorrow` of the currency are then summed again from the pieces. 9 notes of 500 and 2 of 100 to the bank, 3 notes of 100 left in the till. This example was not run:
-
-```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001" \
-  -H "Content-Type: application/json" \
-  -d '{"actions": {"countDenominations": [
-    {"denomination": {"identifiers": {"com.example.denomId": "SEK-500"}}, "toBank": 9},
-    {"denomination": {"identifiers": {"com.example.denomId": "SEK-100"}}, "toBank": 2, "leaveForTomorrow": 3}
-  ]}}'
-```
-
-`200`, cut to the counted figures of `counting`:
+`200`:
 
 ```json
 {
   "@type": "cash register report",
-  "…": "…",
+  "status": "pending",
   "counting": [
-    { "type": "SEK", "…": "…", "sendToBank": "4700", "leaveForTomorrow": "300" }
-  ]
+    { "@type": "cash register report counting", "type": "SEK", "incoming": "320", "declaredInItStart": "300", "incomingTransfer": "0", "outgoingTransfer": "0", "netSales": "20", "expected": "340", "sendToBank": "40", "leaveForTomorrow": "300" }
+  ],
+  "actions": { "@type": "cash register report actions" }
 }
 ```
 
-`denominationCounts` then holds one entry for each denomination counted, with the `denomination`, `toBank` and `leaveForTomorrow` in pieces. A count of 0 pieces of a denomination that was never counted answers `200`.
+The amounts are stored as they are sent. Nothing compares them with `expected`, and an amount below zero is stored too.
+
+**`actions.countDenominations`** takes one object or a list: `denomination` (a [currency denomination](../guide/examples/pricing.md#currency-denominations)), `toBank` and `leaveForTomorrow`, in pieces. "An absent count is left as it is." The `sendToBank` and `leaveForTomorrow` of the currency are then summed again from the pieces, and an amount set by `count` before is replaced. 2 notes of 20 to the bank, 3 notes of 100 left in the till:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001~just(counting,denominationCounts)" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"countDenominations": [
+    {"denomination": {"identifiers": {"com.example.denomId": "SEK-20"}}, "toBank": 2},
+    {"denomination": {"identifiers": {"com.example.denomId": "SEK-100"}}, "toBank": 0, "leaveForTomorrow": 3}
+  ]}}'
+```
+
+`200`:
+
+```json
+{
+  "@type": "cash register report",
+  "counting": [
+    { "@type": "cash register report counting", "type": "SEK", "incoming": "320", "declaredInItStart": "300", "incomingTransfer": "0", "outgoingTransfer": "0", "netSales": "20", "expected": "340", "sendToBank": "40", "leaveForTomorrow": "300" }
+  ],
+  "denominationCounts": [
+    { "@type": "cash register report denomination count", "denomination": { "@type": "currency denomination", "identifiers": { "@type": "common identifiers", "key": "f0e3a268…", "com.example.denomId": "SEK-20" }, "name": "20 kr", "value": "20", "divisible": false, "instanceType": "Cash" }, "toBank": 2, "leaveForTomorrow": 0 },
+    { "@type": "cash register report denomination count", "denomination": { "@type": "currency denomination", "identifiers": { "@type": "common identifiers", "key": "741fd3c0…", "com.example.denomId": "SEK-100" }, "name": "100 kr", "value": "100", "divisible": false, "instanceType": "Cash" }, "toBank": 0, "leaveForTomorrow": 3 }
+  ],
+  "actions": { "@type": "cash register report actions" }
+}
+```
+
+`denominationCounts` holds one entry for each denomination counted, with the `denomination`, `toBank` and `leaveForTomorrow` in pieces. A count of 0 pieces of a denomination that was never counted answers `200` and adds no entry.
+
+Only one side is summed again when only one side is sent: a request with `toBank` alone leaves `leaveForTomorrow` of the currency as it was.
 
 A denomination is found under a scope that reaches currency denominations, such as `pos:read`. Under `retail:write` alone it is not found.
 
 | Request | Status | `details` |
 |---|---|---|
 | A currency the report does not count | `400` | `The report does not count EUR.` |
-| A denomination that is not found | `400` | `Invalid denomination — must match exactly one existing currency denomination.` |
+| A denomination that is not found, or no `denomination` | `400` | `Invalid denomination — must match exactly one existing currency denomination.` The reference that was sent is in `info.invalidItem` |
 | A report that is not pending | `409` | `Only a pending cash register report can be changed.` |
 
 ---
@@ -340,10 +398,10 @@ Three actions, each set to `true`:
 | Action | What it does |
 |---|---|
 | `report` | "Reports a pending report. A bank bag id is needed when the terminal's profile makes it mandatory and money goes to the bank". `savedAt` and `reportedBy` are set |
-| `approve` | "Approves a reported report. The credential's user needs the permission cos.pos.cashRegisterReport.approve". `status` reads `inspected` |
+| `approve` | "Approves a reported report. The credential's user needs the permission cos.pos.cashRegisterReport.approve". `status` reads `inspected` and `inspectedBy` is set |
 | `revise` | "Makes a pending revision of a reported report, named by the member revision. The credential's user needs the permission cos.pos.cashRegisterReport.revise" |
 
-The answer shows the report after the action. `bankBagId` and `report` go in one request. These two examples were not run:
+The answer shows the report after the action. `bankBagId`, `notes`, a count and `report` go in one request: the members and the count are written first.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001" \
@@ -351,17 +409,72 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-r
   -d '{"bankBagId": "BAG-1", "actions": {"report": true}}'
 ```
 
+`200`:
+
+```json
+{
+  "@type": "cash register report",
+  "identifiers": { "@type": "POS report identifiers", "key": "7bbf3c27…", "reportId": "KASCRR0000000001" },
+  "savedAt": "2026-12-22T20:42:59.726Z",
+  "intervalStart": "2026-12-22T20:32:41.800Z",
+  "intervalEnd": "2026-12-22T20:33:36.368Z",
+  "posTerminal": { "…": "…" },
+  "reportedBy": { "@type": "person", "identifiers": { "@type": "common identifiers", "key": "ea599711…", "com.example.personId": "P-1" }, "fullName": "Rita Berg", "givenName": "Rita", "familyName": "Berg" },
+  "lastReceipt": { "…": "…" },
+  "status": "reported",
+  "bankBags": [ { "@type": "bank bag", "identifiers": { "@type": "bank bag identifiers", "key": "d27b62d3…", "bagId": "BAG-1" } } ],
+  "notes": "Counted twice.",
+  "diffExplanation": "A 100 note was in the wrong drawer.",
+  "cashSummation": { "@type": "cash currency summation", "SEK": { "@type": "cash summation", "bank": "40", "leave": "300", "declared": "340", "expected": "340", "difference": "0" } },
+  "cashSummationEntries": [ { "@type": "cash summation entry", "bank": "40", "leave": "300", "declared": "340", "expected": "340", "difference": "0", "currency": "SEK" } ],
+  "empty": false,
+  "bankBagId": "BAG-1",
+  "actions": { "@type": "cash register report actions" }
+}
+```
+
+`cashSummation` holds the count from here on: `declared` is `bank` plus `leave`, and `difference` is `declared` less `expected`. A report whose profile does not have `bankBagMandatory` is reported without a `bankBagId` too.
+
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001~just(status,reportedBy,inspectedBy)" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"approve": true}}'
 ```
 
-Both answer `200` with the report: the first with `savedAt` and `reportedBy`, the second with `"status": "inspected"`.
+`200`, sent with the key of another user than the one who reported:
 
-**A revision is a copy.** `revise` leaves the original with `status` `revised` and makes a report that is `pending`, with `revisionNumber` 1, `revisionOf` the original, the original's `reportId` followed by `-001` and the original's `name` followed by `-001`. The copy is counted and reported like any pending report.
+```json
+{
+  "@type": "cash register report",
+  "status": "inspected",
+  "reportedBy": { "@type": "person", "identifiers": { "@type": "common identifiers", "key": "ea599711…", "com.example.personId": "P-1" }, "fullName": "Rita Berg", "givenName": "Rita", "familyName": "Berg" },
+  "inspectedBy": { "@type": "person", "identifiers": { "@type": "common identifiers", "key": "1abdc34f…", "com.example.personId": "P-2" }, "name": "Arne Holm" },
+  "actions": { "@type": "cash register report actions" }
+}
+```
 
-**`approve` and `revise` need a user with the permission**, beside `retail:write`. The permission comes from a [role assignment](user-roles.md#role-assignments) of the key's user. It is checked before the status of the report, and an API key without a user is always refused.
+**`reportedBy` and `inspectedBy` name who did it.** Each reads the person of the user whose key sent the action. Before the approval `GET …~just(reportedBy,inspectedBy)` answers `"inspectedBy": null` and the plain GET has no `inspectedBy`; after it both hold the member. The same user can report and approve, and the two members then read the same person. In the answer of the request that sets it, the person reads with `name`; in a later `GET`, with `fullName`, `givenName` and `familyName`.
+
+**A revision is a copy.** `revise` leaves the original with `status` `revised` and makes a report that is `pending`, with `revisionNumber` 1, `revisionOf` the original, the original's `reportId` followed by `-001` and the original's `name` followed by `-001`. The original's `revision` reads the copy: send the `revise` to `…~just(status,revision)` and the answer holds it. The copy is counted and reported like any pending report. What it starts with:
+
+| Of the original | In the copy |
+|---|---|
+| The interval, the terminal, `incoming`, `declaredInItStart`, the transfers, `expected` | The same |
+| `sendToBank`, `leaveForTomorrow` | The same amounts |
+| `denominationCounts` | `[]`. A `countDenominations` on the copy sums the copy's own pieces: count every denomination again, or set the amounts with `count` |
+| `notes` | The same |
+| `diffExplanation`, `bankBagId`, `bankBags` | Not set |
+| `savedAt`, `reportedBy`, `inspectedBy`, `next` | Not set |
+
+Read what a revision counted from its `counting`. Its `cashSummation` adds the amounts of the report it revises to its own: an original with 60 to the bank and a revision with 40 read `"bank": "100"` on the revision.
+
+A revision that is `reported` can be revised again: it reads `revised`, and its revision has `-002`, `revisionNumber` 2 and the first revision as `revisionOf`.
+
+**`approve` and `revise` need a user with the permission**, beside `retail:write`. Three things must hold, and each one missing answers the same `409`:
+
+- The key has a user. The permission is checked before the status of the report, and an API key without a user is always refused.
+- The key has a `node` ([API key credentials](credentials.md#api-key-credentials)).
+- The user holds a role with the permission through a [role assignment](user-roles.md#role-assignments) whose `node` is the key's node or the root organization above it. An assignment without a `node` does not give it.
 
 | Request | Status | `details` |
 |---|---|---|
@@ -384,10 +497,10 @@ Both answer `200` with the report: the first with `savedAt` and `reportedBy`, th
 | `subject` | `string?` | "Defaults to the document type's title and the report's caption, in the caller's locale. An empty text is refused." |
 | `body` | `string?` | "The text of the e-mail. Required." |
 
-This example was not run:
+A report that is `inspected` is e-mailed like one that is not:
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000001~just(status)" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"sendDocumentEmail": {
     "templateId": "com.example.cash-report",
@@ -396,18 +509,58 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-r
   }}}'
 ```
 
-A `200` means queued, not delivered: the outcome is the delivery's `status` in [the message log](operations.md#the-message-log). A `templateId` that no template has answers `400` `No template has the id 'nope'.`
+`200`:
+
+```json
+{ "@type": "cash register report", "status": "inspected", "actions": { "@type": "cash register report actions" } }
+```
+
+A `200` means queued, not delivered: the outcome is the delivery's `status` in [the message log](operations.md#the-message-log). The delivery of this request, on a tenant with no mail provider switched on:
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliveries~orderBy(timestamp:desc)~take(1)~just(timestamp,messageType,status,error,subject,regardingType,recipients)"
+```
+
+```json
+[
+  {
+    "@type": "message delivery",
+    "timestamp": "2026-12-22T20:41:05.082Z",
+    "messageType": "EmailMessage",
+    "status": "Retrying",
+    "error": "No email provider is active. Registered providers: SMTP, Microsoft Graph. Enable and configure at least one provider in Settings → Integrations → Email.",
+    "subject": "Kassaregisterrapport",
+    "regardingType": "CashRegisterReport",
+    "recipients": [
+      { "@type": "message recipient delivery", "recipient": { "@type": "agent", "identifiers": { "@type": "common identifiers", "key": "452e3a01…" } }, "address": "finance@example.com", "role": "to", "status": "Retrying", "error": "No email provider is active. …", "statusChangedAt": "2026-12-22T20:41:05.588Z" }
+    ]
+  }
+]
+```
+
+The delivery's `regarding` holds the key of the report. The `recipient` is an agent that the server makes for the address.
+
+| Request | Status | `details` |
+|---|---|---|
+| A list in `sendDocumentEmail` | `400` | `sendDocumentEmail sends one e-mail for each request: send one object.` |
+| No `to` | `400` | `An address is required: name one in "to".` |
+| No `body` | `400` | `A text is required: give one in "body".` |
+| A `templateId` that no template has | `400` | `No template has the id 'nope'.` |
+| A template of another `domainType` | `400` | `Template 'com.example.float-slip' is for CashFloatSlip documents, not for this document.` |
 
 ---
 
 ## Pitfalls
 
 - **Naming a till or a store in a cash transfer needs a scope that reads it**, beside `retail:write`. Without it the end is "not found": `400` `Invalid sourcePosTerminal — must match exactly one existing POS terminal.`, which reads as a wrong identifier.
-- **A transfer made without `actions.complete` stays `New`**, and no cash register report counts it.
+- **A transfer made without `actions.complete` stays `New`**, and no cash register report counts it. A new transfer into a till is listed in `incomingCashTransfers` of the till's report all the same, with `"status": "New"`; `incomingTransfer` of `counting` leaves it out.
 - **A completed transfer cannot be changed, and no transfer can be deleted.** Correct a wrong one by a transfer in the other direction.
 - **Counting by denomination needs a scope that reads denominations.** `retail:write` alone does not find them.
-- **`approve` and `revise` need a user with the permission.** An API key without a user gets `409`, whatever its scopes.
-- **A `POST` to a read-only collection answers `200` `[null]`**: `/v1/cash-register-reports` and `/v1/cash-float-slips` make nothing and refuse nothing.
+- **`approve` and `revise` need a user with the permission.** An API key without a user gets `409`, whatever its scopes. So does a key without a `node`, and a user whose role assignment has no `node`: see [Report, Approve, Revise](#report-approve-revise).
+- **A report that follows an unreported one is `locked`**, from the start of its day. Report a terminal's reports in order.
+- **Nothing checks a count.** `count` stores what is sent, an amount below zero too, and `report` takes a count that differs from `expected`.
+- **A revision has the amounts and not the pieces.** After `revise`, a count of one denomination replaces the copied amount of that side by that one denomination.
+- **A `POST` to a read-only collection answers `200` `[null]`** when its body has no `identifiers`: `/v1/cash-register-reports` and `/v1/cash-float-slips` make nothing.
 - **A write under `retail:read` answers `200` and does nothing.** Read the report or the transfer back.
 
 ---

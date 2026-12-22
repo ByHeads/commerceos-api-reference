@@ -571,28 +571,28 @@ Response `200`:
     {
       "@type": "sales statistics receipt row",
       "dimensions": {
-        "pos": { "id": "pos:Market Square 2", "name": "Market Square 2" },
-        "store": { "id": "store:Market Square", "name": "Market Square" }
-      },
-      "receiptCount": "3",
-      "averageReceiptAmount": "233.33",
-      "averageLinesPerReceipt": "1.3"
-    },
-    {
-      "@type": "sales statistics receipt row",
-      "dimensions": {
         "pos": { "id": "pos:Market Square 1", "name": "Market Square 1" },
         "store": { "id": "store:Market Square", "name": "Market Square" }
       },
       "receiptCount": "4",
       "averageReceiptAmount": "370",
       "averageLinesPerReceipt": "1.5"
+    },
+    {
+      "@type": "sales statistics receipt row",
+      "dimensions": {
+        "pos": { "id": "pos:Market Square 2", "name": "Market Square 2" },
+        "store": { "id": "store:Market Square", "name": "Market Square" }
+      },
+      "receiptCount": "3",
+      "averageReceiptAmount": "233.33",
+      "averageLinesPerReceipt": "1.3"
     }
   ]
 }
 ```
 
-With `groupBy` there is a row for each group and no totals. A row of a till also names its store.
+With `groupBy` there is a row for each group and no totals. A row of a till also names its store. The rows come in no order to rely on: sort them in the dashboard.
 
 **Several reads go in one request.** A list of bodies answers a list of answers in the same order. The receipts of 12 and of 13 November, `PUT` to `…/receipts` as `[{"from": "2026-11-12T00:00:00Z", "to": "2026-11-13T00:00:00Z"}, {"from": "2026-11-13T00:00:00Z", "to": "2026-11-14T00:00:00Z"}]`, answer `200`:
 

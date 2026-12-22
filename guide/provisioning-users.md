@@ -15,7 +15,7 @@ How to create an account someone (or something) can sign in with, and give it th
 
 That is worth checking first, because the answer does not name the scope, and it is easy to spend a while debugging a request body that was never the problem. Under a key without `admin`, `POST /v1/users` answers `404`, as for a collection that is not there, when the key holds no scope of the area; under `users:read` or `admin:read` it answers `400` `Found no matching 'user' using this index. Check identifiers.` The broad legacy `write:api` scope expands to every fine-grained scope including `admin`, so a key holding it will work too.
 
-> **These endpoints are not in the generated OpenAPI spec.** The `admin` scope is excluded from the published schema, so your tenant's `/api-docs` does not describe the write side of users, credentials, roles or permissions. This documentation is the contract for them.
+> **The OpenAPI document has part of these endpoints.** Your tenant's `/api-docs` describes `/v1/users` and four credential collections (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`), each with its `GET`, `POST`, `PUT` and `PATCH`. It does not have the other credential collections, roles, permissions or role assignments: this documentation is the contract for them.
 
 ---
 
@@ -413,7 +413,8 @@ Setting a password this way also revokes every invitation or reset link and code
 Three ways, from the least to the most hands-on. All are for credentials that have a password.
 
 ```bash
-# 1. At the next login: the user signs in as usual and must then choose a new password
+# 1. At the next login: the password does not sign the user in; the sign-in page sends
+#    the user to its password reset page (see below)
 curl -X PATCH -u ":banana" \
   "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
   -H "Content-Type: application/json" \
@@ -433,7 +434,9 @@ curl -X POST -u ":banana" \
 # 200 {"code":"WQSR5BVJ"}
 ```
 
-A temporary password is the first form with a password in the same request: `{"password": "Temp-4711!", "passwordResetRequired": true}` answers `200`, and the user replaces it at the first login. A password and a reset link in one request are refused: `409` `A password and a reset link cannot be written in the same request.`
+**What `passwordResetRequired` does at the login.** While it reads `true`, the right password does not sign the user in: the sign-in page opens its password reset page, which asks for the user name and offers to request a password reset or to type a reset code. With a code of the third form the user chooses the new password there. After that `passwordResetRequired` reads `false` and the new password signs in. The login that was sent to the reset page writes no row in `/v1/authn-attempts`; a wrong password is refused and recorded as usual. So the flag alone does not give the user a way in: send a reset link or hand over a reset code as well.
+
+A temporary password is the first form with a password in the same request: `{"password": "Temp-4711!", "passwordResetRequired": true}` answers `200`, and the user replaces it through the reset page at the first login. A password and a reset link in one request are refused: `409` `A password and a reset link cannot be written in the same request.`
 
 The reset e-mail is followed as the invitation is ([Was it sent?](#was-it-sent)), and `revokeLinksAndCodes` takes back a reset link or code as well. Every refusal is in [Credentials → Refusals on local credentials](../reference/credentials.md#refusals-on-local-credentials).
 

@@ -485,7 +485,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-PROMO
 }
 ```
 
-The new `from` (June) is later than the stored `to` (February), but that pairing is never the resulting window, so the request succeeds. Patching `to` first and `from` second still works — it is simply no longer necessary.
+The new `from` (June) is later than the stored `to` (February), but that pairing is never the resulting window, so the request succeeds. Patching `to` first and `from` second, in two requests, works too. A `from` sent alone that is later than the stored `to` is a `400` `The end date, if specified, must be greater than the start date.`
 
 **Clearing a bound:**
 

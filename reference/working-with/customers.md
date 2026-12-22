@@ -311,9 +311,10 @@ POST /v1/companies
 }
 
 # Step 2: Retrieve the parent company's database key
-# Note: /identifiers/key returns a raw string (not JSON-quoted)
+# Note: /identifiers/key answers the key as a JSON string, in quotes (application/json);
+# with "Accept: text/plain" it answers the bare text
 GET /v1/companies/com.example.companyId=CORP-001/identifiers/key
-# Response: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4  (32-char hex string)
+# Response: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"  (32 hex characters)
 
 # Step 3: Create subsidiary using the database key
 POST /v1/companies
@@ -338,7 +339,7 @@ The `owner` is named by external identifier or by database key (`identifiers.key
 ```bash
 # Step 1: Retrieve the owning company's database key
 GET /v1/companies/com.example.companyId=COMP-001/identifiers/key
-# Response: b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5  (32-char hex string)
+# Response: "b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5"  (32 hex characters, a JSON string)
 
 # Step 2: Create store using the database key
 POST /v1/stores
@@ -1160,12 +1161,12 @@ PUT /v1/agents/@find
 
 ### Find by National ID
 
-This example was not run.
-
 ```bash
 PUT /v1/agents/@find
-{"nationalId": "1990010112345"}
+{"nationalId": "198506151239"}
 ```
+
+It finds a person by its `personalNumber` and a company by its `organizationNumber`. The whole text is compared as it is stored: a person whose `personalNumber` reads `198506151239` is not found by `19850615-1239`.
 
 ### Narrow by Name
 
@@ -1437,7 +1438,7 @@ Complete workflow from creating the customer group to the discount applying at P
 
 ```bash
 # 1. Create the "Employees" customer group
-#    (first retrieve owner database key via GET .../identifiers/key)
+#    (the owner is named by its key here; an external identifier of the company works as well)
 POST /v1/customer-groups
 {
   "identifiers": {"com.example.groupId": "employees"},

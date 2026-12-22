@@ -152,7 +152,7 @@ application/json              → [{...},{...}]\n
 application/json;stream=true  → [{...},{...}]
 ```
 
-The line-oriented formats already end each row with a newline, so for `application/x-ndjson`, `text/csv` and `application/sql` the two forms are **byte-identical** — an exact-comparison client can diff raw bytes across the switch. Only JSON needs the trailing newline trimmed (or the comparison done on parsed values rather than text). If you are carrying a line-normalizing comparison for one of the other three formats, it still works and is simply no longer necessary.
+The line-oriented formats already end each row with a newline, so for `application/x-ndjson`, `text/csv` and `application/sql` the two forms are **byte-identical** — an exact-comparison client can diff raw bytes across the switch. Only JSON needs the trailing newline trimmed (or the comparison done on parsed values rather than text). A line-normalizing comparison is not needed for the other three formats.
 
 ---
 

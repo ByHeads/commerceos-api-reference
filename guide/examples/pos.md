@@ -1677,6 +1677,6 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 # → 200 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Afterwards the terminal reads `null` at both collections. A terminal that a POS terminal is using is kept: the `DELETE` answers `409` `This terminal is currently in use by <POS terminal name>.` That refusal was not run: a terminal whose `connectedDevice` is the device of a POS terminal is removed. Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
+Afterwards the terminal reads `null` at both collections. A terminal that a POS terminal is using is kept: the `DELETE` answers `409` `This terminal is currently in use by <POS terminal name>.` That refusal was not run: no request puts a terminal in use, and a terminal whose `connectedDevice` is the device of a POS terminal is removed. Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
 
 Which stored terminals a payment integration serves is read from the integration: see [Build a payment integration → The terminals an integration serves](./payment-epi.md#the-terminals-an-integration-serves).
