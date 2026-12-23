@@ -1189,7 +1189,7 @@ GET /v1/trade-orders/{id}/items/{itemKey}/statusDetails
 
 The reliable move is not to work out which kind you are on. `~first`, `~last`, `~take(n)` and `~skip(n)` work on both, so use them whenever you are not naming a specific element, and the distinction stops mattering.
 
-**In `~just` and in a mapped type a position reads `null`, not `404`.** The address `…/items/0` is a `404`; `~just(items/0/name)` and a mapped type member `"items/0/name"` answer `200` with `null`. Write `items~first/name` there.
+**In `~just` and in a mapped type a position reads `null`, not `404`.** The address `…/items/0` is a `404`; `~just(items/0/quantity)` and a mapped type member `"items/0/quantity"` answer `200` with `null`. Write `items~first/quantity` there.
 
 **Positional indexing inside a nested array still works.** The rule is about the collection you are indexing, not about how deep you are: `.../items~first/statusDetails/1` returns the second status row, because `statusDetails` is an ordinary array even though `items` is not.
 
@@ -1488,6 +1488,8 @@ PUT /v1/people
 **One identifier value that two objects carry is a `409`, not this `400`.** When two records already hold the same value of one identifier, the identifier names neither: a read by it, a write at that address and a body that names the object by it answer `409 failed indexing` with `More than one 'Person' carries the used identifier, so it names none of them.` Find the carriers with `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`, reach each by its `key`, and take the identifier off one of them. See [An Identifier Value That Two Objects Carry Names Neither](overview.md#an-identifier-value-that-two-objects-carry-names-neither).
 
 **A write that gives an object a value another object carries is not refused.** It answers `200` and makes the duplicate: a `PUT /v1/products` whose `@value` gives product B the `com.example.supplierSku` value that product A carries is stored, and from then on `GET /v1/products/com.example.supplierSku=…` answers `409 failed indexing` with `More than one 'Product' carries the used identifier, so it names none of them.` Read by the value before you write it to another object.
+
+**A collection body with a value no object carries beside a value one object carries is a write to that object.** It answers `200` with the carrier's key, and the carrier's value of the first identifier is replaced. Product A carries `com.example.sku` `A` and `com.example.supplierSku` `S-1`: a `PUT /v1/products` with `[{"identifiers": {"com.example.sku": "B", "com.example.supplierSku": "S-1"}, …}]` makes no product B. It updates product A, whose `com.example.sku` now reads `B`. A body meant as a new product that reuses another product's supplier number renames that product. Read by each value you do not own before the write; a `POST` of one object answers `409` instead.
 
 **Where it applies.** Top-level collections (`POST`, `PUT` and `PATCH` with array bodies), nested references (`owner`, `customerAgent`, `product` on an order item, …) and path lookups on a `;`-separated segment, `GET /v1/people/com.example.a=1;com.example.b=2`. `identifiers.key` takes part like any other identifier: the key of X together with an identifier owned by Y is refused. A **single-object `POST`** whose identifier is already taken keeps answering `409 conflict`, as it always did.
 

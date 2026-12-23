@@ -26,7 +26,7 @@ When `body` is an array, its elements are steps. They are applied in order, each
 - Each later step is applied to the result of the step before it. A string is a selector read on that result as a whole. An object is a template: it is applied to each entry where the result is a list, and to the one value where it is not.
 - A later step that is a string takes the operators a path takes. With `{"n": "name"}` as the first step over `/v1/products`: `"~count"` answers the number of products, `"~take(2)"` a list of two (`[{"n": "1 kr"}, {"n": "2 kr"}]`), `"~last"` the last entry, `"~where(n=Widget)"` the entries with that name, and `"~orderBy(n:desc)"`, `"~take(2)"` as two steps the two last names. The names in such a step are those of the step before it (`n`), not those of the product.
 - `"~first"` as the last step answers the first entry: one object where the answer would be a list.
-- A position is not a way to an element of a keyed list: a member written `"items/0/name"` reads `null` with `200`. Write `"items~first/name"`.
+- A position is not a way to an element of a keyed list: a member written `"items/0/quantity"` reads `null` with `200`. Write `"items~first/quantity"`.
 - Without `"~first"` the answer is a list, also for an array body of one step.
 - A step that reads nothing ends the steps there, and the map answers `null` with `200`.
 

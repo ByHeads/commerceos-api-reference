@@ -357,7 +357,7 @@ PUT /people
 [{"identifiers": {"com.myapp.userId": "123", "com.myapp.crmId": "CRM-9981"}}]
 ```
 
-The person is found by the identifier it has and is given the other, when no one carries it. A `com.myapp.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
+The person is found by the identifier it has and is given the other, in place of the value it had under that name, when no one carries it. A `com.myapp.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
 
 ### An Identifier Value That Two Objects Carry Names Neither
 
@@ -1030,7 +1030,7 @@ Node gives up when the headers of a response pass 16 kB. So:
 
 Every error body names what went wrong in its `@type` discriminator. **Branch on `@type` rather than on the status code.** The status codes below are the ordinary ones each type is raised with, not a contract — treat the column as indicative, and read `@type` when you need to know what actually happened.
 
-No request under `/api/v1` is answered `429`. The one route that answers it is outside `/api/v1`, the route on which a sync webhook receives deliveries ([Sync Webhooks → The rate limit](sync-webhooks.md#the-rate-limit)).
+No request under `/api/v1` is answered `429`. A route outside `/api/v1` does: the route on which a sync webhook receives deliveries ([Sync Webhooks → The rate limit](sync-webhooks.md#the-rate-limit)).
 
 | `@type` | Typical status | Meaning | Type-specific members |
 |---------|----------------|---------|-----------------------|
