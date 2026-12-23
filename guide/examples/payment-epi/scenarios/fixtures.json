@@ -2,6 +2,7 @@
     "currencyCode": "SEK",
     "locale": "sv-SE",
     "token": "tok-{{runId}}-{{id}}",
+    "refundToken": "tok-{{runId}}-{{id}}-refund",
     "paymentKey": "pay-{{runId}}-{{id}}",
     "payer": {
         "type": "Person",

@@ -11,7 +11,20 @@ How to create an account someone (or something) can sign in with, and give it th
 
 ## Before you start
 
-**You need the `admin` scope.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
+**You need the `admin` scope, and two more scopes beside it.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
+
+`admin` alone does not make a user that can sign in:
+
+| The write | Scopes on the key |
+|---|---|
+| The person ([step 1](#step-1--the-person), or a person inside the user's body) | `admin` and `supply-chains:write` |
+| Anything that names an agent that exists: a user's `agent` ([step 2](#step-2--the-user-account)), the `node` of a key, a client or an assignment ([step 6](#step-6--the-assignment)) | `admin` and a scope that reads agents: `admin:read`, `users:read` or `supply-chains:read` |
+
+- With a key that holds `admin` alone, `POST /v1/agents` with a person answers `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/agents"}`.
+- With a key that holds `admin` alone, `POST /v1/users` with an `agent` answers `200`, and the user in the answer has no `agent` member. The user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: **read `agent` in the answer.**
+- A user without an agent cannot sign in, and its API keys and tokens answer `401`.
+- With `admin` and `users:read`, `POST /v1/users` with an `agent` that exists answers `200` with the agent, and it is stored; `POST /v1/agents` is still `404`.
+- With `admin` and `supply-chains:write`, `POST /v1/agents` answers `200` with the person, and the user written with that `agent` has it.
 
 That is worth checking first, because the answer does not name the scope, and it is easy to spend a while debugging a request body that was never the problem. Under a key without `admin`, `POST /v1/users` answers `404`, as for a collection that is not there, when the key holds no scope of the area; under `users:read` or `admin:read` it answers `400` `Found no matching 'user' using this index. Check identifiers.` The broad legacy `write:api` scope expands to every fine-grained scope including `admin`, so a key holding it will work too.
 
@@ -43,7 +56,7 @@ The single most common mistake is treating the user *as* the person. It is not: 
 
 ## Step 1 — The person
 
-Create the agent the account will represent, or find the one that already exists.
+Create the agent the account will represent, or find the one that already exists. Creating a person takes `supply-chains:write` beside `admin`: under `admin` alone this request answers `404`.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/agents" \
@@ -71,7 +84,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   }]'
 ```
 
-The account comes back with a system-assigned `identifiers.userId` (`U00001`, `U00002`, …) alongside the identifier you supplied. It is read-only — you can address the user by it, but you cannot choose it. Use your own namespaced identifier as the handle your integration stores.
+**Read `agent` in the answer.** The key needs a scope that reads agents beside `admin` (`admin:read`, `users:read` or `supply-chains:read`). Under `admin` alone the answer is `200` and the user has no `agent`: it cannot sign in, and its API keys and tokens answer `401`.
+
+The account gets a system-assigned `identifiers.userId` (`U00001`, `U00002`, …). The answer to the `POST` does not carry it: read the user to see it. It is read-only — you can address the user by it, but you cannot choose it. Use your own namespaced identifier as the handle your integration stores.
 
 ---
 
@@ -143,7 +158,7 @@ curl -X PATCH -u ":banana" \
 
 ## Step 4 — Permissions
 
-A permission is a named capability. **There is no built-in catalogue** — the collection holds whatever the deployment's applications have registered, and it can legitimately be empty on a fresh instance. Read it before assuming anything exists.
+A permission is a named capability. **The applications make their permissions when the server starts** (`cos.heads`, `cos.administrator`, `cos.login.backoffice` and the rest), so the list is not empty on an instance that has started. Read it and pick from it; a permission of your own is made beside them.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-permissions"
@@ -198,6 +213,8 @@ curl -X POST -u ":banana" \
     "node": {"identifiers": {"com.example.storeId": "S-1"}}
   }]'
 ```
+
+`node` names an agent, so the key that writes it needs a scope that reads agents beside `admin`, as for the user's `agent` in [step 2](#step-2--the-user-account). Read `node` in the answer.
 
 Omit `node` and the role is not tied to a particular store or company. The same user can hold several assignments — Manager at one store, Cashier at another.
 
@@ -468,7 +485,7 @@ Write it when the user is made, before any invitation. On credentials that exist
 
 The same text written a second time changes nothing: the user stays signed in and a code not yet used stays active. `{"passwordHash": null}` changes nothing either, and does not remove the password.
 
-It needs `admin`, as every write on this page. Under a read scope the request answers `200` and stores no password, so check with a key that writes. A text that was cut or changed on the way is `400` `passwordHash takes scrypt-16384-8-1-64, a salt of 32 hex digits and a hash of 128, with a colon between each.`, and neither the user nor the credentials are made. `passwordHash` beside `password` in one body is `400`. See [Credentials → A stored password](../reference/credentials.md#a-stored-password-passwordhash).
+It needs `admin`, as every write on this page, and `supply-chains:write` beside it for the person in the body. Under a read scope the request answers `200` and stores no password, so check with a key that writes. A text that was cut or changed on the way is `400` `passwordHash takes scrypt-16384-8-1-64, a salt of 32 hex digits and a hash of 128, with a colon between each.`, and neither the user nor the credentials are made. `passwordHash` beside `password` in one body is `400`. See [Credentials → A stored password](../reference/credentials.md#a-stored-password-passwordhash).
 
 **Revoke one API key, leaving the account and its other logins intact.** `DELETE` on a credentials record purges it:
 
@@ -527,13 +544,16 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users" \
   }]'
 ```
 
+The body names two agents, the user's `agent` and the key's `node`: the key that sends it needs a scope that reads agents beside `admin`. Read both members in the answer.
+
 `replace` makes that credential collection exactly the supplied set, dropping anything unlisted — which is what makes the call idempotent. Use `add` to attach without disturbing what is there, and `remove` to detach specific entries. See [Array Write Operations](../reference/resource-patterns.md#array-write-operations).
 
 ---
 
 ## Checklist
 
-- [ ] The key you are provisioning *with* has `admin` (or the broad `write:api`)
+- [ ] The key you are provisioning *with* has `admin`, a scope that reads agents (`admin:read`, `users:read` or `supply-chains:read`), and `supply-chains:write` if it creates the person (or the broad `write:api`)
+- [ ] The answer to the user's write carries `agent`
 - [ ] The person or other agent exists before the user
 - [ ] The user's `agent` is set — an account with no holder cannot be used to authenticate
 - [ ] Any generated API key or client secret is stored on your side; the API will not give it back

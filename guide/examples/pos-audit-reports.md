@@ -28,7 +28,7 @@ One till, from its journal to the export file in the format of SKVFS 2021:16. At
 |---|---|---|
 | The company | Greenfield Hardware AB | Its `parent` is the root organization: see [Organization Examples](organization.md) |
 | The store | Market Square | Its `owner` is the company. An X report is made for a till whose store is under a company of the organization |
-| The till | `posTerminalName=Market Square 1`, register id `MSA` | A store in a jurisdiction that has an audit report: Sweden or Norway. See [The register id, `posPrefix`](pos.md#the-register-id-posprefix) |
+| The till | `posTerminalName=Market Square 1`, register id `MSA` | A store whose own main address has `countryCode` `SE` or `NO`. The owner's country is not read. See [The register id, `posPrefix`](pos.md#the-register-id-posprefix) |
 
 The journal is written by the tills: sales, receipt prints, cash withdrawals, log-ins. Nothing in this guide writes a sale. The till of the example has rung up nothing today; a cashier made one X report on it in the morning.
 
@@ -379,7 +379,7 @@ Steps 1, 2, 5, 6 and 7 store nothing. Steps 3 and 4 do:
 | 4 | `400` | `The end of the period is in the future.` | `to` is on or after the start of tomorrow in the server's time zone |
 | 4 | `400` | `A supplier is required: the caller has no organization node.` | The key has no node and the body no `supplier` |
 | 4 | `400` | `Invalid supplier — must match exactly one existing agent.` | A `supplier` that names nobody, or that the key does not read |
-| 4 | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` | A till in a jurisdiction without an audit report |
+| 4 | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` | A till of a store whose own main address has no `countryCode` `SE` or `NO`. The owner's country is not read |
 | 4 | `200` | `null` | `create` under `retail:read`: no report is made |
 | 5 | `200` | `null` | A `GET` of `…/file`. The file is answered to a `PUT` or a `POST` of `true` |
 | 5 | `404` | | `…/actions/file`: the file is a member of the report, at `…/file` |

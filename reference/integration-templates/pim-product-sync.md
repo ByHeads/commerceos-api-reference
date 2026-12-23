@@ -1113,8 +1113,8 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 [{"identifiers": {"com.acme.asset-id": "ASSET-001-MAIN"}, "name": "pim-001-main.jpg", "data": "data:image/jpeg;base64,/9j/4AAQ…"}]
 # -> [{"@type": "image", "identifiers": {…}, "name": "pim-001-main.jpg",
-#      "contentUrl": "/images/<key>.jpeg"}]
-# contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
+#      "contentUrl": "https://example.app.heads.com/images/<key>.jpeg"}]
+# contentUrl is an absolute URL on the server's public base. contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
 
 # Add additional images
 POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images

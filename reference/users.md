@@ -15,6 +15,10 @@ Read the [scope story](#scopes) before you start — it determines what a given 
 | Read users, and read local / retail / Entra ID / generic OIDC credentials | `users:read` |
 | Read users, systems, OAuth2 clients and every credential collection, secrets masked; the links and codes of local credentials, sign-in attempts, lockouts, the audit log and system tasks | `admin:read` |
 | Anything else in this area — create a user, attach credentials, set a password, define a role, assign a role | `admin` |
+| Write a member that names an agent that exists: a user's `agent`, the `node` of a key, a client or an assignment | `admin` and a scope that reads agents: `admin:read`, `users:read` or `supply-chains:read` |
+| Create the person a user points at, on its own or inside the user's body | `admin` and `supply-chains:write` |
+
+**`admin` alone does not make a user that can sign in.** Under a key that holds `admin` and no scope that reads agents, a `POST /v1/users` with an `agent` answers `200` and the user is stored without the agent. See [Creating a user](#creating-a-user).
 
 **There is no `users:write` scope.** User provisioning is an administrative operation, not something an ordinary integration key can do. A key scoped to `products:write` and `orders.sales:write` cannot create a user: its `POST /v1/users` answers `404`, as for a collection that is not there. Under `users:read` or `admin:read` the `POST` answers `400` `Found no matching 'user' using this index. Check identifiers.` Neither is a validation error — check the scope before you debug the request body.
 
@@ -103,6 +107,14 @@ POST /v1/users
   "agent": { "identifiers": { "com.example.personId": "P-1" } }
 }]
 ```
+
+**The two requests need more than `admin`.**
+
+- The first needs `supply-chains:write` beside `admin`. Under `admin` alone it answers `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/agents"}`, and it is still `404` with `users:read` beside `admin`.
+- The second needs a scope that reads agents beside `admin`: `admin:read`, `users:read` or `supply-chains:read`. Under `admin` alone it answers `200`, the user in the answer has no `agent` member, and the user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: read `agent` in the answer.
+- A user without an agent cannot sign in, and its API keys and tokens answer `401` ([Anti-patterns](#anti-patterns)).
+- With `admin` and `users:read`, the second request answers `200` with the agent, and it is stored. With `admin` and `supply-chains:write`, the first answers `200` with the person, and the user written with that `agent` has it.
+- The same rule holds for every member that names an agent: the `node` of an API key, an OAuth2 client or a role assignment.
 
 `agent` accepts any agent, not just a person — a store or a company is legitimate for a service account. The reference is resolved by identifier like every other agent reference; see [Agent References Require Nested identifiers](common-gotchas.md#8-agent-references-require-nested-identifiers).
 
@@ -200,7 +212,7 @@ The API authorizes a request from the **scopes carried by the credential that ma
 |---|---|
 | `users:read` | `GET` on `/v1/users`, `/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`. The `agent` of a user reads inside the user; `/v1/agents`, `/v1/people`, `/v1/companies` and `/v1/stores` answer `404` |
 | `admin:read` | `GET` on `/v1/users`, `/v1/systems`, `/v1/oauth2-clients` and all nine credential collections, secrets masked; on `/v1/local-credentials-binding-grants`, `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/system-tasks`; and every config panel and key-value store under `/v1/context`, secrets masked `********`. No roles, permissions, role assignments or auth providers, and no writes. The OpenAPI description: "Read access to users, systems, OAuth2 clients, credential sets, and every config panel and key-value store under /v1/context; secrets stay masked (restricted)." See [Credentials → The two restricted twins](credentials.md#the-two-restricted-twins-integrationsread-and-adminread) and [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
-| `admin` | Everything in this area, read and write; and every config panel and key-value store under `/v1/context`, in clear and writable — "Administrative access to system management, and read and write access to every config panel and key-value store under /v1/context, secrets in clear; creating or deleting a panel or store needs config (restricted)." |
+| `admin` | Everything in this area, read and write, except that a member naming an agent (`agent`, `node`) is stored only when the key also holds a scope that reads agents, and a person is created only with `supply-chains:write` beside it ([Creating a user](#creating-a-user)); and every config panel and key-value store under `/v1/context`, in clear and writable — "Administrative access to system management, and read and write access to every config panel and key-value store under /v1/context, secrets in clear; creating or deleting a panel or store needs config (restricted)." |
 | `read:api` (legacy, broad) | Expands to a fixed set of read scopes, `users:read` among them — but not `admin:read`, and it does not reach `/v1/context` at all |
 | `write:api` (legacy, broad) | Expands to every fine-grained scope, `admin` included |
 

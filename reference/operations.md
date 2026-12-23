@@ -108,6 +108,7 @@ Under `admin:read` the writes are the silent answers of a read scope: a `PATCH` 
 - **Scopes:** `supply-chains:read` and `supply-chains:write` (`write:api` holds both). `admin` alone answers `404`.
 - The collection is in the OpenAPI document.
 - Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
+- The OpenAPI document lists `post` and `patch` for `/message-deliveries` and `put` and `patch` for `/message-deliveries/{key}={index}`. The collection is read-only under both scopes: these writes store nothing, and a client generated from the document gets write calls that do nothing.
 
 `/v1/message-deliveries` holds one element for each e-mail or text message the system queued: when, from whom, to whom, about what, and how it went. The text of a message is not read.
 

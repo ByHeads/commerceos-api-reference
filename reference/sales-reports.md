@@ -156,7 +156,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/period-reports/
 |---|---|---|
 | `DELETE` | `400` | `A period report cannot be deleted.` |
 | A `salesSpan` whose end is before its start | `400` | `The end date, if specified, must be greater than the start date.` |
-| A `store` that is not found | `400` | `Invalid store — must match exactly one existing store.` |
+| A `store` that is not found: an identifier no store has, or a key without `org:read` | `400` | `Invalid store — must match exactly one existing store.` |
+| A `store` under a key with `org:read` and a node that is not the store's company, or no node | `400` | `Found no matching 'store' using this index. Check identifiers.` |
 | A `currencyCode` that is no currency | `400` | `Unknown currency code 'XYZ'.` |
 
 The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}` answers `404`.
@@ -187,7 +188,7 @@ The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}
 | `to` | `date-time` | "The end of the period. Exclusive." |
 | `currencyCode` | `currency code?` | "The currency of the sales to count; absent counts every currency" |
 
-**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." That holds for [`receipts`](#receipts); a `sales` read grouped by `hour` answers another hour ([below](#the-hour-of-sales)). The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions.
+**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." That holds for [`receipts`](#receipts); a `sales` read grouped by `hour` answers another hour ([below](#the-hour-of-sales)). The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions. `discount_name` is the reason of a manual discount; a discount from a rule has none and reads `Unknown`. `discount_rule` names the rule; a manual discount reads `--` there (`{"id": "", "name": "--"}`).
 
 Figures are decimal strings. Purchase prices and margins are not answered.
 
@@ -377,7 +378,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 
 A `parent` without children answers `"rows": []`.
 
-A root node that sold nothing in the period is answered too, with `"0"` for every figure, after the nodes that sold. With `store`, the rows are the same nodes with the figures of that store.
+A root node that sold nothing in the period is answered too, with `"0"` for every figure, after the nodes that sold. A node is listed when the read model holds it: one that has sold at some time. A group or category that never sold is not a root. With `store`, the rows are the same nodes with the figures of that store.
 
 With `discount` a row holds the movement figures in place of the sales figures: `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` beside the node's members, and only the nodes the discount was given on are answered.
 

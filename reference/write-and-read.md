@@ -191,7 +191,7 @@ PUT /v1/read
 { "a": "api/v1/people/com.example.personId=nobody/givenName ?? 'none'" }   → { "a": "none" }
 ```
 
-Do not build on all the paths being read at one moment. The answer is what each path read; it is not a snapshot of the tenant.
+The paths of one request are read at one moment: every path sees the database as it was when the read began. A value that does not come from the database is outside that moment: `api/v1/now` read twice in one long request answers two times, and a statistic or a full-text search may be newer or older than the rest.
 
 A collection is answered whole, inside the one document. Take a part of a long one: `api/v1/products~take(100)`.
 
@@ -349,7 +349,7 @@ PUT /v1/@read/api%2Fv1%2Fpeople%2Fcom.example.personId%3Danna%7Ejust%28givenName
 "Lind"
 ```
 
-A key that is not encoded this way matches nothing and answers `200` `null`. `encodeURIComponent` leaves `~`, `(` and `)` as they are: encode the three as well. With `~` or a parenthesis left as it is, the request above answers `null`.
+A key that is partly encoded matches nothing and answers `200` `null`. `encodeURIComponent` leaves `~`, `(` and `)` as they are: encode the three as well. With `~` or a parenthesis left as it is, the request above answers `null`. A key with its slashes left plain is not looked up in the answer at all: the rest of the address is read as a path from the API root and answers what that path holds. `PUT /v1/@read/api/v1/products~count` answers the count of products, whatever the body holds.
 
 ---
 
@@ -453,12 +453,12 @@ Without a credential both answer `401` `unauthorized`.
 - **A refusal undoes what the server stored, and nothing else.** Send a method or an action that calls another system (a payment terminal, a wallet provider) in a request of its own, not beside paths that may be refused.
 - **A path the key reads and cannot write** answers `200` and stores nothing: see [A path the key reads and cannot write](#a-path-the-key-reads-and-cannot-write).
 - **A value that nothing takes is not refused.** The path answers `null` (`api/v1/about/cos-tag`, a panel's `configurationHash`, a count), and nothing is stored. Compare the answer with what was sent.
-- **`/v1/read` is not a snapshot.** Do not build on its paths being read at one moment.
+- **The paths of one request are read at one moment:** every path sees the database as it was when the read began. A value that does not come from the database is outside that moment: `api/v1/now` read twice in one long request answers two times, and a statistic or a full-text search may be newer or older than the rest.
 - **`/v1/read` answers a collection whole.** Take a part: `~take(100)`.
 - **A write body sent to `/v1/read` is refused with a text about the value**, not about the body: `The path '<value>' must start at the base: 'api/…'.`
 - **A map of paths sent to `PATCH /v1` is a `200` that stores nothing.** A map of paths goes to `PUT /v1/write`.
 - **A format suffix after an identifier is a part of the identifier.** `api/v1/people/com.example.personId=anna.csv` in a read is the person whose identifier is `anna.csv`, and reads `null`.
 - **`api/v1/order-proposal-recalculation` is refused among the paths.** Call it at its own address.
-- **A key after `/v1/@write/` or `/v1/@read/` that is not fully percent-encoded answers `200` `null`.**
+- **A key after `/v1/@write/` or `/v1/@read/` that is partly percent-encoded, or has `~`, `(` or `)` left as it is, answers `200` `null`.** A key with its slashes left plain is not looked up in the answer: the rest of the address is read as a path from the API root and answers what that path holds.
 
 Related: [Assert](assert.md), [Overview → Utility Endpoints](overview.md#utility-endpoints), [Several roots in one body: `PATCH /v1`](resource-patterns.md#several-roots-in-one-body-patch-v1), [Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value), [Methods and Actions → A Path After the Method](methods-and-actions.md#a-path-after-the-method), [Many Paths in One Request](../guide/many-paths-in-one-request.md).

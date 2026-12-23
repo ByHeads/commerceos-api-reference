@@ -153,7 +153,7 @@ Three types cover most actions:
 | Type | What it is |
 |---|---|
 | `boolean action` | An action of an entity. It is run by writing `true` to it. |
-| `action` | A method that changes something and has no return value. It runs when it is called with a value other than null and false. |
+| `action` | A method that changes something and has no return value. It runs when it is written with a truthy value: `null`, `false`, `0` and `""` do not run it. |
 | `address change action` | Changes an address of an order. It is run by writing the address to it. |
 
 An action that takes other arguments has a type of its own, named on the page of its resource.

@@ -12,7 +12,7 @@ user role assignment   gives a user that role at a node     Ada is Manager at St
 
 A permission is a capability. A role bundles permissions. An assignment gives one user one role, optionally scoped to one organizational node — so the same person can be a Manager at one store and a Cashier at another.
 
-> **All three collections are `admin`-scoped, read *and* write.** Unlike users and their credentials, there is no read-only variant: a `users:read` key cannot list roles, permissions or assignments at all, nor can `admin:read`. See [Users → Scopes](users.md#scopes).
+> **All three collections are `admin`-scoped, read *and* write.** Unlike users and their credentials, there is no read-only variant: a `users:read` key cannot list roles, permissions or assignments at all, nor can `admin:read`. An assignment's `node` names an agent: the key that writes it needs a scope that reads agents beside `admin` (`admin:read`, `users:read` or `supply-chains:read`). See [Users → Scopes](users.md#scopes) and [Users → Creating a user](users.md#creating-a-user).
 
 ---
 
@@ -50,7 +50,7 @@ GET /v1/user-permissions/permissionName=cos.login.backoffice
 → 200 { "@type": "user permission", "identifiers": { "@type": "authz permission identifiers", "key": "98555400…", "permissionName": "cos.login.backoffice" }, "shortDescription": { "@type": "localized text", "en-US": "Log in to the backoffice system", … } }
 ```
 
-The name has no meaning to the API itself: it is a token that the applications interpret. **There is no built-in catalogue to pick from** — the collection holds whatever the deployment's applications have registered, and it can legitimately be empty on a fresh instance. Read it before you assume a permission exists, and create the ones your own integration or application needs.
+The name has no meaning to the API itself: it is a token that the applications interpret. **The applications make their permissions when the server starts** (`cos.heads`, `cos.administrator`, `cos.login.backoffice` and the rest), so the list is not empty on an instance that has started. Read `/v1/user-permissions` and pick from it; a permission of your own is made beside them.
 
 ### `user-permissions` vs `authz-permissions`
 
@@ -98,7 +98,7 @@ PATCH /v1/user-roles/userRoleID=cashier
 
 ### Changing a role's permissions
 
-`permissions` is an array, so the [array write operations](resource-patterns.md#array-write-operations) apply. Prefer `add`/`remove` for a partial change — sending a bare `permissions` array replaces the whole set, and anything you left out is dropped.
+`permissions` is an array, so the [array write operations](resource-patterns.md#array-write-operations) apply. A bare `permissions` array in a `PATCH` or `PUT` of the role adds the permissions it names and drops none. To set the exact set send `{"permissions": {"replace": […]}}`, or `PUT` the list at `/v1/user-roles/{id}/permissions`.
 
 ```bash
 # Grant one more capability, leave the rest alone
@@ -115,7 +115,16 @@ PATCH /v1/user-roles/userRoleID=cashier
   { "identifiers": { "permissionName": "cos.pos.operate" } },
   { "identifiers": { "permissionName": "cos.receipts.view" } }
 ] } }
+
+# The same, as a PUT of the list
+PUT /v1/user-roles/userRoleID=cashier/permissions
+[
+  { "identifiers": { "permissionName": "cos.pos.operate" } },
+  { "identifiers": { "permissionName": "cos.receipts.view" } }
+]
 ```
+
+A `POST` of a role that names a permission nobody has made creates that permission. The answer is therefore no proof that a name is one an application reads: check the names against `/v1/user-permissions` first.
 
 ### Removing a role
 
@@ -147,7 +156,7 @@ POST /v1/users/com.example.userId=U-1/roleAssignments
 |---|---|---|
 | `identifiers` | `common identifiers` | `key`, plus any namespaced identifiers you add |
 | `role` | `user role?` | The role being granted |
-| `node` | `agent?` | The organizational node the role applies at |
+| `node` | `agent?` | The organizational node the role applies at. Written under a key that reads agents beside `admin`: read `node` in the answer |
 
 The subject — which user is being granted the role — comes from the URL you post to. Creating an assignment through `/v1/users/{id}/roleAssignments` is what attaches it to that user.
 
@@ -206,15 +215,16 @@ GET /v1/user-role-assignments
 # One user's assignments
 GET /v1/users/com.example.userId=U-1/roleAssignments
 
-# Withdraw one
+# Take one off the user
 DELETE /v1/users/com.example.userId=U-1/roleAssignments/key=6a76af1c…
+→ 200 { "deletedCount": 1, "info": "Deleted 1 items" }
 
-# The same, at the collection
+# Remove one, at the collection
 DELETE /v1/user-role-assignments/key=6a76af1c…
 → 200 { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
 
-`DELETE /v1/user-role-assignments/{id}` removes the assignment and with it the user's hold on the role there; a `GET` of the same address answers `200` `null`. To withdraw a role from everyone at once, delete the role ([Removing a role](#removing-a-role)).
+The two are not the same. `DELETE /v1/users/{user}/roleAssignments/key=…` takes the assignment off the user: the user no longer has the role, and the assignment is no longer listed at `/v1/user-role-assignments`, but it stays as an object and still answers at `/v1/user-role-assignments/key=…`, with its `role` and no user. `DELETE /v1/user-role-assignments/key=…` removes it, on a user or off one: an assignment still on a user leaves the user too, and a `GET` of the same address answers `200` `null`. The same holds for credentials: see [Credentials → Removing a credential](credentials.md#removing-a-credential). To withdraw a role from everyone at once, delete the role ([Removing a role](#removing-a-role)).
 
 Give assignments your own namespaced identifier when you create them if an integration will need to remove them later — otherwise the database `key` from the read-back is the only handle you have.
 
@@ -224,8 +234,8 @@ Give assignments your own namespaced identifier when you create them if an integ
 
 - **Don't use roles to restrict an API key.** They constrain the applications, not API scopes. The key's `scopes` array is the control.
 - **Don't send permission names as strings.** `permissions` takes user-permission objects.
-- **Don't assume a permission exists.** There is no built-in catalogue; read `/v1/user-permissions` or create what you need.
-- **Don't replace a role's permissions when you mean to add one.** A bare `permissions` array is a full replacement — use `add` / `remove` for partial changes.
+- **Don't assume a permission exists.** The applications make theirs when the server starts: read `/v1/user-permissions` and pick from it, or create your own beside them.
+- **Don't send a bare `permissions` array to take a permission away.** A bare array adds the permissions it names and drops none: a reader who sends one without a permission has taken nothing away. Use `remove`, or `replace` for the exact set.
 - **Don't check a user's roles against the default representation.** They are absent from it, so every user looks role-less.
 - **Don't reach for `/v1/authz-permissions`** unless you specifically want the polymorphic set. `/v1/user-permissions` is the one roles are built from.
 

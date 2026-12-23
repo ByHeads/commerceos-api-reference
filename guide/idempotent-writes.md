@@ -362,6 +362,7 @@ The answer is `200` with the adjustment, posted:
   {
     "@type": "stock adjustment",
     "timestamp": "2026-12-22T02:36:15.672Z",
+    "identifiers": {"@type": "stock adjustment identifiers", "key": "<key of ADJ-1>"},
     "posted": true,
     "items": [
       {
@@ -370,12 +371,16 @@ The answer is `200` with the adjustment, posted:
         "place": {"…": "the stock place north-floor"},
         "reason": {"…": "the reason restock"},
         "direction": "Increase",
-        "quantity": "12"
+        "quantity": "12",
+        "…": "identifiers, productInstances"
       }
-    ]
+    ],
+    "…": "owner, stock, actions"
   }
 ]
 ```
+
+The answer of the send that creates the adjustment holds `key` only; `com.example.adjustmentId` is in the answer from the second send on, and in every `GET`.
 
 Send the same request again, two seconds later. The answer is `200` with the adjustment as it stands: the same adjustment, with the same `timestamp`, `2026-12-22T02:36:15.672Z`, not the time of the second request. Nothing was created. The stock place shows that the stock moved once:
 
@@ -521,7 +526,7 @@ The first two labels were found and written again, the third was created. `X-Tra
 
 ## Step 9 — When an identifier stops naming one object
 
-Everything above depends on an identifier value being carried by one object. A collection body that lists its identifiers together in one `identifiers` object keeps it so: a value another object carries is refused with `400`. Two writes do not: a collection body that writes the identifier inside `@value`, and a `PATCH` at an object's own address, both take an identifier value that another object carries. Here a faulty mapping gives the label `batch-2` the identifier of `batch-1`:
+Everything above depends on an identifier value being carried by one object. A collection body that lists its identifiers together in one `identifiers` object keeps it so: a value another object carries is refused with `400`. The check is against what is stored before the request: two elements of one body that share a value nobody carried yet are both written (`200`), and a `GET` by that value then answers `409`. Two writes do not check at all: a collection body that writes the identifier inside `@value`, and a `PATCH` at an object's own address, both take an identifier value that another object carries. Here a faulty mapping gives the label `batch-2` the identifier of `batch-1`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=batch-2/@~just(identifiers,title)" \

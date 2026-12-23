@@ -266,10 +266,13 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             if (!sessionId || bank.session(sessionId).state !== "settled") return json(response, 404, errorBody(`No completed payment ${paymentKey}`));
             if (dto?.methodId !== METHOD_ID) return json(response, 400, errorBody(`Unknown method ${dto?.methodId}`));
             const actions = dto.reversalArgs ? ["Credit"] : dto.actions;
+            // Refuse an amount that is not a decimal above zero, before it reaches the ledger.
+            if (!/^\d+(\.\d+)?$/.test(String(dto.amount)) || Number(dto.amount) <= 0) return json(response, 400, errorBody("Amount is not a decimal string above zero", "BadAmount"));
             // Refuse more than the payment has left. The cashier sees "<code>: <message>" from this body.
             const left = bank.left(sessionId, actions.includes("Credit") ? "Credit" : "Debit");
             if (Math.round(Number(dto.amount) * 100) > left) return json(response, 422, errorBody(`${dto.amount} is more than the ${(left / 100).toFixed(2)} left on payment ${paymentKey}`, "AmountExceeded"));
-            const transaction = { ...bank.record(sessionId, actions, dto.amount), ...(dto.specification ? { specification: dto.specification } : {}) };
+            // The transaction echoes the token of this request: a refund's token is not the sale's.
+            const transaction = { ...bank.record(sessionId, actions, dto.amount, dto.token), ...(dto.specification ? { specification: dto.specification } : {}) };
             save();
             return json(response, 200, transaction);
         }

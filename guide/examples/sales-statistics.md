@@ -40,6 +40,8 @@ A reporting integration reads what a chain sold in a month without summing recei
 
 Twelve receipts, 24 units, 3 690 SEK with VAT. The figures are summed from the receipts. The receipts of this guide were imported with `POST /v1/receipts`: see [Creating (Importing) Receipts](../../reference/receipts.md#creating-importing-receipts).
 
+**The payment methods exist before the import, each with a name.** `payments[].method` names a payment method by its `methodId`. An id that no payment method has is not refused: the import creates a payment method with that id and no name. Create your payment methods first, or check `GET /v1/payment-methods/methodId=<id>`. The receipts of this guide send `"method": "com.heads.card"` and `"method": "com.heads.cash"`: a tenant may have neither. Make the missing one with a `POST /v1/payment-methods` that gives it a name before the first receipt is imported. A method the import made itself has no name, and its payments read `Unknown` in the payment dimensions: see step 6.
+
 **The figures lag the receipts by seconds.** A receipt is in the figures some seconds after it is made. An empty answer right after a sale is not yet the answer: wait and read again.
 
 ---
@@ -404,6 +406,8 @@ Response `200`:
 
 `count` is the number of payments: seven card payments for 2 790. `amount` is the amount in less the amount out.
 
+The value `Card` is there only when the payment method `com.heads.card` existed with that name before the receipts were imported. Where the import made the method itself, the method has no name: the filter `"values": ["Card"]` answers `"rows": []`, and without the filter the card payments are the rows of `{"id": "Unknown", "name": "Unknown"}`, with the same figures (`4` / `1650` and `3` / `1140`). Read the values of `payment_method` with `dimensionValues` before you filter on one.
+
 A payment dimension and a discount dimension in one read answer `400` `Payment and discount dimensions cannot be combined in one read.`
 
 ---
@@ -719,7 +723,7 @@ Steps 1 to 9 store nothing. Step 10 does:
 | 7 | `400` | `payment_method is not a sales dimension.` | A filter of `timeSeries` on a payment or discount dimension |
 | 9 | `400` | `groupBy is one of store, pos, user and hour.` | `receipts` grouped by another dimension |
 | 10 | `400` | `Found no matching 'period report' using this index. Check identifiers.` | A `POST` of a period report under `retail:read` and not `retail:write` |
-| 10 | `400` | `Invalid store — must match exactly one existing store.` | An identifier no store has, or a key that does not read the store: no `org:read`, or a node that is not the store's company |
+| 10 | `400` | `Invalid store — must match exactly one existing store.` | An identifier no store has, or a key that does not read the store: no `org:read`. With `org:read` and a node that is not the store's company (or no node) the answer is `400` `Found no matching 'store' using this index. Check identifiers.` |
 | 10 | `400` | `A period report cannot be deleted.` | `DELETE` |
 
 Two more things to know:

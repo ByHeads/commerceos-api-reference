@@ -9,7 +9,7 @@ This guide explains how to fetch, paginate, and interpret receipt data from the 
 Receipts are immutable records of completed sales at a point of sale. Each receipt captures what was bought, how much was paid, any discounts applied, and taxes charged. Unlike trade orders (which represent pending or in-progress transactions), receipts represent transactions that have already happened.
 
 **Key characteristics:**
-- **Immutable after creation:** Receipts cannot be modified via the API once created
+- **Immutable after creation:** What a receipt records of the sale cannot be changed once it is created. Two things can be written on a receipt afterwards, both under `receipts:write` and not under `retail:write`: its `labels` (`/v1/receipts/{id}/labels`, see [Labels](../guide/examples/labels.md)) and its dynamic properties. Under `retail:read` and `retail:write` a receipt's labels are read-only. Write the labels at `/v1/receipts/{id}/labels` (`PATCH /v1/receipts/{id}/labels` with `{"remove": [...]}` removes them); a `PATCH` of the receipt whose address projects into the list (`~just(labels~just(name))`) answers `200` and removes nothing ([Operators → Projections on a write](operators.md#projections-on-a-write))
 - **Importable:** Receipts can be imported via `POST /v1/receipts` for migration or external system integration
 - **Timestamped:** Every receipt has a `timestamp` field for chronological ordering
 - **Complete:** Each receipt includes items, payments, VAT breakdowns, and optional discounts
@@ -35,15 +35,27 @@ Receipts can be imported into CommerceOS via `POST /v1/receipts`. This is typica
 | `buyer` | agent | Customer or company that purchased |
 | `posTerminal` | POS terminal | The POS terminal associated with the receipt |
 | `currencyCode` | string | Currency code (e.g., `"SEK"`) |
-| `items` | array | At least one receipt item (product, quantity, unitAmount) |
+| `items` | array | At least one receipt item (product, quantity, unitAmount; a line may also carry `discounts`, see below) |
 
 ### Optional Fields on Create
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `payments` | array | Payment records (optional in current behavior, but typically expected for POS receipts) |
+| `user` | user | The cashier. Left out, it is the calling user |
+| `device` | device | The receipt's device |
+| `relationship` | trade relationship | The receipt's trade relationship |
+| `items[].discounts` | array | Discounts of the line, each with a `reason` and an `amount`. Each is stored as a fixed-amount manual discount with that reason |
 
 > **Note:** While `payments` is not enforced as required by the API, most POS receipts include at least one payment record.
+
+A line takes `product`, `quantity`, `unitAmount` and `discounts`. The `amount` of a line discount is taken per unit and including VAT, and the line reads it back as its discount amount excluding VAT: `"amount": "20"` on a line of `quantity` 2 at 25 % VAT is a discount of 40 including VAT, 32 excluding.
+
+`payments[].method` names a payment method by its `methodId`. An id that no payment method has is not refused: the import creates a payment method with that id and no name. Create your payment methods first, or check `GET /v1/payment-methods/methodId=<id>`.
+
+The import prices the lines as a sale made now: a discount rule that is active for the product and the seller is applied on top of the `unitAmount` sent, and shows as a line discount with `manual: false`. Import history with no rule in force for those products, or check `totalDiscountAmount` after the import.
+
+An import also makes a fulfilled trade order for the receipt, which its lines read in `orderItems`: see [Cardinality and empty results](#cardinality-and-empty-results).
 
 ### Example Import
 
@@ -371,12 +383,12 @@ A receipt line carries its unit price in four forms. All four are read-only deci
 
 | Member | VAT | Discounts | Included by default | Value |
 |--------|-----|-----------|---------------------|-------|
-| `unitAmount` | excluding | before | **yes** (essential) | The unit price excluding VAT |
+| `unitAmount` | excluding | before | **yes** (essential) | The unit price excluding VAT. On an imported receipt it is the `unitAmount` sent; a discount rule in force at the import is applied on top of it, as a line discount ([Optional Fields on Create](#optional-fields-on-create)) |
 | `unitAmountExclVat` | excluding | before | no — request with `~with(...)` | The same number as `unitAmount` |
 | `unitAmountInclVat` | including | before | no — request with `~with(...)` | The unit price including VAT |
 | `unitAmountAfterDiscountInclVat` | including | **after** | no — request with `~with(...)` | The net unit price actually charged, including VAT |
 
-`unitAmountExclVat` and `unitAmountInclVat` mirror the pair that already exists on `trade order item`, so a consumer that reads both order lines and receipt lines can use one field name for each concept across both. The difference is writability: on an order line `unitAmountExclVat` can be set to override computed pricing (see [Manual Unit Amounts](working-with/orders.md#manual-unit-amounts)); on a receipt line it is read-only, like every other receipt member.
+`unitAmountExclVat` and `unitAmountInclVat` mirror the pair that already exists on `trade order item`, so a consumer that reads both order lines and receipt lines can use one field name for each concept across both. The difference is writability: on an order line `unitAmountExclVat` can be set to override computed pricing (see [Manual Unit Amounts](working-with/orders.md#manual-unit-amounts)); on a receipt line it is read-only.
 
 `unitAmountAfterDiscountInclVat` fills the one cell the other three miss — see [The net unit price](#the-net-unit-price-unitamountafterdiscountinclvat) below.
 
@@ -689,7 +701,7 @@ GET /v1/receipts/{id}~with(items~with(discounts,instances,manualNotes))
 
 Instances can be of different types depending on the product, but only mobile devices are currently surfaced:
 - **Mobile devices:** Include `imei` field
-- **Other tracked products:** Instance data is not currently returned in receipts
+- **Other products:** `instances` holds one `null` for each unit of the line that is not a mobile device, so a line of an ordinary product reads `[null]`. Skip the nulls (`.instances[] | select(. != null)`).
 
 ---
 
@@ -854,8 +866,11 @@ The receipt-level `orders` is effectively the union across every line, so it can
 | An ordinary walk-in sale, no originating order | `[]` |
 | A line settling one order line | One order item |
 | A line correlated with more than one order line | Several order items |
+| A line of an imported receipt (`POST /v1/receipts`) | One order item, under a scope that reads orders; `[]` under `retail:read` |
 
 An empty array is the normal case for pure POS traffic, not an error — treat it as such when building joins, and don't assume `orderItems~first` resolves.
+
+An import makes a fulfilled trade order for the receipt: its lines read one order item each in `orderItems`, and `orders` reads that order, under a scope that reads orders. The order is `Fulfilled` and has no number.
 
 The match is made on the correlation the platform records when a receipt line settles an order line. It is **not** inferred from product, quantity, or amount, so two lines for the same product on one receipt resolve independently, and a manually keyed line that happens to match an open order line is not falsely linked to it.
 
@@ -1124,7 +1139,7 @@ curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
 ```
 
 > **`~orderBy` cancels the head start.** Sorting has to see every receipt before it can emit the first one, so
-> `~receipts~orderBy(timestamp)~take(10000)` streams no earlier than it buffers. Receipts already come back in
+> `/v1/receipts~orderBy(timestamp)~take(10000)` streams no earlier than it buffers. Receipts already come back in
 > time order from the [time-relative endpoints](#finder-and-relative-access), so an explicit sort is usually
 > unnecessary on an export.
 

@@ -30,6 +30,7 @@ export function defectMessages(RUN_ID) {
         "cancel-refuses": [/expected 2xx, got 409/],
         "credit-refuses": [/expected 200, got 500/],
         "credit-deduplicated": [/a second identical Credit answered the first refund again/],
+        "credit-sale-token": [new RegExp(`expected "tok-${RUN_ID}-P4-refund", got "tok-${RUN_ID}-P4"`)],
         "cancellable-without-wait": [new RegExp(CANCELLABLE_ALONE)],
         "authorize-only-under-flag": [new RegExp(NOT_CAPTURED_UNDER_FLAG), /expected \[Authorize, Debit\], got \[Authorize\]/],
     };

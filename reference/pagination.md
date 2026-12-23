@@ -131,10 +131,18 @@ case of a key of digits only: change `limit` and pull again. It does not avoid t
 `orderby=identifiers/key` stalls on page one. That cause is a property of what the request rendered rather than of the
 field you sorted on, so the fix for it is to add a `fields=` parameter rather than to change the sort.
 
+**A sort value of digits only can also end the walk early, with `X-Has-More: false`.** A cursor that stands on a sort
+value of digits only (a key, or a text member that holds only digits) is compared as a number. With four labels titled
+`111`, `222`, `cm d3` and `dm d4`, sorted by `title` with `limit=1`: page 1 answers `111` with a cursor, and page 2
+answers `222` with `X-Has-More: false` and no cursor. The two other labels are never served, and the walk reads as
+complete. With `limit=2` the page that ends on `222` answers `X-Has-More: true` and no `X-Cursor-Next`; with `limit=3`
+the page ends on `cm d3` and has a cursor. A last value of `0222` gives no cursor either; `22x` gives one. When the
+sort member can hold a value of digits only, check a walk that has ended against `~count`.
+
 **3. Follow the cursor** — pass the `X-Cursor-Next` value as `after` (or just request the `Link` URL):
 
 ```bash
-GET /v1/products?limit=50&orderby=identifiers/key&after=eyJ2IjoiV0lER0VULTAwMSIsImYiOiJpZGVudGlmaWVycy9rZXkiLCJkIjoiYXNjIn0=
+GET /v1/products?limit=50&orderby=identifiers/key&after=<token>
 ```
 
 **4. Repeat** while `X-Cursor-Next` is present. `X-Has-More: false` is the normal end of the collection; a missing
@@ -176,17 +184,18 @@ Only the walk forward is withheld.
 
 **Sort on a field that holds a single value.** A cursor carries your position as one value, so the sort field has to
 *be* one value. A member that renders as a list, an object or a boolean is refused with a `400` on the first request,
-and the `details` name both the field and what it holds:
+and the `details` name the field and what it holds. A list and an object are refused by the sort itself, in every
+spelling (`orderby=`, `~orderBy(…)`, with or without `limit`); a boolean is refused by the cursor:
 
 ```bash
 GET /v1/products?limit=2&orderby=gtin
-# 400  Cursor pagination requires a sort field holding a single text or numeric value: 'gtin' holds a list
+# 400  orderBy cannot sort key 'gtin': it resolves to a list, and a sort key has to be one value per item — sort on a scalar member of the item, or on one member of the list
 
 GET /v1/products?limit=2&orderby=identifiers
-# 400  ... 'identifiers' holds an object
+# 400  orderBy cannot sort key 'identifiers': at least one resolved value is an object; sort values must be scalars, Numeric values, dates, null or undefined
 
 GET /v1/product-nodes?limit=2&orderby=hidden&fields=name
-# 400  ... 'hidden' holds a boolean
+# 400  Cursor pagination requires a sort field holding a single text or numeric value: 'hidden' holds a boolean
 ```
 
 The object case is the one you are most likely to hit by accident: sort on `identifiers/key`, a member *inside* the
@@ -202,9 +211,10 @@ Three things about when it fires:
 
 - **On every page, not only pages that have a successor.** A `limit` larger than the whole collection is still a
   `400`. That is deliberate — otherwise the sort field would appear to work until the collection outgrew one page.
-- **On any request shaped as a page**, which means `orderby` together with a positive `limit`, including one paging by
-  `offset` — that shape gets cursor headers too. The path-operator form is not a walk and is unaffected either way:
-  both `~orderBy(gtin)~take(2)` and `~orderBy(gtin)?limit=2` sort a list-valued member and return `200`.
+- **The boolean refusal fires only on a request shaped as a page**, which means `orderby` together with a positive
+  `limit`, including one paging by `offset` — that shape gets cursor headers too. The refusal of a list or an object
+  does not depend on the shape: `~orderBy(gtin)~take(2)~just(name)` and `~orderBy(gtin)?limit=2&fields=name` are a
+  `400` with the same `orderBy cannot sort key 'gtin'` text.
 - **Not on an empty page.** `~where(status=__nope__)?limit=2&orderby=gtin` returns `200 []`; no item on the page has a
   value to carry, and an empty page is already a complete walk.
 

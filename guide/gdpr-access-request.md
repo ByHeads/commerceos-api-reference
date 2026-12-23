@@ -116,7 +116,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/customers/com.e
   -d 'true'
 ```
 
-Response `200`. The answer is one object (a postal address and two values of an order line are left out here):
+Response `200`. The answer is one object (two values of an order line are left out here):
 
 ```json
 {
@@ -125,7 +125,7 @@ Response `200`. The answer is one object (a postal address and two values of an 
   "nationalities": [],
   "emailAddresses": ["karin.kund@work.example", "karin@example.com"],
   "phoneNumbers": ["+46701234567"],
-  "postalAddresses": […],
+  "postalAddresses": ["SE\u001b\u001b413 01\u001bGöteborg\u001bEkgatan 7\u001b", "SE\u001b\u001b431 37\u001bMölndal\u001bKontorsvägen 2\u001b"],
   "relationships": [
     {"supplier": "Nordic Home AB", "consents": {"membershipTerms": true, "promotionalMaterial": false}, "from": "<time>", "to": "+275760-09-13T00:00:00.000Z"}
   ],
@@ -144,12 +144,12 @@ What the parts hold:
 | Part | What it is |
 |---|---|
 | `name`, `nationalIds`, `nationalities` | The person's name, national IDs and nationalities |
-| `emailAddresses`, `phoneNumbers`, `postalAddresses` | Every e-mail address, phone number and postal address of the person: the lists of step 2. A phone number is the number without its role, and `postalAddresses` has one entry for each address |
+| `emailAddresses`, `phoneNumbers`, `postalAddresses` | Every e-mail address, phone number and postal address of the person: the lists of step 2. A phone number is the number without its role. `postalAddresses` has one entry for each address: one string without its role, its parts separated by the control character U+001B (`\u001b` in the JSON): country, an empty part, postal code, city, line 1, an empty part |
 | `relationships` | The trade relationships in which the person is the customer: the supplier by name, the two consents, and the period. An open end reads `+275760-09-13T00:00:00.000Z`, not `null` |
 | `orders` | The orders in which the person is either party, each with its time, parties, currency, total and lines |
 | `payments`, `shipments`, `receipts` | The payments, shipments and receipts in which the person is either party. This customer has none |
 
-The parties in the export are names, not references: the answer is made to be handed over, not to be read back into the API. Nothing is stored by the request, and it can be sent again at any time.
+The parties in the export are names, not references: the answer is not made to be read back into the API. Before it is handed over, split each postal address at U+001B, and take an order line's figures from `quantity` and `totalAmount`: its `unitAmount` reads `"+"` and its `status` reads an object that names no status. Nothing is stored by the request, and it can be sent again at any time.
 
 **The export is answered to a write of `true` only.** A `GET` of the member answers `200` `null`, and so does a write of `false` or `null`. A body that is no boolean, such as `"yes"`, answers `400` `failed coercion` with the target type `person GDPR export or boolean` (`The input value was not a valid boolean`).
 

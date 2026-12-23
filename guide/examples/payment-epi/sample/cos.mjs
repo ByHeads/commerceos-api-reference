@@ -2,6 +2,9 @@
 // the token endpoint, the configuration behind a context id, the integration's key-value store under
 // /api/v1/context/kv/{store}/{key}, and the completion of a payment order. In memory, node:http only, no
 // install. It is not CommerceOS: it answers the shapes of the reference so that both directions run on one laptop.
+// The payment-order completion accepts any key and any record: CommerceOS refuses a key that no payment order
+// has and a record that carries `specification` (reference, section 8), and this stand-in does neither. A
+// completion that passes here is not proven against CommerceOS.
 //
 //   node cos.mjs                        # at http://localhost:8790 (COS_PORT to change)
 //   node play.mjs 10.04 --cos           # starts it in-process and installs the bank against it

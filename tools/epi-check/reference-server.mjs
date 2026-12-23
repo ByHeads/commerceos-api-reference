@@ -1,21 +1,20 @@
-// A complete payment integration with scripted outcomes, on node:http only. It mirrors the Mock payment
-// integration that Heads hosts, at the contract commit named in run.mjs, and adds what the Mock leaves
-// out: terminals, cancel, decline, fail, wait, resume, and the context header check that every hosted
-// integration performs.
+// A complete payment integration with scripted outcomes, on node:http only. It follows the Mock payment
+// integration that Heads hosts and adds what the Mock leaves out: terminals, cancel, decline, fail, wait,
+// resume, and the context header check that every hosted integration performs.
 //
 // The cents of `amount` select the outcome (README, *Amount convention*):
 //   .00 Complete ["Authorize","Debit"]   .01 Decline   .02 Fail
 //   .03 Cancellable, Wait, then Cancel   .04 Wait, then Complete   .05 Complete ["Authorize"]
 // Direction "Payout" gives ["Authorize"], and `debitSynchronously: true` (what a till sends on every
 // request) gives ["Authorize","Debit"] whatever the cents or the direction say: CommerceOS refuses a
-// Complete under that flag that leaves the order anything but Debited (Mock lines 60-66).
+// Complete under that flag that leaves the order anything but Debited.
 //
 // Contract facts it honors beyond the outcomes:
 //   - a request it cannot take (unknown methodId, a non-decimal amount) is a 200 stream with one Fail
 //     step, because CommerceOS reads no non-2xx body on the stream route (reference section 7)
 //   - a transactions call for a key that never completed is 404 with an error body (section 6)
 //   - a repeated PUT for a completed key is a resume: same processorsId, same transactions (section 11)
-//   - a repeated transactions call with the same body answers the same transaction (section 11)
+//   - a repeated transactions call with the same body is a new transaction (section 6)
 //   - Cancellable is followed by a Wait step, which is where the POS shows the cancel button (section 5)
 //   - once installed, /test reads the configuration behind the context id through CommerceOS with the
 //     installed client (section 8) and answers true only when the hash it reads is the one in the header;
@@ -54,6 +53,7 @@ export const DEFECT_SCENARIO = {
     "cancel-refuses": "P7",             // the cancel call answers 409 with a body
     "credit-refuses": "P4",             // the Credit answers 500 with a body
     "credit-deduplicated": "P12",       // the second identical Credit answers the first refund again
+    "credit-sale-token": "P4",          // the Credit answers the sale's token, not the token of the refund request
     "cancellable-without-wait": "P7",   // no Wait after Cancellable
     "authorize-only-under-flag": "P1",  // ["Authorize"] although the request carried debitSynchronously: true
 };
@@ -226,7 +226,7 @@ export function startReferenceServer({ port = 0, now = () => new Date("2026-01-0
         }
         if ((match = /^PUT \/payments\/([^/]+)$/.exec(route))) {
             const dto = await readJson(request);
-            // The defect the tool must catch: a refusal as a status, which CommerceOS shows as nothing.
+            // The defect the tool must catch: a refusal as a status. CommerceOS discards its body and shows the cashier only `Request failed: <status>.`
             if (defect === "non-2xx-on-stream" && refusal(dto)) return json(response, 400, errorBody(refusal(dto).message));
             return streamPayment(response, decodeURIComponent(match[1]), dto);
         }
@@ -241,7 +241,9 @@ export function startReferenceServer({ port = 0, now = () => new Date("2026-01-0
             // deduplicates by request, which pays a second equal partial refund with the first one.
             const requestKey = `${key}\n${JSON.stringify(dto)}`;
             if (defective("credit-deduplicated", key) && transactionsByRequest.has(requestKey)) return json(response, 200, transactionsByRequest.get(requestKey));
-            const result = transaction(dto, dto.actions);
+            // Section 6: a refund's request carries a token other than the sale's, and the transaction echoes
+            // the token of its request. The defect answers the sale's token, which CommerceOS refuses.
+            const result = transaction(defective("credit-sale-token", key) ? { ...dto, token: results.get(key).transactions[0].token } : dto, dto.actions);
             transactionsByRequest.set(requestKey, result);
             return json(response, 200, result);
         }

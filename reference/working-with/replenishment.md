@@ -83,7 +83,7 @@ Every member is part of a plain `GET`; an unset one is left out.
 |---|---|---|
 | `identifiers` | identifiers | The identifiers of the rule |
 | `name` | string | "The name of the rule. A rule needs one; an exception created without one is named after its product and site" |
-| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the organisation of the caller's key, for an exception to its site's company, and is not changed afterwards. A key without an organisation names it in the body |
+| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the supplier owner of the caller's organisation: the organisation itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule, and with it its priority, belongs to the company, not the store. For an exception it defaults to its site's company, and is not changed afterwards. A key without an organisation names it in the body |
 | `override` | boolean | "Whether the rule is the exception for one product at one site … Set on creation only, with exactly one product and one site included and nothing excluded" |
 | `priority` | number | "The order in which rules are consulted, highest first; unique within the organisation. Left out or null, it is the organisation's highest priority plus 10. An exception has none" |
 | `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, at the site; empty for no start" |
@@ -471,7 +471,7 @@ A rule with a policy makes the proposal. Whether it proposes an order depends on
 
 | What | Without it, the proposal reads |
 |---|---|
-| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above. A product that is in the assortment without a `primarySupplier` keeps this proposal through every run. A product that is not in the assortment, or is discontinued there, has a proposal only when a run of one holding made it, and the next whole run removes it: see [The Recalculation](#the-recalculation) |
+| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above. A product that is in the assortment without a `primarySupplier` keeps this proposal through every run. A product that is not in the assortment has a proposal only when a run of one holding made it, and the next whole run removes it. For a product that is discontinued in the assortment a run of one holding makes none: the answer is `200` `[]` and no proposal. A proposal that existed before the product was discontinued stays until the next whole run. See [The Recalculation](#the-recalculation) |
 | A [supply route](calendars-and-supply-routes.md#supply-routes) from that supplier to the store that is valid today and can be scheduled | `NothingDue` with the `supplier` and `"entries": []`. A route past its `untilDate` or without a `transitTime` gives no occasion |
 | The route's first open occasion is ordered today | `NothingDue` with the occasion ahead |
 
@@ -526,7 +526,9 @@ PATCH /v1/order-proposals/{key}
 - The status of a call at an action's own address is not the outcome. Read the proposal afterwards: `status`, `decidedQty`. See [Methods and Actions](../methods-and-actions.md).
 - A `POST` to an action needs a body: `true`, an object, or `{}`.
 
-**A decision holds for the day it was made.** A decision made on an earlier day still reads in `decidedQty` with `"status": "Decided"`, and it is not ordered: `placeOrders` counts it under `earlierDecision`. Writing the same number to `decidedQty` changes nothing. `actions/decide` with that number makes it today's.
+**A decision holds for the day it was made.** A decision that was not ordered on its day is withdrawn by the next recalculation (the daily run, a whole run or a run of that holding). Until that run it reads `Decided` and counts under `earlierDecision`; after it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day.
+
+Between midnight at the store and that recalculation, the decision still reads in `decidedQty` with `"status": "Decided"`, and it is not ordered. Writing the same number to `decidedQty` changes nothing; `actions/decide` with that number makes it today's. After the recalculation the proposal has no `decidedQty` and reads `Proposed` or `NothingDue`: there is no number to repeat, so decide it anew.
 
 ### Order Limits
 
@@ -611,7 +613,7 @@ Response `200`, for three proposals of one store and supplier: the milk decided 
 
 **The order's `customer` is the agent that is the customer towards suppliers for the store.** The store is always in `buyers`. In the example no supplier owner reaches Store 1, so the store is the `customer` and the order is placed under the trade relationship between the supplier and the store. Where the tenant's supplier owner reaches the store, the `customer` is that company: an order placed for a store of such a company reads `"customer": {"@type": "company", …}`, `"buyers": [{"@type": "store", …}]`, and in `relationship` the company's trade relationship with the supplier. See [A store's order under the company's relationship](../../guide/examples/suppliers.md#a-stores-order-under-the-companys-relationship).
 
-The currency is the `defaultCurrency` of the trade relationship the order is placed under: the one between the supplier and the `customer`. `invoiceAddresses` holds the store's main address in both cases. An order placed for a relationship without a currency has none. The package of a proposal comes from the same relationship: a [supply relation](../../guide/examples/product-packages.md#section-4-supply-relations--linking-packages-to-trade-terms) written under the relationship between the supplier and the store is not read while the store orders under its company's.
+The currency is the `defaultCurrency` of the trade relationship the order is placed under: the one between the supplier and the `customer`. `invoiceAddresses` holds the buying store's invoice address, or its main address when it has none, in both cases. An order placed for a relationship without a currency has none. The package of a proposal comes from the same relationship: a [supply relation](../../guide/examples/product-packages.md#section-4-supply-relations--linking-packages-to-trade-terms) written under the relationship between the supplier and the store is not read while the store orders under its company's.
 
 The same request again answers `"orders": []`, `"ordered": 0`, `"alreadyOrdered": 2`, `"withoutDecision": 1`.
 
@@ -719,7 +721,7 @@ The counts are those of the last whole run of the server process that answers th
 - **`policy`, `forecast`, `profile` and `adjustments` of a rule are each written whole.** Send every parameter each time.
 - **Numbers differ by type.** A rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings. An [order rule's](purchasing.md#order-rules) `priority` is a string too.
 - **A changed rule moves no proposal until the next recalculation.**
-- **A decision from an earlier day reads as `Decided` and is not ordered.** `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not.
+- **A decision that was not ordered on its day is withdrawn by the next recalculation** (the daily run, a whole run or a run of that holding). Until that run it reads `Decided`, is not ordered and counts under `earlierDecision`: `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not. After it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day.
 - **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
 - **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run of the server process that answers: a run that another request started can be missing from them.
 - **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.

@@ -36,7 +36,7 @@ This guide covers inventory management in CommerceOS: stock places, stock entrie
 Stock management in CommerceOS uses hierarchical stock places to track inventory across physical and logical locations. The system maintains real-time visibility into:
 
 - **Physical quantity:** Total units at a location
-- **Available quantity:** Units available for sale (owner-level availability; equals physical minus reserved only for single-root owners)
+- **Available quantity:** What can be sold: the total less what is reserved, and 0 for the owner's transport stock
 - **Reserved quantity:** Units held for pending orders
 
 ```
@@ -80,7 +80,7 @@ Receiving          In-Stock            Reserved           Shipped
 | **Stock Place** | A physical or logical storage location (warehouse, zone, shelf) |
 | **Stock Entry** | Current inventory level for a product at a specific location |
 | **Physical Quantity** | Total units present at a location |
-| **Available Quantity** | Units available for sale (owner-level availability; equals physical minus reserved only for single-root owners) |
+| **Available Quantity** | What can be sold: the total less what is reserved, and 0 for the owner's transport stock |
 | **Reserved Quantity** | Units held for pending orders |
 | **Stock Adjustment** | A transaction recording inventory changes with reasons |
 | **Adjustment Reason** | Categorization of why inventory changed (received, damaged, etc.) |
@@ -154,23 +154,29 @@ These are separate agent members that are often confused:
 Stock places form a hierarchy enabling granular inventory tracking:
 
 ```
-Company Stock Roots
-├── Warehouse-Central
-│   ├── Zone-A (Electronics)
-│   │   ├── Shelf-A1
-│   │   ├── Shelf-A2
-│   │   └── Shelf-A3
-│   ├── Zone-B (Accessories)
-│   │   ├── Shelf-B1
-│   │   └── Shelf-B2
-│   └── Receiving-Dock
-├── Store-North
-│   ├── Backroom
-│   └── Sales-Floor
+Company: one stock root
+└── Warehouse-Central
+    ├── Zone-A (Electronics)
+    │   ├── Shelf-A1
+    │   ├── Shelf-A2
+    │   └── Shelf-A3
+    ├── Zone-B (Accessories)
+    │   ├── Shelf-B1
+    │   └── Shelf-B2
+    └── Receiving-Dock
+
+Store North: one stock root
+└── Store-North
+    ├── Backroom
+    └── Sales-Floor
+
+Store South: one stock root
 └── Store-South
     ├── Backroom
     └── Sales-Floor
 ```
+
+A party that sells or receives has exactly one stock root; further places are children of it (`parent`).
 
 ### Hierarchy Benefits
 
@@ -232,7 +238,7 @@ Company Stock Roots
 | `identifiers` | object | No | Optional adjustment identifier |
 | `timestamp` | datetime | Yes, except on a draft | When adjustment occurred. A draft has none; `actions.post` sets it |
 | `owner` | AgentRef | No | Agent owning the stock (inferred from stock place stock root if omitted; fails for unowned places) |
-| `stock` | StockRef | No | The logical stock that is adjusted, one of the owner's; the owner's default stock when left out. It can be changed until the adjustment is posted |
+| `stock` | StockRef | No | The logical stock that is adjusted, one of the owner's; the owner's default stock when left out. It can be changed until the adjustment is posted. Name a stock of the adjustment's owner: only a draft refuses another agent's stock, see [Draft Adjustments](#draft-adjustments) |
 | `items` | AdjustmentItem[] | Yes, except on a draft | Items being adjusted |
 | `posted` | boolean | No | Read-only. "Whether the adjustment has been posted to stock." On create, `false` makes a draft, which is posted with `actions.post`; without it, or with `true`, the adjustment is posted at once and needs a timestamp and items. See [Draft Adjustments](#draft-adjustments) |
 | `createdBy` | AgentRef | No | The user who created the adjustment in the back office; empty for one created through the API |
@@ -246,7 +252,7 @@ Company Stock Roots
 | `place` | StockPlaceRef | Yes | Location of adjustment |
 | `reason` | ReasonRef | Yes | Why inventory changed |
 | `quantity` | decimal (string) | No | Amount to adjust; defaults to `"1"`. May be signed. The applied magnitude is always `\|quantity\|`, moved in the resolved direction — see [Direction and Sign Rules](#direction-and-sign-rules) |
-| `direction` | string | No | `Increase` or `Decrease`. Overrides the reason's own `direction` for this item. Read-only on read-back — request it with `~with(direction)`. On an existing item of a draft it can be changed only while the reason has no direction of its own |
+| `direction` | string | No | `Increase` or `Decrease`. Overrides the reason's own `direction` for this item. It is in a plain read of a row; no `~with` is needed. On a row of a draft it can be changed while the row's reason has no direction of its own. On a posted row a change answers `409` |
 | `instance` | Instance | No | Specific serialized instance. The legacy single-unit form: it takes no write envelope (`400` `'instance' takes no directive.`) and writes text members only |
 | `productInstances` | Instance[] | No | The units of the row: `quantity`, `serialNumber`, `batch`, `domain`. On a draft, a `replace` sets the row to the units given. `domain` and its members take a write envelope. See [Replacing a Row's Units](../../guide/examples/product-instances-tracking.md#48-replacing-a-rows-units) and [Directives in domain](../../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes) |
 | `manualNotes` | string | No | "A note on this stock adjustment item. It can be changed until the adjustment is posted." |
@@ -269,6 +275,7 @@ No write on the API creates a shipment order: `tryFulfill` does not create one, 
 | Field | Type | Description |
 |-------|------|-------------|
 | `identifiers` | object | Namespaced identifiers |
+| `timestamp` | datetime | The time of the shipment order |
 | `sender` | AgentRef | Shipping agent (read-only after creation) |
 | `receiver` | AgentRef | Receiving agent (read-only after creation) |
 | `source` | StockPlaceRef | Origin location (read-only after creation) |
@@ -279,6 +286,10 @@ No write on the API creates a shipment order: `tryFulfill` does not create one, 
 | `status` | string[] | Current status array: `["New"]`, `["Released"]`, `["Transiting"]`, `["Acquired"]`, or `["Partially..."]` |
 | `records` | Record[] | Event log (read-only) |
 | `carriersTrackingUrl` | string | Carrier tracking URL (read-only) |
+| `labels` | Label[] | Labels on the shipment order |
+| `actions` | object | The actions of a shipment order, such as `release` |
+
+A plain read of a shipment order has `identifiers`, `timestamp`, `sender`, `receiver`, `carrier`, `source`, `destination`, `status` and `carriersTrackingUrl`. `orders`, `items` and `records` need `~with`.
 
 > **Note:** `status` is an **array**, not a string. Single values are returned as `["New"]`, `["Released"]`, etc. Mixed statuses (e.g., when items have different states) produce summary values like `["PartiallyReleased"]`.
 
@@ -469,8 +480,8 @@ Stock entries represent current inventory levels per product at each location.
     "@type": "product",
     "identifiers": {"com.example.sku": "PHONE-001"}
   },
-  "physicalQuantity": 100,
-  "availableQuantity": 95
+  "physicalQuantity": "100",
+  "availableQuantity": "95"
 }
 ```
 
@@ -496,20 +507,20 @@ GET /v1/stock-places/com.example.stockPlaceId=WAREHOUSE-001/entries
 [
   {
     "product": {"@type": "product", "identifiers": {"com.example.sku": "PHONE-001"}},
-    "physicalQuantity": 100,
-    "availableQuantity": 95
+    "physicalQuantity": "100",
+    "availableQuantity": "95"
   },
   {
     "product": {"@type": "product", "identifiers": {"com.example.sku": "CASE-001"}},
-    "physicalQuantity": 250,
-    "availableQuantity": 250
+    "physicalQuantity": "250",
+    "availableQuantity": "250"
   }
 ]
 ```
 
 ### Product Stock Across Locations
 
-The `stockLevels` projection on products returns stock aggregated by agent (store or company), not by stock place.
+The `stockLevels` projection has one row for every store of the tenant, also where the quantities are zero, and none for a company: read `stockAccounts` for a company. A row reads the store's default stock: `availableQuantity` is what a sale of the store can take from it, `reservedQuantity` what reserved, not yet approved, orders hold, and `totalQuantity` the two together plus what is in the store's transport stock. Goods in any other stock of the store are in no row: read `stockAccounts` for each stock. Each row has `location`, `totalQuantity`, `reservedQuantity` and `availableQuantity`, all decimal strings.
 
 ```bash
 # Get product with stock levels
@@ -522,18 +533,15 @@ GET /v1/products/com.example.sku=PHONE-001~with(stockLevels)
   "stockLevels": [
     {
       "location": {"@type": "store", "identifiers": {"com.example.storeId": "STORE-NORTH"}},
-      "totalQuantity": 20,
-      "availableQuantity": 18
+      "totalQuantity": "20",
+      "reservedQuantity": "2",
+      "availableQuantity": "18"
     },
     {
       "location": {"@type": "store", "identifiers": {"com.example.storeId": "STORE-SOUTH"}},
-      "totalQuantity": 15,
-      "availableQuantity": 15
-    },
-    {
-      "location": {"@type": "company", "identifiers": {"com.example.companyId": "OUR-COMPANY"}},
-      "totalQuantity": 100,
-      "availableQuantity": 95
+      "totalQuantity": "15",
+      "reservedQuantity": "0",
+      "availableQuantity": "15"
     }
   ]
 }
@@ -757,10 +765,10 @@ The first item decreases `PHONE-001` by 3 (explicit `direction` beats the positi
 }
 ```
 
-Reading `direction` back: it is **read-only** on the response and not returned by default. Expand it explicitly:
+Reading `direction` back: `direction` is in a plain read of a row; no `~with` is needed. On a row of a draft it can be changed while the row's reason has no direction of its own. On a posted row a change answers `409`.
 
 ```bash
-GET /v1/stock-adjustments/com.example.adjustmentId=ADJ-001/items~with(direction)
+GET /v1/stock-adjustments/com.example.adjustmentId=ADJ-001/items
 ```
 
 > **`/v1/stock-entries` has no direction concept.** The target-based resource takes an absolute level, not a movement, so there is nothing to resolve: it computes the signed delta itself against the current stock. A `direction` on an entry is ignored, and the `reason`'s direction is recorded for audit but does **not** steer the movement — a `Decrease` reason used to raise a level from 4 to 8 simply increases to 8. See [Stock Entries](../stock-entries.md#no-direction-on-stock-entries).
@@ -817,6 +825,8 @@ POST /v1/stock-adjustment-reasons
   "active": true
 }
 ```
+
+A row that names a reason that does not exist creates it, with no name and no direction; the row then goes by the sign of `quantity`. A reason cannot be deleted (`DELETE` answers `deletedCount: 0`), only set `"active": false`. Create your reasons first and check the spelling.
 
 #### Common Adjustment Reasons
 
@@ -952,6 +962,8 @@ PATCH /v1/stock-adjustments/com.example.adjustmentId=ADJ-7
 | A body without `"posted": false` and without `timestamp` | `400` `Timestamp is required` |
 | A body without `"posted": false` and without `items` | `400` `Items are required` |
 
+**Name a stock of the adjustment's owner.** Only a draft adjustment, a stock count and a stock revaluation refuse another agent's stock; an adjustment posted at once and a stock transfer take it and book the goods there. An adjustment with `owner` store A, a place of store A and `stock` a stock of store B, posted at once, answers `201`, and `stockAccounts` of the product then shows the unit on store B's stock, with owner store B. The same body with `"posted": false` answers `400` `The stock of a stock adjustment must be one of the stocks of its owner.` and makes nothing. A stock with no owner (made with `POST /v1/stocks`) is taken by a posted adjustment the same way, and the units then sit on a stock that no agent owns.
+
 ### Viewing Transactions
 
 ```bash
@@ -997,7 +1009,7 @@ POST /v1/stock-revaluations
              "manualNotes": "Season end"}]}]
 ```
 
-The answer to the `POST` holds the `key` alone in `identifiers`; a `GET` of the revaluation reads the identifier of the body beside it. The product's row for the stock then reads `"totalStockValue": "150"`, `"unitStockValue": "15"` (see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place)).
+The answer to the `POST` holds the `key` and, but for the first revaluation written under a new identifier name, the identifier of the body; a `GET` reads both. The product's row for the stock then reads `"totalStockValue": "150"`, `"unitStockValue": "15"` (see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place)).
 
 ### Stock Revaluation Fields
 
@@ -1117,7 +1129,15 @@ Reservations hold stock for pending orders, reducing available quantity without 
 ### Reservation Flow
 
 ```
-Order Created
+Order created (New)
+     │
+     ▼
+┌───────────────┐
+│ Nothing held  │ ──► no change
+└───────────────┘
+     │
+     ▼
+Order created with reservedUntil (Reserved), or approved (Committed)
      │
      ▼
 ┌───────────────┐
@@ -1125,15 +1145,14 @@ Order Created
 └───────────────┘
      │
      ▼
-Order Approved
+Order fulfilled
      │
      ▼
 ┌───────────────┐
-│ Ship Order    │ ──► physicalQuantity -= shippedQty
+│ Goods leave   │ ──► physicalQuantity -= orderQty
 └───────────────┘
-     │
-     ▼
-Order Cancelled
+
+Order cancelled
      │
      ▼
 ┌───────────────┐
@@ -1141,17 +1160,23 @@ Order Cancelled
 └───────────────┘
 ```
 
+- Order created (`New`): nothing is held.
+- Order created with `reservedUntil` (`Reserved`), or approved (`Committed`): `availableQuantity -= orderQty`.
+- Order fulfilled: `physicalQuantity -= orderQty`.
+- Order cancelled: `availableQuantity += orderQty`.
+
 ### Automatic Reservations
 
-When orders are created and approved, stock is reserved automatically:
+An order reserves stock when it is approved, or when it is created with `reservedUntil`:
 
 ```bash
-# Create order (may reserve stock depending on configuration)
+# Create and approve the order ("actions": {"tryApprove": true}), or create it with reservedUntil
 POST /v1/trade-orders
 {
   "items": [
     {"product": {"identifiers": {"com.example.sku": "PHONE-001"}}, "quantity": 2}
   ],
+  "actions": {"tryApprove": true},
   ...
 }
 
@@ -1201,8 +1226,10 @@ POST /v1/stock-reset
 | Error | Cause |
 |-------|-------|
 | `Missing argument: owner` | Owner not provided |
-| `Stock owner not found` | Referenced agent doesn't exist or has no stock roots |
+| `Stock owner not found` | The referenced agent does not exist |
 | `Product not found` | Referenced product doesn't exist |
+
+A reset for an agent without stock roots answers `200` `{"@type": "stock reset results", "success": true}` and nothing is reset.
 
 > **Warning:** Stock reset may create no adjustments if there is nothing to reconcile. Use carefully, typically only during initial setup or major system migrations.
 
@@ -1224,6 +1251,8 @@ POST /v1/stores/com.example.storeId=STORE-NORTH/stockRoots
 {"identifiers": {"com.example.stockPlaceId": "STORE-NORTH-MAIN"}}
 ```
 
+A party that sells or receives has exactly one stock root; further places are children of it (`parent`). An order of a party with more than one stock root is refused when it is created, with `400` `<name> has several stock roots; a trade needs exactly one.`
+
 ### Querying Stock Roots
 
 ```bash
@@ -1237,8 +1266,7 @@ GET /v1/stores/com.example.storeId=STORE-NORTH~with(stockRoots)
 {
   "identifiers": {"com.example.companyId": "OUR-COMPANY"},
   "stockRoots": [
-    {"identifiers": {"com.example.stockPlaceId": "WAREHOUSE-001"}},
-    {"identifiers": {"com.example.stockPlaceId": "WAREHOUSE-002"}}
+    {"identifiers": {"com.example.stockPlaceId": "WAREHOUSE-001"}}
   ]
 }
 ```
@@ -1286,8 +1314,8 @@ See [Shipment Actions](#shipment-actions) for the release action and [Shipment L
 ### Querying Shipments
 
 ```bash
-# Get shipment by identifier
-GET /v1/shipment-orders/com.example.shipmentId=SHIP-001
+# Get shipment by identifier; orders and items need ~with
+GET /v1/shipment-orders/com.example.shipmentId=SHIP-001~with(orders,items)
 
 # Response
 {
@@ -1313,8 +1341,8 @@ GET /v1/shipment-orders/com.example.shipmentId=SHIP-001
 ### Shipment Items
 
 ```bash
-# Get shipment items
-GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/items
+# Get shipment items; statusDetails needs ~with
+GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/items~with(statusDetails)
 
 # Response
 [
@@ -1333,7 +1361,7 @@ GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/items
 
 ### Shipment Records
 
-Records log shipment events via `actions`:
+Records log shipment events via `actions`, a list of strings. The values are `Release` and `Acquire`; a record with no action reads `[]`. There is no record of a creation.
 
 ```bash
 GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/records
@@ -1341,12 +1369,8 @@ GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/records
 # Response
 [
   {
-    "timestamp": "2024-12-15T10:00:00Z",
-    "actions": {"create": {}}
-  },
-  {
     "timestamp": "2024-12-15T10:30:00Z",
-    "actions": {"release": {}}
+    "actions": ["Release"]
   }
 ]
 ```
@@ -1402,7 +1426,7 @@ PATCH /v1/shipment-orders/com.example.shipmentId=SHIP-001/actions
 {"release": true}
 ```
 
-> **Note:** Only `actions.release` is available on the shipment order resource. Actions like `ship`, `deliver`, and `cancel` are not supported. Shipment cancellation is not implemented in the current API. Release is also the only write a shipment order takes — the shipment itself is created by the platform's fulfilment flow.
+> **Note:** Only `actions.release` is available on the shipment order resource. Actions like `ship`, `deliver`, and `cancel` are not supported. Shipment cancellation is not implemented in the current API. Release is also the only write a shipment order takes — no write creates the shipment's content: a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order.
 
 ### Stock Impact
 
@@ -1419,11 +1443,11 @@ PATCH /v1/shipment-orders/com.example.shipmentId=SHIP-001/actions
 
 International Commercial Terms define when responsibility transfers. Delivery terms are managed as separate resources and are not wired into shipment creation at all.
 
-> **Note:** There is no way to pass `deliveryTerms`, `source` or `items` into the creation of a shipment order — shipment orders are created by the platform from fulfilment, and `POST /v1/shipment-orders` with explicit fields creates an identifier shell whose body is dropped. To use delivery terms, create them separately and reference them on the trade order or configure them at the company level.
+> **Note:** There is no way to pass `deliveryTerms`, `source` or `items` into the creation of a shipment order — a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order. To use delivery terms, create them separately and reference them on the trade order or configure them at the company level.
 
 ### The Eleven Codes, and a Collection for Each
 
-Each Incoterm code has a collection of its own, alongside two broader ones. All thirteen are under `logistics:write`, and readable under `logistics:read`. `supply-chains:read` reads only the two broad collections, `/v1/delivery-terms` and `/v1/incoterm-delivery-terms`; the eleven code collections are a `404` under it.
+Each Incoterm code has a collection of its own, alongside two broader ones. All thirteen are under `logistics:write`, and readable under `logistics:read`. `supply-chains:read` reads only the two broad collections, `/v1/delivery-terms` and `/v1/incoterm-delivery-terms`; the eleven code collections are a `404` under it. `/v1/delivery-terms` is also written under `supply-chains:write`; none of the other twelve collections is.
 
 | Code | Name | Responsibility transfer | Collection |
 |------|------|------------------------|------------|
@@ -1439,7 +1463,7 @@ Each Incoterm code has a collection of its own, alongside two broader ones. All 
 | `DPU` | Delivered at Place Unloaded | At the named destination, after unloading | `/v1/dpu-delivery-terms` |
 | `DDP` | Delivered Duty Paid | At the buyer's premises, duties paid | `/v1/ddp-delivery-terms` |
 
-`/v1/incoterm-delivery-terms` holds all eleven kinds; `/v1/delivery-terms` holds those plus terms that carry no Incoterm code at all. A term created in a code-specific collection appears in both of the broader ones.
+`/v1/incoterm-delivery-terms` holds all eleven kinds; `/v1/delivery-terms` holds those plus terms that carry no Incoterm code at all. A term created in a code-specific collection appears in both of the broader ones. A delivery term has a `location` member.
 
 ### The Status of a Code
 
@@ -1674,7 +1698,7 @@ The queue is described in the [Stock & Inventory Guide, The Count Queue](../../g
 | Get records | GET | `/v1/shipment-orders/{id}/records` | Event log |
 | Find shipments | POST | `/v1/shipment-orders/@find` | Incremental sync (modifiedTag only) |
 
-> **There is no create row.** Shipment orders are created by the platform from fulfilment — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
+> **There is no create row.** A `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
 
 ---
 
@@ -1758,41 +1782,14 @@ The finder answers under `logistics:read`. `modifiedTag` is a date-time written 
 
 ## Error Handling and Validation
 
-### Common Validation Errors
+The refusals of a stock write are listed, with their texts, where the write is described:
 
-| Error Code | Cause | Solution |
-|------------|-------|----------|
-| `MissingRequiredField` | Required field not provided | Add `owner`, `place`, `reason`, etc. |
-| `InvalidIdentifier` | Bare identifier key | Use namespaced key |
-| `StockPlaceNotFound` | Referenced location doesn't exist | Create stock place first |
-| `ProductNotFound` | Referenced product doesn't exist | Create product first |
-| `ReasonNotFound` | Referenced reason doesn't exist | Create adjustment reason first |
-| `InsufficientStock` | Not enough available quantity | Check stock before shipping |
-| `ParentNotFound` | Parent stock place doesn't exist | Create parent first |
+- Stock adjustments, drafts and their rows: the table under [Draft Adjustments](#draft-adjustments).
+- Stock revaluations: [What a Revaluation Refuses](#what-a-revaluation-refuses).
 
-### Validation Error Response
+The shape of an error is in [Error Types](../overview.md#error-types): an error has `@type`, `error` and `details`. It has no `code` and no `message`.
 
-```json
-{
-  "error": "ValidationError",
-  "code": "InsufficientStock",
-  "message": "Insufficient stock for product PHONE-001 at WAREHOUSE-001",
-  "details": {
-    "product": "com.example.sku=PHONE-001",
-    "location": "com.example.stockPlaceId=WAREHOUSE-001",
-    "requested": 10,
-    "available": 5
-  }
-}
-```
-
-### Action-Specific Errors
-
-| Action | Error | Cause |
-|--------|-------|-------|
-| Adjustment | `NegativeStock` | Adjustment would create negative stock |
-| Shipment release | `InsufficientStock` | Not enough available stock |
-| Direct creation without required fields | `BadRequest` | Missing shipper/recipient |
+A decrease below zero is booked and leaves a negative balance; no adjustment is refused for the balance it gives.
 
 ---
 
@@ -1864,12 +1861,17 @@ The finder answers under `logistics:read`. `modifiedTag` is a date-time written 
    PUT /v1/stock-adjustment-reasons/com.example.reasonId=COUNT
    {"name": "Inventory Count", "active": true}
 
-   PUT /v1/stock-adjustment-reasons/com.example.reasonId=TRANSFER
-   {"name": "Inter-Location Transfer", "active": true}
+   PUT /v1/stock-adjustment-reasons/com.example.reasonId=TRANSFER-OUT
+   {"name": "Transfer Out", "direction": "Decrease", "active": true}
+
+   PUT /v1/stock-adjustment-reasons/com.example.reasonId=TRANSFER-IN
+   {"name": "Transfer In", "direction": "Increase", "active": true}
 
    PUT /v1/stock-adjustment-reasons/com.example.reasonId=INITIAL
    {"name": "Initial Stock Load", "direction": "Increase", "active": true}
    ```
+
+A row that names a reason that does not exist creates it, with no name and no direction; the row then goes by the sign of `quantity`. Create your reasons first and check the spelling.
 
 **Checkpoint:** All adjustment reasons available for use.
 
@@ -1991,7 +1993,7 @@ This case study demonstrates complete fulfillment flow from receiving goods thro
 - Fulfill customer order
 - Ship to customer
 
-> **Prerequisite:** Stock places `WH-RECEIVING` and `WH-STORAGE` must be added to the company's `stockRoots` before adjustments can be made. When `stockRoots` are set up, `owner` is optional on adjustments (inferred from the stock place's stock root).
+> **Prerequisite:** The party that sells is the store `STORE-ONLINE`, the one named in `sellers` of the order. A party that sells or receives has exactly one stock root; further places are children of it (`parent`). So the store has one stock root, and `WH-RECEIVING` and `WH-STORAGE` are children of it. The reasons `RECEIVED`, `TRANSFER-OUT` (direction `Decrease`) and `TRANSFER-IN` (direction `Increase`) exist. With the stock root set up, `owner` is optional on adjustments (inferred from the stock place's stock root).
 
 ### Step 1: Receive Goods from Supplier
 
@@ -2119,8 +2121,8 @@ GET /v1/stock-places/com.example.stockPlaceId=WH-STORAGE/entries
 # Response
 {
   "product": {"identifiers": {"com.example.sku": "IPHONE-15-PRO"}},
-  "physicalQuantity": 49,
-  "availableQuantity": 49
+  "physicalQuantity": "49",
+  "availableQuantity": "49"
 }
 ```
 
@@ -2180,12 +2182,11 @@ GET /v1/stock-places/com.example.stockPlaceId=WH-STORAGE/entries
    {"identifiers": {"com.example.stockPlaceId": "..."}}
    ```
 
-6. **Query parameter mixing is supported:**
-   Query operators and traditional query parameters can be mixed. Operators are normalized in canonical order: `where` > `orderBy` > `skip` > `take` > `with`.
+6. **Path operators apply as written:**
+   Path operators apply left to right, as written: `~orderBy(name)~take(10)` gives the first ten by name, `~take(10)~orderBy(name)` sorts the first ten. Only the query parameters (`?orderby=…&limit=…`) are applied in a fixed order.
    ```bash
-   # Both of these work
-   GET /v1/stock-places~orderBy(name)~take(10)
-   GET /v1/stock-places~take(10)~orderBy(name)  # Normalized to same order
+   GET /v1/stock-places~orderBy(name)~take(10)  # The first ten by name
+   GET /v1/stock-places~take(10)~orderBy(name)  # The first ten, sorted by name
    ```
 
 ### Common Mistakes
@@ -2196,7 +2197,7 @@ GET /v1/stock-places/com.example.stockPlaceId=WH-STORAGE/entries
 | Bare identifiers | Entity not found | Use `com.example.*` namespace |
 | Missing reason | Adjustment fails | Create and reference reasons |
 | Parent before child | Order dependency | Create hierarchy top-down |
-| Negative stock | Business logic error | Check available before adjusting |
+| Decrease below zero | A decrease below zero is booked and leaves a negative balance; no adjustment is refused for the balance it gives | Check the quantity before adjusting |
 
 ### Stock Calculation Rules
 
@@ -2204,9 +2205,8 @@ GET /v1/stock-places/com.example.stockPlaceId=WH-STORAGE/entries
 # Reserved quantity is derived on a stock entry (a product's stockAccounts rows return it per logical stock):
 reservedQuantity = physicalQuantity - availableQuantity
 
-# Available can never be negative
-# Reservations cannot exceed physical quantity
-# Adjustments that would create negative stock fail
+# A decrease below zero is booked and leaves a negative balance;
+# no adjustment is refused for the balance it gives.
 ```
 
 ### Transfer Atomicity
@@ -2237,9 +2237,7 @@ POST /v1/stock-adjustments  # Second request (may fail)
 |----------|---------------|
 | 1 | Create trade order |
 | 2 | Approve order (reserves stock) |
-| 3 | Fulfil the order (`{"tryFulfill": true}`); there is no `createShipment` |
-| 4 | Release shipment (decrements stock) |
-| 5 | (External: fulfillment/tracking via integrations) |
+| 3 | Fulfil the order (`{"tryFulfill": true}`); there is no `createShipment`. This is where the stock goes down |
 
 `tryFulfill` fulfils the order without a shipment order: the seller's stock and its stock root's place are debited at fulfilment, the units land on the buyer's place, and there is nothing to release — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers) and [Where Shipment Orders Come From](#where-shipment-orders-come-from). A delivery's `approve` and a return's `fulfill` move the physical units the same way, so a stock entry or a stocktake after a goods receipt books nothing: the place quantity follows fulfilments and returns.
 

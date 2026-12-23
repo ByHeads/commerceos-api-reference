@@ -316,7 +316,7 @@ Response `200`:
 ]
 ```
 
-A window whose `end` is not after its `start` is refused with `400` and nothing moves:
+A window whose `end` is before its `start` is refused with `400` and nothing moves:
 
 ```json
 {
@@ -490,7 +490,7 @@ The campaign itself stays. A period cannot be deleted: `DELETE /v1/campaigns/com
 | 3 | `400` | `The purchase prices of a period are read-only.` | A write to `purchasePrices` |
 | 4 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | A new order without `currency` |
 | 4 | `200` | (none) | The sale takes the ordinary price: the campaign price is less specific than it (no `sellers`, no `buyers`, or a node above the product), or the window does not cover the time of the sale |
-| 5, 8 | `400` | `The end date, if specified, must be greater than the start date.` | A window whose `end` is not after its `start` |
+| 5, 8 | `400` | `The end date, if specified, must be greater than the start date.` | A window whose `end` is before its `start` |
 | 6 | `200` | (none) | `supplierPeriods` reads `[]`: the key holds no `periods` scope, the order was made outside the window, neither the row's product nor a group above it is in the campaign's `products`, or the campaign's `node` is neither the seller nor an organization above it |
 | 7 | `200` | `null` | A read of a price that left `salesPrices` or was deleted: a bound price is removed, not ended |
 

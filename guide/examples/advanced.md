@@ -91,12 +91,19 @@ The agent finder looks up by `email`, `phone` or `nationalId`, or by `search`, a
 
 Resources with find endpoints:
 - `/v1/agents/find`
-- `/v1/trade-orders/find`
-- `/v1/receipts/find`
-- `/v1/payment-orders/find`
-- `/v1/shipment-orders/find`
-- `/v1/trade-relationships/find`
+- `/v1/companies/find`
+- `/v1/customer-groups/find`
+- `/v1/customers/find`
 - `/v1/deliveries/find`
+- `/v1/payment-orders/find`
+- `/v1/people/find`
+- `/v1/receipts/find`
+- `/v1/shipment-orders/find`
+- `/v1/stores/find`
+- `/v1/suppliers/find`
+- `/v1/systems/find`
+- `/v1/trade-orders/find`
+- `/v1/trade-relationships/find`
 
 Every finder follows one rule: `{}` answers everything, a filter whose named members are all `null` answers nothing, and a call without a body answers `400`. With an array of filters as the body and a path after `@find`, the finder answers once for each filter. See [Resource Patterns → Finders](../../reference/resource-patterns.md#finders).
 
@@ -105,16 +112,15 @@ Every finder follows one rule: `{}` answers everything, a filter whose named mem
 ## Mapped Type Patterns
 
 ```bash
-# Create a mapped type using variables and null coalescing
+# Create a mapped type using null coalescing
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"mappedTypeName": "com.myapp.receipt-summary"},
     "body": {
-      "$buyer": "buyer",
       "receiptId": "identifiers/receiptID",
-      "buyerName": "$buyer/name ?? '\'''\''",
-      "buyerKey": "$buyer/identifiers/key",
+      "buyerName": "buyer/name ?? '\'''\''",
+      "buyerKey": "buyer/identifiers/key",
       "total": "totalAmount/str"
     }
   }'
@@ -165,7 +171,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/prices" \
 EOF
 ```
 
-> **Streaming guide:** For controlling transaction chunk size (`X-Transaction-Count`), streaming results back as each chunk commits, and handling mid-stream errors, see [`features/streaming.md`](../../features/streaming.md).
+> **Streaming guide:** For controlling transaction chunk size (`X-Transaction-Count`), having the answer of a write delivered streamed, and handling mid-stream errors, see [`features/streaming.md`](../../features/streaming.md).
 
 ---
 
@@ -393,9 +399,9 @@ SQL mapped types use an array-body with `$prior` and `"~first"` to collect multi
   "identifiers": {"mappedTypeName": "com.myapp.receipt-sql-row"},
   "active": true,
   "body": {
-    "ReceiptObjectID": "objectID",
+    "ReceiptObjectID": "identifiers/key",
     "ReceiptID": "identifiers/receiptID",
-    "SellerID": "seller/identifiers/sellerId",
+    "SellerID": "seller/identifiers/com.example.storeId",
     "SellerName": "seller/name",
     "Timestamp": "timestamp",
     "CurrencyCode": "currencyCode",
@@ -413,7 +419,7 @@ SQL mapped types use an array-body with `$prior` and `"~first"` to collect multi
     {
       "DELETE FROM": "@dbo.HeadsReceipt",
       "WHERE": {
-        "ReceiptObjectID": "$prior~just(objectID)/*objectID"
+        "ReceiptObjectID": "$prior/*identifiers/*key"
       }
     },
     "~first"
@@ -442,7 +448,7 @@ Key patterns:
 - A leading `@`: makes the rest a literal string rather than a selector (e.g. `@dbo.HeadsReceipt` is the text `dbo.HeadsReceipt`). This is the mapping language's string literal, not the `@value` write directive — see [Resource Patterns → Write Envelopes](../../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value)
 - `$prior~map(...)`: References the parent collection and maps each item
 - `$prior~just(field)/*field`: Collects all values of a field into an array
-- `$prior` is the collection before a `~where` or a `~take` in the path: `/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)` emits a row for every receipt, not for ten. For the receipts that reached the `~map`, write `$root` where the templates above say `$prior`: `"VALUES": "$root~map(com.myapp.receipt-sql-row)"`, `"$root~just(objectID)/*objectID"`
+- `$prior` is the collection before a `~where` or a `~take` in the path: `/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)` emits a row for every receipt, not for ten. For the receipts that reached the `~map`, write `$root` where the templates above say `$prior`: `"VALUES": "$root~map(com.myapp.receipt-sql-row)"`, `"$root/*identifiers/*key"`
 - Over no receipts at all the request answers `404` `not found`: there is no first entry for `"~first"`
 
 ### SQL Server CSV Format

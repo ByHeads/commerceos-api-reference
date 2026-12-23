@@ -28,6 +28,10 @@ carry the bearer token of your integration's OAuth2 client.
 
 CommerceOS calls `{baseUrl}` plus a fixed path with JSON bodies, and one call answers with a
 stream (section 5). Those calls carry no credential, only the three context headers of section 3.
+On all four routes with a body (`POST /install`, `PUT /payments/{paymentKey}`,
+`POST /payments/{paymentKey}/transactions`, `POST /payments/{cancellationToken}/cancel`) the request
+arrives with `Content-Type: text/plain;charset=UTF-8`. The body is JSON: parse it as JSON whatever the
+header says. A JSON body parser that acts only on `application/json` reads an empty body.
 Your integration calls `{cosBaseUrl}/api/v1/...` with the OAuth2 client that it receives in the
 install payload (section 2). That client is the only credential of your integration: it holds no
 API key. Section 8 lists what the client can do.
@@ -38,7 +42,7 @@ CommerceOS calls these endpoints outside a payment. *Bare* calls carry no contex
 
 | Call | Headers | Request body | Response | When |
 |---|---|---|---|---|
-| `POST {baseUrl}/install` | bare | install payload, below, sent as `text/plain;charset=UTF-8`: parse it as JSON whatever the header says | any 2xx | the `install` action on the integration. On success the status becomes `Active`. A later install usually sends the same client again, and it can carry a new one: always store the client it sends, and drop any cached token |
+| `POST {baseUrl}/install` | bare | install payload, below, sent as `text/plain;charset=UTF-8` like every body CommerceOS sends you (section 1): parse it as JSON whatever the header says | any 2xx | the `install` action on the integration. On success the status becomes `Active`. A later install usually sends the same client again, and it can carry a new one: always store the client it sends, and drop any cached token |
 | `POST {baseUrl}/uninstall` | bare | empty | any 2xx. A failure is logged and ignored | the `uninstall` action. The status becomes `Inactive` |
 | `GET {baseUrl}/config-schema` | bare | none | your configuration schema, section 4 | every `install`, after `/install` answers 2xx, and again before every `configure`. CommerceOS stores the declaration; the administrator's form renders it, and the configuration routes show it as `schema` and `configurationType` |
 | `POST {baseUrl}/test` | contextful | none | JSON `true` | the `test` method, once per configured node |
@@ -67,6 +71,8 @@ Send the string, or that subset, as `scope` in the token request, and read `scop
 client lacks is left out without an error (section 8). An install changes none of the client's scopes; it creates the key-value
 store named by each `<name>:write` scope the client holds where no panel or store has that name. The `test` method on the API answers
 `{ integrationName, configurationTests: { "<node name>": "success" | "fail" } }`. A non-2xx or a thrown error is `fail`.
+The answer is keyed by node name: two configured nodes with the same name share one entry, and the one tested last wins. A node
+without a name is keyed `""`.
 
 **The payment method record.** `configure` creates one payment method per item of your `GET /methods`
 answer and, on every later `configure`, overwrites ten fields from the DTO: `name`, the three
@@ -90,12 +96,17 @@ your calls:
 leaves the integration `Inactive` and shows `Install error: Could not install integration '<name>'.
 <status text>`; the error body is not read on this route. `configure` does not validate the
 `GET /methods` answer: two items with the same `methodId` write the same record twice and the last
-wins, and an item without `supports` stops the run after the items before it were written. `POST /test`
-must answer the JSON literal `true`; any other body, `"ok"` or `{}` for example, reads as a failed test
-with no message. Whenever the test fails for a reason you can name, an invalid value or a configuration read that
+wins. An item without `supports`, or without `requires.specification`, fails the whole `configure` with a `500`,
+and nothing is written: no method of the answer is created, the items before it included. For `POST /test`,
+answer the JSON literal `true`. The back office accepts only `true`; anything else fails there with
+`The integration did not accept the configuration.` The `test` method of the API
+(`POST /v1/payment-integrations/{id}/test`) reports `success` for any truthy JSON body (`"ok"`, `{}`, `1`, `[]`)
+and `fail` for `false`, `null`, `0`, `""`, an empty body, a non-2xx or a failed call.
+Whenever the test fails for a reason you can name, an invalid value or a configuration read that
 failed for example, answer a non-2xx with an error body: the administrator then sees
-`<code>: <message>` next to the failed status. `false` shows nothing, so use it only when you have
-nothing to say. An unknown id on `GET /terminals/{terminalId}` is answered with `404` and an error body.
+`<code>: <message>` next to the failed status in the back office. The API `test` method
+(`POST /v1/payment-integrations/{id}/test`) answers only `success` or `fail` per node name, with no reason.
+Use `false` only when you have nothing to say. An unknown id on `GET /terminals/{terminalId}` is answered with `404` and an error body.
 
 Two DTO flags have consequences the names do not show. `allows.fullAmountFinishesReceipt`: when the
 cashier tenders more than the balance with your method, the POS pays the change back through a
@@ -165,7 +176,7 @@ own. A type name may contain spaces, and must not be the name of a type of the C
 | `piggy terminal[]` | a list of them | a card with an *Add* button, one numbered card per row with a remove button |
 | `string[]`, `number[]` | a list of scalars | one input per row, with add and remove |
 | `object`, `object[]` | free-form JSON | a JSON text area |
-| any of the above plus a trailing `?` | optional. Without `?` (or `or null`) the member is required: the form shows *Required* until it has a value, and CommerceOS refuses a configuration without it | |
+| any of the above plus a trailing `?` | optional. Without `?` (or `or null`) the member is required: the form shows *Required* until it has a value. The API does not enforce the declaration: it stores a configuration without a required member, and a number for a `string` member, so check the values in `POST /test` | |
 
 Nothing else: no `(read-only)`, no ` and `, and neither `|` nor `,` separates the values of a
 union. The CommerceOS API uses the same notation in its own type declarations with a larger
@@ -233,8 +244,16 @@ CommerceOS never retries a transactions call (section 11), so treat every call a
 transaction: never answer a second call with the first call's transaction, or the customer is
 refunded once instead of twice. Refuse a call that asks for more than the payment has left: answer a non-2xx
 with an error body (section 7). Every non-2xx status is handled the same way, so `422` is only a convention.
-The cashier sees `<code>: <message>` from the first error as a red alert, and the refund is not recorded. A body
+On an error body, one error is shown as `<code>: <message>` (`<message>` alone when it has no code); several are
+shown as `Multiple errors occurred: a; b`; `{"errors": []}` shows `Error occurred without any details.` Only a `Fail`
+step shows its first error alone. The cashier sees the text as a red alert, and the refund is not recorded. A body
 without `errors` shows `Payment failed: Error: Request failed: 422.` instead.
+
+A refund's request carries a token other than the sale's. Answer each transaction with the token of its
+request. An integration that answers the sale's token on a partial refund has already paid the customer
+when CommerceOS refuses the answer: the cashier sees
+`Payment failed: AssertionError [ERR_ASSERTION]: The transaction amount must match the provided token.`,
+no record is made, and the payment order stays `["Debited"]`.
 
 Today CommerceOS sends only one kind of transactions call: a refund from a till, `actions: ["Credit"]` with
 `reversalArgs`, one call per payment that the refund pays back. It never sends `Authorize` there, and it never
@@ -269,10 +288,10 @@ unless the JSON carries its own `type`. A stream holds zero or more intermediate
 | `Create` | intermediate | `result: PaymentDto` | a session exists at the provider. More steps follow. **Important for retry logic:** if the stream drops after `Create`, the next `PUT /payments/{paymentKey}` uses a *new* `paymentKey`, not the same one. A session that was still waiting at the provider cannot be resumed. Consider your retry and resumption strategy before sending `Create` |
 | `Cancellable` | intermediate | `cancellationToken` | CommerceOS can now cancel (section 6). Send a `Wait` or `ShowImage` step after it: the cancel button sits on that dialog, and `Cancellable` alone shows nothing |
 | `Wait` | intermediate | `message?`, `element?`, `translationKey?`, `params?` | show a waiting message. Use `message`, written in the request's `locale`: the documents publish no list of POS translation keys |
-| `ShowImage` | intermediate | `url`, `audience?` | show an image, for example a QR code |
+| `ShowImage` | intermediate | `url`, `audience?`, `appName?` | show an image, for example a QR code. The till writes the text beside it ("Scan the QR code to pay.", filled with `appName`, default the method's name) |
 | `VisitPage` | intermediate | `url`, `audience?` | open a web page |
 | `RenderView` | intermediate | `path`, `config`, `audience?` | render a view |
-| `Complete` | final | `result: PaymentDto` | success. A wallet that the payment issued, a new gift card for example, goes in `result.issuedWalletKey`. CommerceOS ignores an `issuedWalletKey` beside `result`. CommerceOS creates one payment record per `result.transactions[]` item. Amounts are positive for both directions. CommerceOS stores a `Payout` amount positive, and the API reads it positive: the order's payer and payee carry the direction. Only the till and the receipt show it with a minus |
+| `Complete` | final | `result: PaymentDto` | success. A wallet that the payment issued, a new gift card for example, goes in `result.issuedWalletKey`. Set `result.issuedWalletKey` only on a payment that issues a wallet: CommerceOS then creates no payment order and no payment records from the step, and adds the issued wallet to the cart instead. An integration that sets it on a normal sale gets no record of `result.transactions` and nothing to refund. CommerceOS ignores an `issuedWalletKey` beside `result`. Without `result.issuedWalletKey`, CommerceOS creates one payment record per `result.transactions[]` item. Amounts are positive for both directions. CommerceOS stores a `Payout` amount positive, and the API reads it positive: the order's payer and payee carry the direction. Only the till and the receipt show it with a minus |
 | `Decline` | final | `reason`, `params?` | a normal negative outcome. `reason` is a code such as `InsufficientFunds` |
 | `Cancel` | final | none | the payment was cancelled |
 | `Fail` | final | `errors[]` | an error. The cashier sees `Payment failed: <text>` from `errors[0]` (section 7) |
@@ -341,7 +360,7 @@ Capture, release and refund go to `POST {baseUrl}/payments/{paymentKey}/transact
 
 <!-- fixture: scenarios/P4.json#/steps/1/args -->
 ```json
-{ "actions": ["Credit"], "token": "{{token}}", "amount": "{{amount}}",
+{ "actions": ["Credit"], "token": "{{refundToken}}", "amount": "{{amount}}",
   "currencyCode": "{{currencyCode}}", "methodId": "{{methodId}}", "specification": "{{specification}}",
   "reversalArgs": { "originalTransactionId": "{{lastTransaction.transactionId}}",
                     "originalTimestamp": "{{lastTransaction.timestamp}}" } }
@@ -354,8 +373,9 @@ arrive after the stream ended: answer 2xx and do nothing. It can also arrive bef
 cancel, for example while your start call to the provider is still open: retry the provider's cancel
 for a few seconds before you give up. If your provider can no longer cancel, answer 2xx all the same
 and end the stream with the real outcome. An unknown token is answered with `404` and an error body.
-The current POS shows no non-2xx message to the cashier: any non-2xx gives an internal error (HTTP
-500, `Cannot enter scope since there is already an active transaction.`), a CommerceOS defect.
+A non-2xx answer to the cancel call shows the cashier `Cancel failed: <code>: <message>` from your
+error body, with an OK button. The payment is not cancelled: the waiting dialog and its cancel button
+stay, the stream keeps running, and the cashier can press cancel again.
 <!-- fixture: scenarios/fixtures.json#/cancel -->
 ```json
 { "isLocalTerminal": false }
@@ -402,7 +422,7 @@ the client.
 | `POST {tokenUrl}` | — | client-credentials token. Cache it until `expires_in` |
 | `GET /v1/context/{configId}` | `me` | the configuration for a context id (section 4), as the `EPI configuration` element: `identifiers` with `contextConfigId`, `configuration` in clear (left out until the administrator has saved values — read it as optional), `configurationHash`, `configurationType` and `schema`. An id that is not a configuration of yours is `404`. The route is read-only: a `PUT`, `PATCH` or `DELETE` of the values answers `403` `This EPI configuration is read-only`. The element, its scopes and the key-value route are in [Working with the Configuration Store](../../../reference/working-with/configuration-store.md#epi-configurations) |
 | `GET`, `PUT`, `PATCH`, `DELETE /v1/context/kv/{store}/{key}` | `{store}:write` (`{store}:read` reads only) | your key-value store, for your own state. `store` is its name, three dot-separated parts such as `com.example.piggy`. The administrator who creates your client puts the scope on it, and the install creates the store (tutorial section 5, step 2); until both are done, every key answers 404. A write replaces what is at the path, `PATCH` included; a body of `null` deletes; a key never written reads `200 null`. This route does not list the keys: `GET /v1/context/kv/{store}` answers `{}` whatever it holds, so keep your own index. (An administrator lists them at `/v1/key-value-stores/{store}/keys`, under the `config` scope, which your client does not hold) |
-| `PATCH /v1/payment-orders/{paymentKey}` with `{ "records": [ ... ] }` | `orders.payments:write` and `payment-records:write` | complete an asynchronous payment, for example from a callback of your provider. `payment-records:write` is what writes the record: with `orders.payments:write` alone the answer is `200` and nothing is stored, the order stays `New` and `records` stays empty; `payment-records:write` alone is a `404` |
+| `PATCH /v1/payment-orders/{paymentKey}` with `{ "records": [ ... ] }` | `orders.payments:write` and `payment-records:write` | complete an asynchronous payment, for example from a callback of your provider. `payment-records:write` is what writes the record: with `orders.payments:write` alone the answer is `200` and nothing is stored, the order stays `New` and `records` stays empty; `payment-records:write` alone is a `404`. A key that no payment order has answers `404` `not found` |
 
 ```bash
 # Token
@@ -443,8 +463,8 @@ curl -X PATCH -H "Authorization: Bearer <access token>" "https://example.app.hea
 
 The shape of the record, which members are required, and what CommerceOS does with a duplicate
 `transactionId` are in [`commerceos-openapi.yaml`](./commerceos-openapi.yaml), `PaymentOrderRecord`.
-Without `token`, CommerceOS takes the available money for the first action. Leave `specification` out of the record: CommerceOS answers 500 when a record carries it
-(`PaymentOrderRecord`). Send `means` so that the return dialog can show what paid: a record without it
+Without `token`, CommerceOS takes the available money for the first action. Leave `specification` out of the record: a record that carries it answers `500` `Internal server error.` and writes nothing,
+and the same record without it is accepted (verified 2026-12-23; `PaymentOrderRecord`). Send `means` so that the return dialog can show what paid: a record without it
 shows the payment line with no card details. `means` must name a payment means that CommerceOS holds, and the
 token must be able to read it (`payment-means:read`, in the client the back office creates): otherwise the record is
 `400` `Could not establish an identity of type payment means from {...}` — also for a `payment card` that CommerceOS
@@ -512,7 +532,7 @@ The cents of the amount select the outcome: [Build a payment integration](../pay
 
 | Situation | What CommerceOS does | What you must do |
 |---|---|---|
-| The stream sends no step for a long time | Sets no timeout of its own. The HTTP runtime closes a stream with no bytes after about five minutes. That limit is the runtime's, not a contract value | Send a final step within minutes, or a `Wait` step at intervals while you wait for the provider. Every twenty to thirty seconds is well inside the limit |
+| The stream sends no step for a long time | Sets no timeout of its own, with one exception: on a self-checkout till, a payment that sent `Cancellable` and then `ShowImage` is cancelled by CommerceOS after 60 seconds. Your integration gets `POST /payments/{cancellationToken}/cancel` and must end the stream with `Cancel`; the customer then sees "Payment timed out". A manned till sets no timeout. The HTTP runtime closes a stream with no bytes after about five minutes. That limit is the runtime's, not a contract value | Send a final step within minutes, or a `Wait` step at intervals while you wait for the provider. Every twenty to thirty seconds is well inside the limit |
 | The stream closes cleanly with no final step | Shows nothing. No dialog, no payment line, the sale stays open. Verified on a till 2026-09-22 | Never close a stream without a final step. On an exception, send `Fail` first |
 | A `Complete` that CommerceOS refuses (an Authorize-only answer under `debitSynchronously`, or a transaction it cannot record) | The raw dialog `¿Error: Payment was requested to be synchronously debited, but it was not.?`, no payment order, and the next attempt reuses the same `paymentKey`, so a resume repeats the refused answer and the cashier is stuck. A platform fix that turns this into a `Fail` step is proposed; with it the next attempt is a new key | Never send such a `Complete`. The tool refuses a non-capturing `Complete` under the flag |
 | The connection drops before a final step | Shows the raw dialog `¿TypeError: terminated?`. The payment order is not marked failed. On the cashier's next attempt with direction `Payment`: no order yet, same `paymentKey` again; an order `Debited` for the tender amount, attached without a new call; an order `Debited` for another amount, attached and the cashier told to tender the rest; a non-debited order, a fresh key | Treat a second `PUT` with a known `paymentKey` as a resume: answer the same `processorsId` and the same transactions, never a second charge. The conformance scenario `P10` checks it. When the session behind the key still waits for the customer, continue that session on the new stream, with `Wait` steps, and never open a second session. The new stream starts without a cancel button: if the customer can still cancel, send `Cancellable` again before the first `Wait`. A later `Wait` never hides the button |
@@ -521,7 +541,7 @@ The cents of the amount select the outcome: [Build a payment integration](../pay
 | A repeated `records` item in `PATCH /v1/payment-orders/{key}` (same `transactionId.id` on the same order) | A repeat of the identical record is a no-op. A record that reuses the id with any field changed is refused | Repeat a callback with the same body, or not at all. Give every distinct transaction its own id |
 | A `records` item after the order is `Debited` | Has no state guard. A late `Debit` or `Authorize` beyond the remaining amount answers 400 (`Amount must agree with designated instance.`, or with a `token`, `Designated instance must be a subset of available instance.`). A `Credit` up to the debited amount is accepted and adds `Credited` | Post the completion once. Do not post a `Debit` for a sale that the stream already completed |
 | A `Complete` whose `processorsId` equals that of an earlier payment order of the same method | Refuses it. The cashier sees `Error: Payment order '<id>' already exists.` and no payment record is created | Make `processorsId` unique per method for all time. A counter that restarts with your process collides with the orders it created before the restart |
-| The cashier presses cancel | Calls `POST /payments/{cancellationToken}/cancel` once. A non-2xx shows the cashier an internal error (HTTP 500), not your message, and the stream keeps running | Answer 2xx, then end the stream with `Cancel`, or with the real outcome if the provider can no longer cancel |
+| The cashier presses cancel | Calls `POST /payments/{cancellationToken}/cancel` once per press. A non-2xx shows the cashier `Cancel failed: <code>: <message>` from your error body, with an OK button. The payment is not cancelled: the waiting dialog and its cancel button stay, the stream keeps running, and the cashier can press cancel again | Answer 2xx, then end the stream with `Cancel`, or with the real outcome if the provider can no longer cancel |
 
 ## 12. Where every field is defined
 

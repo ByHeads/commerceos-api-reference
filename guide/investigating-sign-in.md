@@ -497,9 +497,10 @@ The audit log holds no entry for any of the three: a change made through the API
 
 | Status | Message | Cause |
 |---|---|---|
-| `404` | `The requested resource was not found.` | `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` or `bindingGrants` with a key that holds neither `admin:read` nor `admin`; `/v1/config/authn-lockout` with a key that does not hold `config` (step 5); `/v1/authn-lockouts/@find`, which does not exist (step 4) |
+| `404` | `The requested resource was not found.` | `/v1/authn-attempts`, `/v1/authn-lockouts` or `/v1/audit-log-entries` with a key that holds neither `admin:read` nor `admin`; `bindingGrants` with a key that does not reach `/v1/local-credentials`; `/v1/config/authn-lockout` with a key that does not hold `config` (step 5); `/v1/authn-lockouts/@find`, which does not exist (step 4) |
 | `200` `null` | | `/v1/local-credentials/email=…` for an address no local credentials carry (step 1) |
 | `200` `[]` | | Nobody tried to sign in under that name: look by `source` and period (step 3) |
+| `200` `[]` | | `bindingGrants` under `users:read`: the list reads `[]` there, whatever links and codes the credentials hold. Read it with `admin:read` or `admin` |
 | `200` `[]` | | A finder body whose filters are all `null`. Leave a member out when it has no value |
 | `400` | `failed coercion`, `The input value was not a valid COS object key` | `participant` given as an external identifier: send the `key` (step 3) |
 | `400` | `The period ends before it starts.` | `timestampTo` earlier than `timestampFrom` (step 3) |

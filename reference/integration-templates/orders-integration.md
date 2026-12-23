@@ -45,7 +45,7 @@ This guide provides a production-ready integration template with copy-paste payl
 | Benefit | Impact | How CommerceOS Enables It |
 |---------|--------|---------------------------|
 | **Reduced overselling** | 90%+ reduction in stock conflicts | Stock reserved when the order is created, by the `reservedUntil` it carries |
-| **Faster fulfillment** | 30-50% reduction in pick-pack-ship time | Unified order queue with shipment orders |
+| **Faster fulfillment** | 30-50% reduction in pick-pack-ship time | Unified order queue, with fulfilment read on the trade order's `status` |
 | **Payment accuracy** | Near-zero payment reconciliation errors | Payment records linked to orders |
 | **Customer satisfaction** | 20-40% fewer "where's my order" calls | Status webhooks enable proactive updates |
 | **Operational visibility** | Real-time order status dashboards | Status progression and event timestamps |
@@ -251,9 +251,15 @@ External System                    CommerceOS
       │                                │
       │                                │ (Warehouse picks & ships)
       │                                │
-      │  7. Webhook: shipment complete │
+      │  7. PATCH /actions             │
+      │     {tryFulfill: true}         │
+      │ ───────────────────────────────►
+      │                                │ Fulfil → Fulfilled
+      │  8. Webhook: order status      │
       │ ◄───────────────────────────────
 ```
+
+Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time. A shipment webhook applies only where shipment orders exist: no write on the API creates one, and an order fulfilled with `tryFulfill` reads `shipments` `[]`. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
 
 ---
 
@@ -287,10 +293,10 @@ The answer is `200` with the order, `status` `["New"]`. The examples of this gui
 
 ### Order with Full Details
 
-> **Note:** Set `deliveryAddresses` and `invoiceAddresses` via the `changeDeliveryAddress` / `changeInvoiceAddress` actions after creating the order (only allowed when status is `New` or `Reserved`). An order created without them reads the customer's main address as its delivery address when the customer has one, and no invoice address.
+> **Note:** `deliveryAddresses` and `invoiceAddresses` each take a list of at most one address, in the create body and in a `PATCH` or `PUT` of the order while it is `New` or `Reserved`. The address is applied to the order and to all its lines; on any later status the write is ignored, and two addresses are refused with `400` `A trade order supports at most one delivery address.` The `changeDeliveryAddress` / `changeInvoiceAddress` actions do the same for one address and are shown below as the alternative. An order created without them reads the customer's main address as its delivery address when the customer has one, and no invoice address.
 
 ```bash
-# Step 1: Create the order
+# Create the order with its addresses
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123457
 Content-Type: application/json
 
@@ -304,12 +310,20 @@ Content-Type: application/json
   "customer": {"identifiers": {"com.acme.customer-id": "CUST-002"}},
   "sellers": [{"identifiers": {"com.acme.store-id": "WAREHOUSE-MAIN"}}],
   "currency": {"identifiers": {"currencyCode": "SEK"}},
+  "deliveryAddresses": [
+    {"line1": "Delivery Street 123", "line2": "Apt 4B", "postalCode": "11122", "cityName": "Stockholm", "countryCode": "SE"}
+  ],
+  "invoiceAddresses": [
+    {"line1": "Invoice Street 456", "postalCode": "11133", "cityName": "Stockholm", "countryCode": "SE"}
+  ],
   "items": [
     {
+      "identifiers": {"com.acme.line-id": "WEB-2024-123457-1"},
       "product": {"identifiers": {"com.acme.sku": "WIDGET-001"}},
       "quantity": 2
     },
     {
+      "identifiers": {"com.acme.line-id": "WEB-2024-123457-2"},
       "product": {"identifiers": {"com.acme.sku": "GADGET-002"}},
       "quantity": 1
     }
@@ -318,7 +332,7 @@ Content-Type: application/json
 ```
 
 ```bash
-# Step 2: Set delivery address via action
+# Alternative: set the delivery address via action
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 {
   "changeDeliveryAddress": {
@@ -332,7 +346,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 ```
 
 ```bash
-# Step 3: Set invoice address via action
+# Alternative: set the invoice address via action
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 {
   "changeInvoiceAddress": {
@@ -483,7 +497,7 @@ Content-Type: application/json
   "createPayment": {
     "transactionId": "STRIPE-PI-abc123xyz",
     "timestamp": "2024-12-15T14:32:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.acme.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 398.00
   }
@@ -497,44 +511,47 @@ The answer is `200` with `{"@type": "trade order actions"}`; the order then read
 On the approved order of [Order with Full Details](#order-with-full-details) (`tryApprove` first, as for one payment):
 
 ```bash
-# First payment: Gift card
+# First payment: store credit, for the order's last line
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 {
   "createPayment": {
-    "transactionId": "GIFTCARD-GC-001",
+    "transactionId": "CREDIT-SC-001",
     "timestamp": "2024-12-15T14:32:00Z",
     "method": {"identifiers": {"methodId": "com.heads.store-credit"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 100.00
+    "items": [{"identifiers": {"com.acme.line-id": "WEB-2024-123457-2"}}]
   }
 }
 
-# Second payment: Credit card (remaining balance)
+# Second payment: card, what is still owed
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 {
   "createPayment": {
     "transactionId": "STRIPE-PI-def456",
     "timestamp": "2024-12-15T14:32:30Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
-    "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 397.50
+    "method": {"identifiers": {"methodId": "com.acme.card"}},
+    "currency": {"identifiers": {"currencyCode": "SEK"}}
   }
 }
 ```
 
-Both answer `200` and both payments are recorded, but after the second the order reads `balanceAmount` `"-100"`: the balance settles only the latest payment. After a split payment, check `payments`, not `balanceAmount`.
+Each payment names its lines in `items`, and the last line is paid first; without `amount` a payment is what is still owed on its lines, or on the whole order. Paid this way the order reads `balanceAmount` `"0"` after the second payment, and a third call answers `400` `Nothing to pay: nothing is owed on the listed items.`
+
+> **A second payment on an order may not be counted in `balanceAmount`.** The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`.
+
+A split by `amount` is not counted: this order paid by `amount` 100 and then `amount` 397.50, without `items`, answers `200` twice and records both payments, and then reads `balanceAmount` `"-100"`. Nor is a split whose first payment covers the first line. See [Working with Orders → Split Payments](../working-with/orders.md#split-payments).
 
 ### Payment Methods
 
-Payment method identifiers are namespaced. Query `/v1/payment-methods` to get the valid method IDs for your installation: a tenant holds the methods that were created on it, and a method is created with `POST /v1/payment-methods` (see [Configuration Examples → Payment Methods](../../guide/examples/configuration.md#payment-methods)). Name a method that exists in every `createPayment`. Examples of method IDs:
+Payment method identifiers are namespaced. Query `/v1/payment-methods` to get the valid method IDs for your installation: a tenant holds the methods that were created on it, and a method is created with `POST /v1/payment-methods` (see [Configuration Examples → Payment Methods](../../guide/examples/configuration.md#payment-methods)). Name a method that exists in every `createPayment`: a `methodId` that no method has is not refused, the action answers `200` and creates a payment method with that id and no name. A method that belongs to a payment integration (`com.heads.swish`, `com.heads.klarna.ecommerce`, `com.heads.mock`, `com.heads.voucher` and the terminal methods) is refused with `400` `createPayment is not supported for payment methods associated with an integration.` `com.acme.card` in the examples of this guide is a method the integration creates first. Examples of method IDs:
 
 | Method ID | Description |
 |-----------|-------------|
-| `com.heads.card` | Credit/debit card |
+| `com.acme.card` | A card payment taken by the webshop; created with `POST /v1/payment-methods` |
 | `com.heads.cash` | Cash payment |
 | `com.heads.store-credit` | Store credit |
 | `com.heads.wolt` | Wolt payment |
-| `com.heads.klarna.ecommerce` | Klarna e-commerce |
+| `com.heads.klarna.ecommerce` | Klarna e-commerce; belongs to a payment integration, so `createPayment` refuses it |
 
 > **Note:** Always query `GET /v1/payment-methods` to discover available payment methods and their configuration.
 
@@ -548,7 +565,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
   "createPayment": {
     "transactionId": "STRIPE-PI-abc123xyz",
     "timestamp": "2024-12-15T14:32:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.acme.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 398.00
   }
@@ -567,17 +584,10 @@ GET /v1/trade-orders/com.acme.order-id=WEB-2024-123456~with(payments)
 
 ```bash
 # Get order with payments
-GET /v1/trade-orders/com.acme.order-id=WEB-2024-123457~with(payments,totalAmount)
-
-# Response includes each payment order (trimmed)
-{
-  "totalAmount": "497.5",
-  "payments": [
-    {"limitAmount": "100", "method": {"identifiers": {"methodId": "com.heads.store-credit"}}, "status": ["Debited"]},
-    {"limitAmount": "397.5", "method": {"identifiers": {"methodId": "com.heads.card"}}, "status": ["Debited"]}
-  ]
-}
+GET /v1/trade-orders/com.acme.order-id=WEB-2024-123457~just(status,totalAmount,balanceAmount,payments~just(limitAmount,debitedAmount,creditedAmount,status))
 ```
+
+The answer holds `totalAmount`, `balanceAmount` and one payment order per payment, each with its `limitAmount`, its `debitedAmount` and `"status": ["Debited"]`; decimals read as strings. The order is paid when the payments' `debitedAmount` add up to `totalAmount`. Do not conclude it from `balanceAmount` alone after a split payment: see [Split Payment](#split-payment-multiple-methods).
 
 ---
 
@@ -601,7 +611,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 
 **Preconditions:**
 - Order must be in `New` or `Reserved` status
-- All items must have valid prices
+- A price is not a precondition: a line without a price reads `0` and is approved at 0. Read `totalAmount` before `tryApprove`
 - Every line needs a VAT rate: the product carries a VAT class, and the addresses a `countryCode` whose VAT area has a rule for that class (see [Working with VAT](../working-with/vat.md))
 
 The answer is `200` with `{"@type": "trade order actions"}`, and the order reads `status` `["Committed"]` and a negative `balanceAmount`, the amount owed, until it is paid. Approval does not wait for stock: an order for a product with none on hand is approved and fulfilled, and the store's stock level goes below zero. Read `stockLevels` before you promise a delivery.
@@ -838,11 +848,11 @@ Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-202
 | Cancelled | cancelled | Order cancelled |
 | Unreserved | cancelled | Order cancelled (at the till) |
 
-Two of those rows come from the till rather than from the API. A customer order the cashier places with **pay later** is `Reserved` — no expiry, no payment yet, `balanceAmount` negative — until the customer collects it at the line's `seller` store, when the till takes the payment and the order goes `Fulfilled`. The same order cancelled at the till reads `Unreserved`, not `Cancelled`; `tryCancel` from the API leaves a `Reserved` order untouched. Read the delivery mode off each line's `deliveryAddresses` (`[]` = collect in store, one address = ship to customer), and only `tryFulfill` the shipped ones. Every open cart at a till is also a `New` order, without a `suppliersId` — filter with `~where(identifiers/suppliersId)` before mapping `New` to "pending". See [Working with Orders → Orders Placed at the Till](../working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
+Two of those rows come from the till rather than from the API. A customer order the cashier places with **pay later** is `Reserved` — no expiry, no payment yet, `balanceAmount` negative — until the customer collects it at the line's `seller` store, when the till takes the payment and the order goes `Fulfilled`. The same order cancelled at the till reads `Unreserved`, not `Cancelled`; `tryCancel` from the API leaves a `Reserved` order untouched. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfils it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. Read the delivery mode off each line's `deliveryAddresses` (`[]` = collect in store, one address = ship to customer), and only `tryFulfill` the shipped ones. Every open cart at a till is also a `New` order, without a `suppliersId` — filter with `~where(identifiers/suppliersId)` before mapping `New` to "pending". See [Working with Orders → Orders Placed at the Till](../working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
 
 **Shipment-Based Status Mapping:**
 
-For shipment progress, query shipment orders associated with the trade order:
+This mapping applies only where shipment orders exist. No write on the API creates a shipment order, and an order made and fulfilled as this guide shows reads `shipments` `[]`: for it, map the trade order's status above. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where an installation has shipment orders, query those associated with the trade order:
 
 | Shipment Status | Webshop Status | Customer Message |
 |-----------------|----------------|------------------|
@@ -902,7 +912,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
   "createPayment": {
     "transactionId": "STRIPE-PI-abc123xyz",
     "timestamp": "2024-12-15T14:32:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.acme.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 398.00
   }
@@ -997,7 +1007,9 @@ PUT /v1/sync-webhooks/com.acme.sync-id=order-created-webhook
 
 ### Shipment Completed → Update External System
 
-To track fulfillment, monitor shipment orders rather than trade order status. First, create a mapped type:
+Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time ([Status Webhook (Push Model)](#status-webhook-push-model)).
+
+The webhook of this section applies only where shipment orders exist. No write on the API creates a shipment order, and `tryFulfill` creates none: an order made and fulfilled as this guide shows has `shipments` `[]`, and this webhook selects nothing for it. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where the installation has shipment orders, first create a mapped type:
 
 ```bash
 # Step 1: Create the mapped type for shipment data
@@ -1150,7 +1162,7 @@ For high-traffic events (flash sales, Black Friday):
 
 ### Complete Order Creation
 
-> **Note:** Addresses are set via actions after order creation. See [Order with Full Details](#order-with-full-details) for the complete flow.
+> **Note:** The addresses are set here with the actions, one request each. They can be sent in the create body instead, as `deliveryAddresses` and `invoiceAddresses` with one address each: see [Order with Full Details](#order-with-full-details).
 
 ```bash
 # Step 1: Create the order
@@ -1240,7 +1252,7 @@ PATCH /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001/actions
   "createPayment": {
     "transactionId": "STRIPE-PI-complete123",
     "timestamp": "2024-12-15T14:35:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.acme.card"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 299.00
   }
@@ -1333,7 +1345,7 @@ Units released without a credit — cancelled or returned through another channe
 PATCH /v1/trade-orders/com.acme.order-id=REFUND-ORDER/actions
 {
   "reversePayment": {
-    "payment": {"identifiers": {"processorsId": {"method": {"identifiers": {"methodId": "com.heads.card"}}, "id": "TXN-001"}}},
+    "payment": {"identifiers": {"processorsId": {"method": {"identifiers": {"methodId": "com.acme.card"}}, "id": "TXN-001"}}},
     "transactionId": "REFUND-001",
     "timestamp": "2024-12-16T10:00:00Z"
   }

@@ -44,11 +44,11 @@ paths:
               schema:
                 "$ref": "#/components/schemas/TokenResponse"
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A refused token request, in OAuth2 shape: 400 invalid_scope for a scope that does not exist, 401 invalid_client for a wrong client id or secret."
           content:
             "application/json":
               schema:
-                "$ref": "#/components/schemas/CosErrorBody"
+                "$ref": "#/components/schemas/TokenErrorBody"
   "/v1/context/{configId}":
     get:
       tags:
@@ -72,7 +72,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ContextConfig"
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details."
           content:
             "application/json":
               schema:
@@ -104,7 +104,7 @@ paths:
             "application/json":
               schema: {}
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details."
           content:
             "application/json":
               schema:
@@ -140,7 +140,7 @@ paths:
             "application/json":
               schema: {}
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details."
           content:
             "application/json":
               schema:
@@ -176,7 +176,7 @@ paths:
             "application/json":
               schema: {}
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details."
           content:
             "application/json":
               schema:
@@ -204,7 +204,7 @@ paths:
         "200":
           description: "Deleted."
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details."
           content:
             "application/json":
               schema:
@@ -214,7 +214,7 @@ paths:
       tags:
         - "Payment orders"
       summary: "Add payment records: complete a payment asynchronously"
-      description: "Your provider confirms a payment after the stream dropped, for example through a callback. The order exists once your stream sent Create or Complete; for a key that saw neither, the answer is 400 with details 'Payment order not found.'. The record is written under payment-records:write: with orders.payments:write alone the answer is 200 and nothing is stored. A record's means must name a payment means CommerceOS holds, readable under payment-means:read; otherwise the answer is 400 'Could not establish an identity of type payment means from {...}'. A repeat of the identical record on the same order is a no-op, so a repeated callback with the same body is safe; a record that reuses a transactionId with any field changed is refused. When the cashier pays again, CommerceOS finds the order Debited for the amount and attaches it without a new call to your integration."
+      description: "Your provider confirms a payment after the stream dropped, for example through a callback. The order exists once your stream sent Create or Complete; for a key that no payment order has, the answer is 404 'not found'. The record is written under payment-records:write: with orders.payments:write alone the answer is 200 and nothing is stored. A record's means must name a payment means CommerceOS holds, readable under payment-means:read; otherwise the answer is 400 'Could not establish an identity of type payment means from {...}'. A repeat of the identical record on the same order is a no-op, so a repeated callback with the same body is safe; a record that reuses a transactionId with any field changed is refused. When the cashier pays again, CommerceOS finds the order Debited for the amount and attaches it without a new call to your integration."
       parameters:
         - name: "paymentKey"
           in: "path"
@@ -239,7 +239,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/PaymentOrder"
         "4XX":
-          description: "A failed call: a non-2xx status with a CommerceOS error body; the reason is in details."
+          description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details."
           content:
             "application/json":
               schema:
@@ -273,7 +273,7 @@ components:
           additionalProperties:
             type: "string"
     ConfigTypeString:
-      description: "The type of one configuration member, written as in the CommerceOS API's own type declarations: one base and an optional trailing ? for optional. Bases: string, number, boolean; secret (a string that CommerceOS masks for administrators and shows in clear only to your integration); a union of quoted values such as 'TEST' or 'LIVE' (two or more, joined by or only; add or null for an optional one); the name of another type of the schema (a nested group of fields), or that name followed by [] (a list of them); string[] or number[] (a list of scalars); object or object[] (free-form JSON). Nothing else: no (read-only), no and, and no name that is also a type of the CommerceOS API (secret, string, product, ...). A member without ? or or null is required: the form shows Required until it has a value, and the configuration is refused without it."
+      description: "The type of one configuration member, written as in the CommerceOS API's own type declarations: one base and an optional trailing ? for optional. Bases: string, number, boolean; secret (a string that CommerceOS masks for administrators and shows in clear only to your integration); a union of quoted values such as 'TEST' or 'LIVE' (two or more, joined by or only; add or null for an optional one); the name of another type of the schema (a nested group of fields), or that name followed by [] (a list of them); string[] or number[] (a list of scalars); object or object[] (free-form JSON). Nothing else: no (read-only), no and, and no name that is also a type of the CommerceOS API (secret, string, product, ...). A member without ? or or null is required: the form in the back office shows Required until it has a value. The API does not enforce the declaration: it stores a configuration without a required member, and a number for a string member, so check the values yourself in POST /test."
       type: "string"
       pattern: "^\\S.*$"
     ConfigMember:
@@ -462,7 +462,7 @@ components:
           type: "array"
           items:
             "$ref": "#/components/schemas/PaymentOrderSpecificationItem"
-          description: "The items, in CommerceOS API shape. Leave it out for now: a record that carries specification answers 500 Internal server error today, and the same record without it is accepted (verified 2026-09-28). The payment record then has no item rows in the back office."
+          description: "The items, in CommerceOS API shape. Leave it out for now: a record that carries specification answers 500 Internal server error today, and the same record without it is accepted (verified 2026-12-23). The payment record then has no item rows in the back office."
         means:
           "$ref": "#/components/schemas/PaymentOrderMeans"
           description: "What paid, in CommerceOS API shape: a singleton is {\"identifiers\":{\"id\":\"Piggy Bank\"}}. It must name a means CommerceOS holds, and the token must read means (payment-means:read); otherwise the record is 400 'Could not establish an identity of type payment means from {...}'. Without means the payment line shows no card details."
@@ -482,7 +482,7 @@ components:
         - "amount"
         - "actions"
     PaymentOrderPatch:
-      description: "The body of PATCH /v1/payment-orders/{paymentKey}: the records to add. Use it to complete a payment whose stream dropped before Complete, from a callback of your provider. For a key that never saw a Create or Complete step the answer is 400 with details 'Payment order not found.'."
+      description: "The body of PATCH /v1/payment-orders/{paymentKey}: the records to add. Use it to complete a payment whose stream dropped before Complete, from a callback of your provider. For a key that no payment order has the answer is 404 'not found'."
       type: "object"
       properties:
         records:
@@ -587,20 +587,37 @@ components:
         - "totalAmount"
         - "vatPercentage"
     CosErrorBody:
-      description: "The body of a non-2xx answer from CommerceOS: a type discriminator, a generic message, and the specific reason in details."
+      description: "The body of a non-2xx answer from CommerceOS: a type discriminator, the error text, and mostly the specific reason in details. The token route answers another shape, TokenErrorBody."
       type: "object"
       properties:
         "@type":
           type: "string"
-          description: "For example bad request, not found, unauthorized."
-        message:
+          description: "The type discriminator of the error body."
+        error:
           type: "string"
-          description: "Generic, for example 'The request was invalid and could not be processed.'"
+          description: "The error text, for example 'not found'."
         details:
           type: "string"
-          description: "The specific reason, for example 'Payment order not found.' or 'Amount must agree with designated instance.'"
+          description: "The specific reason, for example 'Amount must agree with designated instance.'. Not on every error."
+        url:
+          type: "string"
+          description: "On some errors, in place of details: the address the error is about."
         info:
           description: "Optional extra data."
       required:
         - "@type"
-        - "message"
+        - "error"
+    TokenErrorBody:
+      description: "The body of a non-2xx answer from the token route, in OAuth2 shape: 400 with error invalid_scope for a requested scope that does not exist, 401 with error invalid_client for a wrong client id or secret."
+      type: "object"
+      properties:
+        error:
+          type: "string"
+          description: "The OAuth2 error code, for example invalid_scope or invalid_client."
+        error_description:
+          type: "string"
+          description: "A human-readable description of the error."
+        error_details:
+          description: "More about the error, when CommerceOS has it."
+      required:
+        - "error"

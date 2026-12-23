@@ -7,7 +7,9 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 
 > **See also:** [Examples Index](../examples.md) | [Provisioning guide](../provisioning-users.md) | [Users](../../reference/users.md) | [Credentials](../../reference/credentials.md) | [Roles & Permissions](../../reference/user-roles.md)
 
-> **Every write on this page needs the `admin` scope.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. See [Users → Scopes](../../reference/users.md#scopes).
+> **Every write on this page needs the `admin` scope, and a write that names an agent needs a scope that reads agents beside it.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. A user's `agent`, and the `node` of a key, a client or an assignment, need a key that also holds `admin:read`, `users:read` or `supply-chains:read`. Under `admin` alone a `POST /v1/users` with an `agent` answers `200` and the user has no `agent`: read the member in the answer. Creating the person takes `supply-chains:write` beside `admin`. See [Users → Scopes](../../reference/users.md#scopes).
+
+> **What must exist.** The examples write under the user they create, `com.myapp.userId=USER-001`. They name things the page does not make: the people `com.myapp.personId=PERSON-001` and `PERSON-002`, the store `com.heads.id=store1` and the role `userRoleID=admin`. Create them first, or put your own identifiers in their place.
 
 ---
 
@@ -18,18 +20,21 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users"
 
 # Get user by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001"
 
 # Get user with role assignments
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin~with(roleAssignments)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~with(roleAssignments)"
 
 # Get user's OAuth2 clients
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients"
 
 # Create a user (linked to an existing person/agent)
 # Note: Users do NOT have a "name" field. The user's display name
 # comes from the linked agent (person). Create the person first,
 # then link them via the "agent" field.
+# Read "agent" in the answer: under a key that holds admin and no scope that reads
+# agents, the answer is 200 and the user has NO agent. Such a user cannot sign in,
+# and its API keys and tokens answer 401.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
@@ -57,7 +62,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~just(identifiers,config)"
 
 # Update user (change linked agent or credentials)
-# To change a user's display name, update the linked person instead
+# To change a user's display name, update the linked person instead.
+# As on create, the key needs a scope that reads agents beside admin: read "agent" in the answer.
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
   -H "Content-Type: application/json" \
   -d '{"agent": {"identifiers": {"com.myapp.personId": "PERSON-002"}}}'
@@ -193,6 +199,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.u
 # ever returns it. Capture it now or the credential has to be replaced. The value
 # must be new: one another record holds is refused with 409
 # "Another API key already holds this value."
+# "node" names an agent: the key that writes it needs a scope that reads agents
+# beside admin. Read "node" in the answer.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/apikeyCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -299,12 +307,12 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/auth-providers/
 ## User Permissions
 
 ```bash
-# What permissions exist. There is NO built-in catalogue — this collection
-# holds whatever the deployment's applications have registered, and it can
-# legitimately be empty. Read it before assuming a permission exists.
+# What permissions exist. The applications make theirs when the server starts
+# (cos.heads, cos.administrator, cos.login.backoffice and the rest), so the list
+# is not empty on an instance that has started. Read it and pick from it.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-permissions"
 
-# Create permissions
+# Create permissions of your own beside them
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-permissions" \
   -H "Content-Type: application/json" \
   -d '[
@@ -341,11 +349,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-roles" \
     "identifiers": {"userRoleID": "cashier"},
     "name": "Cashier",
     "permissions": [
-      {"identifiers": {"permissionName": "pos.read"}},
-      {"identifiers": {"permissionName": "pos.write"}},
-      {"identifiers": {"permissionName": "receipts.read"}}
+      {"identifiers": {"permissionName": "cos.pos.operate"}}
     ]
   }'
+# Name permissions that exist (here one of those created above). A POST of a role
+# that names a permission nobody has made is not refused: it creates the permission,
+# and the role then holds a permission no application reads.
 
 # Update user role (name or permissions)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
@@ -354,27 +363,41 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/user
 
 # Update user role permissions
 # Permissions are user permission objects (NOT string arrays).
-# A bare array REPLACES the whole set — anything left out is dropped.
+# A bare array in a PATCH or PUT of the role ADDS the permissions it names and
+# drops none: the role holds cos.pos.operate and cos.receipts.view after this.
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
   -d '{
     "permissions": [
-      {"identifiers": {"permissionName": "pos.read"}},
-      {"identifiers": {"permissionName": "pos.write"}},
-      {"identifiers": {"permissionName": "receipts.read"}},
-      {"identifiers": {"permissionName": "returns.write"}}
+      {"identifiers": {"permissionName": "cos.receipts.view"}}
     ]
   }'
 
-# Grant one more capability, leaving the rest of the role alone
+# Grant one more capability, leaving the rest of the role alone: the same, said with add
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
-  -d '{"permissions": {"add": [{"identifiers": {"permissionName": "returns.write"}}]}}'
+  -d '{"permissions": {"add": [{"identifiers": {"permissionName": "cos.receipts.view"}}]}}'
 
 # Withdraw one
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
-  -d '{"permissions": {"remove": [{"identifiers": {"permissionName": "returns.write"}}]}}'
+  -d '{"permissions": {"remove": [{"identifiers": {"permissionName": "cos.receipts.view"}}]}}'
+
+# Set the exact set (drops anything unlisted): replace ...
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
+  -H "Content-Type: application/json" \
+  -d '{"permissions": {"replace": [
+    {"identifiers": {"permissionName": "cos.pos.operate"}},
+    {"identifiers": {"permissionName": "cos.receipts.view"}}
+  ]}}'
+
+# ... or a PUT of the list at the role's permissions
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier/permissions" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"identifiers": {"permissionName": "cos.pos.operate"}},
+    {"identifiers": {"permissionName": "cos.receipts.view"}}
+  ]'
 
 # Delete a role. This removes the role AND every assignment of it:
 # {"deletedCount": 1, "info": "Deleted 1 items"}, and every user who held it loses it.
@@ -395,7 +418,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.u
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-role-assignments"
 
 # Assign role to user at a specific organizational node (e.g., store)
-# Note: The organizational scope field is "node" (not "scope")
+# Note: The organizational scope field is "node" (not "scope").
+# The key needs a scope that reads agents beside admin for "node" to be stored:
+# read it in the answer.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments" \
   -H "Content-Type: application/json" \
   -d '{
@@ -410,10 +435,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
     "role": {"identifiers": {"userRoleID": "admin"}}
   }'
 
-# Remove role assignment
+# Take a role assignment off the user. The user no longer has the role and the
+# assignment is no longer listed at /v1/user-role-assignments, but it stays as an
+# object and still answers at /v1/user-role-assignments/key=assignment-key.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments/key=assignment-key"
 
-# The same at the collection: removes the one assignment
+# Remove the assignment, on a user or off one: the DELETE at the collection.
+# A GET of the same address then answers 200 null.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-role-assignments/key=assignment-key"
 ```
 
@@ -423,15 +451,18 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-role-assi
 
 ```bash
 # Get user's OAuth2 clients
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients"
 
-# Create OAuth2 client for user.
+# Create OAuth2 client for user. Write it under a user that exists and has an agent:
+# a POST under an identifier that names no user is not refused. It answers 200 and
+# makes the client and a user without an agent; the token endpoint then answers 200
+# to the client and the API answers 401 to every token of it.
 # "scopes" takes the same fine-grained scope names as an API key —
 # see reference/credentials.md#scope-names. "secret" is write-only. A token
 # never carries a scope the client lacks. Lifetimes left out default to
 # 3600 s (access) and 2592000 s (refresh) and read back 0 until set.
 # "isConfidential": true and a "secret" are what client credentials need.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"clientID": "my-integration-client"},
@@ -448,7 +479,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients
 # The same DELETE under the user answers {"deletedCount": 1, ...} and only takes
 # the client off the user: it stays in /v1/oauth2-clients, still gets tokens from the
 # token endpoint, and the API answers 401 to them.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.heads.id=admin/oauth2Clients/clientID=my-integration-client"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients/clientID=my-integration-client"
 
 # A client-credentials token. Read "scope" in the answer: a requested scope the
 # client lacks is dropped silently, a request naming only unheld scopes gets
@@ -478,35 +509,3 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/revoke" \
 The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md). [Connect with OAuth2](../oauth2.md) walks them from the first request to the last.
 
 A `DELETE` of a client under its user takes the client off the user and does not remove it: it stays in `/v1/oauth2-clients`. Delete it at `/v1/oauth2-clients/clientID=…`. See [gotcha 137](../../reference/common-gotchas.md#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients).
-
----
-
-## Trade Relationships — Time-relative queries
-
-Trade relationships (the long-lived supplier/customer linkage between two agents — see [Trade Orders & Fulfillment](./orders.md#trade-relationships) for create examples) support `/before/` and `/after/` for picking up newly added or recently amended relationships during a CRM sync.
-
-```bash
-# Default mode: relationships modified after the given ISO timestamp
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/after/2025-02-01T00:00:00.000Z~take(200)"
-
-# Relationships modified before a cutoff
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/before/2025-03-01T00:00:00.000Z~take(200)"
-```
-
-> **Default:** `modify` — and it is the **only** supported mode for trade relationships. Asking for `(create)` returns a 404 because trade relationships are not modelled as discrete events. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
->
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade relationships — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
-
-### Agent-scoped variants
-
-The same `/before/` and `/after/` filters are available on an agent's `customerRelations` and `supplierRelations` sub-collections, scoped to that agent's role:
-
-```bash
-# Our customers (this company is the supplier) amended since the last sync
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=OUR-COMPANY/customerRelations/after/2025-02-01T00:00:00.000Z~take(200)"
-
-# Our suppliers (this company is the customer) amended before a window end
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=OUR-COMPANY/supplierRelations/before/2025-03-01T00:00:00.000Z~take(200)"
-```
-
-The mode-parameter rules are identical to the global endpoint (`modify` only; `(create)` returns 404). See [Resource Patterns → Trade Relationships → Time-Relative Queries](../../reference/resource-patterns.md#time-relative-queries-on-agent-sub-collections) for the full contract.

@@ -342,7 +342,6 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" 
     "@type": "product group",
     "identifiers": { "com.example.id": "deli-meats" },
     "name": "Deli Meats",
-    "instanceType": "Food",
     "unit": "Kilogram",
     "vatClass": { "identifiers": { "com.heads.cid": "vat-class-food" } }
   }'

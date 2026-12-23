@@ -12,8 +12,8 @@ There are two ways to validate a mapped type; pick the one that matches what you
 
 | Tool | What it runs | Network / auth | Fidelity | Use it for |
 |---|---|---|---|---|
-| `POST /v1/mapped-types/dry-run` | The **production** resolver | Network + `integrations` scope, no tenant data | **Full.** Every production operator works the same way as in a real webhook send. No side effects, no DB reads. | Iterating on a new mapping; verifying an output shape; reproducing a webhook-side defect. |
-| Install + push from a sync webhook to a real target | The production resolver and the production delivery path | Network + `integrations` scope, on a real tenant | **Exact.** Includes side effects (audit log, schedule churn, downstream system writes). | Pre-flight before shipping to a production tenant. |
+| `POST /v1/mapped-types/dry-run` | The **production** resolver | Network + `advanced` scope, no tenant data | **Full.** Every production operator works the same way as in a real webhook send. No side effects, no DB reads. | Iterating on a new mapping; verifying an output shape; reproducing a webhook-side defect. |
+| Install + push from a sync webhook to a real target | The production resolver and the production delivery path | Network + `advanced` scope, on a real tenant | **Exact.** Includes side effects (audit log, schedule churn, downstream system writes). | Pre-flight before shipping to a production tenant. |
 
 The dry-run endpoint is production-fidelity, stateless, no footprint. The live-tenant push stays useful when you need to verify the side-effecting delivery path end-to-end.
 
@@ -27,7 +27,7 @@ Content-Type: application/json
 Authorization: Bearer <token>
 ```
 
-- **Scope:** `integrations` — the same scope used to install mapped types and sync webhooks.
+- **Scope:** `advanced` — the same scope used to install mapped types and sync webhooks. No other scope implies it: under `integrations` alone the route answers `404`.
 - **Tenant:** the endpoint is stateless. The token's tenant is irrelevant to the result; two identical requests from any two tenants produce byte-identical responses.
 - **Idempotent:** repeating the same request always produces the same output. No DB writes, no audit log, no scheduling.
 
@@ -60,17 +60,18 @@ The mapped type body to execute. Same JSON shape as the `body` field of an insta
 
   ```json
   {
-    "lineNo": "$index/+=1/%2503d",
     "name":   "name",
     "lines":  "items~map(com.example.line-item)"
   }
   ```
 
+  `$index` has a number only inside a `~map` over a list: in a sibling reached through `~map` over an array it is 0, 1, … and `"$index/+=1/%2503d"` reads `"001"`, `"002"` ([Example B](#example-b--operators-and-a-sibling-mapping)). At the top level of a mapping over a single-object `input` it is no number: the same selector resolves to `"000"`, and the trace has no `$index` step.
+
 - **Array** — per-row record output. Used when the mapped type produces a list of objects rather than a single shaped object.
 
   ```json
   [
-    { "orderId": "id", "lineItemIds": "items/*[]/id" }
+    { "orderId": "id", "lineItemIds": "items/*id" }
   ]
   ```
 
@@ -87,7 +88,7 @@ Only `null` is rejected. All three shapes work the same way in `PUT /v1/mapped-t
 The source document the mapping is applied to. May be a JSON **object**, **array**, or **scalar** — there is no shape requirement.
 
 - For a single source document, pass a JSON object.
-- For an array of source documents, pass a JSON array. The resolver wraps it as a collection and the mapping runs per element (the same way `~map(thisMappingType)` would behave inside a webhook).
+- For an array of source documents, pass a JSON array and write the mapping in the array form, `[{…}]`: it is then applied to each element. With `"input": [{"name": "a"}, {"name": "b"}]`, the mapping `[{"n": "name"}]` resolves to `[{"n": "a"}, {"n": "b"}]`, and `[{"n": "name"}, "~count"]` to `2`. An object mapping reads the array as one value: `{"n": "name"}` on the same input resolves to `{"n": null}`.
 - Scalars (strings, numbers, booleans) are accepted for testing literal-only mappings.
 
 ### `siblingMappings` — optional, object keyed by mapped-type name
@@ -99,7 +100,7 @@ Each value follows the same shape rules as `mapping` — object (per-key form), 
 ```json
 {
   "com.example.line-item":   { "id": "$index", "label": "name" },
-  "com.example.order-row":   [ { "orderId": "id", "lineItemIds": "items/*[]/id" } ],
+  "com.example.order-row":   [ { "orderId": "id", "lineItemIds": "items/*id" } ],
   "com.example.phone-norm":  "$this/0/==%2B ? $this : $this/-~%2B47"
 }
 ```
@@ -166,7 +167,6 @@ This field is reserved for a future template-injection feature.
 ```jsonc
 {
   "resolved": {
-    "lineNo": "001",
     "name":   "Coffee",
     "lines":  [
       { "id": 0, "label": "Coffee" },
@@ -182,15 +182,6 @@ This field is reserved for a future template-injection feature.
 
   // Present iff `trace: true` was in the request.
   "trace": [
-    {
-      "key":   "lineNo",
-      "path":  "$index/+=1/%2503d",
-      "steps": [
-        { "op": "$index",   "result": 0 },
-        { "op": "/+=1",     "result": 1 },
-        { "op": "/%2503d",  "result": "001" }
-      ]
-    },
     { "key": "name", "path": "name", "steps": [ { "op": "/name", "result": "Coffee" } ] }
   ]
 }
@@ -200,7 +191,7 @@ This field is reserved for a future template-injection feature.
 |---|---|---|
 | `resolved` | Always | The mapped output, exactly as the resolver produced it. Verbatim — not coerced even when `outputType` validation runs. |
 | `validation` | When `outputType` was in the request | `{ errors: [], warnings: [] }`. Each `errors[]` entry has a `path` (the JSON path inside `resolved`) and an `error` string. A non-empty `errors` array does **not** make the response a 4xx — the response is still 200. |
-| `trace` | When `trace: true` was in the request | One entry per top-level mapping key (in mapping order), skipping directive keys (`#nullability`) and `'@type'` markers. Each entry has the `key`, the original `path` from the mapping, and a `steps[]` array of `{ op, result }`. A bare literal selector (`'fixed'`) has an empty `steps` array — the key was visited but no path navigation happened. A literal continued with members (`'fixed'/upper`) does record those steps. |
+| `trace` | When `trace: true` was in the request | One entry per top-level mapping key (in mapping order), skipping directive keys (`#nullability`) and `'@type'` markers. Each entry has the `key`, the original `path` from the mapping, and a `steps[]` array of `{ op, result }`. A bare literal selector (`'fixed'`) has an empty `steps` array — the key was visited but no path navigation happened. A literal continued with members (`'fixed'/upper`) does record those steps. A printf operator written `/%2503d` is printed decoded in a step, as `/%03d`. |
 
 ### 400 Bad Request
 
@@ -208,7 +199,7 @@ Returned for any input-side defect the caller can fix. See [Errors](#errors) bel
 
 ### 500 Internal Server Error
 
-Returned only for genuine resolver bugs. Integrators should never need to handle 500 as a normal case; surface it to the API team.
+Returned only for genuine resolver bugs. Integrators should never need to handle 500 as a normal case; report a `500` to Heads support.
 
 ---
 
@@ -269,9 +260,9 @@ The endpoint runs inside a read-only transaction and is forbidden from reading o
 - **No DB writes.** The wrapping transaction is read-only; any accidental write attempt aborts.
 - **No outbound HTTP.** Any `api/v1/...` reference in the mapping must be stubbed via `stubs`; the resolver never reaches the network.
 - **No audit log.** No tenant writes means no audit hook fires.
-- **No scheduling.** No `SyncWebHook` task is created or modified.
+- **No scheduling.** No sync webhook is scheduled or changed.
 
-**Idempotency.** Two identical requests against an empty tenant and a fully-seeded tenant produce byte-identical responses. CI for this endpoint can run against an empty test DB; no fixtures needed.
+**Idempotency.** Two identical requests against an empty tenant and a fully-seeded tenant produce byte-identical responses.
 
 ---
 
@@ -279,19 +270,20 @@ The endpoint runs inside a read-only transaction and is forbidden from reading o
 
 | Cause | Example request fragment | `details` message |
 |---|---|---|
-| Request body is not a JSON object | `"hello"` or `null` | `Request body must be a JSON object.` |
+| Request body is not a JSON object | `"hello"` | `400` `failed coercion` |
+| Request body is `null` | `null` | `` Request body is missing required field `mapping`. `` |
 | Missing `mapping` | `{ "input": {} }` | `` Request body is missing required field `mapping`. `` |
 | Missing `input` | `{ "mapping": { "name": "name" } }` | `` Request body is missing required field `input`. `` |
-| `mapping` is `null` | `{ "mapping": null, "input": {} }` | `` `mapping` must not be null. Pass a mapped-type body (object, array, or string selector). `` |
+| `mapping` is `null` | `{ "mapping": null, "input": {} }` | `` `mapping` must not be null. `` |
 | `siblingMappings` is not an object | `{ "siblingMappings": [] }` | `` `siblingMappings` must be a JSON object keyed by mappedTypeName. `` |
-| `siblingMappings.<name>` is `null` | `{ "siblingMappings": { "x": null } }` | `` `siblingMappings.x` must not be null. Pass a mapped-type body (object, array, or string selector). `` |
+| `siblingMappings.<name>` is `null` | `{ "siblingMappings": { "x": null } }` | `` `siblingMappings.x` must not be null. `` |
 | `stubs` is not an object | `{ "stubs": [] }` | `` `stubs` must be a JSON object keyed by URL path. `` |
 | `templates` is not an object | `{ "templates": [] }` | `` `templates` must be a JSON object keyed by template ID. `` |
-| `templates.<name>` is not a string | `{ "templates": { "tpl": 42 } }` | `` `templates.tpl` must be a string (Liquid template source). `` |
+| `templates.<name>` is not a string | `{ "templates": { "tpl": 42 } }` | `400` `failed coercion`, `path` `dry-run/templates/tpl` |
 | `variables` is not an object | `{ "variables": [] }` | `` `variables` must be a JSON object keyed by variable name. `` |
-| `outputType` is not a string | `{ "outputType": 42 }` | `` `outputType` must be a string (a COS API type name). `` |
-| `outputType` is empty | `{ "outputType": "" }` | `` `outputType` must be a non-empty string. `` |
-| `trace` is not a boolean | `{ "trace": "yes" }` | `` `trace` must be a boolean. `` |
+| `outputType` is not a string | `{ "outputType": 42 }` | `400` `failed coercion`, `path` `dry-run/outputType` |
+| `outputType` is empty | `{ "outputType": "" }` | None: an empty `outputType` is accepted, and the answer is `200` with `resolved` |
+| `trace` is not a boolean | `{ "trace": "yes" }` | `400` `failed coercion`, `path` `dry-run/trace` |
 | Unterminated `~map(` in a selector | `{ "mapping": { "x": "items~map(unfinished" } }` | `` Selector contains unterminated `~map(` reference at position N: "...". `` |
 | Unterminated `~renderTemplate(` | `{ "mapping": { "x": "~renderTemplate(unfinished" } }` | `` Selector contains unterminated `~renderTemplate(` reference at position N: "...". `` |
 | Cyclic sibling mappings | `A → B → A` | `Cyclic sibling mapping detected: __top__ → A → B → A. Remove the cycle or restructure the mappings.` |
@@ -300,7 +292,7 @@ The endpoint runs inside a read-only transaction and is forbidden from reading o
 | Missing stub for an `api/v1/...` reference | `api/v1/now` with no stub | `` Mapping references cross-fetch path `api/v1/now` but `stubs` does not include that path. Add it to `stubs` with the JSON value the resolver should return. `` |
 | Unknown `outputType` | `"outputType": "totally-bogus"` | `` Unknown outputType `totally-bogus`. Pass a valid COS API type name (e.g. `agent`, `trade order`, `product`). `` |
 
-500 errors are reserved for genuine resolver defects (the caller has no way to fix the request). Integrators should treat any 500 as a bug report rather than a normal failure mode.
+500 errors are reserved for genuine resolver defects (the caller has no way to fix the request). Integrators should treat any 500 as a fault to report to Heads support rather than a normal failure mode.
 
 ---
 

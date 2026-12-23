@@ -31,7 +31,9 @@ When using query parameters instead of path operators, they are canonicalized to
 format → where → orderBy → fields → skip → take → simpleJust
 ```
 
-This means `?skip=10&orderBy=name:asc` is equivalent to `?orderBy=name:asc&skip=10` — sorting always runs before pagination.
+This means `?offset=10&orderby=name:asc` is equivalent to `?orderby=name:asc&offset=10` — sorting always runs before pagination.
+
+The words of the order line (`orderBy`, `skip`, `take`) are the operators the parameters become, not parameter names. The parameter names are `format`, `orderby`, `offset` and `limit` (and `fields`, `after`), in that exact spelling; every other query entry becomes a filter. So `?skip=2&orderBy=name:asc&limit=1&fields=name` is a `400` `Invalid where key 'skip': field not found`, and `?offset=2&orderby=name&limit=1&fields=name` is a `200`.
 
 Selector syntax supports:
 - `$prior`, `$this`, `$index` for context references
@@ -71,7 +73,7 @@ The `$prior` selector reads the collection the mapped element stands in. `"~firs
 
 ### Request Mapping (X-Request-Map)
 
-A `PUT` with the header `X-Request-Map: <mapped type name>` has each item of its body mapped with that mapped type before it is written. The header works on `PUT` only: a `POST` or a `PATCH` that carries it fails, and nothing is stored. See [Mapped Types → Request Mapping](mapped-types.md#request-mapping-x-request-map).
+A `PUT` with the header `X-Request-Map: <mapped type name>` has each item of its body mapped with that mapped type before it is written. The header works on `PUT` only: a `POST` or a `PATCH` that carries it answers `500` `internal error` with `details` `There is no active transaction.`, and nothing is stored. See [Mapped Types → Request Mapping](mapped-types.md#request-mapping-x-request-map).
 
 ---
 
@@ -95,7 +97,7 @@ Products in the catalog:
 
 - `identifiers` - External ID support
 - `name`, `gtin`, `plu`, `hidden`, `createdAt`, `createdBy`
-- `images` - With full replace on set
+- `images` - Replaced only at the member's own path (`PUT …/images`); a list in the product body adds, and `POST …/images` adds
 - `assortmentOwners` - Add/remove pattern
 - `labels` - Assigned labels
 - `xrefs.compatibles/alternatives/upsales/accessories/spareParts/replacements` - Cross-references

@@ -82,8 +82,8 @@ test("report: sorted keys, no timestamps, markdown rows, the skip reason, the me
     assert.match(md, /## Warnings\n\n### P6 — Decline\n\n- step 1: `reason` — odd/);
     assert.match(md, /## Skipped\n\nH1: C1 failed at step 1 integration \(status\): expected "Active", got "Inactive"\n$/);
     assert.doesNotMatch(reportMarkdown(buildReport([{ id: "C1", title: "x", result: "pass", failures: [], calls: [] }])), /Warnings|with warnings|Skipped/);
-    const meta = buildMeta({ mode: "cos", cosBaseUrl: "http://cos", integration: "X", node: "Shade AB", methodId: "m", baseUrl: "http://epi", generatedAt: NOW, contractCommit: "c", durationMs: 1 });
-    assert.deepEqual(Object.keys(meta), ["baseUrl", "contractCommit", "cosBaseUrl", "durationMs", "generatedAt", "integration", "methodId", "mode", "node"]);
+    const meta = buildMeta({ mode: "cos", cosBaseUrl: "http://cos", integration: "X", node: "Shade AB", methodId: "m", baseUrl: "http://epi", generatedAt: NOW, contractVersion: "c", durationMs: 1 });
+    assert.deepEqual(Object.keys(meta), ["baseUrl", "contractVersion", "cosBaseUrl", "durationMs", "generatedAt", "integration", "methodId", "mode", "node"]);
 });
 
 test("runIdFor: eight hex characters, the same for the same --now, random without one", () => {
@@ -130,7 +130,7 @@ test("a healthy reference integration through the stub passes every scenario, C1
         assert.equal(meta.methodId, METHOD_ID);
         assert.equal(meta.baseUrl, lab.server.url);
         assert.equal(meta.generatedAt, NOW);
-        assert.match(meta.contractCommit, /^[0-9a-f]{40}$/);
+        assert.match(meta.contractVersion, /^\d+\.\d+\.\d+$/);
         assert.equal(typeof meta.durationMs, "number");
         // C1 read CommerceOS only; the tool sent no install and no configuration.
         assert.deepEqual(byId(result, "C1").steps.map(s => s.result), ["pass", "pass", "pass", "pass"]);
@@ -241,19 +241,7 @@ test("C1 gates the run: an integration that is not Active fails C1 and skips the
     });
 });
 
-test("the known D1 500 on assignedTerminals is a warning: C1 passes (warn), every scenario runs, the run exits 0", async () => {
-    await withLab({ integration: { terminals: "d1" } }, async lab => {
-        const out = join(scratch, "d1");
-        const result = await runOn(lab, { out });
-        assert.equal(result.exitCode, 0);
-        assert.deepEqual(result.report.summary, { pass: 20, fail: 0, skip: 0 });
-        assert.deepEqual(byId(result, "C1").warnings.map(w => w.path), ["D1"]);
-        const md = readFileSync(join(out, "report.md"), "utf8");
-        assert.match(md, /\| C1 \| pass \(warn\) \| CommerceOS side: Active, test success per node, assignedTerminals 500, known defect D1, warning, context of the node read \|/);
-        assert.match(md, /20 pass, 0 fail, 0 skip, 1 with warnings\./);
-        assert.match(md, /## Warnings\n\n### C1 — .*\n\n- step 3 assignedTerminals: `D1` — known platform defect D1: assignedTerminals answers 500 on every instance; Heads owns the fix — details: TypeError: this.sourceIterator.next is not a function/);
-    });
-    // Any other 500 there is a real failure, and the gate closes.
+test("a 500 on assignedTerminals fails C1, and the gate closes", async () => {
     await withLab({ integration: { terminals: "500" } }, async lab => {
         const result = await runOn(lab, { out: join(scratch, "crashed") });
         assert.equal(result.exitCode, 1);

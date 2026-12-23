@@ -15,7 +15,7 @@ Track individual units by serial number across stock, orders, and receipts.
 2. **Include `productInstances`** with a `serialNumber` on each transaction (stock adjustments, orders, etc.)
 3. **Read back** instance data using `~with(productInstances)` or `~with(items~with(productInstances))`
 
-Stock adjustments, trade orders, and receipts use `productInstances` to carry per-unit detail. Stock transfers and stock count observations use `instances`; stock count items split the data across `expectedInstances`/`countedInstances`/`overageInstances`/`shortageInstances`. Stock transfer record item actions also expose `instances` for audit-trail visibility (read-only). The per-entry structure is the same in every case. When serial number tracking is enabled, each entry must carry a `serialNumber`. See the [full guide](./product-instances-tracking.md#part-4-working-with-product-instances-in-transactions) for transfer and count examples.
+Stock adjustments, trade orders, and receipts use `productInstances` to carry per-unit detail. Stock transfers and stock count observations use `instances`; stock count items split the data across `expectedInstances`/`countedInstances`/`overageInstances`/`shortageInstances`. Stock transfer record item actions also expose `instances` for audit-trail visibility (read-only). The per-entry structure is the same in every case. When serial number tracking is enabled, send one entry per unit, each with its `serialNumber`. The API does not refuse a unit without one: the row or line is booked as sent, and the stock then holds units with an empty serial number. On a receipt the list is read-only. See the [full guide](./product-instances-tracking.md#part-4-working-with-product-instances-in-transactions) for transfer and count examples.
 
 ---
 
@@ -38,7 +38,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 ```
 
 - **`instanceType`** — a plain string: `"Artifact"` for generic serial tracking, `"MobileDevice"` for phones/tablets (uses IMEI as serial number)
-- **`serialNumberRegistration`** — an array of transaction scenarios where serial numbers are required: `"IncomingTransactions"` (stock receipts), `"OutgoingTransactions"` (sales), `"InternalTransactions"` (transfers, counts)
+- **`serialNumberRegistration`** — an array of transaction scenarios where the till and the back office ask for the serial number: `"IncomingTransactions"` (stock receipts), `"OutgoingTransactions"` (sales), `"InternalTransactions"` (transfers, counts)
 - **`serialNumberProperty`** — the qualified property name that holds the serial number: `"Artifact::serialNumber"` for Artifact, `"MobileDevice::imei"` for MobileDevice
 
 > **See:** [Setting Up Instance Types](./product-instances-tracking.md#part-2-setting-up-instance-types) for all instance types and configuration options.
@@ -54,11 +54,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": { "com.example.id": "recv-routers-001" },
+    "timestamp": "2026-03-25T10:00:00Z",
     "items": [
       {
         "product": { "identifiers": { "com.example.sku": "ROUTER-AX6000" } },
         "place": { "identifiers": { "com.example.storeId": "oslo" } },
-        "reason": { "identifiers": { "name": "Purchase" } },
+        "reason": { "identifiers": { "com.example.id": "restock" } },
         "productInstances": [
           { "quantity": 1, "serialNumber": "SN-AX6K-00001" },
           { "quantity": 1, "serialNumber": "SN-AX6K-00002" },
@@ -84,6 +85,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "identifiers": { "com.example.orderId": "ORD-2026-100" },
     "supplier": { "identifiers": { "com.example.storeId": "oslo" } },
     "customer": { "identifiers": { "com.example.customerId": "CUST-050" } },
+    "sellers": [{ "identifiers": { "com.example.storeId": "oslo" } }],
+    "currency": { "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
         "product": { "identifiers": { "com.example.sku": "ROUTER-AX6000" } },

@@ -48,7 +48,7 @@
                 "actions": [
                     "Credit"
                 ],
-                "token": "{{token}}",
+                "token": "{{refundToken}}",
                 "amount": "{{amount}}",
                 "currencyCode": "{{currencyCode}}",
                 "methodId": "{{methodId}}",

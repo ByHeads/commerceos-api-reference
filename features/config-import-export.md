@@ -155,7 +155,7 @@ This example was not run: the utility writes the file in the browser.
   "baseUri": "https://api.example.com",
   "resources": [
     {
-      "key": "config/oauth2",
+      "key": "config.oauth2",
       "path": "/v1/config/oauth2",
       "method": "PUT",
       "filename": "resources/config.oauth2.json",
@@ -176,7 +176,7 @@ This example was not run: the utility writes the file in the browser.
 - JSON payloads: the API's answer with three things taken out.
   - Every member that reads `"********"` ([Masked Secrets Handling](#masked-secrets-handling)).
   - Every `identifiers.key`, at every depth. Keys belong to the installation that issued them; the other identifiers of a record are what the target matches it by. Where a record has no identifier but its key, the utility writes the key's value under an identifier of its own in its place.
-  - From `/v1/users`, the user whose agent is the root organization.
+  - From `/v1/users`, a user whose agent has the identifier `com.heads.seedID` `root-organization`.
 - Collections are stored as JSON arrays.
 - Singletons are stored as the API answers them: a JSON object, `null` for a document never written, an array for `/v1/config/validation-rules`.
 
@@ -296,7 +296,7 @@ When importing resources:
 
 - Imported to an installation that lacks the user, the `PUT` answers `200` and makes the user, its agent and all three kinds of credentials. Each is made without a secret: `GET /v1/local-credentials/username=<name>/password`, `GET /v1/oauth2-clients/clientID=<id>/secret` and `GET /v1/apikey-credentials/<identifier>/apiKey` each answer `200` `null`. The secrets are written afterwards.
 - Imported over the user it was exported from, nothing of the credentials changes: the three secrets still read `"********"` and the API key still authenticates.
-- `userId` is in the export and is written as it reads: a `PUT` of an array at `/v1/users` that makes a user stores the `userId` the element names, where the installation would otherwise give the next number of its own. The answer of that `PUT` does not show it; a `GET` of the user does. On a user that exists, a `userId` in the body changes nothing. (A `PUT` at one user's address, `/v1/users/<identifier>`, does not take a `userId` for a new user: it answers `200` and the installation gives its own.)
+- `userId` is in the export and is written as it reads: a `PUT` of an array at `/v1/users` that makes a user stores the `userId` the element names, where the installation would otherwise give the next number of its own. That holds when `userId` is the first identifier in `identifiers`, or the only one; after another identifier it is not stored, and the installation gives its next number. The answer of that `PUT` does not show it; a `GET` of the user does. On a user that exists, a `userId` in the body changes nothing. (A `PUT` at one user's address, `/v1/users/<identifier>`, does not take a `userId` for a new user: it answers `200` and the installation gives its own.)
 
 ### User Implications
 

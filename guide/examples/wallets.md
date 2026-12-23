@@ -65,6 +65,8 @@ The answer to the issue request holds `identifiers`, `walletId`, `code`, `masked
 | `issueTransactionId` | string | no | The provider's transaction id of the issue. A UUID for a card of a native card type |
 | `actions` | object | write-only | `addFunds`, `cancel`, `repurchase` and `checkBalance`: [Top Up, Cancel, Buy Back](#top-up-cancel-buy-back) |
 
+Do not write `initialAmount` or `identifiers.walletId`. A `PATCH` under `wallet:write` stores them: the card then answers at the new `walletId` only, and the card type's `totalIssued` follows `initialAmount` while the balance and `outstandingLiability` do not.
+
 ### Three Ways to Name a Wallet
 
 | Name | Example | Unique | Use it for |
@@ -92,6 +94,9 @@ Store the `key` and the `code` from the issue answer, and use the key in URLs. E
 | Read a card type's totals ([The Books](#the-books-liability-and-totals)) | `integrations:read` |
 | See `provider` on a wallet, filter wallets by provider, and read `/v1/wallet-providers` | `integrations:read` beside the wallet scope. Without it `provider` is absent, a filter on `provider/…` matches nothing, and `/v1/wallet-providers` answers `404` |
 | Read the receipt of a sale a card paid (step 6) | A scope that reads receipts, such as `retail:read`. The wallet scopes do not: `404` |
+| Set the price of a card's product ([Cards Sold From a Product](#cards-sold-from-a-product)) | A scope that writes products |
+| Read the payments of a card at `/v1/payment-records` | `payment-records:read`. With only the scopes above: `404` |
+| Read the payments of a card type at `/v1/payment-means` | `payment-means:read`. With only the scopes above: `404` |
 
 The card is booked on the node of the credential that issues it; it can be used at every store. A key whose node is the company issues for the company, and a key whose node is a store issues for that store.
 

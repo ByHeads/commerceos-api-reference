@@ -292,7 +292,7 @@ From here every request goes to the new installation. What a body refers to exis
 }
 ```
 
-Other members the installation gives are left out too: a user's `userId` (the new installation gave Ada `U00003`), and every member that reads `********`. The answer of the write that makes a user does not show the `userId`; a `GET` of the user does. A `userId` sent in the `PUT` at a user's address, as [step 7](#step-7--users-and-their-passwords) writes it, answers `200` and is not stored: the installation gives the next number of its own. A `PUT` or `POST` of an array at `/v1/users` that makes a user stores the `userId` it names. On a user that exists a `userId` in the body changes nothing.
+Other members the installation gives are left out too: a user's `userId` (the new installation gave Ada `U00003`), and every member that reads `********`. The answer of the write that makes a user does not show the `userId`; a `GET` of the user does. A `userId` sent in the `PUT` at a user's address, as [step 7](#step-7--users-and-their-passwords) writes it, answers `200` and is not stored: the installation gives the next number of its own. A `PUT` or `POST` of an array at `/v1/users` that makes a user stores the `userId` it names only when `userId` is the first identifier in `identifiers`, or the only one: `{"userId": "U09005", "com.example.userId": "U-F"}` stores `U09005`, and `{"com.example.userId": "U-B", "userId": "U09002"}` does not: the user gets the installation's next number. Name `userId` first. On a user that exists a `userId` in the body changes nothing.
 
 ### A `/v1/config` document
 

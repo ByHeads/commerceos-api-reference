@@ -30,7 +30,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/countries/country
 # List all cities
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cities"
 
-# Create/update country
+# Update a country's name. A country cannot be made: every ISO 3166-1 alpha-2
+# code is there from the start, and a code outside the list answers 404
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/countries/countryCode=NO" \
   -H "Content-Type: application/json" \
   -d '{
@@ -396,7 +397,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups"
 # Get customer group by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.myapp.groupId=vip"
 
-# Get customer group members (trade relationships in this group)
+# Get customer group members: the trade relationships in this group whose supplier
+# is the group's owner. A relationship can be put in another agent's group with 201
+# (POST /v1/trade-relationships/<id>/groups); it is then in no group's members
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.myapp.groupId=vip/members"
 
 # Create a customer group
@@ -437,7 +440,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com
 # user, and has scopes and a node: without "oauth2Client" the answer is 201 and
 # the webhook parks itself at once ("when" reads "never", "error" says why)
 # Make the client first, with POST /v1/users/<user>/oauth2Clients (Credentials → OAuth2 clients):
-# a "clientID" the tenant does not have is not refused. The answer is 200, a client of that
+# a "clientID" the tenant does not have is not refused. The answer is 201 (200 for a PATCH or PUT), a client of that
 # name is made with no scopes, no node and no user, and the webhook runs nothing
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   -H "Content-Type: application/json" \
@@ -644,7 +647,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 
 **The element.** `identifiers` (`name`, the COS `key`, any external identifiers; `name` never changes), `title` (a `localized text` — a string is `400`), `documentationUrl` (one absolute http or https URL, else `400 '…' is not an absolute http or https URL`; `null` or a `DELETE` of the member removes it), `schema`, `configurationType` (the type of the schema that `configuration` is an instance of), `configuration` and `configurationHash`. `title` and `documentationUrl` are presentation only — the back office titles the panel with the one and links the other — and neither is part of the hash; the hash changes with the values.
 
-**The schema** is written as the API's own type declarations are: types by name, each `{ "description", "members", "examples"? }`, a member `{ "type", "description", "title"?, "examples"?, "requiredOnCreate"?, "multiline"?, "hidden"?, "sortOrder"? }`. A member's `type` is a type expression (below). A map of free keys is a type with `additionals: { "key", "value" }`, each of the two a member with its own `type` and `description`. Descriptions and titles take a string (the en-US text) or the text by locale, `{"en-US": "…", "sv-SE": "…"}`. The back office labels a field by its `title`, keeps the `description` behind an info icon and uses the first of `examples` as the placeholder.
+**The schema** is written as the API's own type declarations are: types by name, each `{ "description", "members", "examples"? }`, a member `{ "type", "description", "title"?, "examples"?, "requiredOnCreate"?, "multiline"?, "hidden"?, "deprecated"?, "sortOrder"? }`. A member's `type` is a type expression (below). A map of free keys is a type with `additionals: { "key", "value" }`, each of the two a member with its own `type` and `description`. Descriptions and titles take a string (the en-US text) or the text by locale, `{"en-US": "…", "sv-SE": "…"}`. The back office labels a field by its `title`, keeps the `description` behind an info icon and uses the first of `examples` as the placeholder.
 
 **A type expression** is read like this:
 
@@ -1057,7 +1060,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config/analyti
 # → { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
 
-An unknown keyword or type, or a text for `reoccurring` or `interval`, is `400` `Invalid data format. A value could not be coerced to the expected target type.` A `periodEnd` that is not after `periodStart` is `400` `The end date, if specified, must be greater than the start date.`
+An unknown keyword or type, or a text for `reoccurring` or `interval`, is `400` `Invalid data format. A value could not be coerced to the expected target type.` A `periodEnd` earlier than `periodStart` is `400` `The end date, if specified, must be greater than the start date.` An end equal to the start is stored, and reads back one millisecond later.
 
 ### The VAT reference pack (`/v1/config/tax-reference`)
 

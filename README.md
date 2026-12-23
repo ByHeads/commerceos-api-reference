@@ -20,7 +20,7 @@ This is a **high-level reference, example database and cookbook-style guide** fo
 
 The one exception is the payment EPI: CommerceOS calls *your* service there, so no running instance can document it. Its contract ships here as two OpenAPI 3.1 documents, next to a tutorial, a sample integration and a conformance tool. See [Build a payment integration](guide/examples/payment-epi.md).
 
-**Version.** This reference describes one release of the CommerceOS API: the one named in the title of the [upgrading page](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api/docs` on the instance), and that page for what changed.
+**Version.** This reference describes one release of the CommerceOS API: the one named in the title of the [upgrading page](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api-docs` on the instance), and that page for what changed.
 
 ---
 
@@ -43,6 +43,9 @@ The one exception is the payment EPI: CommerceOS calls *your* service there, so 
 
 ```
 commerceos-api-reference/
+├── AGENTS.md                     # Instructions for AI agents that work with this repository
+├── README.md                     # This file
+├── LICENSE                       # The license
 ├── getting-started/              # Onboarding and learning resources
 │   └── learning-path.md          # Structured learning progression
 ├── guide/                        # Practical guides and examples
@@ -76,6 +79,7 @@ commerceos-api-reference/
 │   │   │   ├── flows.md          # Decline, cancel, refund, asynchronous completion, troubleshooting
 │   │   │   ├── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to your integration
 │   │   │   ├── commerceos-openapi.yaml # OpenAPI 3.1: the calls your integration makes to CommerceOS
+│   │   │   ├── images/           # The till's screens during a payment: pos-cancel.png, pos-cancellable.png, pos-decline.png, pos-fail.png, pos-wait.png
 │   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies)
 │   │   │   └── scenarios/        # The conformance scenarios, one JSON file each
 │   │   ├── labels.md             # Labels guide (all entity types)
@@ -91,7 +95,7 @@ commerceos-api-reference/
 │   │   ├── product-instances-tracking.md # Instance-level stock tracking
 │   │   ├── serial-number-tracking.md # Serial numbers and IMEIs
 │   │   └── stock-inventory-guide.md # End-to-end stock walkthrough
-│   ├── advanced-queries.md       # 300 advanced query examples
+│   ├── advanced-queries.md       # 291 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any
@@ -172,7 +176,7 @@ commerceos-api-reference/
 1. **New to the API?** Start with [`getting-started/learning-path.md`](getting-started/learning-path.md)
 2. **How do I...?** See [`guide/agent-guide.md`](guide/agent-guide.md) for task recipes and troubleshooting
 3. **Need examples?** See [`guide/examples.md`](guide/examples.md) for curl examples
-4. **Advanced queries?** Check [`guide/advanced-queries.md`](guide/advanced-queries.md) for 300 examples
+4. **Advanced queries?** Check [`guide/advanced-queries.md`](guide/advanced-queries.md) for 291 examples
 5. **Looking for operators?** See [`reference/operators.md`](reference/operators.md)
 6. **Avoiding pitfalls?** Read [`reference/common-gotchas.md`](reference/common-gotchas.md)
 7. **Building a payment integration?** Start with [`guide/examples/payment-epi.md`](guide/examples/payment-epi.md), then test it with [`tools/epi-check`](tools/epi-check/README.md)
@@ -231,7 +235,7 @@ GET /v1/products~where(status=Active)~take(10)
 GET /v1/products/com.example.sku=ABC~with(prices,categories)
 
 # Project specific fields only
-GET /v1/orders~just(identifiers,totalAmount,status)
+GET /v1/trade-orders~just(identifiers,totalAmount,status)
 
 # Apply mapped type transformation
 GET /v1/receipts~map(com.heads.receipt-csv)
@@ -263,7 +267,7 @@ PUT /v1/products
 - `fields=a,b` uses projection (`~just`/`~simpleJust`) unless `fields=all/none/default`; use `~with(...)` when you need expansion semantics.
 - Operator chains run in URL order; rearranging operators can change results, so keep them in a logical sequence.
 - `~orderBy` accepts a single selector; there is no compound sort, and multi-field ordering is rejected with a `400`.
-- `/after`/`/before` time-relative endpoints accept Date-parsable timestamps and the relative `-=`/`+=` shorthand, where the leading number is **hours** — `-=2000` is ~83 days, not 2000 days.
+- `/after`/`/before` time-relative endpoints accept ISO 8601 timestamps, the day-month-year form without weekday and comma (`01%20Jan%202024%2000:00:00%20GMT`), and the relative `-=`/`+=` shorthand, where the leading number is **hours** — `-=2000` is ~83 days, not 2000 days.
 - Operator chains are literal: `~where(...)~take(N)` stops scanning at the Nth match, while `~take(N)~where(...)` truncates first and then filters (usually returning nothing). Filter before you limit.
 - Product category/group hierarchies do not accept a `parent` field or `/children` endpoints; use `childCategories` on the parent category and `parentGroup` + `members` on product group nodes.
 - Product images are keyed by `identifiers.url` or by an external identifier, with no `altText`/`sortOrder` metadata. An image refers to a URL or carries its content, sent inline as `data`; CommerceOS then serves it at `contentUrl` (resize with `?w=`/`?h=`/`&fit=`). Documents go under a product's `files` or an agent's `attachments`. See [Working with Products → Images](reference/working-with/products.md#images).

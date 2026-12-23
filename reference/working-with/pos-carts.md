@@ -329,7 +329,7 @@ A `POST` does not necessarily create the line it answers.
 | The same, with a fractional quantity such as `0.5` | `201`, a **new** line. The next whole-number add merges into that new line |
 | The last line has a note, a manual price or a discount | `201`, a new line |
 | A priced add (`unitAmountInclVat`) that would merge | `409`, nothing changed, `info.mergedInto` names the line. See below |
-| A product sold one line per unit (serial-tracked), `quantity: 3` | `201`, the **last** of three new lines, each with `quantity: "1"` |
+| A product sold one line per unit (serial-tracked, with a discrete unit such as Piece), `quantity: 3` | `201`, the **last** of three new lines, each with `quantity: "1"`. A serial-tracked product without a unit is one line: `quantity: 3` lands as one line of 3, and the limit of 20 does not apply to it |
 | The same, more than 20 at once | `400` `Could not add the line: Cannot add more than 20 items at once. 21 requested.` |
 | More than 500 units of any other product at once | `400` `Could not add the line: Cannot add more than 500 units at once. 501 requested.` The cart stays `null` |
 | An array body `[ {…} ]` | **`200`** with an array of the landed lines. A single object answers `201` |
@@ -386,7 +386,7 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart/items/{key}
 | `{"manualDiscount": null}` | `200`, the discount is gone |
 | `{"manualNotes": "gift wrap"}` | `200`, the note is on the line. `null` clears it |
 
-- A product sold one line per unit takes an increase as new lines and refuses a decrease: `400` `A product sold one line per unit cannot be decreased; remove lines instead.`
+- A product sold one line per unit (serial-tracked, with a discrete unit such as Piece) takes an increase as new lines and refuses a decrease: `400` `A product sold one line per unit cannot be decreased; remove lines instead.`
 - A line that is no longer editable answers `409` `The line can no longer be changed.` with `info.status`.
 
 ### Manual discounts
@@ -422,7 +422,8 @@ It reads back on the line as:
   "phase": { "@type": "discount phase", "identifiers": { "key": "2878…" } },
   "includesTax": true,
   "reason": { "@type": "discount reason", "identifiers": { "key": "dee0…" } },
-  "notes": "staff"
+  "notes": "staff",
+  "multiplicity": "PerApplication"
 }
 ```
 
@@ -581,12 +582,12 @@ Every action takes `true`; `lock` also takes a reason.
 | `{"lock": true}` | `200`; the reason is `manual`. On a lane that is already locked it **overwrites the reason** with `manual` |
 | `{"lock": "age-restriction"}`, or any value outside `manual`, `spot-check`, `cancelled` | `400` `lock takes true or one of 'manual', 'spot-check', 'cancelled'; other reasons are set by the system.` |
 | `{"lock": true}` on a manned terminal | `409` `lock applies to self-checkout terminals; block a manned terminal with status Inactive.`, `info.mode: "Manned"` |
-| `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies |
+| `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies. `unlock` on a lane locked for an age control is a Yes: it confirms the restriction exactly as `confirmAgeRestriction` does (`ageRestrictionPending` becomes `false`). To lift the lock without approving the sale, send `denyAgeRestriction` |
 | `{"confirmAgeRestriction": true}` | `200`; `ageRestrictionPending: false` |
 | `{"denyAgeRestriction": true}` | Under an age-control lock: `200`, the lock lifts. On a lane whose profile has `cancelOnAgeDenial` the sale is cancelled with it: the cart is discarded and the session ends. Otherwise the restriction stays pending, and the next Pay locks again. Not under an age control: `409` `The terminal is not under an age control.`, `info.lockReason`. See [Age control](#age-control) |
 | `{"clearAlert": true, "clearHelpRequest": true}` | `200` |
 | `{"resetSession": true}` | `200`; the active cart is gone, `status: "available"`, `locked: false`, `sessionActive: false`, `helpRequested: false`. A cart already parked at the lane stays parked. Works under a supervisor lock |
-| `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear |
+| `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear. On a terminal without a cart: `200`, nothing is parked, and a `TradeParked` audit event is written all the same |
 
 `resetSession` is refused with `409` when the cart holds payments, the terminal is frozen, or the cart has a loyalty session. `unclog` is the action for those cases.
 
@@ -620,6 +621,7 @@ Adding an age-restricted product lands the line (`201`) and the session then sho
 
 - **Only the lane raises the `age-restriction` lock**, when the customer presses Pay. The API cannot request it.
 - `confirmAgeRestriction` works ahead of the lock and lifts an age-control lock. Afterwards `ageRestrictionPending` is `false` while `pendingAgeRestriction` and `ageRestrictionReasons` **still** read `18` and `"Alcohol"`: they describe the cart's restriction, not the pending state.
+- `unlock` on a lane locked for an age control is a Yes: it confirms the restriction exactly as `confirmAgeRestriction` does (`ageRestrictionPending` becomes `false`). To lift the lock without approving the sale, send `denyAgeRestriction`.
 - **`unlock` and `confirmAgeRestriction` do not resume a payment the lock interrupted.** The customer presses Pay again at the lane.
 
 #### An age-restricted sale on a self-checkout lane
@@ -636,7 +638,7 @@ GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,lockReas
 
 The supervisor checks the customer's age and answers with one of two actions.
 
-**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again.
+**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again. `unlock` under this lock is the same Yes: it confirms the restriction as `confirmAgeRestriction` does.
 
 **No: `denyAgeRestriction`.** What it does beyond lifting the lock depends on `cancelOnAgeDenial` on the lane's [profile](../../guide/examples/pos.md#pos-profiles):
 

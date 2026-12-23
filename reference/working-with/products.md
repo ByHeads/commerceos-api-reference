@@ -140,7 +140,7 @@ GET /v1/products~where(status=Pending)~orderBy(name)~take(100)
 | `promotionDescription` | localized | Full marketing description |
 | `receiptText` | localized | Text printed on receipts |
 | `signText` | localized | Text for signage/displays |
-| `keywords` | string | Search keywords |
+| `keywords` | string | Search keywords. Stored as its words in alphabetical order: `"samsung galaxy s24"` reads back `"galaxy s24 samsung"` |
 | `plu` | string[] | Price look-up codes |
 | `hidden` | boolean | Visibility flag. The till refuses a hidden product |
 | `hiddenInPos` | boolean | On products and families: the till refuses the product while it is set. Not in the default response; ask with `~with(hiddenInPos)`. See [What Makes a Product Show Up and Sell](assortments.md#what-makes-a-product-show-up-and-sell) |
@@ -156,7 +156,6 @@ GET /v1/products~where(status=Pending)~orderBy(name)~take(100)
 | `prices` | array | Associated price definitions |
 | `stockLevels` | array | Inventory at locations |
 | `stockEntries` | array | Target-based stock-update submissions for this product (see [Stock Entries](../stock-entries.md)). Listing this sub-collection returns submissions whose underlying stock-adjustment touched this product. Posting to it accepts the same body as `/v1/stock-entries`, but `product` on each entry is implicit (taken from the URL — body `product` values are ignored). |
-| `designatedStockPlaces` | array | Preferred stocking locations |
 | `categories` | array | Category assignments |
 | `labels` | array | Custom tags |
 | `images` | array | Product images, by URL or with content stored in CommerceOS — see [Images](#images) |
@@ -213,7 +212,8 @@ All product nodes share common members:
 - `createdBy`, `createdAt`
 - `notesForPicking`, `globalNotes`
 - `xrefs`, `imageRelations`
-- `maxDiscountPercentage` (see [Maximum Discount Percentage](#maximum-discount-percentage-maxdiscountpercentage))
+
+`maxDiscountPercentage` and `autoGtin` are not among them: they are members of a product group node (a product group, a product family and a product) only. On a product package, a product set or a product category a write of either answers `200` or `201` and stores nothing, and `~with(…)` prints `null` for it, as for any name that is no member.
 
 ### Product Group Nodes
 
@@ -421,7 +421,7 @@ GET /v1/products/com.example.sku=PRODUCE-001~with(plu)
 
 ### Getting a GTIN from your own series
 
-A tenant that owns a GS1 company prefix registers it as a GS1 series (`/v1/gs1-series`, `codeType` `GTIN13`). A product can then be given a code from that series automatically, the first time an order for it is approved, instead of being created with one. A variant that a family makes with [`ensureVariants`](#creating-variant-products) gets its code at once, when it is made, if `autoGtin` is in effect for it and the key is bound to an organization; a key without an organization makes the variant without a GTIN. Codes can also be taken on request: see [Codes on request](#codes-on-request). The switch is `autoGtin`, a member of every product node:
+A tenant that owns a GS1 company prefix registers it as a GS1 series (`/v1/gs1-series`, `codeType` `GTIN13`). A product can then be given a code from that series automatically, the first time an order for it is approved, instead of being created with one. A variant that a family makes with [`ensureVariants`](#creating-variant-products) gets its code at once, when it is made, if `autoGtin` is in effect for it and the key is bound to an organization; a key without an organization makes the variant without a GTIN. Codes can also be taken on request: see [Codes on request](#codes-on-request). The switch is `autoGtin`, a member of every product group node (a product group, a product family and a product):
 
 > Whether this product, or the products in this group or family, get a GTIN from the buyer's own GS1 series when an order for them is approved: read, the setting in effect (its own, else the nearest ancestor's; null when neither has one); written, the node's own setting, cleared with null.
 
@@ -446,7 +446,7 @@ GET /v1/gs1-series~with(nextCode)
 
 What happens at approval: `tryApprove` (and `tryFulfill` on a `New`, `Reserved` or `Unreserved` order) takes the next codes from the GTIN-13 series of the buyer's assortment owner and adds one to `gtin` on each flagged product on the rows being approved. A product that already carries a code from the series is skipped, and so is a cancelled row. When the series cannot cover the demand the approval is refused with `400` saying how many numbers the series is short, and nothing is approved. `nextCode` on the series likewise skips codes a product already carries. The approval side is described under [Approve Order](orders.md#approve-order-tryapprove).
 
-The member is not in the default product body: ask with `~with(autoGtin)` or `/autoGtin`. A `PATCH` response leaves it out for the same reason; read it back.
+The member is not in the default product body: ask with `~with(autoGtin)` or `/autoGtin`. The answer of a `PATCH` that writes it carries it.
 
 ### Codes on request
 
@@ -521,7 +521,7 @@ GET /v1/products/com.example.sku=NIB~just(gtin)     # -> {"@type": "product", "g
 | A group or a category among `products` | `400` `A GTIN is issued to a product, a product family or a package: '<name>' is none of these.` |
 | A series that is not a GTIN series | `400` `Only a GTIN series can issue product GTINs.` |
 | More nodes than the series has codes left | `409` `The series has only <n> numbers left.` Nothing is issued |
-| A series of another organization than the key's | `409` `This GS1 series belongs to another organization.` |
+| A series whose owner is not the root company | `409` `This GS1 series belongs to another organization.` The organization compared is the root company, whatever the key's `node`: a series the root company owns answers `200` under a key with a `node` and under one without, and a series owned by a company below it answers this `409` under both |
 | A series that does not exist | `404` |
 
 ---
@@ -590,8 +590,6 @@ Instance types that the examples of this reference use:
 |---------------|-------------|----------------|----------|
 | `MobileDevice` | Phones, tablets | `imei` | Device serial tracking |
 | `MobilePlan` | Service plans | `phoneImei` | Plan linked to device |
-| `Apparel` | Clothing items | — | Size/color variants |
-| `Accessory` | Accessories | `bundleId` | Bundle tracking |
 | Custom types | Your own categories | — | Flexible properties |
 
 ### Creating Variant Products
@@ -643,7 +641,7 @@ PATCH /v1/product-families/com.example.familyId=TEE/ensureVariants
 A variant that the family makes:
 
 - has `status` `Active`
-- is named after the family and each of its values: the value's title, or the value's key when it has no title (`Tee White S`)
+- is named after the family and each of its values: the value's title in the language of the key's user (the user's preferred language, else the installation's default), or the value's key when it has no title there (`Tee White S`)
 - is in every assortment the family is in, with the family's article number followed by each value's code, or the value's key when it has no code (`TEE-1-WH-S`: the value `White` has the code `WH`, the value `S` has none). Codes and titles of a list's values are set on the list: see [Defining a property](#defining-a-property)
 - starts with the family's `attributes`, and has its value for each dimension in `attributes` too
 - gets a GTIN at once from the GTIN-13 series of the key's organization when `ensureVariants` makes it, `autoGtin` is in effect for it and the key is bound to an organization. A key without an organization makes the variant without a GTIN, and so does an entry of the family's `variants` list (below)
@@ -703,7 +701,7 @@ PATCH /v1/products/com.example.sku=TSHIRT-M-BLUE
 GET /v1/products/com.example.sku=TSHIRT-M-BLUE~with(attributes)
 ```
 
-A list attribute takes the **key** of one of its values, and a key the list does not have yet is added to the list as a new value — a catalogue feed can write a season it has not registered first. The member is distinct from `instanceProperties`, which are the properties of the product's instance type (`Apparel::size`), not attributes of the product.
+A list attribute takes the **key** of one of its values, and a key the list does not have yet is added to the list as a new value — a catalogue feed can write a season it has not registered first. The member is distinct from `instanceProperties`, which are the properties of the product's instance type (`MobileDevice::storage`), not attributes of the product.
 
 Refusals, all `400` with the text under `details`:
 
@@ -748,6 +746,8 @@ A property made with `UserDefinedEnum` gets a list of its own, the type `<name>E
 
 A repeated `PUT` with the same body changes nothing. `DELETE /v1/elements/properties/Product::xSize` removes a property made this way (`{"deletedCount": 1, …}`), and its id then reads `null`.
 
+Take a property out of every group's `propertyBindings` and every family's `variantDimensions` before deleting it. A group that still binds a deleted property answers `500` `Exactly one element required.` on `GET …/propertyBindings` and on `~withAll`, until `PATCH {"propertyBindings": []}` on the group puts it right. A family that still names it reads `"::"` in its place in `variantDimensions`, and `ensureVariants` there answers `500`; `PATCH {"variantDimensions": null}` clears it.
+
 **The values of a list are written on the list's type**, `/v1/elements/types/<name>Enum`, not on the property:
 
 | Member of the type | Description |
@@ -773,13 +773,13 @@ PUT /v1/elements/types/xColourEnum/enum/White/code
 # -> 200 "WH"
 ```
 
-Values and codes are trimmed. Give a list's values their codes and titles before a family makes variants from them: the article number takes each value's code and the name its title, and the value's key stands in for either.
+Values and codes are trimmed. Give a list's values their codes and titles before a family makes variants from them: the article number takes each value's code and the name its title, and the value's key stands in for either. The name takes the title in the language of the key's user (the user's preferred language, else the installation's default), or the value's key when the value has no title there: with the titles above, a variant made under a key whose user reads `sv-SE` is named with `Röd`, one made under a key whose user reads `en-US` with `Red`.
 
 Refusals, all `400` with the text under `details`, unless said:
 
 | Request | Answer |
 |---|---|
-| A new property on another type than `Product` | `A property can be defined on Product only.` |
+| A new property `<type>::x<Name>` on another type than `Product` | `A property can be defined on Product only.` |
 | A name of another form than `x<Name>` | `The name of a new property is x followed by a capital letter, then letters and digits, as in xColour.` |
 | No `objectType` | A text that begins `A new property needs an objectType:` |
 | `UserDefinedEnum` without `values` | `A property whose value is a list needs at least one value in "values".` |
@@ -949,7 +949,9 @@ POST /v1/products
 GET /v1/products/com.example.sku=SHARED-PROD/assortmentContexts
 GET /v1/products/com.example.sku=SHARED-PROD/assortmentContexts/com.example.companyId=COMPANY-A
 
-# Update one owner's article number (adds the product to that owner if it was not there)
+# Update one owner's article number. A PATCH at the address of a context the product does not
+# have answers 404 and adds nothing: make the context with a PUT at that address (it adds the
+# product to that owner), or with assortmentContexts in a write of the product; a PATCH then changes it
 PATCH /v1/products/com.example.sku=SHARED-PROD/assortmentContexts/com.example.companyId=COMPANY-A
 {"articleNumber": "ART-001-NEW"}
 
@@ -991,7 +993,7 @@ POST /v1/products
   "identifiers": {"com.example.sku": "IPHONE-16-128-BLACK"},
   "name": "iPhone 16 128GB Black",
   "instanceType": "MobileDevice",
-  "instanceProperties": {"MobileDevice::storage": "128GB", "MobileDevice::color": "Black"},
+  "instanceProperties": {"MobileDevice::storage": 128, "MobileDevice::color": "Black"},
   "parentGroup": {"identifiers": {"com.example.familyId": "IPHONE-16"}},
   "status": "Active"
 }
@@ -1005,20 +1007,21 @@ GET /v1/product-families/com.example.familyId=IPHONE-16~with(variants)
 > The values variants in this family take in each dimension that takes its values from a list, as arrays of value keys by the dimension's qualified name (e.g. `{ "Product::size": ["S", "M"] }`). Read, the lists in effect: its own, or else those of the nearest group above that lists any. Written, its own list for each dimension given; a list equal to the one it gets from the group above is not stored, and an empty array or null clears it. A tenant-defined list gets a key it does not have yet as a new value.
 
 ```bash
-# The sizes and colours this family comes in
+# The sizes and colours this family comes in. Product::xSize and Product::xColour are
+# properties the tenant has defined (see Defining a property)
 PATCH /v1/product-families/com.example.familyId=TSHIRT-FAMILY
-{"variantValues": {"Apparel::size": ["S", "M", "L"], "Apparel::color": ["Black", "White"]}}
+{"variantValues": {"Product::xSize": ["S", "M", "L"], "Product::xColour": ["Black", "White"]}}
 
 # A group's lists apply to every family under it that lists nothing of its own
 PATCH /v1/product-groups/com.example.groupId=APPAREL
-{"variantValues": {"Apparel::size": ["XS", "S", "M", "L", "XL"]}}
+{"variantValues": {"Product::xSize": ["XS", "S", "M", "L", "XL"]}}
 
 # Read the lists in effect. Not in the default body
 GET /v1/product-families/com.example.familyId=TSHIRT-FAMILY~with(variantValues)
 
 # Back to the group's list
 PATCH /v1/product-families/com.example.familyId=TSHIRT-FAMILY
-{"variantValues": {"Apparel::size": null}}
+{"variantValues": {"Product::xSize": null}}
 ```
 
 A value key the list does not have yet is added to the list, so a feed can send a new size without defining it first. A dimension whose property is free text has no list: naming it is refused with `400` `Property '<name>' does not take its values from a list.`, and a name no property has, or one without its type prefix, is `400` as well. Both members have read-only twins under `products:read`.
@@ -1212,7 +1215,7 @@ An inactive reason is refused: `400` `An inactive return reason cannot be the de
 
 ### Maximum Discount Percentage (`maxDiscountPercentage`)
 
-`maxDiscountPercentage` (decimal, optional) is a member of every product node: "The maximum discount percentage allowed on this product node. When set, discounts exceeding this percentage are capped."
+`maxDiscountPercentage` (decimal, optional) is a member of every product group node: a product group, a product family and a product. A product category, a product set and a product package do not have it. "The maximum discount percentage allowed on this product node. When set, discounts exceeding this percentage are capped."
 
 - **It is inherited down the hierarchy.** A value on a product group or family applies to every product under it that does not set one of its own, so one PATCH on a group caps a whole range.
 - **It caps automatic discounts** — what [discount rules](../../guide/examples/discount-rules.md) do. A rule that would take the product deeper than the cap is clamped to it, unless the rule sets `ignoresProductMaxDiscount: true`.
@@ -1247,22 +1250,25 @@ Products track stock at various locations:
 # Get product with stock levels
 GET /v1/products/com.example.sku=PROD-001~with(stockLevels)
 
-# Response includes per-location quantities:
+# Response includes per-location quantities, one element for every store.
+# The quantities are decimal strings:
 {
   "identifiers": {...},
   "name": "Basic T-Shirt",
   "stockLevels": [
     {
+      "@type": "stock level assignment",
       "location": {"@type": "store", "identifiers": {...}},
-      "totalQuantity": 100,
-      "reservedQuantity": 5,
-      "availableQuantity": 95
+      "totalQuantity": "100",
+      "reservedQuantity": "5",
+      "availableQuantity": "95"
     },
     {
+      "@type": "stock level assignment",
       "location": {"@type": "store", "identifiers": {...}},
-      "totalQuantity": 50,
-      "reservedQuantity": 0,
-      "availableQuantity": 50
+      "totalQuantity": "50",
+      "reservedQuantity": "0",
+      "availableQuantity": "50"
     }
   ]
 }
@@ -1271,18 +1277,9 @@ GET /v1/products/com.example.sku=PROD-001~with(stockLevels)
 # its availableQuantity. 5 units sent and not yet received read, at the receiving store:
 #   "totalQuantity": "5", "reservedQuantity": "0", "availableQuantity": "0"
 # See Purchasing -> Store Transfers (purchasing.md#store-transfers)
-
-# Get designated stock places
-GET /v1/products/com.example.sku=PROD-001~with(designatedStockPlaces)
-
-# Set designated stock places
-PATCH /v1/products/com.example.sku=PROD-001
-{
-  "designatedStockPlaces": [
-    {"identifiers": {"com.example.stockPlaceId": "WAREHOUSE-001"}}
-  ]
-}
 ```
+
+Each row is the store's default stock. Units moved to another stock of the store (a stock transfer, an adjustment that names the stock) leave the row: 10 in the default stock and 4 in a second stock read `"totalQuantity": "10"`.
 
 See the [Stock guide](stock.md) for inventory management details.
 
@@ -1323,13 +1320,16 @@ GET /v1/products/com.example.sku=PROD-001~with(promotionTitle,promotionBanner,pr
 
 ### Webshop Properties
 
-The `application.webshop` property is **read-only** and cannot be modified via PATCH requests. Webshop configuration is managed through other means.
+`application.webshop` has three members, `published`, `lowStockThreshold` and `quantityStep`. Each is written under `products:write` in the node's body and read with `~with(application)`. A write under `products:read` leaves them as they were. A product, a product family, a product group, a product category, a product set, a brand and a product package all take them.
 
 ```bash
-# Read webshop properties (read-only)
-GET /v1/products/com.example.sku=PROD-001~with(application)
+# Create a product with its webshop members
+POST /v1/products
+[{"identifiers": {"com.example.sku": "PROD-002"}, "name": "Basic T-Shirt",
+  "application": {"webshop": {"published": true, "lowStockThreshold": "3", "quantityStep": "2"}}}]
 
-# Note: PATCH to application.webshop is NOT supported
+# Read webshop properties
+GET /v1/products/com.example.sku=PROD-002~with(application)
 ```
 
 ---
@@ -1425,7 +1425,7 @@ Every product node has one relation for each of its images, in `imageRelations`.
 | Member | Description |
 |---|---|
 | `image` | "The image, one of the node's `images`" |
-| `rank` | "The position of the image among the node's images, lowest first". A decimal; `null` when unset |
+| `rank` | The image's place among the node's images where CommerceOS shows them, lowest first. The API does not sort by it: `images` and `imageRelations` list the images in the order they were added, so sort `imageRelations` by `rank` yourself. A decimal; `null` when unset |
 | `salesChannels` | "The sales channels the image is shown in; none means every sales channel" |
 
 ```bash
@@ -1504,7 +1504,7 @@ POST /v1/products/com.example.sku=PROD-001/files/remove
 [{ "identifiers": { "com.example.fileId": "prod-001-datasheet" } }]
 ```
 
-- **A file that nothing holds any more is deleted.** Removing it from its last product or agent deletes it and its content; the old `contentUrl` stops serving, `files` reads `[]`, and the identifier can be used again for a new file. A file still held elsewhere stays
+- **A file that nothing holds any more is deleted.** Removing it from its last product or agent deletes it and its content; the old `contentUrl` stops serving (a `GET` of it answers `500`, as does any `/files/{key}` that names no file; a `Private` file's address answers `404`), `files` reads `[]`, and the identifier can be used again for a new file. A file still held elsewhere stays
 - `files/add` adds, `files/remove` removes the ones listed, `files/replace` keeps the files it lists and removes the rest
 - A `Signed` link without its signature, or after it expires, is refused; a `Private` file has no `contentUrl` at all. A file without stored content has none either
 - Receipts, exports and shipping labels are not files; they are never reachable this way
@@ -1944,10 +1944,11 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 | Status | Cause | Resolution |
 |--------|-------|------------|
 | 400 | Invalid request body | Check JSON syntax and field types |
-| 400 | Missing required field | Include `identifiers`, `name` |
 | 400 | Invalid identifier format | Use `com.namespace.key` format |
-| 404 | Product not found | Verify identifier exists |
-| 409 | Duplicate identifier | Use different identifier or PUT for upsert |
+| 404 | A `PATCH` at an identifier no product has | Verify the identifier exists. A `GET` there answers `200` `null` |
+| 409 | A `POST` of one object that carries an identifier a product already has | Nothing is changed. The same object in a list body (`[{…}]`) answers `200` and updates that product; no duplicate is made |
+
+> **Warning:** No member is required: a `POST` of `{}` makes a product named `Unnamed product` with only a `key`. A product without `identifiers` can be found by its `key` only, and one without `name` is called `Unnamed product`.
 
 ### Validation Rules
 
@@ -1974,9 +1975,10 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 
 4. **VAT class reference:**
    ```bash
-   # Reference by the pack's id, under com.heads.cid; the class must exist (the pack ships thirteen)
+   # Reference by the pack's id, under com.heads.cid (the pack ships thirteen)
    {"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}
    ```
+   A reference to an identifier that names no class does not fail: it creates an empty VAT class with that identifier and puts the product in it, where no VAT rule applies, so the product cannot be sold. Check the spelling against `GET /v1/vat-classes`.
 
 ### Preconditions
 
@@ -2109,9 +2111,15 @@ POST /v1/products
   },
   "name": "Samsung Galaxy S24",
   "status": "Active",
-  "gtin": ["8806095070568"]
+  "gtin": ["8806095070568"],
+  "promotionTitle": {"@type": "localized text", "en-US": "Latest Galaxy Flagship"},
+  "instanceType": "MobileDevice",
+  "vatClass": {…},
+  "keywords": "android galaxy s24 samsung smartphone"
 }
 ```
+
+A create answers the members it was sent beside the essential ones. `keywords` is stored as its words in alphabetical order, and a later `~just(keywords)` reads the sorted text too.
 
 ### Step 2: Create Associated Plan
 

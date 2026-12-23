@@ -90,7 +90,6 @@ curl -H "Authorization: Bearer YOUR_TOKEN" "https://example.app.heads.com/api/v1
 | Local development | API Key |
 | CI/CD pipelines | API Key or OAuth2 |
 | Production integrations | OAuth2 |
-| POS terminals | OAuth2 with device credentials |
 
 ### 2.3 Error Response Decoding
 
@@ -100,7 +99,7 @@ All error responses include an `Error-Info` header and a JSON body. Recognized e
 {
   "@type": "bad request",
   "error": "The request was invalid and could not be processed.",
-  "details": "Must have at least 1 item"
+  "details": "No included items. An order must have at least one order item"
 }
 ```
 
@@ -127,7 +126,7 @@ Unknown 500 errors return a simpler body without `@type`:
 | 401 | Unauthorized | Missing or invalid authentication |
 | 403 | Forbidden | A request your key's scopes reach but do not allow, on the configuration store under `/v1/context`, a config panel, a key-value store or an EPI configuration; the personal data export under a key that lacks a scope it needs. The body carries `"@type": "forbidden"` and `authorizedScopes` |
 | 404 | Not Found | Wrong endpoint path, resource doesn't exist, or your key's scopes do not reach it |
-| 409 | Conflict | Duplicate identifier, concurrent modification, or an identifier value that two objects carry (`failed indexing`) |
+| 409 | Conflict | A `POST` of one object whose identifier exists ([one object or a list](../reference/overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)), concurrent modification, or an identifier value that two objects carry (`failed indexing`) |
 | 500 | Server Error | Internal error - check server logs |
 
 **A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — a `403` comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
@@ -241,19 +240,23 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
+**Scope:** `stock:write`.
+
 **Common Errors:**
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| "owner is required" | Stock place has no owner | Add owner via `PUT /stock-places/{id}` |
-| "timestamp is required" | Missing timestamp | Add ISO 8601 timestamp |
-| "items must have at least 1 item" | Empty items array | Add at least one item |
+| "Could not determine owner for stock adjustment, please specify an owner manually or use a root place." | Stock place has no owner | Add owner via `PUT /stock-places/{id}` |
+| "Timestamp is required" | Missing timestamp | Add ISO 8601 timestamp |
+| "Items are required" | Empty items array | Add at least one item |
 
 ---
 
 ### 3.2 Trade Order Creation (Sales Order)
 
 **When to use:** Customer places order, B2B sales, reservations
+
+**Scope:** `orders.sales:write`, with the scopes that reach the agents, products and currencies the order names.
 
 **Decision Tree: What fields do I need?**
 
@@ -309,7 +312,7 @@ Committed → (tryCancel) → Cancelled
 Committed → (shipment fulfillment) → Fulfilled
 ```
 
-> **Note:** Trade orders use a status array (not a single value). Common statuses include: `New`, `Reserved`, `Unreserved`, `Committed`, `Fulfilled`, `Cancelled`, and return-related statuses. The `tryApprove` action commits the order; there is no `Shipped` or `Completed` status—fulfillment is tracked via shipment orders.
+> **Note:** Trade orders use a status array (not a single value). Common statuses include: `New`, `Reserved`, `Unreserved`, `Committed`, `Fulfilled`, `Cancelled`, and return-related statuses. The `tryApprove` action commits the order; there is no `Shipped` or `Completed` status. A fulfilled order reads `Fulfilled`; `tryFulfill` creates no shipment order, so follow the order's `status` and `statusDetails`.
 
 **Required Fields:**
 - `items` must be non-empty (at least 1 item required)
@@ -317,7 +320,7 @@ Committed → (shipment fulfillment) → Fulfilled
 
 **Product Identifiers:**
 
-Product identifiers require a **fully qualified namespace**. Bare keys like `"sku"` will be rejected:
+Product identifiers require a **fully qualified namespace**. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key:
 
 ```bash
 # WRONG - bare key
@@ -360,6 +363,8 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 
 **When to use:** Recording payment for trade order
 
+**Scope:** `orders.sales:write`, with the scopes that reach the agents, products and currencies the order names.
+
 **Via Trade Order Actions (Recommended):**
 
 ```bash
@@ -370,7 +375,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
       "createPayment": {
         "transactionId": "TXN-2024-001",
         "timestamp": "2025-12-20T14:30:00Z",
-        "method": {"identifiers": {"methodId": "com.heads.card"}},
+        "method": {"identifiers": {"methodId": "com.heads.cash"}},
         "currency": {"identifiers": {"currencyCode": "SEK"}}
       }
     }
@@ -398,7 +403,11 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 
 **Creating (Importing) a Receipt:**
 
-Receipt creation is used for importing receipt data from external systems. All fields below are required:
+Receipt creation is used for importing receipt data from external systems. All fields below are required but `payments`.
+
+**Scope:** `POST /v1/receipts` takes `receipts:write`. Under `retail:write` the receipts are read-only; what a write there answers is in [gotcha 41](../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
+
+**Before the request:** the `posTerminal` must exist, and the seller must be under VAT rules (have a country a VAT rule covers).
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
@@ -441,7 +450,19 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
 - `posTerminal` - POS terminal reference
 - `currencyCode` - Currency code (e.g., "SEK")
 - `items` - At least one item
-- `payments` - At least one payment
+- `payments` - the payments; a receipt without any is stored with `payments` `[]`
+
+**What the import answers:**
+
+| Body | Answer |
+|------|--------|
+| Whole | `201` |
+| Without `payments` | `201`; the receipt reads `"payments": []` |
+| Without `posTerminal` | `400` `Missing or invalid member 'posTerminal' of the input object. Expected object of type POS terminal` |
+| Without `currencyCode` | `400` `Could not establish an identity of type currency from {"identifiers":{}}` |
+| Without `timestamp` | `500` `internal error` with `details` `Record creation requires either a parent or a timestamp.`; nothing is stored |
+| A `posTerminal` reference to a name no terminal has | `400` `Missing or invalid member 'associatedNode' …` |
+| A seller without a country | `400` `No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` |
 
 **Item Fields:**
 - `product` - Product reference (required)
@@ -477,7 +498,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
 
 **When to use:** Onboarding employees, access control
 
-> **Needs the `admin` scope.** There is no `users:write` — `users:read` is read-only. The full flow (person → user → credentials → permissions → role → assignment) is walked through in [Provisioning Users and Access](provisioning-users.md), with reference material in [Users](../reference/users.md), [Credentials](../reference/credentials.md) and [Roles, Permissions and Assignments](../reference/user-roles.md).
+> **Needs the scopes `supply-chains:write` and `admin`.** There is no `users:write` — `users:read` is read-only. The full flow (person → user → credentials → permissions → role → assignment) is walked through in [Provisioning Users and Access](provisioning-users.md), with reference material in [Users](../reference/users.md), [Credentials](../reference/credentials.md) and [Roles, Permissions and Assignments](../reference/user-roles.md).
 
 **Create User:**
 
@@ -530,7 +551,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.exampl
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~withAll"
 ```
 
-> **A plain `GET` on a user shows no roles.** `roleAssignments` is not in the default representation, nor are `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode`. Use `~withAll` or `~with(roleAssignments)`, or you will conclude a fully provisioned user has no access at all.
+> **A plain `GET` on a user shows no roles.** `roleAssignments` is not in the default representation, nor are `oidcGenericCredentials`, `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode`. Use `~withAll` or `~with(roleAssignments)`, or you will conclude a fully provisioned user has no access at all.
 >
 > **And the mask is not a value.** Secrets read back as `"********"`; that placeholder written back changes nothing, so a credentials record read and written back whole keeps its secret, and a record created with the placeholder has none. See [gotcha 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
@@ -570,9 +591,9 @@ Every resource has two types of identifiers:
 | Products | `identifiers`, `name`, `gtin`, `status` |
 | People | `identifiers`, `fullName`, `givenName`, `familyName`, `personalNumber` |
 | Companies/Stores | `identifiers`, `name` |
-| Trade Orders | `identifiers`, `status`, `timestamp`, `items` |
-| Receipts | `identifiers`, `seller`, `buyer`, `timestamp`, `items`, `payments` |
-| Users | `identifiers`, `agent`, and seven of the ten credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `pinCredentials`, `scanTokenCredentials` or `oidcGenericCredentials` |
+| Trade Orders | `identifiers`, `timestamp`, `supplier`, `customer`, `currency`, `invoiceAddresses`, `deliveryAddresses`, `items`, `status`, `totalAmount`, `balanceAmount` |
+| Receipts | `identifiers`, `checkoutId`, `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments`, `externalSettlements` |
+| Users | `identifiers`, `agent`, and seven of the ten credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `oidcGenericCredentials`, `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode` |
 
 > **Note:** Essential fields are defined per type in the schema. The list above shows common examples. Use `~withAll` to retrieve all fields, or consult the OpenAPI spec for the complete schema.
 
@@ -597,8 +618,8 @@ When referencing another object, use the `identifiers` wrapper:
 ```
 
 **When `@type` is needed:**
-- Polymorphic fields (e.g., `customer` can be person or company)
-- Discriminated unions
+
+`@type` is not needed to refer to an agent that exists. It decides the type of an agent that the reference creates: without it the new agent has no type and no name. A `@type` that does not fit the object found answers `400` `Invalid type annotation '<type>'. Type is not assignable to '<type>'`.
 
 ```json
 {
@@ -614,7 +635,7 @@ When referencing another object, use the `identifiers` wrapper:
 | Method | Behavior |
 |--------|----------|
 | POST | A single object creates and answers `409` when the identifier exists; an array body matches each item by identifier and updates what it finds, so a bulk `POST` is safe to re-run |
-| PUT | Upsert - create or replace entirely |
+| PUT | Upsert: creates, or writes the members sent and keeps the others; a list member that is sent is replaced |
 | PATCH | Merge - update only specified fields |
 
 ### 4.5 Asking the API What It Holds
@@ -709,7 +730,7 @@ The operator's full entry is in the [Operators Catalog](../reference/operators-c
 | `~count` | Count elements | `~count` | Returns number, not object; always scans everything |
 | `~with(field)` | Expand field | `~with(items)` | Multiple: `~with(a,b)` |
 | `~just(fields)` | Project only | `~just(name,key:identifiers/key)` | Clears ALL other fields |
-| `~map(type)` | Transform | `~map(com.heads.receipt-csv)` | **Only accepts mapped type names**, and the name needs a dot. `com.heads.receipt-csv` is there on a tenant set up with the default mapped types: `GET /v1/mapped-types/mappedTypeName=com.heads.receipt-csv` tells |
+| `~map(type)` | Transform | `~map(com.heads.receipt-csv)` | **Only accepts mapped type names**, and the name needs a dot. `com.heads.receipt-csv` is there on a tenant set up with the default mapped types: `GET /v1/mapped-types/mappedTypeName=com.heads.receipt-csv` tells; `/v1/mapped-types` takes the scope `advanced` |
 | `~flat` | Flatten arrays | `/orders~with(items)/items~flat` | NO parentheses |
 | `~distinct` | Unique values | `/people/{key}/languages~distinct` | NO parentheses; needs a collection that already holds scalars |
 
@@ -951,12 +972,12 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 
 | Error Message | Cause | Fix |
 |---------------|-------|-----|
-| "Required field missing" | Missing required property | Check required fields in OpenAPI |
-| "Invalid identifier" | Bad external ID format | Use reverse-domain: `com.app.id` |
-| "Must have at least 1 item" | Empty items array | Add at least one item |
-| "Does not match any existing..." | Reference to non-existent object | Verify referenced object exists first |
-| "Must have at least 1 seller" | Empty sellers array | Add seller agent to order |
-| "timestamp is required" | Missing timestamp | Add ISO 8601 timestamp |
+| A required member is missing (the text differs by member) | Missing required property | Check required fields in OpenAPI |
+| `failed coercion` | An identifier key that is not a namespaced key of three dot-separated segments | Use reverse-domain: `com.app.id` |
+| "No included items. An order must have at least one order item" (a trade order); "No included items. A receipt must have at least one receipt item" (a receipt) | Empty items array | Add at least one item |
+| A reference names an object that does not exist (the text differs by member) | Reference to non-existent object | Verify referenced object exists first |
+| "No included sellers. An order must have at least one seller" | Empty sellers array | Add seller agent to order |
+| "Timestamp is required" (a stock adjustment) | Missing timestamp | Add ISO 8601 timestamp |
 
 ### 8.2 HTTP 404 Not Found
 
@@ -986,7 +1007,6 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 | Error | Cause | Fix |
 |-------|-------|-----|
 | "This resource, or a resource with these identifiers, already exists." | A single-object `POST` on a concept collection with an identifier that exists | Send the array body `[{…}]` — a bulk `POST` with a known identifier updates the record in place on every concept — or `PUT`, or a new identifier |
-| "Concurrent modification" | Another process modified data | Re-fetch and retry |
 | "More than one '<type>' carries the used identifier, so it names none of them." (`failed indexing`) | Two objects carry the same value of one identifier; a read or a write by it names neither | Find them with `~where(identifiers/<name>=<value>)`, reach each by its `key`, and take the identifier off one. See [An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) |
 
 ### 8.4 Common Request Mistakes
@@ -994,13 +1014,14 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 | Mistake | Symptom | Fix |
 |---------|---------|-----|
 | Wrong path casing | 404 | `/customerRelations` not `/customer-relations` (nested) |
-| Missing `identifiers` wrapper | 400 | `{"identifiers": {"id": "..."}}` not `{"id": "..."}` |
+| Missing `identifiers` wrapper | 400 | `{"identifiers": {"com.example.id": "..."}}` not `{"com.example.id": "..."}` |
+| Bare key inside `identifiers` | `400` for `sku`, `gtin`, `name` and `key`; `200` for `id`, `url` and `code` | A bare key inside `identifiers` is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key. |
 | Empty parentheses on a parameterless operator | `404` for `~flat()` — or, for `~distinct()` / `~typeless()` / `~withAll()` over a collection, a silent `200 null`, and for `~entries()` a silent `200 null` whatever the target. `~first()`, `~last()`, `~count()` and `~any()` answer as the bare operator | `~flat` not `~flat()`. `~array()` is not on this list — `~array` takes arguments |
 | Argument left off an argument-taking operator | `400` for `~take` / `~orderBy` / `~distinctBy` / `~map`; otherwise a silent `200` running the operator with no argument — `~where` filters nothing, `~just` keeps nothing | Supply the argument: `~take(2)`, `~where(status=Active)`, `~just(name)` |
 | Currency as string | 400 | `{"identifiers": {"currencyCode": "SEK"}}` |
 | Wrong reference field | 400 | Stores use `owner` not `parent` |
 | POST vs PUT confusion | 409 or incomplete | A single-object POST creates only (`409` when it exists); an array POST, a PATCH on the collection and PUT update by identifier |
-| Missing @type for polymorphic | 400 | Add `"@type": "person"` when needed |
+| `@type` that does not fit the object found | 400 `Invalid type annotation '<type>'. Type is not assignable to '<type>'` | Leave `@type` out of a reference to an object that exists, or send its type |
 
 ### 8.5 Debug Checklist
 

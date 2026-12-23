@@ -34,6 +34,9 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 | `color` | string (optional) | Color value — any CSS-parsable string (e.g., `#FF0000`, `red`) |
 | `applicableOnlyTo` | string[] (optional) | Restricts which entity types the label can be applied to. Left out: the label applies to every entity type. **Do not send `[]`** — see [Type Restrictions](#type-restrictions-with-applicableonlyto) |
 | `appliedToCount` | number (read-only) | Number of entities currently using this label |
+| `requiredProperties` | string[] | Element ids `Type::property` that a subject must hold a value for before the label may be applied; otherwise `400` `Label '<title>' cannot be applied without a value for: <Type::property, …>` |
+
+Every member of a label is in the default body: a plain `GET /v1/labels` answers `applicableOnlyTo`, `appliedToCount` and `requiredProperties` too.
 
 A label has no `owner`: a write that sends one answers `200` and stores nothing. A label whose `applicableOnlyTo` names a type that does not exist is refused with `400` `Type <name> does not exist`. A label whose `requiredProperties` names a property that does not exist is refused with `400` `Property <name> does not exist`.
 
@@ -87,10 +90,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels"
 
 # With pagination and ordering
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels~orderBy(title)~skip(20)~take(20)"
-
-# Include type restrictions and applied count
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels~with(applicableOnlyTo,appliedToCount)"
 ```
+
+The type restrictions (`applicableOnlyTo`) and the applied count (`appliedToCount`) are in the plain list: no `~with(…)` is needed.
 
 ### Get a single label
 
@@ -109,8 +111,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myap
 ### Delete a label
 
 ```bash
-# Check usage before deleting
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent~with(appliedToCount)"
+# Check usage before deleting: appliedToCount is in the plain read
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent"
 
 # Delete
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent"
@@ -143,6 +145,15 @@ Labels use the **same pattern** across all entity types — only the base URL ch
 | Stock places | `/v1/stock-places` | `/v1/stock-places/{id}/labels` | Warehouse zone, temperature class |
 | Countries | `/v1/countries` | `/v1/countries/{id}/labels` | Market region |
 | Cities | `/v1/cities` | `/v1/cities/{id}/labels` | Metropolitan area |
+| Deliveries | `/v1/deliveries` | `/v1/deliveries/{id}/labels` | Receiving state, carrier |
+| Returns | `/v1/returns` | `/v1/returns/{id}/labels` | Claim state, reason group |
+| Trade relationships | `/v1/trade-relationships` | `/v1/trade-relationships/{id}/labels` | Supplier tier, review state |
+| Manufacturer relationships | `/v1/manufacturer-relationships` | `/v1/manufacturer-relationships/{id}/labels` | Audit state |
+| Product groups | `/v1/product-groups` | `/v1/product-groups/{id}/labels` | Group-level flags |
+| Product packages | `/v1/product-packages` | `/v1/product-packages/{id}/labels` | Package flags |
+| Product sets | `/v1/product-sets` | `/v1/product-sets/{id}/labels` | Bundle flags |
+
+`/v1/me` reads the `labels` of the key's agent; they are read-only there.
 
 > **Note:** Labels on entities are **non-essential fields** — they are not included in default responses. Use `~with(labels)` to expand them.
 
@@ -349,15 +360,17 @@ Labels can be restricted to specific entity types using `applicableOnlyTo`. When
 | Shipment orders | `ShipmentOrder` |
 | Receipts | `Receipt` |
 | Discount rules | `DiscountRule` |
-| People | `person` |
-| Companies | `company` |
-| Stores | `store` |
+| People | `Person` |
+| Companies | `Company` |
+| Stores | `Store` |
 | Products | `Product` |
-| Product families | `product family` |
-| Product categories | varies by category type |
-| Users | `user` |
-| POS terminals | `POS terminal` |
-| Devices | `device` |
+| Product families | `ProductFamily` |
+| Product categories | `ProductCategory` |
+| Users | `User` |
+| POS terminals | `PosTerminal` |
+| Devices | `Device` |
+
+These are the type names under `/v1/elements/types`, not the `@type` of the resource. A name that is no such type answers `400` `Type <name> does not exist` and no label is made.
 
 > Type checking follows the hierarchy of types — if an instance's type or any ancestor type matches a value in `applicableOnlyTo`, the label is applicable.
 
@@ -486,7 +499,7 @@ When configuring sync webhooks with `~with(labels)` expansion, downstream system
 
 4. **Check `appliedToCount` before deleting** — Understand the blast radius before removing a label:
    ```bash
-   GET /v1/labels/com.myapp.labelId=old-label~with(appliedToCount)
+   GET /v1/labels/com.myapp.labelId=old-label
    ```
 
 5. **Labels are lightweight** — Prefer many specific labels over few overloaded generic ones. "sync-pending" + "sync-complete" + "sync-failed" is better than a single "sync-status" label.

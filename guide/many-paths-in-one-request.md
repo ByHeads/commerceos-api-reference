@@ -405,7 +405,7 @@ Both people read the family name `Lind` afterwards.
 - **A refusal undoes what the server stored, and nothing else.** Send a method or an action that calls another system (a payment terminal, a wallet provider) in a request of its own.
 - **`order-proposal-recalculation` is refused among the paths.** `PUT /v1/write` with `{"api/v1/order-proposal-recalculation": {}}` answers `400` `refused paths`, and the entry is a `bad request` with `details` `'/v1/order-proposal-recalculation' runs after the transaction of its request, so it cannot be written together with other paths. Send it in a request of its own.`
 - **`/v1/read` answers a collection whole**, in the one document. Take a part of a long one (`~take(100)`).
-- **`/v1/read` is not a snapshot.** Do not build on its paths being read at one moment.
+- **The paths of one request are read at one moment:** every path sees the database as it was when the read began. A value that does not come from the database is outside that moment: `api/v1/now` read twice in one long request answers two times, and a statistic or a full-text search may be newer or older than the rest.
 - **A value that nothing takes is not refused.** A count sent back to `/v1/write` answers `null` under its path. Compare the answer with what was sent.
 - **A path the key reads and cannot write is not refused either.** Under a key that holds a read scope of a path and not its write scope, the path answers `200` with the value it holds, stores nothing, and the other paths are written. Write under a key that holds the write scope of every path. See [Write and Read → A path the key reads and cannot write](../reference/write-and-read.md#a-path-the-key-reads-and-cannot-write).
 

@@ -22,16 +22,16 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
   "info": { ... },
   "x-tagGroups": [
     { "name": "Products", "tags": ["Products", "Product groups", "Product categories"] },
-    { "name": "POS", "tags": ["POS terminals", "POS functions", "Payment terminals"] },
-    { "name": "Configuration", "tags": ["OAuth2", "BankID", "Root order"] }
+    { "name": "Point of Sale", "tags": ["Barcode scanners", "Devices", "Payment terminals"] },
+    { "name": "Configuration", "tags": ["Oauth2", "BankID", "Root order"] }
   ]
 }
 ```
 
 **Behavior:**
 - Each tag appears in exactly **one** group (highest-priority scope wins if a resource belongs to multiple scopes)
-- Groups are sorted alphabetically by name
-- Utility tags (Utilities, System, Schema introspection) are placed in their own groups; key value stores sit in the Configuration group
+- Groups are sorted alphabetically by name; the group "Model definitions" comes last, after the sorted groups
+- The group "Utilities" holds the tags Utilities and System; Schema introspection has a group of its own; key value stores sit in the Configuration group
 
 ---
 
@@ -65,7 +65,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 
 **Applies to:** `info` object
 
-**Purpose:** Indicates the deployment environment for the spec (e.g., `"global"`, `"staging"`, `"local"`).
+**Purpose:** Indicates the deployment environment for the spec: `"production"`, `"test"`, `"dev"` or `"global"`. `GET /v1/about` shows the same value as `env` ([About](about.md)).
 
 **Example:**
 
@@ -80,7 +80,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 ```
 
 **Notes:**
-- May be `undefined` in local development builds
+- Always present; a local server's document has `"x-environment": "dev"`. `x-buildDate` is the one that is absent on a local build
 - Affects base URL examples in the spec description
 
 ---
@@ -104,7 +104,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
     "items": { "$ref": "#/components/schemas/product" },
     "x-array-members": {
       "count": {
-        "type": "number",
+        "$ref": "#/components/schemas/number",
         "description": "The number of elements in the array.",
         "readOnly": true
       },
@@ -121,12 +121,21 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
       "remove": {
         "type": "array",
         "items": { "$ref": "#/components/schemas/product" },
-        "description": "Patch this array to remove elements from the array."
+        "description": "Patch this array to remove the given elements from the array."
+      },
+      "properties": {
+        "$ref": "#/components/schemas/defined properties"
+      },
+      "keys": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/COS database key" }
       }
     }
   }
 }
 ```
+
+The example is shortened: each member also carries its examples and its descriptions.
 
 **Usage:**
 
@@ -144,8 +153,7 @@ That is also exactly what the API accepts, wherever these members appear. Sendin
 ```bash
 PATCH /products/{key}/labels
 {"add": [{"@type": "product", "identifiers": {"com.example.labelId": "vip"}}]}
-→ 400  Invalid type annotation 'product'.
-       Type is not assignable to parent relation return type 'label'
+→ 400  Invalid type annotation 'product' at 'add'. Type is not assignable to 'label'
 ```
 
 Omitting `@type` is the safe form — the element type is implied by where you are writing. One wrong type is *not* refused: a sibling that happens to declare everything the element declares is accepted, built as the element, and whatever it declared on top of that is dropped. See [gotcha 47](common-gotchas.md#47-a-declared-type-key-is-not-always-one-you-can-write).
@@ -154,7 +162,7 @@ Omitting `@type` is the safe form — the element type is implied by where you a
 
 **Accessing Array Members:**
 
-Array members are accessed via **field selectors**, not standalone endpoints:
+Array members are accessed via **field selectors**. `count` has no path entry in the OpenAPI document; the path `/v1/products/count` answers all the same, with the same number as `/v1/products~count` (see [Pagination](pagination.md)):
 
 ```bash
 # Get count using field selector (correct)
@@ -218,7 +226,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 - `x-array-members` is only present on array schemas where members exist
 - The member schemas follow standard OpenAPI schema conventions (`type`, `items`, `description`, `readOnly`, etc.)
 - Collection types (schemas with `conceptOf`) carry the members of the array they extend, plus any additional members defined on the collection type — with `add`, `replace` and `remove` typed to the collection's own element rather than the wider one
-- **Important:** `count` is accessed via field selectors (e.g., `~with(count)` or `?fields=count`), not as a standalone `/products/count` endpoint
+- **Important:** `count` is accessed via field selectors (e.g., `~with(count)` or `?fields=count`). It has no path entry in the OpenAPI document; the path `/v1/products/count` answers all the same
 
 ---
 
@@ -247,7 +255,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 ```
 
 **Notes:**
-- Used when `wrapRefWithAllOf()` is applied to avoid `$ref` siblings (OpenAPI 3.0 compatibility)
+- Used where a `$ref` is wrapped in `allOf` to avoid `$ref` siblings (OpenAPI 3.0 compatibility)
 - The value typically mirrors the key type from the schema (e.g., `"[string]"`, `"[language code]"`)
 - Helps code generators create meaningful dictionary type names
 
@@ -289,9 +297,9 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
     "type": "array",
     "items": { "$ref": "#/components/schemas/product" },
     "x-indexer": {
-      "indexType": "common identifiers",
+      "indexType": "COS database key or common identifiers",
       "returnType": "product?",
-      "description": "Access a product by its identifier"
+      "defaultIndex": { "key": "new" }
     }
   }
 }
@@ -301,9 +309,9 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 
 | Field | Description |
 |-------|-------------|
-| `indexType` | The type accepted as an index (e.g., `common identifiers`, `number`) |
+| `indexType` | The type accepted as an index (e.g., `COS database key or common identifiers`, `number`) |
 | `returnType` | The type returned when indexing (may include `?` for optional) |
-| `description` | Human-readable description of the indexer |
+| `description` | Human-readable description of the indexer, where one is given; `products` has none |
 | `defaultIndex` | Default index value when none provided |
 | `tryExtractMembers` | Members to attempt extraction from when parsing indexes |
 
@@ -460,7 +468,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 | `writes` | `true` on a method that stores something. A method without it is called in a read-only transaction |
 
 **Notes:**
-- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"`, `"returnType": "agent finder results?"` and `"defaultParameters": {}`
+- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"` and `"returnType": "agent finder results?"`. `"defaultParameters": {}` sits on the `x-cos-method` of the `agent finder` schema, not on the `find` member of `agents`
 - The document has no path for `…/actions/<name>`. An action is called at that address all the same
 - How a method is called, and what does not call it: [Methods and Actions](methods-and-actions.md)
 
@@ -503,7 +511,7 @@ Two other property shapes are bare in the same way, and neither is likely to mat
 
 They are not in the default representation, so ask for them with `~with(type)` or a `fields=` list. Nothing in the spec records that — on a property with an `enum` the extension is not emitted at all, and an absent one is indistinguishable from a member that simply never stated the flag. The member lists in [Type members](type-members.md) mark all three, and are the fallback for anything the spec cannot say.
 
-**Two `enum` properties are also `nullable`** — `SQL settings.mode` and `numberHandling` on the JSON settings types. Their `enum` lists the named values only; the acceptance of JSON `null` is carried by `nullable: true` and explained in the `description`. See [The literal `null` as a parameter value](overview.md#the-literal-null-as-a-parameter-value) for what `null` means on those two.
+**An optional `enum` property is also `nullable`** — `SQL settings.mode` and `numberHandling` on the JSON settings types among them. Their `enum` lists the named values only; the acceptance of JSON `null` is carried by `nullable: true` and explained in the `description`. See [The literal `null` as a parameter value](overview.md#the-literal-null-as-a-parameter-value) for what `null` means on those two.
 
 ---
 

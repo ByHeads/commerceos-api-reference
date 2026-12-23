@@ -167,6 +167,8 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers; where a path is refused, nothing is written and the answer is a `refused paths` document with the error of each refused path — see [Write and Read → A Refused Path](write-and-read.md#a-refused-path) |
 | `/v1/read` | `PUT` a list of paths, or an object of name to path, and get what a `GET` of each prints in one document. It writes nothing — see [Write and Read](write-and-read.md#read-put-v1read) |
 
+The table is not the whole list of such endpoints.
+
 See [Query Operator Examples](../guide/examples/query-operators.md#system-resources) for runnable curl versions.
 
 #### `/v1/new` — build an object from selectors
@@ -235,12 +237,12 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 
 | Scope | Concepts |
 |-------|----------|
-| **org** | People, companies, and stores in your organization; identifiers and contact data live here. `org:read` lists `/v1/stores` and reads `/v1/company` and `/v1/store`. `/v1/company` answers the company a key is bound to, and `200` `null` for a key bound to a store or to no organization; `/v1/store` answers the store of a key bound to one, without the store's `owner`, and `200` `null` for any other key. A store's key reads its company at neither. |
+| **org** | People, companies, and stores in your organization; identifiers and contact data live here. `org:read` lists `/v1/stores` and reads `/v1/company` and `/v1/store`. `/v1/company` answers the company a key is bound to, and `200` `null` for a key bound to a store or to no organization; `/v1/store` answers the store of a key bound to one, without the store's `owner`, and `200` `null` for any other key. A store's key reads its company at neither. There is no `org:write`: people, companies, stores, agents and systems are written under `supply-chains:write`. |
 | **me** | `/v1/me`, the agent the key acts as, `/v1/us`, and `/v1/context`, the context of the request. |
 | **suppliers** / **customers** | `suppliers:read` lists `/v1/suppliers`; `customers:read` lists `/v1/customers` and customer groups. Both are read-only families. See [Customers](working-with/customers.md). |
 | **products** | Catalog items, categories, groups/families, and pricing metadata used by ordering and stock. Also brands, batches, package classes, age restrictions, hazard classes and dangerous goods, fire permits and the journal of dangerous goods limit overrides, product copy templates, commodity codes and GS1 series, and the VAT areas, classes, codes, rules, rate defaults and registrations ([VAT](working-with/vat.md)). |
 | **stock** | Stock places, stock transactions, and adjustment reasons tied to products and stores. Also the logical stocks, stock entries, placement rules, stock counts and count requests, stock revaluations with their reasons, and stock transfers. |
-| **orders.sales** / **orders.payments** | Trade orders and trade order items, plus payment orders for capturing order payments. Each has a `:write` and a `:read` half. The order scopes also read `/v1/manual-costs` (the freight and duty costs entered on orders) and `/v1/notification-skipped-events`. An order's payment term, delivery term, contact persons and carrier need `supply-chains:read` beside the order scope, to read and to be stored; adding a line needs a scope that reads products. |
+| **orders.sales** / **orders.payments** | Trade orders and trade order items, plus payment orders for capturing order payments. Each has a `:write` and a `:read` half. The `orders.sales` scopes also read `/v1/manual-costs` (the freight and duty costs entered on orders) and `/v1/notification-skipped-events`. An order's payment term, delivery term, contact persons and carrier need `supply-chains:read` beside the order scope, to read and to be stored; adding a line needs a scope that reads products. |
 | **discounts.system** / **discounts.manual** | Discount rules with their effects, phases, reasons and coupons, and the manual discounts a cashier can give. See [Discount Rules](../guide/examples/discount-rules.md). |
 | **periods** | Trade periods, seasons and campaigns. |
 | **logistics** | Picking orders and picking records, shipment orders, supply routes and delivery terms. A supply route's `sender`, `receiver` and `carrier` read only with a scope that reaches agents beside it, and its four calendars only with `calendars:write`; its cycles and stage windows read under `logistics:read` alone. See [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md). |
@@ -288,7 +290,7 @@ PUT /people/com.myapp.userId=123 '{"givenName": "John"}'
 GET /people/com.myapp.userId=123
 ```
 
-**The shape of a namespaced key.** What the API recognises as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.myapp.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments is **not refused**: the write answers `200`, the identifier is simply absent from the response, and a lookup by it is `404` — which reads like a resource that does not store external identifiers. When an identifier "does not stick", count the segments first.
+**The shape of a namespaced key.** What the API recognises as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.myapp.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments in a request body is **refused**: the request answers `400` `failed coercion`, "The key 'com.example.orders.id' is not a valid namespaced key", and nothing is stored ([below](#a-malformed-identifier-key-is-refused)). Count the segments first.
 
 "Exactly three" is the part to check, because the natural way to overshoot it is to write something that looks *more* correct rather than less:
 
@@ -396,7 +398,7 @@ The answer is `200` with both labels. Each is still reached by its `key`. Write 
 
 ## Common Identifiers and Dynamic Properties
 
-`commonIdentifiers` exposes `identifiers.key` plus all dynamic, namespaced external IDs:
+`identifiers` of the type `common identifiers` hold `key` plus all dynamic, namespaced external IDs:
 - Supports namespaced keys (e.g., `com.example.id`)
 - Enables lookup by external identifier
 
@@ -504,6 +506,10 @@ The message names the verb: `PATCH requests require a request body.`, `POST requ
 
 A finder (`/v1/agents/find`), a method of an element and an action are *called*, not stored: by a `PUT`, a `PATCH` or a `POST` with a body at the method's address. A `GET` of a method answers `200` `null` and calls nothing. See [Methods and Actions](methods-and-actions.md).
 
+### A `POST` of One Object Creates, a `POST` of a List Creates or Updates
+
+`POST` with one object creates: `201`, or `409` `This resource, or a resource with these identifiers, already exists.` when the identifier is taken, and nothing changes. `POST` with a list is create-or-update for each element: `200`, existing objects are changed. For an upsert of one object, send it in a list, or `PUT` it at its address (`PUT /v1/products/{id}`) or in a list at the collection. One object sent with `PUT` to the collection, with no identifier in the address, answers `400` `failed coercion`.
+
 ### What a `PUT` Creates
 
 A `PUT` at an address that names one element by an external identifier creates the element when nothing holds the identifier, and gives it that identifier:
@@ -600,7 +606,7 @@ The entity-level cousin of this is [gotcha 41](common-gotchas.md#41-a-write-unde
 | `{"deletedCount": 0, "info": "Nothing happened"}` | nothing was removed |
 | *no body at all* | nothing was removed |
 
-The count is the number of removals that were carried out. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, no body where the address finds nothing, such as a key that no record has. A `DELETE` of a member that is already empty has nothing to write and reports `0`.
+The count is the number of removals that were carried out. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, and for a well-formed database key that no record has (`DELETE /v1/labels/key=293b89c28afe25c848741fdce347a641`); no body for an identifier that nobody carries (`DELETE /v1/labels/com.example.labelId=NOPE`) and for an ill-formed key (`key=123`). A `DELETE` of a member that is already empty has nothing to write and reports `0`.
 
 **A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, a resource that does not implement removal at all, and a clear that turned out to have nothing to write each report zero rather than claiming a deletion.
 
@@ -608,7 +614,6 @@ The count is the number of removals that were carried out. A `DELETE` that reach
 DELETE /v1/products/com.example.sku=SKU-1        # 0 — products are not deletable, so zero even with write:api
 DELETE /v1/people/com.example.customerId=CUST-1  # 0 — nor are people; erasure is PATCH {"gdprForgotten": true}
 DELETE /v1/products/com.example.sku=SKU-1/prices/{key}   # 0 from a token holding products:write but not prices:write
-DELETE /v1/prices/com.example.priceId=PRICE-1    # 1 — prices are
 DELETE /v1/trade-restrictions/com.example.restrictionId=REST-1   # 1 — the restriction is removed
 DELETE /v1/trade-relationships/com.example.relId=REL-1   # 409 unless its supplier is a manufacturer; then 1
 DELETE /v1/products/com.example.sku=SKU-1/unit   # 0 — the member is empty, so there is nothing to write
@@ -627,6 +632,7 @@ So a `0` on a request you expected to work means *either* it was refused *or* it
 
 ```bash
 DELETE /v1/users/com.example.userId=U-1          # 1 — and the user is deactivated, not purged
+DELETE /v1/prices/com.example.priceId=PRICE-1    # 1 — a price that has started is ended and kept, with `to` set; one that is yet to start is removed
 DELETE /v1/products/com.example.sku=SKU-1/instanceType   # 1 — and the value is unchanged
 ```
 
@@ -1047,6 +1053,9 @@ No request under `/api/v1` is answered `429`. A route outside `/api/v1` does: th
 | `method not available` | 405 | The method is not supported on this target | `method` |
 | `not acceptable` | 406 | No serializer for the requested `Accept` type | — |
 | `conflict` | 409 | Duplicate or conflicting resource | `conflictingResource` |
+| `state conflict` | 409 | The write is refused by the state of the resource. It is the type of most business refusals of a write | `details`, `info` |
+| `failed assertion` | 409 | An assertion sent to `/v1/assert` does not hold ([Assert](assert.md)) | `failures` |
+| `refused paths` | 400 | One or more paths of a `/v1/write` or `/v1/read` were refused; inside `/v1/write` a failed assertion comes as this ([Write and Read → A Refused Path](write-and-read.md#a-refused-path)) | `failures` |
 | `unsupported media type` | 415 | No deserializer for the request `Content-Type` | — |
 | `internal error` | 500 | An unexpected server-side failure, sanitized | — |
 

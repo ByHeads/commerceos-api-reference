@@ -92,10 +92,16 @@ test("the document lists the ten routes, three context parameters on every conte
         assert.deepEqual(refs, ["#/components/parameters/ConfigId", "#/components/parameters/ConfigHash", "#/components/parameters/DebugInfo"], route);
     }
     assert.equal(document.paths["/install"].post.parameters, undefined, "a bare route carries no context parameters");
-    const install = document.paths["/install"].post.requestBody.content;
-    assert.deepEqual(Object.keys(install), ["text/plain"], "CommerceOS sends the install payload as text/plain (EpiIntegrationOauthExtensions.ts:66)");
-    assert.equal(install["text/plain"].schema.contentMediaType, "application/json");
-    assert.equal(install["text/plain"].schema.contentSchema.$ref, "#/components/schemas/InstallPayload");
+    // CommerceOS sends every body as JSON text with no content-type header: all four routes with a body declare text/plain.
+    for (const [method, path, dto] of [["post", "/install", "InstallPayload"], ["put", "/payments/{paymentKey}", "PaymentInitDto"], ["post", "/payments/{paymentKey}/transactions", "TransactionInitDto"], ["post", "/payments/{cancellationToken}/cancel", "CancelDto"]]) {
+        const operation = document.paths[path][method];
+        const body = operation.requestBody.content;
+        assert.deepEqual(Object.keys(body), ["text/plain"], `${method} ${path}: CommerceOS sends the body as text/plain`);
+        assert.equal(body["text/plain"].schema.contentMediaType, "application/json", path);
+        assert.equal(body["text/plain"].schema.contentSchema.$ref, `#/components/schemas/${dto}`, path);
+        assert.match(operation.description, /parse the body as JSON whatever the header says/, path);
+    }
+    assert.deepEqual(routes.filter(route => { const [method, path] = route.split(" "); return document.paths[path][method.toLowerCase()].requestBody; }).length, 4, "no other route has a body");
     const stream = document.paths["/payments/{paymentKey}"].put;
     assert.equal(Object.keys(stream.responses["200"].content)[0], "text/event-stream");
     for (const step of ["Create", "Cancellable", "Wait", "ShowImage", "VisitPage", "RenderView", "Complete", "Decline", "Cancel", "Fail"]) assert.match(stream.description, new RegExp(`\\b${step}\\b`));

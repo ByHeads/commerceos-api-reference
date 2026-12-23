@@ -82,9 +82,11 @@ export async function play({ amount, base = DEFAULT_BASE, payout = false, print 
 }
 
 async function playAgainst({ amount, base, payout, print, install, standIn }) {
-    const headers = { ...contextHeaders(base), "content-type": "application/json" };
+    // As CommerceOS sends it: the body is JSON text with no content-type header of its own, so it
+    // arrives labelled text/plain;charset=UTF-8 (reference, section 1).
+    const headers = contextHeaders(base);
     const call = async (method, path, body, contextful = true) => {
-        const response = await fetch(`${base}${path}`, { method, headers: contextful ? headers : { "content-type": "application/json" }, body: body && JSON.stringify(body) });
+        const response = await fetch(`${base}${path}`, { method, headers: contextful ? headers : {}, body: body && JSON.stringify(body) });
         if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
         return response;
     };

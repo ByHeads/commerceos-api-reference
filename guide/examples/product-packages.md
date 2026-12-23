@@ -27,7 +27,7 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 | `packageClass` | References a `product package class` — the classification (Carton, Pallet, etc.). **Required on create.** |
 | `product` | The product, family or group the package contains. **Required on create.** |
 | `size` | How many units of `product` fit in one package. **Required on create.** |
-| `name` | Display name. Optional — a package that does not set one reads its class's name instead, see [A package class supplies a default name](#a-package-class-supplies-a-default-name). |
+| `name` | Display name. Optional — a package created without one is given its class's name at that moment, see [A package class supplies a default name](#a-package-class-supplies-a-default-name). |
 | `active` | Whether the package is available for use in new transactions. |
 | `identifiers` | External identifiers for lookup. |
 | `manifest` | **Deprecated** — a one-entry facade over `product` and `size`. See [The deprecated `manifest`](#the-deprecated-manifest). |
@@ -44,9 +44,9 @@ Package classes are classifications for packages. They are intentionally minimal
 
 ### Predefined package classes
 
-The system ships with 8 predefined classes:
+An installation seeded with the standard package classes has these eight, each under the identifier `com.heads.seedID` (address `…/product-package-classes/com.heads.seedID=package-class-carton`). List `/v1/product-package-classes` to see what yours has.
 
-| Identifier | Name | Description |
+| `com.heads.seedID` | Name | Description |
 |------------|------|-------------|
 | `package-class-carton` | Krt | Carton — standard shipping box |
 | `package-class-pallet` | Pall | Full pallet (EUR pallet: 120×80 cm) |
@@ -89,7 +89,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-package
 ### More package class examples
 
 ```bash
-# Shrink-wrap (custom class not in the predefined set)
+# Shrink-wrap (custom class not in the standard set)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes" \
   -H "Content-Type: application/json" \
   -d '{
@@ -120,7 +120,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-c
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes/com.example.id=carton"
 ```
 
-> **Note:** Package classes are immutable after creation. To use a different name, create a new package class.
+> **Note:** `name` and `active` of a package class can be written with `PATCH`. Renaming a class does not rename the packages that took their name from it, see [A package class supplies a default name](#a-package-class-supplies-a-default-name).
 
 ---
 
@@ -164,7 +164,7 @@ Both creates above set a `name`. That is optional, and what happens when you lea
 
 ### A package class supplies a default name
 
-A package that does not set a `name` of its own reads its class's name, so a catalogue built without names lists as "Carton" and "Shrink-wrap" rather than by what is in the box. Setting one in the create payload — alongside `packageClass`, which every create has to carry — is all it takes:
+A package created without a `name` is given its class's name at that moment, so a catalogue built without names lists as "Carton" and "Shrink-wrap" rather than by what is in the box. Setting one in the create payload — alongside `packageClass`, which every create has to carry — is all it takes:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=6pack-cola~just(name)"
@@ -174,14 +174,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/
 { "@type": "product package", "name": "6-Pack Cola" }
 ```
 
-The class supplies a **default**, not an override, and the difference shows when a package is reclassified. `PATCH`ing a Carton package to the Pallet class:
+At a change of `packageClass`, a package whose name is empty or equal to the old class's name takes the new class's name; any other name stays. `PATCH`ing a Carton package to the Pallet class:
 
 | The package | Reads afterwards |
 |---|---|
-| named `Levis 501 Carton x10` | `Levis 501 Carton x10` — a name of its own is left alone |
-| unnamed, so reading `Carton` | `Pallet` — it follows its class into the new one |
+| named `Levis 501 Carton x10` | `Levis 501 Carton x10` — a name that differs from the old class's stays |
+| named `Carton`, by the create or by you | `Pallet` — it takes the new class's name |
 
-So a name you gave survives everything, and a package that never had one keeps tracking whichever class it is in. Naming is worth doing: every package of a class otherwise reads identically in a listing, and "Levis 501 Carton x10" tells you far more than "Carton".
+Renaming a class does not rename its packages: a package keeps the name it was given at create, and since that name is no longer its class's, a later reclassification leaves it too. Naming is worth doing: every package of a class otherwise reads identically in a listing, and "Levis 501 Carton x10" tells you far more than "Carton".
 
 ### What a create refuses
 
@@ -660,7 +660,7 @@ This walkthrough sets up supply for a new juice product that comes in cases of 1
 
 ### Step 1: Create a custom package class (if needed)
 
-The predefined classes may not cover your needs. Here we create a "Case" class:
+The standard set may not cover your needs. Here we create a "Case" class:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes" \
@@ -752,7 +752,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 - **Quantities are always in base units.** When specifying `moq` in supply relations or `quantity` in trade order items, always use base units (individual items), not package counts. 100 units in a carton of 10 = 10 cartons. The system converts by dividing by the package's `size`.
 
-- **Name every package.** `name` is optional, and a package without one reads its class's name — so a catalogue loaded without names has every carton called "Carton". A name of your own also survives a later reclassification, where an unnamed package follows its new class.
+- **Name every package.** `name` is optional, and a package created without one is given its class's name at that moment — so a catalogue loaded without names has every carton called "Carton". A name that differs from the class's also stays at a later reclassification, where a package named as its old class takes the new class's name. Renaming a class does not rename its packages.
 
 - **Don't confuse `package discount rule effect` with product packages.** The former is about pricing bundles ("2 for 55 SEK"), the latter is about physical packaging ("carton of 10"). They are completely unrelated concepts that unfortunately share the word "package".
 

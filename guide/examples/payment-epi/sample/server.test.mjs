@@ -136,12 +136,23 @@ test("two identical partial refunds are two refunds: CommerceOS never retries, a
     const piggy = await startPiggyServer({ idPrefix: "PB-", now: clock });
     try {
         const [sale] = await events(await fetch(`${piggy.url}/payments/pay-refund`, { method: "PUT", headers: context, body: JSON.stringify(init("10.00")) }));
-        const credit = { actions: ["Credit"], token: "tok-1", amount: "4.00", currencyCode: "SEK", methodId: METHOD_ID, reversalArgs: { originalTransactionId: sale.result.transactions[0].transactionId, originalTimestamp: sale.result.transactions[0].timestamp } };
+        // A refund's request carries a token other than the sale's; two equal partial refunds share theirs.
+        const credit = { actions: ["Credit"], token: "tok-refund-1", amount: "4.00", currencyCode: "SEK", methodId: METHOD_ID, reversalArgs: { originalTransactionId: sale.result.transactions[0].transactionId, originalTimestamp: sale.result.transactions[0].timestamp } };
         const post = body => fetch(`${piggy.url}/payments/pay-refund/transactions`, { method: "POST", headers: context, body: JSON.stringify(body) }).then(r => r.json());
         const first = await post(credit);
         const second = await post(credit);
         assert.notEqual(second.transactionId, first.transactionId);
+        // Each transaction echoes the token of its own request, never the sale's.
+        assert.notEqual(sale.result.transactions[0].token, "tok-refund-1");
+        assert.deepEqual([first.token, second.token], ["tok-refund-1", "tok-refund-1"]);
         assert.equal(piggy.bank.ledger.length, 3, "the sale and two refunds");
+        // An amount that is no decimal above zero is refused before it reaches the ledger.
+        for (const amount of ["abc", "Missing", "-5", "0"]) {
+            const bad = await fetch(`${piggy.url}/payments/pay-refund/transactions`, { method: "POST", headers: context, body: JSON.stringify({ ...credit, amount }) });
+            assert.equal(bad.status, 400, amount);
+            assert.equal((await bad.json()).errors[0].code, "BadAmount", amount);
+        }
+        assert.equal(piggy.bank.ledger.length, 3, "a refused amount moves no money");
         // 2.00 is left. A third refund of 4.00 is refused with an error body the cashier sees.
         const refused = await fetch(`${piggy.url}/payments/pay-refund/transactions`, { method: "POST", headers: context, body: JSON.stringify(credit) });
         assert.equal(refused.status, 422);

@@ -35,11 +35,11 @@ Once the submission is committed, the same record is readable via `/v1/stock-adj
 | Method | Endpoint | Use Case |
 |--------|----------|----------|
 | POST | `/v1/stock-entries` | Submit one or more target-based entries (cross-product, cross-place). |
-| GET | `/v1/stock-entries` | List submissions (paged like every other CommerceOS resource). |
+| GET | `/v1/stock-entries` | Lists the stock adjustments, read in the submission's shape: every adjustment, however it was made, drafts and stock resets included (paged like every other CommerceOS resource). |
 | GET | `/v1/stock-entries/<key>` | Read back a submission. |
 | GET | `/v1/stock-entries/<key>~with(items,transactionId,owner,stock,timestamp,identifiers)` | Read back with the underlying adjustment items expanded. |
 | POST | `/v1/products/<product-key>/stockEntries` | Product-scoped variant — the `product` field on each entry is implicit (taken from the URL). |
-| GET | `/v1/products/<product-key>/stockEntries` | List submissions whose underlying stock-adjustment touched the URL-scoped product. |
+| GET | `/v1/products/<product-key>/stockEntries` | Lists every stock adjustment that names the URL-scoped product, however it was made, read in the submission's shape. |
 
 ### Product-scoped variant
 
@@ -74,7 +74,7 @@ Each element of `entries` is a **`stock entry target`**, declared as such in the
 | `place` | place ref (stock-place) | yes | The stock-place to drive. A `place` that does not resolve is rejected with `400`. All entries in one submission must resolve to the same owner — mixing places across owners is rejected. |
 | `physicalQuantity` | decimal (number or numeric-string) | yes | The **target** physical quantity at `(product, place)` after the submission lands. The resource reads the current level — the quantity that is both at `place` and in the submission's `stock`, with units held on open customer orders counted as present — computes the delta, and emits a stock-adjustment item carrying that delta. See [What `physicalQuantity` is measured against](#what-physicalquantity-is-measured-against). Zero-delta entries emit no item but the submission still succeeds. Decimal targets are preserved (`"2.5"` ⇒ 2.5). May be **negative** — see [No direction on stock entries](#no-direction-on-stock-entries). A non-numeric value is rejected with `400` — see [Entry validation](#entry-validation). |
 | `availableQuantity` | decimal | no (`nullable`) | Accepted for parity with the legacy nested `stock-place.entries` shape, but **informational only**. A single stock-adjustment item moves owner-stock and place-stock by the same delta, so effective stock follows `physicalQuantity`. See the anti-pattern callout in [Anti-Patterns](#anti-patterns). |
-| `productInstances` | array of `{ quantity, serialNumber?, identifiers?, batch?, domain? }` | no | New-style instance list, identical to the shape on `stock-adjustment` items. Use this for serial- or batch-tracked products to record which specific units are being driven to the target. Round-trips through the read path (`~with(productInstances)`). The `domain` of a unit and each member of it take a write envelope, and a value of the wrong kind is `400`, such as `'storage' takes a number.` for `"128GB"`: see [Directives in domain, and What a Member Takes](../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes). |
+| `productInstances` | array of `{ quantity, serialNumber?, identifiers?, batch?, domain? }` | no | New-style instance list, identical to the shape on `stock-adjustment` items. Use this for serial- or batch-tracked products to record specific units. An entry with `productInstances` adds the units named, and the level rises by their quantities: `physicalQuantity` is then not what the level becomes (see the [worked example](#worked-example--product-scoped-with-instance-tracking)). Round-trips through the read path (`~with(productInstances)`). The `domain` of a unit and each member of it take a write envelope, and a value of the wrong kind is `400`, such as `'storage' takes a number.` for `"128GB"`: see [Directives in domain, and What a Member Takes](../guide/examples/product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes). |
 | `instance` | object (e.g. `{ "imei": "..." }`) | no | **Deprecated** single-unit form, kept for compatibility with the stock-adjustment item shape. Prefer `productInstances` in new code. It takes no write envelope: `{"@if": "true", "@value": {…}}` answers `400` `'instance' takes no directive.` |
 
 > **Note for generated clients:** earlier OpenAPI documents showed `availableQuantity` as **required** on this endpoint. It is optional (`nullable: true`) and always was; regenerate from a current document if your client insists on sending it.
@@ -143,7 +143,7 @@ Content-Type: application/json
 
 ### Worked example — product-scoped, with instance tracking
 
-On the product-scoped endpoint, `product` is implicit. Drive `SKU-001` at `WH-001` to 100 units and record two specific serial numbers:
+On the product-scoped endpoint, `product` is implicit. An entry with `productInstances` adds the units it names: the level rises by their quantities, and `physicalQuantity` is not what the level becomes. A product at 3 that is sent `physicalQuantity` 6 with two serial units answers `201` and reads 5. The request below records two specific serial numbers for `SKU-001` at `WH-001`, and the level rises by 2:
 
 ```jsonc
 POST /v1/products/com.example.sku=SKU-001/stockEntries
@@ -226,7 +226,7 @@ Unrecognised keys on an entry (`direction`, a typo such as `physicalQty`) are **
 - **Don't omit `stock` once the owner has more than one.** An omitted `stock` silently resolves to the owner's default stock — no error, no warning. A count taken in a display or consignment stock that is posted without `stock` is applied to the default stock instead.
 - **Don't use `availableQuantity` to set a different available level than physical.** The field is accepted for back-compat with the nested `stock-place.entries` shape, but it does not steer effective stock independently. Callers that genuinely need to diverge physical and available must use the legacy `PATCH /v1/stock-places/<key>` path with the nested `entries` array.
 - **Don't mix places across owners in one submission.** The call fails atomically; split into one submission per owner instead.
-- **Don't double-bookkeep against `/v1/stock-adjustments`.** Every `/v1/stock-entries` POST already emits a stock-adjustment record. Consuming both endpoints will count the same movement twice.
+- **Don't double-bookkeep against `/v1/stock-adjustments`.** Every `/v1/stock-entries` POST already emits a stock-adjustment record, and `GET /v1/stock-entries` lists every stock adjustment, not only those made through stock entries. Consuming both endpoints will count the same movement twice.
 - **Don't rely on `transactionId` for client-side idempotency.** It's a system-allocated value (read-only). For caller-driven idempotency, use the caller's own namespaced keys under `identifiers.<namespace>`.
 - **Don't rely on entry deduplication.** Passing two entries for the same `(product, place)` pair does not "overwrite" to the last target — both deltas are computed against the pre-submission current physical and land as separate adjustment items, so the resulting final physical level is the sum of every delta applied. Dedupe client-side before posting if you intend a single target per pair.
 - **Don't try to steer the movement with `direction` or with the reason's direction.** Stock entries take an absolute target and compute the delta themselves; a per-entry `direction` is ignored and the reason's `direction` is audit metadata only. If you need to express a movement rather than a level, post to `/v1/stock-adjustments` instead — see [No direction on stock entries](#no-direction-on-stock-entries).

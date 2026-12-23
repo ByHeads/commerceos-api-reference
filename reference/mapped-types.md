@@ -28,7 +28,7 @@ When `body` is an array, its elements are steps. They are applied in order, each
 - `"~first"` as the last step answers the first entry: one object where the answer would be a list.
 - A position is not a way to an element of a keyed list: a member written `"items/0/quantity"` reads `null` with `200`. Write `"items~first/quantity"`.
 - Without `"~first"` the answer is a list, also for an array body of one step.
-- A step that reads nothing ends the steps there, and the map answers `null` with `200`.
+- A path step that reads nothing answers `404`: with `{"n": "fullName"}` as the first step, a second step `"nosuch/thing"` answers `404`, and so does `"nosuch/thing"` followed by `"~count"`. An object step after it is still made, from nothing: `"nosuch/thing"` followed by `{"x": "n"}` answers `200` `{"x": null}`. `200` `null` is what a last step `"$first"` answers (below).
 
 **The steps over one element** (`<element>~map(<name>)`): the steps run in order on the element. `"~first"` of one object is that object.
 
@@ -141,8 +141,8 @@ Each element in the array is resolved independently, producing an array of value
 
 **Lookup**
 - `~map(<name>)` resolves the mapped type by name. The name needs a dot: `~map` finds no mapped type whose `mappedTypeName` has none and answers `404`. Give every mapped type a reverse-domain name of your own (`com.example.product-export`).
-- If the mapped type has no body, `NotFound` is thrown with: `There is no active mapped type with name '<name>'`.
-- Note: The `active` flag is purely metadata; the lookup only checks for presence of a body.
+- A name whose mapped type has no body answers `404` `There is no active mapped type with name '<name>'`.
+- `~map(<name>)` and `X-Request-Map` do not read `active`: the lookup only checks for a body. A sync webhook's `map` does: a webhook whose mapped type reads `"active": false` sends its elements unmapped. See [Sync Webhooks](sync-webhooks.md#2-transform-data-map).
 
 ---
 
@@ -321,15 +321,24 @@ Example from default mapped types:
 
 ### 7) Variables
 
-If a **key** in the mapping object starts with `$`, it defines a variable instead of emitting a field:
+A **key** that starts with `$` does not define a variable. The key is printed as a member of the answer, and a selector that reads `$name/…` resolves to `null`, in `~map` and in dry-run alike:
 ```
+POST /v1/mapped-types/dry-run
+
 {
-  "$seller": "seller",
-  "Seller name": "$seller/name"
+  "mapping": {
+    "$seller": "seller",
+    "Seller name": "$seller/name",
+    "plain": "seller/name"
+  },
+  "input": {"seller": {"name": "Harbour"}}
 }
 ```
+```json
+{"resolved": {"$seller": {"name": "Harbour"}, "Seller name": null, "plain": "Harbour"}}
+```
 
-Variables can be reused in later selectors within the same mapping.
+Write each path in full: `"Seller name": "seller/name"`.
 
 ### 8) Nested objects and arrays
 
@@ -342,6 +351,17 @@ Mapping values can be objects (nested mappings) or arrays:
 ```
 
 Arrays are emitted as arrays of resolved values.
+
+### 9) Mapping a value through a table: `~case`
+
+`~case(key=value,…)` in a mapping value maps a value through a table. The first pair whose key equals the value wins, and the pair with an empty key is the default:
+```
+{
+  "status": "state~case(on=Active,=Inactive)"
+}
+```
+
+With this body in a mapped type named by `X-Request-Map` on `PUT /v1/products`, an item with `"state": "on"` is stored with `status` `Active` and an item with `"state": "off"` with `status` `Inactive`. `~case` belongs in the body of a mapped type, not in the address of a request.
 
 ---
 
@@ -374,7 +394,7 @@ Mapped type body:
 - The body is one object or a list of them, on the collection or on one element (`PUT /v1/products/com.example.sku=P-1`). The answer is a list in each case
 - A second `PUT` of the same body updates the same products
 - A header that names no active mapped type answers `404` `There is no active mapped type with name '<name>'`, and nothing is written
-- **The header works on `PUT` only.** A `POST` or a `PATCH` that carries it fails, and nothing is stored
+- **The header works on `PUT` only.** A `POST` or a `PATCH` that carries it answers `500` `internal error` with `details` `There is no active transaction.`, and nothing is stored: after such a `POST` of a new product, a `GET` at its identifier answers `200` `null`
 
 ### Alternative: Client-Side Preprocessing
 

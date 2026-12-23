@@ -60,7 +60,7 @@ POST /v1/fx-pairs
 [{"@type": "fx pair", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.fxId": "NOK-SEK"}, "base": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "NOK"}}, "quote": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}}]
 ```
 
-- `base` and `quote` show in the answer of the write that sets them. A plain `GET` of a pair holds its `identifiers` only.
+- `base` and `quote` show in the answer of the write that sets them and cannot be read afterwards: a plain `GET` of a pair holds its `identifiers` only, `~with(base,quote)` reads both as `null`, `~withAll` leaves them out, and `GET /v1/fx-pairs/<key>/base` answers `null`. Keep the two currency codes in an identifier of the pair.
 - A pair cannot be deleted: `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the pair stays.
 
 ---
@@ -249,7 +249,7 @@ A write under `returns:read` answers `200` and stores nothing.
 
 | Goal | Method | Endpoint | Notes |
 |---|---|---|---|
-| List the pairs | GET | `/v1/fx-pairs` | `identifiers` only in a plain read |
+| List the pairs | GET | `/v1/fx-pairs` | `identifiers` only; `base` and `quote` cannot be read back |
 | Create a pair | POST | `/v1/fx-pairs` | `base`, `quote` |
 | List the rates | GET | `/v1/fx-rates` | |
 | The rates of a pair | GET | `/v1/fx-rates~where(pair/identifiers/{scheme}={id})~just(identifiers,rate,effectiveFrom)` | |
@@ -266,7 +266,7 @@ A write under `returns:read` answers `200` and stores nothing.
 | Mistake | Result | Fix |
 |---|---|---|
 | Asking with a `geo:read` key | `404` on both collections | The collections are under `geo:write`, for reading too |
-| Reading a pair's currencies from a plain `GET` | `identifiers` only | Keep the currencies in the pair's identifier, or in your own records |
+| Reading a pair's currencies | `identifiers` only from a plain `GET`; `~with(base,quote)` reads both as `null`, `~withAll` leaves them out, `GET …/base` answers `null` | Keep the currencies in the pair's identifier, or in your own records |
 | Expecting `DELETE` of a pair to remove it | `200`, "Nothing happened" | A pair stays; remove its rates instead |
 | Making a second pair for the same two currencies | A write of an order's `exchangeRate` is refused with `400` `Could not fix the exchange rate: Ambiguous FX pair.` | One pair for each base and quote. Read `/v1/fx-pairs` before you create one |
 | Changing the rate in effect to enter tomorrow's rate | The earlier value is gone, and orders that follow the journal read the new one at once | Add a rate with a later `effectiveFrom` |

@@ -488,9 +488,9 @@ The elements endpoints return:
 |--------|---------|---------|
 | GET | Read | `GET /products` |
 | POST | Create | `POST /products {...}` |
-| PUT | Upsert (create or replace) | `PUT /products/key=123 {...}` |
+| PUT | Upsert (create, or update the members sent) | `PUT /products/key=123 {...}` |
 | PATCH | Partial update | `PATCH /products/key=123 {"name": "..."}` |
-| DELETE | Remove | `DELETE /products/key=123` |
+| DELETE | Remove | `DELETE /labels/com.example.labelId=L1` |
 
 ### Common Identifier Patterns
 

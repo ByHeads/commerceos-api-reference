@@ -116,7 +116,7 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 |--------|-------------|----------------|
 | `New` | Just created, no reservations | Reserved |
 | `Reserved` | Stock reserved for the order | Committed, Unreserved |
-| `Unreserved` | Reservation released | Reserved |
+| `Unreserved` | Reservation released: a reservation that ran out, or a pay-later order cancelled at the till. `tryApprove` answers `200` and changes nothing; `tryFulfill` commits and fulfils the order in one call | Reserved, Fulfilled (via `tryFulfill`) |
 | `Committed` | Approved via `tryApprove` | Fulfilled, Cancelled |
 | `Fulfilled` | Fully delivered to customer | ReturnCommitted (via `commitReturn`) |
 | `Cancelled` | Order cancelled | (terminal) |
@@ -392,12 +392,14 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 Two stores of different organizations answer `400` `Could not approve order. The stores must belong to the same organization.` A write of the member on an approved order is `400` `Only an editable order can change its internal transport setup.` Picking and receiving an internal order are in [Working with Purchasing → Store Transfers](purchasing.md#store-transfers); a transfer from the setup of the stores to the receipt is in [A Store Transfer from Setup to Receipt](../../guide/examples/store-transfers.md).
 
-### Order Fields (Read-Only - Set via Actions)
+### Order Fields (Writable While `New` or `Reserved`)
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `deliveryAddresses` | Address[] | Shipping addresses (set via `changeDeliveryAddress` action) |
-| `invoiceAddresses` | Address[] | Billing addresses (set via `changeInvoiceAddress` action) |
+| `deliveryAddresses` | Address[] | Shipping address. A write takes a list of at most one address, in the create body or in a `PATCH` or `PUT` of the order, and applies it to the order and all its lines; ignored once the order is past `Reserved`. The `changeDeliveryAddress` action does the same |
+| `invoiceAddresses` | Address[] | Billing address. Written as `deliveryAddresses` is; the `changeInvoiceAddress` action does the same |
+
+See [Setting Addresses](#setting-addresses).
 
 ### Order Fields (Read-Only)
 
@@ -605,12 +607,12 @@ An order's `sellers` are fixed when the order is created: sending the order agai
 
 When items come from different stores, create one order per store. The same rule refuses a seller that has **several stock roots**: `400` `details` `Could not create order: <name> has several stock roots; a trade needs exactly one.` — give the selling store one stock root (see [Stock guide → Agent Stock Roots](stock.md#agent-stock-roots)). A multi-seller order can still exist — the till creates one when the cashier picks several stores (see [Orders placed at the till](#orders-placed-at-the-till-collect-in-store-and-ship-to-customer)) — and reads like any other.
 
-### Setting Addresses After Order Creation
+### Setting Addresses
 
-Addresses cannot be set in the create payload. Use the `changeDeliveryAddress` and `changeInvoiceAddress` actions on orders with `New` or `Reserved` status:
+`deliveryAddresses` and `invoiceAddresses` each take a list of at most one address, in the create body and in a `PATCH` or `PUT` of the order while it is `New` or `Reserved`. The address is applied to the order and to all its lines. On any later status the write is ignored. Two addresses are refused with `400` `A trade order supports at most one delivery address.` The actions `changeDeliveryAddress` and `changeInvoiceAddress` do the same for one address.
 
 ```bash
-# First create the order
+# Create the order with its addresses
 POST /v1/trade-orders
 {
   "identifiers": {"com.example.orderId": "ORD-ADDR"},
@@ -618,6 +620,12 @@ POST /v1/trade-orders
   "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
   "sellers": [{"identifiers": {"com.example.storeId": "STORE-001"}}],
   "currency": {"identifiers": {"currencyCode": "SEK"}},
+  "deliveryAddresses": [
+    {"line1": "Delivery Street 123", "postalCode": "11122", "cityName": "Stockholm", "countryCode": "SE"}
+  ],
+  "invoiceAddresses": [
+    {"line1": "Invoice Street 456", "postalCode": "11133", "cityName": "Stockholm", "countryCode": "SE"}
+  ],
   "items": [
     {
       "product": {"identifiers": {"com.example.sku": "PROD-001"}},
@@ -626,7 +634,7 @@ POST /v1/trade-orders
   ]
 }
 
-# Then set addresses via actions (only works for New/Reserved orders)
+# Or set an address afterwards with the actions (New or Reserved orders; on a later status: 200, nothing changed)
 PATCH /v1/trade-orders/com.example.orderId=ORD-ADDR/actions
 {
   "changeDeliveryAddress": {
@@ -673,10 +681,10 @@ POST /v1/trade-orders
 **What `reservedUntil` triggers:**
 1. Stock is reserved for the order items
 2. Order status moves to `Reserved`
-3. A `PickingOrder` is created for in-store fulfillment (unless `tryApprove` is in the same request)
+3. A `PickingOrder` is created for in-store fulfillment when the seller has every line of the order in stock: at the reservation, or later when a stock move brings the stock in. While a line is out of stock the order has none (`"pickingOrders": []`)
 4. When the time has passed the reservation is released: a minute after it the order and its line read `["Unreserved"]`, and the picking order is gone
 
-The answer is `201` with the order, `"status": ["Reserved"]`. With `"actions": {"tryApprove": true}` in the same request the order reads `["Committed"]` and has no picking order.
+The answer is `201` with the order, `"status": ["Reserved"]`. With `"actions": {"tryApprove": true}` in the same request the order reads `["Committed"]` and has no picking order at that moment; it gets one at the next stock move of its product at the seller, when the seller then has every line in stock.
 
 > **Note:** `reservedUntil` is a time in the future. A time in the past is not refused: the answer is `201`, the order reads `["New"]` and nothing is reserved. A `reservedUntil` on a line reserves that line in the same way. A quantity above what the store has available is not refused either: 100 units of a product with 13 available answered `201` and the order reads `["Reserved"]`.
 >
@@ -813,7 +821,7 @@ Booking a delivery on `/v1/deliveries` is the alternative, described under [Wher
 | API `{"tryCancel": true}` | `Committed`, paid now, not yet shipped | **Refused**, `400`, nothing cancelled: the prepayment was taken in a till, and the refund has to be made where the payment was — `details` `The cancellation would refund a payment taken in a till (<method>); do it in the POS, where the refund is documented.` See [the refund gate](#cancel-order-trycancel) |
 | Till | `Committed`, paid now | The till cancels with a refund, referenced to the original payment where the method supports it and otherwise paid out, documented on a receipt (Sweden) or a `prepayment-refund` slip (Norway) |
 
-`Unreserved` is the status of a pay-later till order cancelled at the till. Map it to "cancelled" in an external system, alongside `Cancelled` — see [the orders integration template](../integration-templates/orders-integration.md#status-mapping-to-external-system).
+`Unreserved` is the status of a pay-later till order cancelled at the till. Map it to "cancelled" in an external system, alongside `Cancelled`. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfils it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. See [the orders integration template](../integration-templates/orders-integration.md#status-mapping-to-external-system).
 
 #### Finding and polling till orders
 
@@ -1190,8 +1198,9 @@ POST /v1/trade-orders
 ### Querying by Instance
 
 ```bash
-# Find order containing a specific IMEI
-GET /v1/trade-orders~where(items/instances/imei=123456789012345)~first
+# Find order containing a specific IMEI. The IMEI is in the unit's identifiers, and a filter
+# does not reach through the two lists by a flat path: items/instances/imei=... answers null
+GET /v1/trade-orders~where(items~where(instances~where(identifiers/imei=123456789012345)~count>0)~count>0)~first
 
 # Get instances for an order item (by item identifier)
 GET /v1/trade-orders/com.example.orderId=ORD-001/items/{itemId}/instances
@@ -1498,7 +1507,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 **Effects:**
 - Sets status to `Cancelled`
 - Releases stock reservations
-- Credits the money paid towards the cancelled units back on each of their payments: a `Committed` order paid in full with two `createPayment` calls (375 and 125) reads, after `tryCancel`, `status ["Cancelled"]`, `balanceAmount "0"`, and each payment order `creditedAmount` equal to its `limitAmount` with `status ["Credited", "Debited"]`. `creditedAmount` is not in a payment's default body — read `GET /v1/trade-orders/{id}/payments~withAll` or `~with(payments~with(creditedAmount))`
+- Credits the money paid towards the cancelled units back on each of their payments: a `Committed` order of two lines (125 and 375) paid in full with two `createPayment` calls, the first for the last line (`items`, 375) and the second bare (125), reads, after `tryCancel`, `status ["Cancelled"]`, `balanceAmount "0"`, and each payment order `creditedAmount` equal to its `limitAmount` with `status ["Credited", "Debited"]`. `creditedAmount` is not in a payment's default body — read `GET /v1/trade-orders/{id}/payments~withAll` or `~with(payments~with(creditedAmount))`. On an order whose second payment was not counted in `balanceAmount` (see [Split Payments](#split-payments)) the cancellation credits less than was debited: one line of 2 × 375 paid with `amount` 500 and then 250 reads, after `tryCancel`, `creditedAmount` 250 on the payment of 500 and 250 on the payment of 250. After `tryCancel` read each payment order's `creditedAmount`
 
 **Preconditions:**
 - Order must have status `Committed` (only committed orders can be cancelled via this action)
@@ -1633,7 +1642,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
   "createPayment": {
     "transactionId": "TXN-001",
     "timestamp": "2024-12-15T10:30:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.heads.cash"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 497.50
   }
@@ -1641,24 +1650,36 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 ```
 
 **Required fields:**
-- `transactionId` — Unique transaction identifier (string)
-- `timestamp` — Payment timestamp (ISO 8601 datetime)
+- `transactionId` — Unique transaction identifier (string). Without it: `400` `Payment transaction ID is required.`
+- `timestamp` — Payment timestamp (ISO 8601 datetime). Without it: `400` `Payment timestamp is required.`
+- `method` — The payment method. Without it: `400` `Missing or invalid member 'method' of the input object. Expected object of type payment method`
+- `currency` — The payment's currency; it does not default to the order's. Without it: `400` `Currency not found.`
 
 **Constraints:**
-- Order must have exactly **one seller** and **one buyer** (multi-seller orders require standalone payment orders)
-- Payment method must **not** have an associated integration (use standalone payment orders for integrated methods)
+- Order must have exactly **one seller** and **one buyer**
+- Payment method must **not** have an associated integration: `400` `createPayment is not supported for payment methods associated with an integration.` (see [Payment Methods](#payment-methods))
 - Amount cannot be **zero**
 - Currency must exist
 - Any items included in the payload must belong to the order
 
-**Default amount: what is still owed.** Without `amount`, the payment is what is still owed on the listed `items`, or on the whole order when `items` is omitted — not the lines' amounts. On an order of two lines, 125 and 375 incl. VAT (`balanceAmount "-500"`):
+**Default amount: what is still owed.** Without `amount`, the payment is what is still owed on the listed `items`, or on the whole order when `items` is omitted — not the lines' amounts. On an order of two lines, 125 and then 375 incl. VAT (`balanceAmount "-500"`), with the first payment for the last line:
 
 | Call | Answer |
 |---|---|
-| `createPayment` with `items: [the 375 line]`, no `amount` | `200`; the payment order's `limitAmount "375"`, `balanceAmount "-125"` |
+| `createPayment` with `items: [the 375 line]` (the last line), no `amount` | `200`; the payment order's `limitAmount "375"`, `balanceAmount "-125"` |
 | a bare `createPayment` (no `items`, no `amount`) | `200`; `limitAmount "125"`, `balanceAmount "0"` |
 | a third bare `createPayment` | `400` `Nothing to pay: nothing is owed on the listed items.` |
 | an explicit `amount` beyond what is owed (`"200"` against the 125 still open) | `400` `Amount exceeds the unpaid amount (125).`, nothing recorded |
+
+**A second payment may not be counted.** The table holds only when the first payment is for the order's last line. With the lines the other way round (375 and then 50):
+
+| Call | Answer |
+|---|---|
+| `createPayment` with `items: [the 375 line]` (the first line), no `amount` | `200`; `limitAmount "375"`, `balanceAmount "-50"` |
+| a bare `createPayment` | `200`; `limitAmount "50"`, `balanceAmount` still `"-50"` |
+| a third bare `createPayment` | `200`, and a third payment of 50 |
+
+A second payment on an order may not be counted in `balanceAmount`. The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`. See [Split Payments](#split-payments).
 
 **A line that is not priced yet.** A line is unpriced when it has no unit amount and no price applies to it; it reads `totalAmount "0"`. On an order of one such line:
 
@@ -1680,7 +1701,7 @@ A negative `amount` is not capped: it records an **unreferenced payout** — a p
 |--------|----------|
 | Idempotency key | (`method`, `transactionId`). The same `transactionId` under two different methods is treated as two distinct payments. |
 | Behavior on repeat | Silent no-op. No duplicate payment, no error, no side effects on order items or accounts. |
-| Property comparison | None. The other fields (`amount`, `currency`, `items`, `means`, `timestamp`, `consumerPrintout`, `merchantPrintout`, `rawData`) are **not** compared against the existing payment. If you need to detect a clash, query the existing payment order yourself (e.g. `GET /v1/payment-orders~where(transactionId=...)`). |
+| Property comparison | None. The other fields (`amount`, `currency`, `items`, `means`, `timestamp`, `consumerPrintout`, `merchantPrintout`, `rawData`) are **not** compared against the existing payment. If you need to detect a clash, read the payment through the order (`GET /v1/trade-orders/{id}/payments`), or filter payment orders on `identifiers/processorsId/id`: `GET /v1/payment-orders~where(identifiers/processorsId/id=...)`. The `transactionId` given to `createPayment` is stored there; a payment order has no member `transactionId`, and `~where(transactionId=...)` answers `400` `Invalid where key 'transactionId': field not found`. |
 | Missing `transactionId` | Still rejected with `"Payment transaction ID is required."` — only requests with a `transactionId` can benefit from idempotent retry. |
 | Integration-backed methods | Still rejected with `"createPayment is not supported for payment methods associated with an integration."` The idempotency check runs **after** this validation, so retries on integration-backed methods do not silently pass either. |
 
@@ -1698,7 +1719,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
   "reversePayment": {
     "payment": {
       "identifiers": {
-        "processorsId": { "method": {"identifiers": {"methodId": "com.heads.card"}}, "id": "TXN-001" }
+        "processorsId": { "method": {"identifiers": {"methodId": "com.heads.cash"}}, "id": "TXN-001" }
       }
     },
     "transactionId": "REFUND-001",
@@ -1781,7 +1802,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 ```
 
 **Preconditions:**
-- Order status must be `New` or `Reserved` (address changes on other statuses are rejected)
+- Order status must be `New` or `Reserved`. On any other status the action answers `200` and changes nothing; read the address back.
 - Orders with multiple existing invoice/delivery addresses cannot be changed via this action
 
 ### Freight and Duty
@@ -2006,7 +2027,7 @@ An action that is refused answers `400` with the reason in `details`, and moves 
 {
   "@type": "bad request",
   "error": "The request was invalid and could not be processed.",
-  "details": "The cancellation would refund a payment taken in a till (com.heads.card); do it in the POS, where the refund is documented."
+  "details": "The cancellation would refund a payment taken in a till (com.heads.cash); do it in the POS, where the refund is documented."
 }
 ```
 
@@ -2018,10 +2039,7 @@ A `tryApprove` or `tryFulfill` whose preconditions are not met answers `200` and
 
 ### Payment Models
 
-CommerceOS supports two payment approaches:
-
-1. **Embedded payments** via order actions (simpler)
-2. **Standalone payment orders** (more flexible)
+A payment is recorded on the order, with the `createPayment` action (or `createWalletPayment` for a wallet). Each payment reads as a payment order, in the order's `payments` and at `/v1/payment-orders`. A `POST /v1/payment-orders` records no payment: see [Payment Order Creation](#payment-order-creation).
 
 ### Get Order Payments
 
@@ -2041,7 +2059,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
   "createPayment": {
     "transactionId": "TXN-001",
     "timestamp": "2024-12-15T10:30:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.heads.cash"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 497.50
   }
@@ -2050,20 +2068,24 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 ### Payment Order Creation
 
-Payment orders can be created directly via `POST /v1/payment-orders` or via the trade order `createPayment` action.
+`POST /v1/payment-orders` answers `201` with an identifier shell: `limitAmount "0"`, `status []`, and no payer, payee, method or currency. `amount` is no member of a payment order. A `payer` reference that matches nobody leaves a bare agent behind. A payment is recorded with `createPayment` (or `createWalletPayment`) on the order.
 
 ```bash
-# Direct creation
 POST /v1/payment-orders
 {
-  "identifiers": {"com.example.paymentOrderId": "PO-001"},
+  "identifiers": {"com.example.paymentOrderId": "PO-1"},
   "amount": "500.00",
   "currency": {"identifiers": {"currencyCode": "SEK"}},
-  "method": {"identifiers": {"methodId": "com.heads.card"}},
-  "payer": {"identifiers": {"com.example.customerId": "CUST-001"}},
+  "method": {"identifiers": {"methodId": "com.heads.cash"}},
+  "payer": {"identifiers": {"com.example.customerId": "C-NEW"}},
   "payee": {"identifiers": {"com.example.storeId": "STORE-001"}}
 }
+
+# 201: a shell, nothing of the body but the identifier is stored
+{"@type": "payment order", "identifiers": {…}, "limitAmount": "0", "status": []}
 ```
+
+`GET /v1/payment-orders/com.example.paymentOrderId=PO-1~withAll` then reads `limitAmount "0"`, `status []`, `records []`, `orders []`, and no `method`, `currency`, `payer` or `payee`. `GET /v1/agents/com.example.customerId=C-NEW` answers an agent with identifiers only, which the `POST` created.
 
 ### Payment Methods
 
@@ -2073,16 +2095,17 @@ Payment methods use namespaced `methodId` values. Query available methods via:
 GET /v1/payment-methods
 ```
 
-Common payment method identifiers:
+Method ids of a default installation that `createPayment` takes:
 
-| Method ID | Description |
-|-----------|-------------|
-| `com.heads.card` | Credit/debit card |
-| `com.heads.cash` | Cash payment |
-| `com.heads.invoice` | Invoice/billing |
-| `com.heads.swish` | Swish mobile payment |
-| `com.heads.klarna` | Klarna payment |
-| `com.heads.giftcard` | Gift card |
+| Method ID |
+|-----------|
+| `com.heads.cash` |
+| `com.heads.store-credit` |
+| `com.heads.wolt` |
+
+A method that belongs to a payment integration (`com.heads.swish`, `com.heads.klarna.ecommerce`, `com.heads.mock`, `com.heads.voucher` and the terminal methods) is refused with `400` `createPayment is not supported for payment methods associated with an integration.`
+
+A `methodId` that no method has is not refused: with a key that may write payment methods the action answers `200` and creates a payment method with that id and no name. Create the method first (`POST /v1/payment-methods`) and use ids that exist.
 
 > **Note:** Always use `GET /v1/payment-methods` to retrieve valid payment method IDs for your environment. Method IDs are namespaced (e.g., `com.heads.cash`) and may vary by configuration.
 
@@ -2105,50 +2128,67 @@ Both read `false` on a method never given them. They are the till's rules and ar
 
 ### Split Payments
 
-Orders can have multiple payments:
+An order can have several payments. Name the lines each payment is for in `items`, and pay the last line first. The order here has two lines, `ORD-001-1` (125) and then `ORD-001-2` (375):
 
 ```bash
-# First payment (partial)
+# First payment: the last line, 375
 PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 {
   "createPayment": {
     "transactionId": "TXN-001A",
     "timestamp": "2024-12-15T10:30:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.giftcard"}},
+    "method": {"identifiers": {"methodId": "com.heads.store-credit"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 100.00
+    "items": [{"identifiers": {"com.example.itemId": "ORD-001-2"}}]
   }
 }
 
-# Second payment (remaining)
+# Second payment: what is still owed, 125
 PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 {
   "createPayment": {
     "transactionId": "TXN-001B",
     "timestamp": "2024-12-15T10:31:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
-    "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 397.50
+    "method": {"identifiers": {"methodId": "com.heads.cash"}},
+    "currency": {"identifiers": {"currencyCode": "SEK"}}
   }
 }
 ```
+
+The order reads `balanceAmount "-125"` after the first payment and `"0"` after the second, and a third call answers `400` `Nothing to pay: nothing is owed on the listed items.`
+
+> **A second payment on an order may not be counted in `balanceAmount`.** The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`.
+
+The split above is counted because the first payment is for the order's last line. A payment by `amount`, or a first payment that covers the first line, is not followed the same way:
+
+| Order | Payments | `balanceAmount` after each |
+|---|---|---|
+| one line of 2 × 375 (750) | `amount` 500, then `amount` 250 | `"-250"`, `"-250"`; both payments `Debited` |
+| the same order | a third payment of 250 and a fourth bare one | both `200`: four payments `Debited`, 1250 on an order of 750, and still `"-250"` |
+| one line of 2 × 375 (750) | `amount` 100, `amount` 200, then a bare one | `"-650"`, `"-550"`, then `"-200"` (the bare payment takes `limitAmount "550"`); a fourth bare one is `200` again |
+| lines of 250 and then 375 | `items` the first line (250), then a bare one (375) | `"-375"`, `"-250"` |
+| lines of 250 and then 375 | `items` the second line (375), then a bare one (250) | `"-250"`, `"0"`; a third call is `400` `Nothing to pay: nothing is owed on the listed items.` |
+
+Each order with an uncounted payment reads its total minus its largest payment. The same timestamp or another, one method or two, approval in the creating request or after it: no difference.
 
 ### Payment Status
 
 ```bash
 # Check payment status
-GET /v1/trade-orders/com.example.orderId=ORD-001~with(payments,totalAmount,balanceAmount)
+GET /v1/trade-orders/com.example.orderId=ORD-001~just(totalAmount,balanceAmount,payments~just(limitAmount,debitedAmount,creditedAmount,status))
 
-# Response
+# Response, after the two payments above
 {
-  "totalAmount": 497.50,
-  "balanceAmount": 0.00,
+  "totalAmount": "500",
+  "balanceAmount": "0",
   "payments": [
-    {"amount": 100.00, "method": "giftcard"},
-    {"amount": 397.50, "method": "card"}
+    {"@type": "payment order", "limitAmount": "375", "status": ["Debited"]},
+    {"@type": "payment order", "limitAmount": "125", "status": ["Debited"]}
   ]
 }
 ```
+
+A payment order has `limitAmount`, not `amount`; its `method` is a payment method object; decimals read as strings. Add up the payments' `debitedAmount` and compare the sum with `totalAmount`: where a second payment was not counted, `balanceAmount` stays negative although the payments cover the total (an order of `"497.5"` paid by 100 and 397.5 without `items` reads `balanceAmount "-100"` with both payments `Debited`).
 
 ---
 
@@ -2550,7 +2590,7 @@ A cancellation (`tryCancel`, `cancelRemainder`, `cancelItems`) or a `fulfillRetu
 PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 {
   "reversePayment": {
-    "payment": {"identifiers": {"processorsId": {"method": {"identifiers": {"methodId": "com.heads.card"}}, "id": "TXN-001"}}},
+    "payment": {"identifiers": {"processorsId": {"method": {"identifiers": {"methodId": "com.heads.cash"}}, "id": "TXN-001"}}},
     "transactionId": "REFUND-001",
     "timestamp": "2024-12-20T14:00:00Z"
   }
@@ -2596,9 +2636,8 @@ A negative `createPayment` is still accepted, but it is an **unreferenced payout
 |-----------|--------|----------|----------|
 | List payments | GET | `/v1/payment-orders~take(50)` | Browse payments |
 | Get payment | GET | `/v1/payment-orders/{id}` | Fetch single payment |
-| Create payment | POST | `/v1/payment-orders` | Direct payment creation |
 
-> **Note:** Payment orders can be created directly via POST or via the `createPayment` action on trade orders.
+> **Note:** A payment is recorded with the `createPayment` (or `createWalletPayment`) action on the trade order. `POST /v1/payment-orders` records none: it answers `201` with an identifier shell, `limitAmount "0"` and `status []`. See [Payment Order Creation](#payment-order-creation).
 
 A payment order's `identifiers` hold two numbers beside `key` and `processorsId`:
 
@@ -2782,12 +2821,15 @@ All `400`, the text in `details`, nothing moved:
 ### Handling Errors
 
 ```bash
-# Check if order can be approved
-GET /v1/trade-orders/com.example.orderId=ORD-001~with(status,items.unitAmountInclVat)
+# Check the amounts before approving
+GET /v1/trade-orders/com.example.orderId=ORD-001/items~just(identifiers,unitAmountInclVat,totalAmount)
 
-# If any item has null unitAmountInclVat, price is missing
-# Create price before approving
+# A line without a price reads "unitAmountInclVat": "0" and "totalAmount": "0"
 ```
+
+`tryApprove` does not refuse a line without a price: the order is approved at 0. Check the amounts before approving. What does stop an approval is a line with no VAT rate: `400` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.`
+
+A nested member is selected with `items~just(…)`. There is no dotted selector: `~with(status,items.unitAmountInclVat)` answers `200` with the default body and a member `"items.unitAmountInclVat": null` on the order, whatever its lines read.
 
 ---
 
@@ -2858,8 +2900,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001~with(status,items.unitAmountInc
    {
      "name": "Monthly Plan",
      "instanceType": "MobilePlan",
-     "status": "Active",
-     "classification": "Services"
+     "status": "Active"
    }
    ```
 
@@ -2906,7 +2947,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001~with(status,items.unitAmountInc
      "createPayment": {
        "transactionId": "TXN-001",
        "timestamp": "2024-12-15T10:30:00Z",
-       "method": {"identifiers": {"methodId": "com.heads.card"}},
+       "method": {"identifiers": {"methodId": "com.heads.cash"}},
        "currency": {"identifiers": {"currencyCode": "SEK"}},
        "amount": 12487.50
      }
@@ -2943,7 +2984,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001~with(status,items.unitAmountInc
    PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
    {
      "reversePayment": {
-       "payment": {"identifiers": {"processorsId": {"method": {"identifiers": {"methodId": "com.heads.card"}}, "id": "TXN-001"}}},
+       "payment": {"identifiers": {"processorsId": {"method": {"identifiers": {"methodId": "com.heads.cash"}}, "id": "TXN-001"}}},
        "transactionId": "REFUND-001",
        "timestamp": "2024-12-20T14:00:00Z"
      }
@@ -2996,8 +3037,7 @@ PUT /v1/products/com.example.sku=IPHONE-15-PRO
   "name": "iPhone 15 Pro 256GB",
   "instanceType": "MobileDevice",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
-  "classification": "Goods"
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 # Plan product
@@ -3006,8 +3046,7 @@ PUT /v1/products/com.example.sku=PLAN-UNLIMITED-24
   "name": "Unlimited 24-Month Plan",
   "instanceType": "MobilePlan",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
-  "classification": "Services"
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
 # Accessory product
@@ -3015,8 +3054,7 @@ PUT /v1/products/com.example.sku=CASE-IPHONE-15
 {
   "name": "iPhone 15 Protective Case",
   "status": "Active",
-  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
-  "classification": "Goods"
+  "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
 
@@ -3116,33 +3154,32 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
 {
   "identifiers": {"com.example.orderId": "ORD-MOBILE-2024-001"},
   "status": ["New"],
-  "totalAmount": 15988.00,
-  "balanceAmount": 15988.00,
+  "totalAmount": "15988",
+  "balanceAmount": "0",
   "items": [
     {
       "product": {"name": "iPhone 15 Pro 256GB"},
-      "instances": [{"imei": "359876543210123"}],
-      "unitAmountInclVat": 14990.00,
-      "totalAmount": 14990.00,
+      "unitAmountInclVat": "14990",
+      "totalAmount": "14990",
       "classification": "Goods"
     },
     {
       "product": {"name": "Unlimited 24-Month Plan"},
-      "instances": [{"phoneImei": "359876543210123"}],
-      "unitAmountInclVat": 599.00,
-      "totalAmount": 599.00,
-      "classification": "Services"
+      "unitAmountInclVat": "599",
+      "totalAmount": "599",
+      "classification": "Goods"
     },
     {
       "product": {"name": "iPhone 15 Protective Case"},
-      "quantity": 1,
-      "unitAmountInclVat": 399.00,
-      "totalAmount": 399.00,
+      "unitAmountInclVat": "399",
+      "totalAmount": "399",
       "classification": "Goods"
     }
   ]
 }
 ```
+
+The body is trimmed to the members discussed here. Decimals read as strings. `balanceAmount` is `"0"` on a `New` order and turns negative at approval. A line's `classification` is `Goods` or `Shipping`.
 
 ### Step 5: Approve the Order
 
@@ -3153,11 +3190,10 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
 
 **Response:**
 ```json
-{
-  "status": ["Committed"],
-  "committedAt": "2024-12-15T14:32:00Z"
-}
+{"@type": "trade order actions"}
 ```
+
+The answer says nothing of the outcome. Read the order: `"status": ["Committed"]`, `"balanceAmount": "-15988"`.
 
 ### Step 6: Process Payment
 
@@ -3167,7 +3203,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
   "createPayment": {
     "transactionId": "STRIPE-PI-ABC123",
     "timestamp": "2024-12-15T14:33:00Z",
-    "method": {"identifiers": {"methodId": "com.heads.card"}},
+    "method": {"identifiers": {"methodId": "com.heads.cash"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "amount": 15988.00
   }
@@ -3176,15 +3212,10 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
 
 **Response:**
 ```json
-{
-  "payment": {
-    "transactionId": "STRIPE-PI-ABC123",
-    "amount": 15988.00,
-    "status": "Completed"
-  },
-  "orderPaymentStatus": "FullyPaid"
-}
+{"@type": "trade order actions"}
 ```
+
+Read the order again: `"balanceAmount": "0"`, and one payment order in `payments`.
 
 ### Step 7: Fulfill
 
@@ -3206,46 +3237,22 @@ GET /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001~withAll
 ```json
 {
   "identifiers": {"com.example.orderId": "ORD-MOBILE-2024-001"},
-  "status": ["Committed", "Fulfilled"],
-  "customer": {
-    "givenName": "Erik",
-    "familyName": "Svensson"
-  },
-  "totalAmount": 15988.00,
-  "balanceAmount": 0.00,
+  "status": ["Fulfilled"],
+  "totalAmount": "15988",
+  "balanceAmount": "0",
   "payments": [
     {
-      "transactionId": "STRIPE-PI-ABC123",
-      "amount": 15988.00,
-      "method": "card",
-      "status": "Completed"
+      "@type": "payment order",
+      "limitAmount": "15988",
+      "method": {"identifiers": {"methodId": "com.heads.cash"}},
+      "status": ["Debited"]
     }
   ],
-  "shipments": [
-    {
-      "identifiers": {"com.example.shipmentId": "SHIP-MOBILE-2024-001"},
-      "status": "Released"
-    }
-  ],
-  "items": [
-    {
-      "product": {"name": "iPhone 15 Pro 256GB"},
-      "instances": [{"imei": "359876543210123"}],
-      "totalAmount": 14990.00
-    },
-    {
-      "product": {"name": "Unlimited 24-Month Plan"},
-      "instances": [{"phoneImei": "359876543210123"}],
-      "totalAmount": 599.00
-    },
-    {
-      "product": {"name": "iPhone 15 Protective Case"},
-      "quantity": 1,
-      "totalAmount": 399.00
-    }
-  ]
+  "shipments": []
 }
 ```
+
+The body is trimmed to the members discussed here. A wholly fulfilled order reads `["Fulfilled"]`. An entry of `payments` is a payment order: `limitAmount` as a string, a `method` object and a `status` list. `shipments` is empty: `tryFulfill` raises no shipment order.
 
 ---
 
@@ -3283,12 +3290,12 @@ GET /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001~withAll
    {"instanceType": "MobileDevice", ...}
    ```
 
-5. **Query operators follow canonical normalization order:**
+5. **Path operators apply in the order written:**
 
-   When combining query operators, they are normalized in this order: `where` → `orderBy` → `skip` → `take` → `with`/`withAll` → `first`
+   Path operators apply in the order written: filter and sort before `~skip` and `~take`. `~where(status=Fulfilled)~take(3)` answers three fulfilled orders; `~take(3)~where(status=Fulfilled)` filters the first three orders only. Only the legacy query parameters are put in a fixed order.
 
    ```bash
-   # Canonical order example
+   # Filter, sort, then page
    GET /v1/trade-orders~where(status=Committed)~orderBy(timestamp:desc)~skip(10)~take(50)~with(items)
    ```
 
@@ -3296,10 +3303,10 @@ GET /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001~withAll
 
 | Mistake | Problem | Solution |
 |---------|---------|----------|
-| Empty sellers array | Validation error | Add at least one seller |
-| Bare identifier keys | Product not found | Use `com.example.sku` format |
+| Empty or missing `sellers` | `400` `No included sellers. An order must have at least one seller` | Add one seller |
+| Bare identifier keys | `400` `failed coercion`: `The key 'sku' is not a valid namespaced key`; nothing is stored | Use `com.example.sku` format |
 | Plan before device | Invalid instance order | Place MobileDevice items first |
-| Missing prices | Approval fails | Create prices before orders |
+| Missing prices | The line reads `0` and the order still approves, at amount 0 | Create prices before orders, and read `totalAmount` before `tryApprove` |
 | Adding a line in the order's own body | `200`, and no line is added | Add at `/v1/trade-orders/{id}/items` |
 | Writing a line's `quantity` or `product` | `200`, and the line is unchanged | Remove the line and add another, while it is `New` |
 | Sending `returnedQuantity` or `cancelledQuantity` as a count for the call | Both are targets for the line, counting what was returned or cancelled before | Send the cumulative number. A return target out of reach is a `400`; a cancel target out of reach is clamped |
@@ -3316,7 +3323,7 @@ Lines are added, re-priced, replaced and removed while the order is unapproved: 
 
 ### Timing Considerations
 
-1. **Create prices before orders:** Orders without matching prices will have null amounts
+1. **Create prices before orders:** Orders without matching prices have `0` amounts
 2. **Create products before orders:** A line that names a product that does not exist creates one, named `Unnamed product`, and the line's total is `0`
 3. **Approve before ship:** Shipments require committed orders
 4. **Pay before or after approve:** Flexible based on business rules

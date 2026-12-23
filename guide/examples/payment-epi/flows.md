@@ -55,10 +55,15 @@ The Cancel button sits on the `Wait` dialog, so `Cancellable` alone shows the ca
 call runs in parallel with the stream; the button does not close the payment, your `Cancel` step does.
 Answer 2xx for every known token, also when your provider can no longer cancel (the card is
 already read): then end the stream with the real outcome, for example `Complete`. Do not answer
-non-2xx to say "too late". The current POS does not show your message: the cashier sees an
-internal error (HTTP 500, `Cannot enter scope since there is already an active transaction.`), and
-the stream and the button stay as they were. This is a CommerceOS defect.
-In self-checkout mode a `Cancel` step also locks the terminal for a supervisor.
+non-2xx to say "too late". A non-2xx answer to the cancel call shows the cashier
+`Cancel failed: <code>: <message>` from your error body, with an OK button. The payment is not
+cancelled: the waiting dialog and its cancel button stay, the stream keeps running, and the cashier
+can press cancel again.
+In self-checkout mode a `Cancel` step also locks the terminal for a supervisor, with one exception:
+a `Cancel` step after a `ShowImage` returns the customer to the cart without locking the terminal.
+On a self-checkout till, a payment that sent `Cancellable` and then `ShowImage` is cancelled by
+CommerceOS after 60 seconds: your integration gets `POST /payments/{cancellationToken}/cancel` and
+must end the stream with `Cancel`; the customer then sees "Payment timed out". A manned till sets no timeout.
 
 ## 3. Refund of a completed sale
 
@@ -179,6 +184,6 @@ Captures from a manned till with Piggy Bank installed: one line of 15.00, paid i
 | A cancel on the provider's device, or a device fault, shows `Betalningen tog för lång tid` | Your integration maps every stop at the provider to `Decline` `Timeout` | Read the provider's reason and send `Cancel`, `Decline` or `Fail` per cause (reference, section 5, "When a real provider owns the outcome") |
 | `Recovered an earlier unrecorded payment of <amount> and added it to the cart. Check the remaining balance and tender it separately.` | An earlier attempt on this sale was debited after its stream dropped, for example by your recovery after a restart. CommerceOS attached it and failed the current attempt | Expected. The cashier tenders the rest again. The text is English on every till |
 | `POST /payments/{key}/transactions` answers 404 from your integration | Your integration lost the session behind `paymentKey` after a restart | Keep the session in your key-value store (reference, section 8) or your database, not only in memory |
-| `PATCH /v1/payment-orders/{key}` answers 400 with details `Payment order not found.` | The stream sent no `Create` or `Complete` step before it dropped | Send `Create` as the first step of an asynchronous payment |
+| `PATCH /v1/payment-orders/{key}` answers `404` `not found` | No payment order has that key: the stream sent no `Create` or `Complete` step before it dropped | Send `Create` as the first step of an asynchronous payment |
 | `PATCH /v1/payment-orders/{key}` answers 400 `Amount must agree with designated instance.` | A `Debit` or `Authorize` beyond what the order still allows, for example a completion posted twice with two ids | Post the completion once, with one `transactionId` |
 | `GET /v1/payment-integrations/...` or `GET /v1/payment-terminals` fails with the token of your integration | The OAuth2 client of your integration cannot read payment integrations or payment terminals. Only an administrator key can | Read the record with your administrator key, or ask Heads when you have no environment. Your integration needs only the calls in reference section 8 |

@@ -2,7 +2,9 @@
 
 A dependency-free Node 22 tool that tests a payment integration through a CommerceOS. It reads the
 integration from the CommerceOS API, checks the CommerceOS side, then calls the integration at the
-`baseUrl` the record names, with the context headers CommerceOS sends for one configured node, and runs
+`baseUrl` the record names, with the context headers CommerceOS sends for one configured node and with
+bodies sent as CommerceOS sends them (JSON text with no `Content-Type` header, so it arrives as
+`text/plain;charset=UTF-8`), and runs
 the same scenarios that Heads runs before an integration goes live. It reports pass or fail per scenario.
 It has two modes and one scenario path:
 
@@ -19,11 +21,11 @@ The contract it checks: [Payment EPI reference](../../guide/examples/payment-epi
 |---|---|
 | Lifecycle | CommerceOS shows the integration as `Active` with at least one configured node and one method, its `test` reports `success` for every configured node, `assignedTerminals` answers 200, and the EPI configuration of the node gives the context the run sends (C1). Then, at the integration with that context: `POST /test` returns `true`, so the integration reads its real configuration through the real CommerceOS. `GET /config-schema` returns `schema` (named types) and `configurationType`. `GET /methods` returns at least one method with a unique `methodId`. `GET /terminals` returns a list, and each terminal is readable at `/terminals/{id}` |
 | Payment stream | `PUT /payments/{key}` answers a 200 `text/event-stream`, with zero or more intermediate steps and exactly one final step, which is the last event. A `Complete` result echoes `methodId`, `amount` and `currencyCode`, and each transaction echoes the request `token` and carries only known actions. Every request from a till carries `debitSynchronously: true`, so every Payment scenario but the two reservation-flow ones (P2, P3) sends it, and a `Complete` under it must capture, with a `Debit` action; CommerceOS refuses the answer otherwise. A Payout under it completes with `["Authorize","Debit"]` |
-| Resume and repeats | The identical `PUT` for a completed key answers the same `processorsId` and the same transactions, no new charge. Every `Credit` call is a new transaction, also when its body equals an earlier one: P12 sends two equal partial refunds and expects two different `transactionId`s. A `processorsId` that a later scenario repeats fails it: CommerceOS refuses a reused id |
+| Resume and repeats | The identical `PUT` for a completed key answers the same `processorsId` and the same transactions, no new charge. A `Credit` request carries a token other than the sale's, and its answer must echo the request's token (P4, P12). Every `Credit` call is a new transaction, also when its body equals an earlier one: P12 sends two equal partial refunds and expects two different `transactionId`s. A `processorsId` that a later scenario repeats fails it: CommerceOS refuses a reused id |
 | Transactions | `POST /payments/{key}/transactions` for capture, release and refund returns a transaction with `transactionId` and `timestamp`. The order status derived from all transactions equals the expected set. For a key that never completed it answers 404 with an error body |
 | Cancel | After a `Cancellable` step, a `Wait` or `ShowImage` step follows (the POS shows the cancel button there; `Cancellable` alone shows nothing), `POST /payments/{cancellationToken}/cancel` returns 2xx and the stream ends with `Cancel` |
 | Decline | A `Decline` carries a `reason`. One outside the ten codes the POS translates passes with a warning: the cashier reads the raw code |
-| Errors | A bad request on any route but the stream yields a non-2xx status with `{ "errors": [ { "message": ... } ] }`. On the stream route a request the integration cannot take, for example an unknown `methodId`, is a 200 stream with one `Fail` step: CommerceOS discards the body of a non-2xx there and the cashier sees nothing |
+| Errors | A bad request on any route but the stream yields a non-2xx status with `{ "errors": [ { "message": ... } ] }`. On the stream route a request the integration cannot take, for example an unknown `methodId`, is a 200 stream with one `Fail` step: CommerceOS discards the body of a non-2xx there and the cashier sees only `Request failed: <status>.` |
 | Headers | A contextful call without the `X-EPI-*` headers answers 400 with an error body |
 
 Expect 20 pass, 0 fail, 0 skip: C1, the CommerceOS-side scenario, then nineteen against the integration.
@@ -87,9 +89,8 @@ wait-then-complete scenario, with `This operation was aborted`: give it at least
 `./epi-check-reports/<date>-<cos host>-<integration>/`. `--profile <file>` is described below.
 
 C1's third step reads `assignedTerminals`, which answers 200 with the organization nodes that hold a
-configuration and the payment terminals stored for each. The tool records a 500 on that step as a warning
-(D1 in its self-test): C1 passes, and the run exits 0. Any other failure of the step is a real one, and it
-closes the gate.
+configuration and the payment terminals stored for each. C1 expects that `200`: any other status, a 500
+included, fails the step and closes the gate.
 
 ## The profile file
 
@@ -115,7 +116,7 @@ goes to `--out`:
 |---|---|
 | `report.md` | The printed table |
 | `report.json` | `mode` (`cos` or `local`), and per scenario: `id`, `title`, `result`, `failures`, `warnings`, `calls`; C1 also `steps`, a skipped scenario also `reason`. Two runs with the same `--now` are byte-identical |
-| `meta.json` | `mode`, `cosBaseUrl` (the stand-in's URL in local mode), `integration`, `node`, `methodId`, `baseUrl`, `generatedAt`, `contractCommit`, `durationMs` |
+| `meta.json` | `mode`, `cosBaseUrl` (the stand-in's URL in local mode), `integration`, `node`, `methodId`, `baseUrl`, `generatedAt`, `contractVersion` (the CommerceOS version the contract was read from), `durationMs` |
 
 Send `report.md` to Heads with a question about a failure. The `path` column names the field.
 
@@ -157,7 +158,7 @@ in the self-test too. `test-lab.mjs` installs it on a stand-in with canned recor
 `local-mode.test.mjs` runs `--local` against it and against the Piggy Bank sample. The tests prove that
 a healthy reference integration gives 20 pass in both modes and the sample 20 pass twice in local mode,
 that each defect fails exactly its scenario in both modes, that a failed C1 or a refused install skips
-the rest with the reason, that D1 warns and exits 0, that `--node` and the profile's `methodId` pick what
+the rest with the reason, that a 500 on `assignedTerminals` fails C1, that `--node` and the profile's `methodId` pick what
 they name, and that the flag rules hold.
 
 The scenarios live in `guide/examples/payment-epi/scenarios/`, one JSON file each, next to the

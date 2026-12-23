@@ -117,6 +117,10 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
 
 > **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release: the argument list is split at the character, bare or percent-encoded. Percent-encode a `?` (`%3F`) inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
 
+#### Projections on a write
+
+A projection on the address of a `PATCH` or `PUT` shapes the answer. On a `PATCH` or `PUT`, do not project into the list the body writes (`~just(list~just(…))`, `~with(list~…)`). The write then answers `200` and stores nothing for `add`, `remove` and `replace`, and a bare array answers `400` `Found no matching '<type>' using this index.` for an element that exists. Project the list whole (`~just(list)`), project other members, or read the list in a second request. See [gotcha NEW-J-N04](common-gotchas.md#227-a-patch-whose-address-projects-into-the-list-it-writes-does-not-write-the-list).
+
 ### Filtering
 - `~where(predicates)` - Filter by predicates (AND).
   - Predicate operators: `=`, `!=`, `>`, `<`, `>=`, `<=`, `=~` (includes), `!~` (not includes)
@@ -234,7 +238,7 @@ GET /v1/products~either(status=Inactive,name=~Apple)~where(name=~Pro)
 **Edge cases:**
 
 - An empty predicate list (`~either()`) defaults to a truthy check on `$this` — keeps truthy values, drops falsy ones. Same default as `~where()`.
-- On a single-unit target (not a collection), `~either` either lets the unit through or drops it to `[]`, matching the pass/drop gate behaviour of `~where`.
+- On a single-unit target (not a collection), `~either` either lets the unit through or answers `null` (`200`), matching the pass/drop gate behaviour of `~where`.
 
 **When to use which:**
 
@@ -350,8 +354,9 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 - `~array` - Build an array from the value piped into it **and/or** its arguments. A value gives `[value]`;
   nothing piped in (a directory such as the API root or `/v1`) gives `[]`; each argument — a resource selector
   or a single-quoted literal — contributes one more element in the order written. Spelled in full — there is no
-  `~arr` alias, and a misspelled operator resolves silently to an empty value (see
-  [gotcha 24](common-gotchas.md#24-misspelled-operators-fail-silently)). See
+  `~arr` alias: a misspelled operator is a `404` in the path of a request, and inside a selector it resolves
+  silently to an empty value (see
+  [gotcha 24](common-gotchas.md#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector)). See
   [`~array`](operators-catalog.md#array) for argument positioning and behaviour over a collection.
 - `~typeless` - Set context flag to strip `@type` from output.
 - `~join(separator)` - Join array elements to string; default separator is `,`. Inverse of the string split member `/={separator}`.
@@ -757,7 +762,7 @@ The collections that support the pattern, and the modes each one accepts, are:
 | Collection | Default | Also accepts |
 |---|---|---|
 | [`/v1/trade-orders`](../guide/examples/orders.md#time-relative-queries) | `modify` | `create` |
-| [`/v1/trade-relationships`](../guide/examples/users.md#trade-relationships--time-relative-queries) | `modify` | — |
+| [`/v1/trade-relationships`](../guide/examples/orders.md#trade-relationships--time-relative-queries) | `modify` | — |
 | [`/v1/agents/{id}/customerRelations`](resource-patterns.md#time-relative-queries-on-agent-sub-collections) | `modify` | — |
 | [`/v1/agents/{id}/supplierRelations`](resource-patterns.md#time-relative-queries-on-agent-sub-collections) | `modify` | — |
 | [`/v1/shipment-orders`](../guide/examples/orders.md#shipment-orders--time-relative-queries) | `modify` | `create` |

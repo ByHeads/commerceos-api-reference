@@ -80,7 +80,8 @@ All agents share these members relevant to CRM sync:
 |--------|------|-------------|
 | `identifiers` | object | Namespaced external IDs (CRM ID goes here) |
 | `name` | string | Display name |
-| `addresses` | object | Named address slots (main, home, invoice, delivery) |
+| `addresses` | object | Named address slots (main, home, invoice, delivery, visiting) |
+| `vatId` | string | VAT identification number |
 | `contactMethods` | object | Email, phone, mobile |
 | `emailAddresses`, `phoneNumbers`, `postalAddresses` | array | Every e-mail address, phone number (with its `role`) and postal address (with its `role`) of the agent. Each list is written whole. `contactMethods` and `addresses` read one value of each role from them, and a write to `contactMethods.email` replaces every e-mail address with the one: a CRM that keeps several per customer writes the lists. `~with(emailAddresses,phoneNumbers,postalAddresses)`. See [Every E-mail Address and Phone Number](../working-with/customers.md#every-e-mail-address-and-phone-number) |
 | `labels` | array | Custom tags for segmentation |
@@ -107,7 +108,6 @@ All agents share these members relevant to CRM sync:
 | Field | Type | Description |
 |-------|------|-------------|
 | `organizationNumber` | string | Business registration number |
-| `vatId` | string | VAT identification number |
 | `parent` | reference | Parent company (subsidiaries) |
 | `fiscalYearStart` | datetime | Fiscal year start date |
 
@@ -382,7 +382,7 @@ Content-Type: application/json
 }
 ```
 
-The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`.
+The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time, with the same identifier, answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`. A `POST` for the same pair under another identifier is not refused: it answers `201` with the relationship that is there, puts its statuses and delivery policies back to those of a new one, moves `intervalStart` to now and gives it the identifier of the body. Look the pair up before a `POST` ([One Relationship for a Supplier and a Customer](../working-with/customers.md#one-relationship-for-a-supplier-and-a-customer)). The `409` is the answer of a `POST` of one object; a list is create-or-update ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)).
 
 > **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier, no type and no name. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
 
@@ -1042,7 +1042,7 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 | 401 Unauthorized | Yes | Refresh token, retry once |
 | 403 Forbidden | No | From the API with `"@type": "forbidden"` and `authorizedScopes`: the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([GDPR Access Request: the Export](#gdpr-access-request-the-export)). Without that body, from a gateway or proxy in front of the API |
 | 404 Not Found | No | Create referenced entities first — or check the key reaches this collection |
-| 409 Conflict | No | A `POST` of what already exists (a trade relationship, a label on a customer): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
+| 409 Conflict | No | A `POST` of one object whose identifier already exists (a trade relationship under the same identifier, a label on a customer); a `POST` of a list answers `200` and changes what exists ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
 | 5xx Server Error | Yes | Exponential backoff, max 5 retries |
 
 **A missing scope does not show up in this table as itself.** Outside the `403` row above, the API raises no permission error: a collection the key's scopes do not reach is absent rather than refused, so a read or a write against it answers `404`, and a write that landed on a read-only twin answers `200` and persists nothing. A `POST` there is the one that misleads — it answers `400` complaining that your identifiers matched nothing, so a create that has been working can start failing as a payload problem when the key was re-scoped. And a `200` is not evidence a write landed — read the value back. Check the key up front with `GET /v1/scopes` ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes)) and the whole question goes away. See [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).

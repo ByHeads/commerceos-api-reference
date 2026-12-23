@@ -62,21 +62,21 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 |--------|---------|---------|
 | GET | Read | `GET /products` |
 | POST | Create | `POST /products {...}` |
-| PUT | Upsert (create or replace) | `PUT /products/key=123 {...}` |
+| PUT | Upsert (create, or update the members sent) | `PUT /products/key=123 {...}` |
 | PATCH | Partial update | `PATCH /products/key=123 {"name": "..."}` |
-| DELETE | Remove | `DELETE /products/key=123` |
+| DELETE | Remove | `DELETE /labels/com.example.labelId=L1` |
 
 ### Parameterless Operators (NO parentheses!)
 
 | Operator | Purpose |
 |----------|---------|
-| `~first` | First element |
-| `~last` | Last element |
-| `~count` | Count elements |
-| `~any` | Whether there is an element; `~where(labels~any(…))` filters on a list member |
 | `~distinct` | Unique values in a collection of scalars (`languages~distinct`); for objects use `~distinctBy(member)` |
 | `~flat` | Flatten arrays |
 | `~typeless` | Remove @type |
+
+`~first` (first element), `~last` (last element), `~count` (count elements) and `~any` (whether there is an element;
+`~where(labels~any(…))` filters on a list member) are written bare, or with a predicate in parentheses that filters
+first (`~count(status=Active)`).
 
 Every *other* operator takes an argument, and there the parentheses are not the point — the argument is. `~take`,
 `~orderBy`, `~distinctBy` and `~map` refuse to run without one (`400`, with a message naming the operator); the rest
@@ -103,15 +103,16 @@ answer `200` and run with no argument at all, so `products~where` returns the wh
 
 ### Receipt Date Filtering
 
-Receipt `/after` and `/before` endpoints accept any Date-parsable timestamp, plus the relative `-=` / `+=` shorthand:
+Receipt `/after` and `/before` endpoints accept an ISO 8601 timestamp and the day-month-year form without weekday and comma, plus the relative `-=` / `+=` shorthand:
 
 ```bash
 # ISO 8601 (recommended)
 GET /v1/receipts/after/2024-01-01T00:00:00.000Z
 GET /v1/receipts/before/2024-12-31T23:59:59.999Z
 
-# RFC 2822
-GET /v1/receipts/after/Mon, 01 Jan 2024 00:00:00 GMT
+# Day, month, year: spaces are sent as %20. A time that holds a comma
+# (the form with the weekday, "Mon, 01 Jan 2024 …") is not read and answers 200 null
+GET /v1/receipts/after/01%20Jan%202024%2000:00:00%20GMT
 
 # Relative to now — the leading number is HOURS
 GET /v1/receipts/after/-=24

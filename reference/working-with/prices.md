@@ -408,7 +408,7 @@ POST /v1/prices
 }
 ```
 
-**There is no price-list object, and no tag field on a price.** A "price list" is the set of prices that share a buyer. Every identifier value names exactly one price, so do not give several prices one shared value such as a list name or a season: the second write resolves to the first price and updates it — its own identifier and amount included — instead of creating another. Measured: two prices written with `"com.example.priceList": "B2B-2026"` in their identifiers end as **one** price, whose `priceId` and `amount` are whatever the last write sent. List a price list through the buyer instead:
+**There is no price-list object, and no tag field on a price.** A "price list" is the set of prices that share a buyer. Every identifier value names exactly one price, so do not give several prices one shared value such as a list name or a season. What the second write does depends on its form: an array body (`POST`, `PUT` or `PATCH /v1/prices [ … ]`) resolves to the first price and overwrites it, its own identifier and amount included (`200`; two writes end as **one** price); a single-object `POST` is refused with `409` `This resource, or a resource with these identifiers, already exists.`; a `PUT /v1/prices/<the new price's own identifier>` creates a second price that carries the value too, and from then on a read or write by that value answers `409` `More than one 'price' carries the used identifier, so it names none of them.` List a price list through the buyer instead:
 
 ```bash
 # Every price whose buyer is the wholesale group
@@ -495,7 +495,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-XMAS
 {"to": null}
 ```
 
-**Invalid windows** — a resulting window whose `to` is not later than its `from` is rejected with `400` and the message `The end date, if specified, must be greater than the start date.`, leaving the stored window untouched. This includes the single-bound case: patching only `from` to a date after the stored `to` inverts the window and fails.
+**Invalid windows** — a resulting window whose `to` is earlier than its `from` is rejected with `400` and the message `The end date, if specified, must be greater than the start date.`, leaving the stored window untouched. A `to` equal to the `from` is accepted and gives a window of one instant: the `to` reads back one millisecond after the `from`. This includes the single-bound case: patching only `from` to a date after the stored `to` inverts the window and fails.
 
 The same merge-then-validate model applies to every start/end pair in the API — see [Resource Patterns → Validity Windows](../resource-patterns.md#validity-windows).
 
@@ -540,6 +540,8 @@ When `open: true`:
 ---
 
 ## Currency Management
+
+`/v1/currencies` is read and written under `geo:write`. There is no `/v1/currencies` route under `geo:read`, so a key needs `geo:write` also to list currencies.
 
 ### Available Currencies
 
@@ -607,7 +609,6 @@ When several prices exist for a product, CommerceOS filters to the eligible pric
 2. **Time validity** - Current date must be within `from`/`to` range (or null for open-ended)
 3. **Seller match** - Price seller must match transaction seller, OR sellers array is empty (global)
 4. **Buyer match** - Price buyer must match transaction buyer, OR buyers array is empty (all buyers)
-5. **Quantity range** - Only simple prices without a quantity range are automatically selected.
 
 ### Empty Array Matching
 
@@ -995,8 +996,8 @@ GET /v1/prices~with(currency)~where(currency/identifiers/currencyCode=SEK)~take(
 |--------|-------|------------|
 | 400 | Invalid amount format | Use string decimal (e.g., "199.00") |
 | 400 | Invalid identifier format | Use `com.namespace.key` |
-| 404 | Price not found | Verify identifier exists |
-| 409 | Duplicate identifier | Use PUT for upsert |
+| 200 `null` | No price has that identifier | Check the identifier |
+| 409 | A `POST` of one object whose identifier exists | Send it in a list, or `PUT` it at its address ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)) |
 
 ### Field Defaults
 
@@ -1051,13 +1052,24 @@ The API applies these defaults when fields are omitted:
 
 ### Preconditions
 
-For prices to function correctly at transaction time:
+Create products, sellers, buyers and currencies before the prices that name them, and check the identifiers.
 
-- Products should exist before referencing in prices (otherwise price selection may fail)
-- Sellers (agents) should exist before referencing
-- Currency should exist before referencing
+A reference is resolved when the price is written. What the write answers depends on how the reference names its target:
 
-> **Note:** The API does not validate these references at price creation time, but invalid references will cause issues during price selection.
+- **By an identifier that nobody holds.** The reference is not refused: the price is created (`201`) and so is the missing record, as a placeholder. For a product it is a `product node` named `Unnamed product node`, which is not listed under `/v1/products` (`GET /v1/products/com.example.sku=NO-SUCH` answers `null`, `GET /v1/product-nodes/com.example.sku=NO-SUCH` answers the node). For a seller or a buyer it is an `agent` with no name. For a currency it is a currency with only its code, which cannot be deleted through the API (`DELETE /v1/currencies/currencyCode=XXQ` answers `200` with `deletedCount: 0` and the currency stays). A mistyped identifier or currency code therefore gives a price that never applies and a stray record.
+- **By a `key` that names nothing.** The write is refused with `400` `failed indexing`.
+
+**Create the product before its prices.** A price that names a product identifier nobody holds is stored (`201`) on a placeholder `product node`. A product created later under that identifier (`POST`, single or array, or `PUT /v1/products/<identifier>`) is a different record. It has no prices: `~with(prices)` reads `"prices": []`, and a sale of it is priced 0. From then on a price cannot name the product by that identifier at all: the write answers `409` `More than one 'product node' carries the used identifier, so it names none of them.`, because two records carry it. Name the product by `key`:
+
+```bash
+# Move the price from the placeholder to the product
+PATCH /v1/prices/com.example.priceId=PROD-001-SEK
+{"products": [{"identifiers": {"key": "<the product's key>"}}]}
+```
+
+A new order of the product is then priced by that price.
+
+If a price has to be written before its product, write the reference with its type: `"products": [{"@type": "product", "identifiers": {"com.example.sku": "PROD-001"}}]`. The placeholder is then a product, and the later `PUT /v1/products/com.example.sku=PROD-001` fills it: one record, with the price.
 
 ---
 

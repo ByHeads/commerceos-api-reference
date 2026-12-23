@@ -148,8 +148,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
 # Remove product from an assortment owner (nothing on assortmentContexts removes)
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentOwners/com.heads.id=ourcompany"
 
-# Delete product
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001"
+# A DELETE of a product removes nothing: it answers 200 {"deletedCount": 0, "info": "Nothing happened"}.
+# Retire a product with PATCH … {"status": "Inactive"}
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "Inactive"}'
 ```
 
 ---
@@ -219,15 +222,16 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families
   -d '{
     "identifiers": {"com.myapp.familyId": "tshirt-basic"},
     "name": "Basic T-Shirt",
-    "parentGroup": {"identifiers": {"com.myapp.groupId": "apparel"}},
-    "instanceType": "Apparel"
+    "parentGroup": {"identifiers": {"com.myapp.groupId": "apparel"}}
   }'
 
-# Set variant dimensions (MUST be a comma+space separated string)
+# Set variant dimensions (MUST be a comma+space separated string).
+# Product::xSize and Product::xColour are properties the tenant defines first,
+# with PUT /v1/elements/properties/Product::xSize (see Tenant-Defined Attributes)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{
-    "variantDimensions": "Apparel::size, Apparel::color"
+    "variantDimensions": "Product::xSize, Product::xColour"
   }'
 
 # Clear variant dimensions by setting to null
@@ -239,7 +243,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 # A key the list does not have yet is added to it as a new value, so a feed need not register sizes first
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
-  -d '{"variantValues": {"Apparel::size": ["S", "M", "L"], "Apparel::color": ["Red", "Black"]}}'
+  -d '{"variantValues": {"Product::xSize": ["S", "M", "L"], "Product::xColour": ["Red", "Black"]}}'
 
 # Read the lists in effect (its own, else the nearest group's). Not in the default body
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variantValues)"
@@ -247,10 +251,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 # Fall back to the group's list for one dimension: null or [] clears the family's own
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
-  -d '{"variantValues": {"Apparel::size": null}}'
+  -d '{"variantValues": {"Product::xSize": null}}'
 ```
 
-> `variantValues` names only dimensions whose property takes its values from a list. A free-text property is refused: `400` `Property 'Apparel::color' does not take its values from a list.` A list equal to the one the family gets from its group is not stored.
+> `variantValues` names only dimensions whose property takes its values from a list. A free-text property is refused: `400` `Property '<name>' does not take its values from a list.` A list equal to the one the family gets from its group is not stored.
 
 ### Creating Variant Products
 
@@ -308,7 +312,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 
 > A second `ensureVariants` with `{}` answers `{"variants": []}`: it answers only what it made. The rules, the name and article number of a made variant and the refusals are in [Working with Products → Creating Variant Products](../../reference/working-with/products.md#creating-variant-products). The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` are defined first: see [Tenant-Defined Attributes](#tenant-defined-attributes).
 
-A variant can also be posted as a regular `product` with its `parentGroup` set to the family, named and numbered by you. Nothing checks the combination of values there. Set `instanceType` and `instanceProperties` for the values of the instance type's properties.
+A variant can also be posted as a regular `product` with its `parentGroup` set to the family, named and numbered by you. Nothing checks the combination of values there. Its values for the family's dimensions go in `attributes`.
 
 ```bash
 # Create variant product attached to family
@@ -318,10 +322,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
     "identifiers": {"com.myapp.sku": "tshirt-basic-s-red"},
     "name": "Basic T-Shirt S Red",
     "parentGroup": {"identifiers": {"com.myapp.familyId": "tshirt-basic"}},
-    "instanceType": "Apparel",
-    "instanceProperties": {
-      "Apparel::size": "S",
-      "Apparel::color": "Red"
+    "attributes": {
+      "Product::xSize": "S",
+      "Product::xColour": "Red"
     },
     "status": "Active"
   }'
@@ -333,10 +336,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
     "identifiers": {"com.myapp.sku": "tshirt-basic-m-blue"},
     "name": "Basic T-Shirt M Blue",
     "parentGroup": {"identifiers": {"com.myapp.familyId": "tshirt-basic"}},
-    "instanceType": "Apparel",
-    "instanceProperties": {
-      "Apparel::size": "M",
-      "Apparel::color": "Blue"
+    "attributes": {
+      "Product::xSize": "M",
+      "Product::xColour": "Blue"
     },
     "status": "Active"
   }'
@@ -367,18 +369,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 ### Instance Properties Write Rules
 
 `instanceProperties` values must follow these rules:
-- **Property names must exist** — use `Type::property` format (e.g., `Apparel::size`)
+- **Property names must exist** — use `Type::property` format (e.g., `SecurityTagged::instruction`), with a type the installation has
 - **Supported types:** `string`, `number`, `boolean` only
 - **Unknown properties return 400 Bad Request**
 
 ```bash
-# Valid: string values
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red" \
+# Valid: a string value
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m" \
   -H "Content-Type: application/json" \
   -d '{
     "instanceProperties": {
-      "Apparel::size": "S",
-      "Apparel::color": "Red"
+      "SecurityTagged::instruction": "Remove the tag"
     }
   }'
 
@@ -500,8 +501,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" 
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.groupId": "apparel"},
-    "name": "Apparel",
-    "instanceType": "Apparel"
+    "name": "Apparel"
   }'
 
 # Create child group (use parentGroup, not parent)
@@ -521,21 +521,21 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 
 ### Variant Dimensions on Groups
 
-Groups can store **default** `variantDimensions` intended for families created within them. However, the API reads `variantDimensions` directly from each node—families do not automatically inherit group values. If you want a family to use the group's dimensions, set `variantDimensions` explicitly on the family. (An `effectiveVariantDimensions` property exists internally but is not exposed via the API.)
+A group's `variantDimensions` are the dimensions of every family under it that has none of its own: such a family reads the group's value, a change on the group shows on the family at once, and `ensureVariants` works with them. Set `variantDimensions` on the family only to give it other dimensions than its group's. A family with no group and no dimensions of its own reads `null`, and `ensureVariants` there answers `400` `The family has no variant dimensions.`
 
 ```bash
 # Set variant dimensions on a group (applies to families in the group)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
   -H "Content-Type: application/json" \
   -d '{
-    "variantDimensions": "Apparel::size, Apparel::color"
+    "variantDimensions": "Product::xSize, Product::xColour"
   }'
 
-# variantValues on a group ARE inherited: the values families in this group take, for every
+# variantValues on a group are inherited too: the values families in this group take, for every
 # family under it that lists nothing of its own for the dimension
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
   -H "Content-Type: application/json" \
-  -d '{"variantValues": {"Apparel::size": ["XS", "S", "M", "L", "XL"]}}'
+  -d '{"variantValues": {"Product::xSize": ["XS", "S", "M", "L", "XL"]}}'
 ```
 
 ### Instance Types, Property Bindings and Count Tolerances
@@ -559,7 +559,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 # 400, details: "A product has at least one instance type."
 
 # Property bindings: the properties of products the group binds, with a default each.
-# The list is written whole; a binding left out is removed
+# The list is written whole; a binding left out is removed.
+# Take a property out of every group's propertyBindings and every family's variantDimensions
+# before deleting it (DELETE /v1/elements/properties/{id}): a group that still binds a deleted
+# property answers 500 on propertyBindings and on ~withAll until PATCH {"propertyBindings": []}
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing" \
   -H "Content-Type: application/json" \
   -d '{"propertyBindings": [
@@ -685,7 +688,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
     "identifiers": {"com.myapp.labelId": "vip-customer"},
     "title": "VIP Customer",
     "color": "#FFD700",
-    "applicableOnlyTo": ["person", "company"]
+    "applicableOnlyTo": ["Person", "Company"]
   }'
 
 # Assign label to entity
@@ -700,7 +703,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
 
 ## Images
 
-An image either refers to a URL (`identifiers.url`) or carries its content, sent as `data`, which CommerceOS stores and serves at `contentUrl`. There are no `altText` or `sortOrder` fields; display order is insertion order. Writes need `media:write`.
+An image either refers to a URL (`identifiers.url`) or carries its content, sent as `data`, which CommerceOS stores and serves at `contentUrl`. `images` and `imageRelations` list the images in the order they were added. There is no `altText`; the order an image is shown in is its `rank` in `imageRelations`. Writes need `media:write`.
 
 ```bash
 # Get product's images
@@ -711,7 +714,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"url": "https://example.com/images/product-001.jpg"}}'
 
-# Add another image (insertion order determines display order)
+# Add another image (images are listed in the order they were added; the order of display is the rank in imageRelations)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images" \
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"url": "https://example.com/images/product-001-back.jpg"}}'
@@ -739,7 +742,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.m
 
 ### Image Rank and Sales Channels
 
-Each image of a product node has a relation in `imageRelations`, with the image's `rank` on this node (lowest first) and the `salesChannels` it is shown in; none means every sales channel. A relation comes and goes with the image: add and remove through `images`.
+Each image of a product node has a relation in `imageRelations`, with the image's `rank` on this node and the `salesChannels` it is shown in; none means every sales channel. `rank` is the image's place among the node's images where CommerceOS shows them, lowest first. The API does not sort by it: sort `imageRelations` by `rank` yourself. A relation comes and goes with the image: add and remove through `images`.
 
 ```bash
 # Two images with a rank each; the first shows in the webshop only
@@ -1020,15 +1023,15 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 ### Catalog Hierarchy
 - **Product Groups**: Assign products via `parentGroup` on the product, NOT via the group's `members`
 - **Product Families**: Use `parentGroup` to attach variants to a family
-- **Category Hierarchy**: A category's `parent` takes no write — add child categories via parent's `childCategories` collection
+- **Category Hierarchy**: A category has no `parent` member — add child categories via parent's `childCategories` collection
 - **Inherited members**: `vatClass` and `maxDiscountPercentage` set on a group or family apply to the products under it
 
 ### Variant Dimensions
-- **`variantDimensions` is a STRING**, not an array: `"Apparel::size, Apparel::color"`
+- **`variantDimensions` is a STRING**, not an array: `"Product::xSize, Product::xColour"`. A family with none of its own reads its group's
 - Property names must follow `Type::property` format
 - Unknown property names return **400 Bad Request**
 - Clear by setting to `null`
-- **`variantValues`** is an object of arrays: `{"Apparel::size": ["S", "M"]}`, only for dimensions whose property takes its values from a list. A group's lists are inherited by the families under it; a new key becomes a new list value
+- **`variantValues`** is an object of arrays: `{"Product::xSize": ["S", "M"]}`, only for dimensions whose property takes its values from a list. A group's lists are inherited by the families under it; a new key becomes a new list value
 
 ### Tenant-Defined Attributes
 - `attributes` on a product: `{"Product::season": "SS26"}`, by the attribute's qualified name; `null` clears one, attributes left out are untouched
@@ -1043,7 +1046,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 
 ### Images and Files
 - An image refers to a URL (`identifiers.url`) or carries content (`data`, write-only); `contentUrl` serves it, with `w`, `h` and `fit` to resize
-- NO `altText` or `sortOrder` fields; display order determined by insertion order
+- `images` and `imageRelations` list the images in the order they were added. There is no `altText`; the order an image is shown in is its `rank` in `imageRelations`
 - Files live under a product's `files` (and an agent's `attachments`); a file nothing holds is deleted
 - Both need `media:read` / `media:write`
 

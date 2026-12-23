@@ -438,7 +438,7 @@ After the `DELETE` the rule reads `200` `null` at its collection and is in neith
 | `path` | a mutation rule | The property whose changes are audited |
 | `context` | both, optional | Paths to the objects whose history also shows the entry |
 
-Send `path` with every mutation rule. A rule that names something the type does not have is refused with `400` `bad request`, and no rule is made:
+Send `path` with every mutation rule. A mutation rule without `path` answers `500` and makes no rule. A rule that names something the type does not have is refused with `400` `bad request`, and no rule is made:
 
 | Body | `details` |
 |---|---|

@@ -575,7 +575,7 @@ Each opens the collections below at their usual paths. The `find` methods work a
 | `pos.carts:read` | No collection of its own. It opens the `session`, `cart`, `parkedCarts` and `resumableCarts` members of `pos-terminals`, read-only, and gives a key without a `pos:*` scope a read-only `pos-terminals`. Unlike the others in this table, `read:api` carries it |
 | `prices.purchase:read` | `prices`, limited to the price rules that name the key's organization, or one above it, among the `buyers`. It is the buyer-side counterpart of `prices.sales:read`. A key without a `node` lists none |
 | `integrations:read` | `payment-integrations`, `shipment-integrations`, `wallet-integrations`, `native-wallet-integrations`, `loyalty-integrations`, `loyalty-providers`, `epi-integrations`, `epi-configurations`, `wallet-providers` |
-| `enrollment:read` | `enrollment-tokens`, each with the `orgNode` it belongs to, without the secret |
+| `enrollment:read` | `enrollment-tokens`, each with the `orgNode` it belongs to, without the secret. `orgNode` is stored only when the key that makes the token reads the node (`supply-chains:read` or `org:read` beside `enrollment:write`); otherwise the token is made without it and the answer is still `200`. Read `orgNode` back |
 | `admin:read` | `users`, `systems`, `oauth2-clients`, `local-credentials`, `retail-credentials`, `mobile-credentials`, `bankid-credentials`, `entraid-credentials`, `oidc-generic-credentials`, `pin-credentials`, `scan-token-credentials`, `apikey-credentials`, `local-credentials-binding-grants`, `authn-attempts`, `authn-lockouts`, `audit-log-entries`, `system-tasks`; and every config panel and key-value store under `/v1/context`, secrets masked (`/v1/config-panels` and `/v1/key-value-stores` stay `404`) |
 
 In the back office's scope picker and in the OpenAPI scopes table each scope in this table carries the name of its write twin (Sales Orders, Payment Orders, System Discounts, Manual Discounts, Trade Periods, Payment Records, Shipment Records, Links, Integrations, Administration). `prices.purchase:read` is Purchase Pricing.
@@ -629,14 +629,14 @@ Four rules complete the picture:
 **`integrations:read`** lists the nine integration collections. An integration reads its `identifiers`, `status`, `baseUrl`, `configurations`, `users`, and `methods`, `providers` or `assignedTerminals` where the type has them.
 
 - **Configuration bodies are withheld.** The `configuration` member is absent on `/v1/epi-configurations/{id}` and on each entry of an integration's `configurations`. A key with `integrations` still reads them.
-- **`configurationHash` is served**, so a poller can tell that a configuration changed. It is outside the default projection: ask for it with `~with(configurationHash)`.
+- **`configurationHash` is served in a plain read**, so a poller can tell that a configuration changed. `~with(configurationHash)` adds nothing.
 - The action members `install`, `uninstall`, `test` and `configure` are absent, and writes change nothing: a `PATCH` with a new `baseUrl` and `"uninstall": true` answers `200` and the integration reads as before.
 - Wallet providers read in full, `codePrefix` included.
 
 ```bash
-GET /v1/epi-configurations~take(1)~with(configurationHash)
-# integrations:read  → integration, node, configurationHash
-# integrations       → the same plus configuration
+GET /v1/epi-configurations~take(1)
+# integrations:read  → identifiers, integration, configurationType, schema, configurationHash
+# integrations       → the same plus configuration, where values are saved
 ```
 
 **`admin:read`** lists users, systems, OAuth2 clients and all nine credential collections, the [links and codes](#the-links-and-codes) of local credentials, [sign-in attempts, lockouts and the audit log](sign-in-and-audit.md) and [system tasks](operations.md#system-tasks), and reads every config panel and key-value store under `/v1/context`. Its description: "Read access to users, systems, OAuth2 clients, credential sets, and every config panel and key-value store under /v1/context; secrets stay masked (restricted)." Its write twin's: "Administrative access to system management, and read and write access to every config panel and key-value store under /v1/context, secrets in clear; creating or deleting a panel or store needs config (restricted)."
@@ -792,7 +792,7 @@ POST /v1/users/com.example.userId=U-1/oauth2Clients
 | `scopes` | The scopes the client may request — same names as [API-key scopes](#scope-names). **A token is capped to them**: the token endpoint narrows the request to the scopes the client holds and the response's `scope` says what was granted; see [OAuth2 → Client Credentials](oauth2.md#client-credentials) |
 | `redirectURIs` | The addresses `/authorize` may send a browser back to, for the authorization code flow. The list is written whole and reads back sorted; see [OAuth2 → The Authorization Code Flow](oauth2.md#the-authorization-code-flow) |
 | `isConfidential` | `true`: the client authenticates with its `secret`. **Required for client credentials and for introspection.** Left out or `false`, the client is public: it authenticates with its id alone, gets no client-credentials token (`401 invalid_client`) and is refused when it sends a secret |
-| `accessTokenLifetimeSeconds` / `refreshTokenLifetimeSeconds` | Token lifetimes. A client created without them mints access tokens of 3600 s and refresh tokens of 2592000 s; the members read back `0` until set, and a written `0` is the same as none |
+| `accessTokenLifetimeSeconds` / `refreshTokenLifetimeSeconds` | Token lifetimes. A client created without them mints access tokens of 3600 s and refresh tokens of 2592000 s; the members read back `0` until set. To go back to the default, write `null`. A `0` written over a set access token lifetime is stored as a lifetime of 0 seconds: the member reads `0` as when unset, the token answers `expires_in` `0` and every request with it is `401`. A `0` written where nothing is set changes nothing |
 | `node` | The organizational node the client acts within. It decides where new products land, as for an [API key](#api-key-credentials); see [The default owner on create](working-with/assortments.md#the-default-owner-on-create). Under a key that holds `admin` alone the write answers `200` and stores no `node`: read it in the answer |
 
 Using the resulting token is covered in [OAuth2](oauth2.md) and, in short, in [Overview → Authentication](overview.md#authentication). External Payment Integrations have their own client requirements — see [EPI Integrations & Configurations](../guide/examples/configuration.md#epi-integrations--configurations).

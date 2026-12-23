@@ -66,7 +66,7 @@ start it.
 git clone https://github.com/ByHeads/commerceos-api-reference.git
 cd commerceos-api-reference/guide/examples/payment-epi/sample
 node server.mjs
-# Piggy Bank integration at http://127.0.0.1:8787/piggy (tap and cancel window 3000 ms)
+# Piggy Bank integration at http://127.0.0.1:8787/piggy (tap and cancel window 3000 ms, state in memory)
 ```
 
 In a second terminal, play the CommerceOS side. The play script installs the integration, reads the
@@ -90,18 +90,24 @@ that you can tap by hand.
 PIGGY_WAIT_MS=60000 node server.mjs      # first terminal
 node play.mjs 10.04                      # second terminal
 # Method com.example.piggy (Piggy Bank)
-# → Wait {"message":"Waiting for the customer's phone","params":["PB-mucmciak-3"]}
-#   tap:    curl -X POST http://127.0.0.1:8787/piggy/tap/PB-mucmciak-3
+# → Wait {"message":"Waiting for the customer's phone","params":["PB-mucmf2ka-1"]}
+#   tap:    curl -X POST http://localhost:8787/piggy/tap/PB-mucmf2ka-1
 ```
 
-Run the tap command from a third terminal. The stream completes.
+The server was restarted, so the ids carry a new prefix and count from 1 again. Run the tap command
+from a third terminal.
 
 ```bash
-curl -X POST http://127.0.0.1:8787/piggy/tap/PB-mucmciak-3
-# → Complete {"result":{"processorsId":"PB-mucmciak-3","methodId":"com.example.piggy","amount":"10.04","currencyCode":"SEK","transactions":[{"transactionId":"PB-mucmciak-4","actions":["Authorize","Debit"],"amount":"10.04","currencyCode":"SEK","methodId":"com.example.piggy","token":"tok-10.04","specification":[{"identifier":"ART-0001","description":"Sample article","quantity":"1","unit":"pcs","totalAmount":"10.04","vatPercentage":"25","currencyCode":"SEK"}],"timestamp":"2026-09-22T11:56:53.521Z","means":{"type":"Singleton","id":"Piggy Bank"}}]}}
+curl -X POST http://localhost:8787/piggy/tap/PB-mucmf2ka-1
+```
+
+The stream completes, and the second terminal then prints:
+
+```bash
+# → Complete {"result":{"processorsId":"PB-mucmf2ka-1","methodId":"com.example.piggy","amount":"10.04","currencyCode":"SEK","transactions":[{"transactionId":"PB-mucmf2ka-2","actions":["Authorize","Debit"],"amount":"10.04","currencyCode":"SEK","methodId":"com.example.piggy","token":"tok-10.04","specification":[{"identifier":"ART-0001","description":"Sample article","quantity":"1","unit":"pcs","totalAmount":"10.04","vatPercentage":"25","currencyCode":"SEK"}],"timestamp":"2026-09-22T11:56:53.521Z","means":{"type":"Singleton","id":"Piggy Bank"}}]}}
 # transactionId  actions          amount  currencyCode  token      timestamp
 # -------------  ---------------  ------  ------------  ---------  ------------------------
-# PB-mucmciak-4  Authorize+Debit  10.04   SEK           tok-10.04  2026-09-22T11:56:53.521Z
+# PB-mucmf2ka-2  Authorize+Debit  10.04   SEK           tok-10.04  2026-09-22T11:56:53.521Z
 ```
 
 The server log adds `state pay-... not written`: the bank records the waiting session in its
@@ -145,7 +151,7 @@ makes back. Generate a server stub from the first and a client from the second w
 | `POST /install` | bare | any 2xx. The body holds the OAuth2 client that your integration uses to call CommerceOS back |
 | `POST /uninstall` | bare | any 2xx |
 | `GET /config-schema` | bare | your configuration schema: the fields that an administrator fills in per organization node, as named types (reference, section 4). CommerceOS reads it at every install, after `/install` answers 2xx, and again before every `configure` |
-| `POST /test` | contextful | JSON `true` |
+| `POST /test` | contextful | the JSON literal `true`. The back office accepts only `true`; the `test` method of the API reports `success` for any truthy JSON body (reference, section 2) |
 | `GET /methods` | contextful | the payment methods that you offer, `MethodDto[]`. `configure` copies them into method records; the administrator adds the rest (reference, section 2) |
 | `GET /terminals` | contextful | the terminals that this configuration knows, `TerminalDto[]` |
 | `GET /terminals/{terminalId}` | contextful | one `TerminalDto` |
@@ -229,15 +235,26 @@ send("Wait", { message: "Waiting for the customer's phone", params: [sessionId] 
 ```
 
 The transactions endpoint. A refund carries `reversalArgs`, so the bank credits the original
-session instead of opening a new one.
+session instead of opening a new one. It refuses an amount that is no decimal above zero, and a
+call that asks for more than the payment has left. The transaction echoes the token of the request:
+a refund's token is not the sale's.
 
 ```js
 if ((match = /^POST \/payments\/([^/]+)\/transactions$/.exec(route))) {
     const dto = await readJson(request);
-    const sessionId = sessionsByKey.get(decodeURIComponent(match[1]));
-    if (!sessionId || bank.session(sessionId).state !== "settled") return json(response, 404, errorBody(`No completed payment ${match[1]}`));
+    const paymentKey = decodeURIComponent(match[1]);
+    const sessionId = sessionsByKey.get(paymentKey);
+    if (!sessionId || bank.session(sessionId).state !== "settled") return json(response, 404, errorBody(`No completed payment ${paymentKey}`));
     if (dto?.methodId !== METHOD_ID) return json(response, 400, errorBody(`Unknown method ${dto?.methodId}`));
-    const transaction = { ...bank.record(sessionId, dto.reversalArgs ? ["Credit"] : dto.actions, dto.amount), ...(dto.specification ? { specification: dto.specification } : {}) };
+    const actions = dto.reversalArgs ? ["Credit"] : dto.actions;
+    // Refuse an amount that is not a decimal above zero, before it reaches the ledger.
+    if (!/^\d+(\.\d+)?$/.test(String(dto.amount)) || Number(dto.amount) <= 0) return json(response, 400, errorBody("Amount is not a decimal string above zero", "BadAmount"));
+    // Refuse more than the payment has left. The cashier sees "<code>: <message>" from this body.
+    const left = bank.left(sessionId, actions.includes("Credit") ? "Credit" : "Debit");
+    if (Math.round(Number(dto.amount) * 100) > left) return json(response, 422, errorBody(`${dto.amount} is more than the ${(left / 100).toFixed(2)} left on payment ${paymentKey}`, "AmountExceeded"));
+    // The transaction echoes the token of this request: a refund's token is not the sale's.
+    const transaction = { ...bank.record(sessionId, actions, dto.amount, dto.token), ...(dto.specification ? { specification: dto.specification } : {}) };
+    save();
     return json(response, 200, transaction);
 }
 ```
@@ -280,7 +297,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 # The user identifier can be any identifier of exactly three dot-separated parts, com.<namespace>.<name>,
 # for example com.myapp.userId. It needs no registration. A key with a fourth part (com.heads.myapp.userId)
 # is dropped without an error: the request still answers 200, and a later call by that key finds nothing.
-# The client node below uses the seed identifier of the Heads sample data. On your own CommerceOS,
+# The client node below uses the seed identifier of the Heads sample data, com.heads.seedID. On your own CommerceOS,
 # write {"key": "<company node key>"} instead, the same key as in step 4.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
@@ -295,7 +312,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
       "refreshTokenLifetimeSeconds": 2592000,
       "grants": ["client_credentials"],
       "isConfidential": true,
-      "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+      "node": {"identifiers": {"com.heads.seedID": "ourcompany"}}
     }]
   }'
 
@@ -342,8 +359,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configuratio
 ```bash
 # 5) Configure. CommerceOS calls GET {baseUrl}/methods with the context of this node and
 #    creates one payment method per item. Address the configuration by the identifier from step 4,
-#    or by key=<the key in the answer of step 4>. An answer of 200 with the body null means that no
-#    configuration matched: nothing was configured. Check the result with
+#    or by key=<the key in the answer of step 4>. An address that matches no configuration
+#    answers 404: nothing was configured. Check the result with
 #    curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy?fields=methods"
 #    (the list must hold your methods before step 7).
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.myapp.configId=company-piggy-config" \
@@ -357,6 +374,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
   -H "Content-Type: application/json" \
   -d 'true'
 # → { "integrationName": "Piggy", "configurationTests": { "Shade AB": "success" } }
+# The answer is keyed by node name. Two configured nodes with the same name share one entry, and
+# the one tested last wins. A node without a name is keyed "".
 ```
 
 ```bash
@@ -479,7 +498,8 @@ not fail the others, and an empty list is not a failure. With nothing listening 
 
 The other texts of `error` are your integration's own errors (several are joined after
 `Multiple errors occurred: `), `Request failed: 404.`, `The integration did not answer a list of terminals.`
-and `EPI configuration not found.` when no node has values.
+and, when no node has values, a text that starts with `EPI configuration not found.` (it goes on:
+`Could not find any defined EPI configuration from the node '<node>' and integration '<name>'.`).
 
 | Body sent to `fetchTerminals` | Answer |
 |---|---|

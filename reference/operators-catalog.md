@@ -231,7 +231,7 @@ GET /v1/people/*givenName~where(=~Mar)
   - **After a method the key is judged by the type the method returns:** `PUT /v1/agents/@find/results~where(givenName=Ada)` filters the results.
   - **After `~map(...)` no key is refused.** The mapped rows have no declared type, so `...~map(com.example.plain-row)~where(nosuch=1)` answers `[]`, and a filter on a member the mapping made works.
 
-  So a typo in a filter key fails where it is written, as a typo in a sort key does ([`~orderBy`](#orderbyselectordesc)). A projection does not: `~with(nosuch)` and `~just(name,nosuch)` add `"nosuch": null` ([why that proves nothing](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). Misspelled *operators* fail quietly — see [gotcha 24](common-gotchas.md#24-misspelled-operators-fail-silently).
+  So a typo in a filter key fails where it is written, as a typo in a sort key does ([`~orderBy`](#orderbyselectordesc)). A projection does not: `~with(nosuch)` and `~just(name,nosuch)` add `"nosuch": null` ([why that proves nothing](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). A misspelled *operator* is a `404` in the path of a request and fails quietly inside a selector — see [gotcha 24](common-gotchas.md#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector).
 
 ---
 
@@ -257,8 +257,53 @@ The third example expresses `(status=Inactive OR name=~Apple) AND name=~Pro`. Op
 - Predicates within `~either(...)` are OR-ed; use `~where` for AND semantics
 - Predicates may reference the same field (set-membership) or different fields
 - An empty predicate list (`~either()`) defaults to a truthy check on `$this`, matching `~where()`
-- On a single-unit target, behaves as a pass/drop gate (returns `[]` to drop), matching `~where`
+- On a single-unit target, behaves as a pass/drop gate, matching `~where`: the element is let through, or the answer is `200` `null`
 - Chain `~either` and `~where` to express combinations of AND and OR
+
+---
+
+#### ~neither(predicates)
+
+Keep the items for which **none** of the predicates holds.
+
+**Signature:** `~neither(predicate1,predicate2,...)`
+
+**Predicate syntax:** identical to [`~where`](#wherepredicates).
+
+**Example:**
+```
+GET /v1/products~neither(status=Active)~count
+```
+
+The answer is the count of products that are not `Active`.
+
+---
+
+#### ~only(values) and ~except(values)
+
+Filter a list of scalars by value. `~only` keeps the values equal to one of the arguments; `~except` keeps the others.
+
+**Signature:** `~only(value1,value2,...)`, `~except(value1,value2,...)`
+
+**Example:**
+```
+GET /v1/products/*status~only(Active)~count      # counts the values equal to Active
+GET /v1/products/*status~except(Active)~count    # counts the others
+```
+
+---
+
+#### ~in(values) and ~notin(values)
+
+Test one value against a list. `~in` answers `true` when the value is one of the arguments; `~notin` answers `true` when it is none of them.
+
+**Signature:** `~in(value1,value2,...)`, `~notin(value1,value2,...)`
+
+**Example:**
+```
+GET /v1/products~first/status~in(Active,Pending)   # true for an active product
+GET /v1/products~first/status~notin(Active)        # false for an active product
+```
 
 ---
 
@@ -310,8 +355,8 @@ GET /v1/trade-orders~orderBy(customer/name)
 descending. It is a straight reversal, not a "nulls always last" convention:
 
 ```
-GET /v1/stores~orderBy(organizationNumber)       → Shade Stockholm (no number), then 5566391237 … 5566397388
-GET /v1/stores~orderBy(organizationNumber:desc)  → 5566397388 … 5566391237, then Shade Stockholm
+GET /v1/stores~orderBy(organizationNumber)       → Shade Stockholm (no number), then 5560000001 … 5560000009
+GET /v1/stores~orderBy(organizationNumber:desc)  → 5560000009 … 5560000001, then Shade Stockholm
 ```
 
 On a sparsely-populated member that puts every blank record in one block at the head of an ascending sort, and the
@@ -330,15 +375,15 @@ ascending, the empty block is at the head, so a walk over a sparse member can st
 - Nested paths supported: `~orderBy(customer/name)`
 - **A sort key names a member, and `$this` is the one spelling that does not.** `$this` means the item itself, so
   `~orderBy($this)` is [`~order`](#orderascdesc) under another name: on a collection of scalars it works and matches
-  `~order(asc)`, and on a collection of resources it is a `400` — the same rejection, with the operator named after
-  itself:
+  `~order(asc)`, and on a collection of resources it is a `400`, with a `details` of its own (not the text
+  `~order` answers):
   ```
   GET /v1/people/{key}/languages~order(desc)~orderBy($this)  → 200  ["en","sv"]
   GET /v1/products~orderBy($this)~take(2)                    → 400
   ```
   ```
-  orderBy($this) sorts items by their own value, which needs a collection of scalars:
-  these items are objects — use orderBy(<member>) to sort on a member
+  orderBy cannot sort key '$this': at least one resolved value is an object;
+  sort values must be scalars, Numeric values, dates, null or undefined
   ```
   The alias form `~orderBy(x:$this)`, the descending form `~orderBy($this:desc)` and the query parameter
   `?orderby=$this` all reach the same place. If you meant to sort objects, name the member.
@@ -347,14 +392,14 @@ ascending, the empty block is at the head, so a walk over a sparse member can st
   GET /v1/products~where(name=__nope__)~orderBy(nosuchfield)~take(5)  → 200, []
   GET /v1/products~orderBy(nosuchfield)~take(5)                       → 400
   ```
-- **A key under `identifiers/` is checked for its shape, not for its existence.** The identifier namespace is open, so there is no member list to check a name against. What is checked instead is that the key is written as **exactly three dot-separated segments, with no dash in the first** — `com.example.sku`. Nothing is looked up, so the shape is the whole test, and which side of it your key falls on decides which of two failures you get:
+- **A key under `identifiers/` is admitted when an item holds it.** The identifier namespace is open, so there is no member list to check a name against. A key is admitted when it is written as **exactly three dot-separated segments, with no dash in the first** — `com.example.sku` — and at least one item of the collection holds a value under it. Every other key is a `400` with one and the same text:
   ```
-  GET /v1/products~orderBy(identifiers/com.example.nope)~take(4)       → 200  well formed, so admitted — and sorted by nothing
+  GET /v1/products~orderBy(identifiers/com.example.nope)~take(1)       → 400  well formed, and no product holds it
   GET /v1/products~orderBy(identifiers/nope)~take(4)                   → 400  one segment
   GET /v1/products~orderBy(identifiers/com.example.orders.id)~take(4)  → 400  four segments
   GET /v1/products~orderBy(identifiers/com-example.a.b)~take(4)        → 400  dash in the first segment
   ```
-  Both halves cost something, and the answer to "why didn't my sort work" is the same sentence in both cases — the key was never looked up.
+  The answer is `Invalid sort key '<key>': field not found` in each case, so it does not say which of the two was wrong.
 
   **Two operators reject on the shape; the rest do not.** `~orderBy` and [`~distinctBy`](#distinctbyselector) both answer `400` for `identifiers/com.example.orders.id` — `Invalid sort key …` and `Invalid distinct key …` respectively. `~where`, `~just`, `~with`, `~without` and `fields=` all take it at `200`, and what they do with it differs, no two of them agreeing. `~where` adds the literal path as a member name and leaves the real `identifiers` object alone. The projections act on the path's **first segment** instead — `~just`, `~with` and `fields=` render whatever the path resolved to *under the root's name*, so a leaf that resolves to nothing replaces the whole `identifiers` object with `null`, and `~without` drops that object outright. That last one is the same collapse that turns `identifiers` into a bare key string on a `fields=identifiers/key` walk. So a key that a filter or a projection accepts can still be a `400` on a sort — and accepting it is not free: under `~with` or `~without` it costs you the object you already had.
 
@@ -362,9 +407,9 @@ ascending, the empty block is at the head, so a walk over a sparse member can st
 
   A `null` root is not itself a diagnosis, though: `~just(name,parentGroup/name)` renders `"parentGroup": null` on a product with no parent group, and sorting on that same path is a `200`. The sort is still the only test.
 
-  **Well formed, so silent.** A misspelling *inside* a valid key is invisible: no error, a `200`, and the collection in its natural order. `com.example.itemId` and `com.example.itemID` differ by one character's case, are both admitted, and nothing in the response distinguishes the one that sorted from the one that did not. This is the realistic mistake, because reaching for your own namespace instead of `identifiers/key` is a reasonable thing to do — for your own records it is unique and always populated. Verify a sort like this by checking that the first and last items actually differ in the value you sorted on. On a cursor walk it surfaces as the [no-cursor stall](pagination.md#requirements-and-notes) instead, since no item has a value to resume from.
+  **Well formed, and held by no item: `400` too.** An identifier namespace (and a dynamic property) is admitted as a sort key when at least one item of the collection holds a value under it. One that no item holds is a `400` `Invalid sort key '<key>': field not found`, the same as a malformed one: `~orderBy(identifiers/com.example.nope)~take(1)` over products answers it, and so does `?orderby=identifiers/com.example.nope&limit=1&fields=name`. A case slip inside a namespace you own is refused the same way: of `com.example.itemId` and `com.example.itemID`, the one the items hold sorts with a `200` and the other is a `400`. So the `400` tests "no item of this collection holds it", not the key's shape, and its text cannot tell a malformed key from a well-formed one nobody holds.
 
-  **Malformed, so `400` — and the message misattributes the cause.** `com.example.orders.id` is perfectly ordinary reverse-domain notation, and it is rejected on shape alone, before any identifier is consulted. The `details` read `Invalid sort key 'identifiers/com.example.orders.id': field not found`, which sounds like "you have no such identifier" when it means "that is not a key I will accept". Count the segments before you go looking for the data. Typos *inside* a typed path are caught the same way — `identifiers/kye`, `prices/nosuchthing` and `nosuchparent/key` are all `400`.
+  **Malformed, so `400` — and the message misattributes the cause.** `com.example.orders.id` is perfectly ordinary reverse-domain notation, and it is rejected on shape alone, before any identifier is consulted. The `details` read `Invalid sort key 'identifiers/com.example.orders.id': field not found`, the same text a well-formed key that no item holds gets, when here it means "that is not a key I will accept". Count the segments before you go looking for the data. Typos *inside* a typed path are caught the same way — `identifiers/kye`, `prices/nosuchthing` and `nosuchparent/key` are all `400`.
 - Collects all items in memory before sorting — not suitable for very large collections
 - **Blocks the short-circuit.** A `~take`/`~first` after a sort still waits for the whole collection to be sorted; that is inherent, since the top N cannot be known without seeing every row. If you need *any* N rows rather than the *first* N, leave `~orderBy` out and the request stops early ([details](operators.md#limiters-stop-the-scan-early)).
 
@@ -434,8 +479,9 @@ GET /v1/people/{key}/languages~distinct
 **Notes:**
 - Works on primitives (strings, numbers)
 - Maintains first occurrence, drops subsequent duplicates
-- **It needs a collection that already holds scalars**, and there is no operator that projects one out of a collection
-  of resources. `~just(status)` still yields objects, so `products~just(status)~distinct` dedupes nothing and returns
+- **It needs a collection that already holds scalars.** No operator projects one out of a collection of resources;
+  the [star segment](operators.md#star-segments) does: `GET /v1/products/*status~distinct` →
+  `["Active","Inactive"]`. `~just(status)` still yields objects, so `products~just(status)~distinct` dedupes nothing and returns
   all 156 items; `products/status` and `products~map(status)` are both a `404` (`~map` applies a
   [registered mapped type](#maptypename) by name, not a member projection). To collapse a collection of resources by
   one of their members, reach for `~distinctBy(member)` instead.
@@ -531,17 +577,17 @@ GET /v1/products/com.example.sku=ABC/name~array     # ["Widget"]
   always a `null`:
 
   ```
-  GET /api/array(api/v1/products~count)                       # [156]
-  GET /api/array(api/v1/products~first/name,'x')              # ["1 kr","x"]
-  GET /api/array(abc)                                         # [null]   - unquoted, read as a selector
+  GET /v1/array(api/v1/products~count)                        # [156]
+  GET /v1/array(api/v1/products~first/name,'x')               # ["1 kr","x"]
+  GET /v1/array(abc)                                          # [null]   - unquoted, read as a selector
   ```
 - **Arguments are positional.** A repeated argument repeats, and one that resolves to nothing holds its slot as
   `null` rather than being dropped — so the element count is the argument count (plus one for a piped value), and the
   positions are stable:
 
   ```
-  GET /api/array('a','a')                        # ["a","a"]
-  GET /api/array('a',api/v1/nosuchthing,'b')     # ["a",null,"b"]
+  GET /v1/array('a','a')                         # ["a","a"]
+  GET /v1/array('a',api/v1/nosuchthing,'b')      # ["a",null,"b"]
   ```
 - **Over a collection it applies per element**, like any other operator, so `[a,b]` becomes `[[a],[b]]` rather than
   one array holding both. Arguments go into each element's array. An **empty** collection has no elements to apply to,
@@ -554,12 +600,12 @@ GET /v1/products/com.example.sku=ABC/name~array     # ["Widget"]
   ```
 
   An argument that resolves to a collection is *not* spliced — it contributes one element holding the whole
-  collection: `GET /api/array(api/v1/products~take(2))` → `[[{product},{product}]]`.
-- **`array` is also a path segment at the API graph root**, where there is nothing piped in and the arguments are the
-  whole list: `GET /api/array('a','b')` → `["a","b"]`. This works only at the root — it is not a member of an entity
+  collection: `GET /v1/array(api/v1/products~take(2))` → `[[{product},{product}]]`.
+- **`array` is also a path segment at the root of the API, `/v1/array(…)`** (that is `/api/v1/array(…)`), where there is nothing piped in and the arguments are the
+  whole list: `GET /v1/array('a','b')` → `["a","b"]`. This works only at the root — it is not a member of an entity
   type, so `/v1/products/{key}/array` is a `404`.
 - Common in sync-webhook side-effect writes, where a collection target expects an array even for a single item: `"api/v1/stock-entries": "$this~map(com.example.entry)~array"` (see [`then.set` key routing](sync-webhooks.md#thenset-key-routing))
-- **The name is `~array` — there is no `~arr` alias.** A misspelled operator resolves silently to an empty value rather than erroring; see [Misspelled Operators Fail Silently](common-gotchas.md#24-misspelled-operators-fail-silently)
+- **The name is `~array` — there is no `~arr` alias.** A misspelled operator is a `404` in the path of a request; inside a selector (a `~with` or `~just` argument, a mapped type body, a webhook's selectors and side-effect writes) it resolves silently to an empty value rather than erroring; see [gotcha 24](common-gotchas.md#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector)
 
 ---
 
@@ -673,7 +719,7 @@ GET /v1/products/com.example.sku=ABC/name//=%3A~join(_)
 
 **Notes:**
 - Default separator is `,` if not specified
-- Input must be an array
+- A single value is joined as a list of one and comes back as its text: `GET /v1/products~first/name~join(-)` answers the name unchanged
 - The inverse of the string [`/={separator}`](primitives.md#splitting-a-string-into-an-array) split member, so the two compose into a single-request re-punctuation
 
 ---
@@ -853,7 +899,7 @@ GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)
 
 Return the count of items as a number.
 
-**Signature:** `~count` (no parameters)
+**Signature:** `~count` or `~count(predicates)`
 
 **Example:**
 ```

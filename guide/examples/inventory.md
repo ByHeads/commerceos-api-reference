@@ -111,7 +111,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.h
   -d '{"replace": []}'
 ```
 
-This applies to all `indexedArray` properties (e.g., `stockRoots`, `labels`, `categories`). Do not clear `assortmentRoots` this way; see [Working with Assortments](../../reference/working-with/assortments.md#do-not-write-assortmentroots).
+This applies to list members whose elements are addressed by key or identifier (e.g., `stockRoots`, `labels`, `categories`). It does not empty `prices`, `customerGroups` or an agent's `users`; see [gotcha 22](../../reference/common-gotchas.md#22-clearing-array-properties). Do not clear `assortmentRoots` this way; see [Working with Assortments](../../reference/working-with/assortments.md#do-not-write-assortmentroots).
 
 ---
 
@@ -146,7 +146,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.he
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
 
-# Alternative: Create with owner shorthand (manipulates stockRoots behind the scenes)
+# Alternative: Create with owner shorthand (manipulates stockRoots behind the scenes).
+# This gives the company a second stock root. An owner with two stock roots cannot sell or receive:
+# its orders are refused with 400 "<name> has several stock roots; a trade needs exactly one."
+# For a second place of an owner that trades, make it a child of the first ("parent"), as below.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
@@ -418,23 +421,23 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 # Get stock adjustment items
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-001~with(items)"
 
-# Read back the resolved direction of each item (read-only, not returned by default)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-005/items~with(direction)"
+# Read back the resolved direction of each item (it is in a plain read of a row; no ~with is needed)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-005/items"
 ```
 
 ### Stock Adjustments — Time-relative queries
 
-A posted stock adjustment is immutable, so the most useful sync pattern is a daily/hourly delta poll keyed off creation time. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) reads `"timestamp": null` and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
+A posted stock adjustment is immutable, and `/after/` and `/before/` read it by time. The time is the adjustment's `timestamp`: for an adjustment posted at once the one the body gives, for a draft the moment it was posted. An adjustment written today with yesterday's `timestamp` is not in `/after/<this morning>`. A delta poll by `/after/` finds every adjustment only if every writer sends the current time; otherwise page through `/v1/stock-adjustments` or keep the keys. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) reads `"timestamp": null` and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
 
 ```bash
-# Default mode: adjustments created after the given ISO timestamp
+# Default mode: adjustments whose timestamp is after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Adjustments created before a cutoff, oldest first
+# Adjustments whose timestamp is before a cutoff, oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 
-> **Default:** `create` — and it is the **only** supported mode. Stock adjustments do not record a separate "last modified" time, so `(modify)` returns a 404. The default is what you want for delta syncs.
+> **Default:** `create` — and it is the **only** supported mode. Stock adjustments do not record a separate "last modified" time, so `(modify)` returns a 404. The time it goes by is the adjustment's `timestamp`, which the writer sets, not when the adjustment was written.
 >
 > **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock adjustments — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
 
@@ -445,7 +448,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 >   - `place` (required): Stock place reference
 >   - `reason` (required): Stock adjustment reason reference — supplies the default direction
 >   - `quantity` (optional, defaults to 1): The change, signed or unsigned. The applied magnitude is always `|quantity|`
->   - `direction` (optional): `"Increase"` or `"Decrease"` — per-item override. Read-only on read-back; expand with `~with(direction)`
+>   - `direction` (optional): `"Increase"` or `"Decrease"` — per-item override. It is in a plain read of a row; no `~with` is needed. On a row of a draft it can be changed while the row's reason has no direction of its own; on a posted row a change answers `409`
 >   - `instance` (optional): Instance data for serialized products
 > - `owner` (optional): Auto-inferred from the first item's place if omitted
 >
@@ -488,7 +491,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
 >
 > **Error responses:**
 > - `400 Bad Request` with `"Missing argument: owner"` if owner is not provided
-> - `400 Bad Request` with `"Stock owner not found"` if the specified owner does not exist
+> - `400 Bad Request` with `"Stock owner not found"` if the specified owner does not exist. An agent without stock roots answers `200` and nothing is reset
 > - `400 Bad Request` with `"Product not found"` if the specified product does not exist
 
 ---
@@ -507,7 +510,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/afte
 
 > **Default:** `modify` — captures status transitions (`Ongoing`, `Completed`, `Approved`) along with creation. Use `(create)` to enumerate counts by when they were opened. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock counts — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock counts — they are index-backed and the canonical pattern. A stock count has no `timestamp` member. To combine a time with another predicate, put the predicate after the time path: `/v1/stock-counts/after/<time>~where(status=Approved)`.
 
 ---
 
@@ -527,4 +530,4 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/b
 
 > **Default:** `create` — and it is the **only** supported mode. Stock transfers do not record a separate "last modified" time, so `(modify)` returns a 404. The default is what you want for delta syncs. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock transfers — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock transfers — they are index-backed and the canonical pattern. A stock transfer has no `timestamp` member. To combine a time with another predicate, put the predicate after the time path: `/v1/stock-transfers/after/<time>~where(status=Fulfilled)`.

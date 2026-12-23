@@ -15,16 +15,16 @@ After navigating to a resource property that holds a primitive value, you can ap
 
 **Example URL chain:**
 ```
-GET /people/com.example.id=123/name/length/neg
-     └── resource lookup ──────┘    │      └── negate the number (returns negative length)
-                                    └───────── get string length
+GET /v1/people/com.example.id=123/name/length/neg
+        └── resource lookup ──────┘    │      └── negate the number (returns negative length)
+                                       └───────── get string length
 ```
 
 To compare with a value, add a comparison operator:
 ```
-GET /people/com.example.id=123/name/length/>=10
-     └── resource lookup ──────┘    │      └── comparison (returns boolean: is length >= 10?)
-                                    └───────── get string length
+GET /v1/people/com.example.id=123/name/length/>=10
+        └── resource lookup ──────┘    │      └── comparison (returns boolean: is length >= 10?)
+                                       └───────── get string length
 ```
 
 ---
@@ -45,16 +45,19 @@ Strings support character access, slicing, case conversion, and comparisons.
 | `urlEncode` | string | URL-encoded version |
 | `urlDecode` | string | URL-decoded version |
 | `base64` | string | Base64-encoded version |
-| `splits` | string[] | Split by spaces into array |
 | `true` | boolean | Truthy check (non-empty = true) |
 | `bool` | boolean | Parse as boolean (`"true"` → true, `"false"` → false) |
 | `num` | number | Parse as number (undefined if invalid) |
 | `dec` | decimal | Parse as decimal |
+| `hexint` | number | Parse hexadecimal text as an integer (`"ff"` → 255) |
+| `str` | string | The string itself |
 | `ld` | string | Lowercase with non-word chars replaced by dashes |
 | `ls` | string | Lowercase with non-word chars replaced by underscores |
 | `dash` | string | Non-word chars replaced by dashes |
 | `score` | string | Non-word chars replaced by underscores |
 | `fold` | string | ASCII folding (converts accented/special characters to ASCII equivalents) |
+
+The tables on this page are a selection. A string also has the members `od`, `ordinal` and `deformat`; a number, a decimal, a boolean and a date-time also have `od`.
 
 ### Dynamic Members (Index & Range)
 
@@ -68,11 +71,11 @@ Strings support character access, slicing, case conversion, and comparisons.
 
 **Index examples:**
 ```
-GET /products/com.example.sku=ABC/name/0        → first character
-GET /products/com.example.sku=ABC/name/-1       → last character
-GET /products/com.example.sku=ABC/name/2..5     → characters 2,3,4
-GET /products/com.example.sku=ABC/name/..3      → first 3 characters
-GET /products/com.example.sku=ABC/name/5..      → from position 5 to end
+GET /v1/products/com.example.sku=ABC/name/0        → first character
+GET /v1/products/com.example.sku=ABC/name/-1       → last character
+GET /v1/products/com.example.sku=ABC/name/2..5     → characters 2,3,4
+GET /v1/products/com.example.sku=ABC/name/..3      → first 3 characters
+GET /v1/products/com.example.sku=ABC/name/5..      → from position 5 to end
 ```
 
 ### Dynamic Members (Comparisons & Concatenation)
@@ -88,31 +91,36 @@ GET /products/com.example.sku=ABC/name/5..      → from position 5 to end
 | `+={suffix}` | string | Append suffix |
 | `-={prefix}` | string | Prepend prefix |
 | `+~{text}` | string | Smart concatenation (avoids duplicate overlap) |
+| `-~{text}` | string | Smart prefix: prepends, without repeating an overlap (`"abc"` with `-~xab` → `"xabc"`) |
+| `<~{a;b;c}` | boolean | The value is one of a `;`-separated list |
+| `~~{pattern}` | boolean | Regular expression test |
+| `!!` | string or null | The string itself, or `null` when it is empty |
+| `==null` / `!=null` | boolean | Is / is not null |
 | `/={separator}` | string[] | Split into an array on the separator — see [Splitting a String into an Array](#splitting-a-string-into-an-array) |
 
 **Examples:**
 ```
-GET /products/com.example.sku=ABC/name/upper
+GET /v1/products/com.example.sku=ABC/name/upper
 # Returns: "PRODUCT NAME" (uppercase)
 
-GET /products/com.example.sku=ABC/name/=~Widget
+GET /v1/products/com.example.sku=ABC/name/=~Widget
 # Returns: true if name contains "Widget"
 
-GET /products/com.example.sku=ABC/name/+=_v2
+GET /v1/products/com.example.sku=ABC/name/+=_v2
 # Returns: "Product Name_v2" (appended)
 
-GET /products/com.example.sku=ABC/status/==Active
+GET /v1/products/com.example.sku=ABC/status/==Active
 # Returns: true if status equals "Active"
 
 # Smart concatenation (+~) avoids duplicate overlap:
 # If name is "Product ABC" and we use +~ABC123:
-GET /products/com.example.sku=ABC/name/+~ABC123
+GET /v1/products/com.example.sku=ABC/name/+~ABC123
 # Returns: "Product ABC123" (overlap "ABC" detected, not duplicated)
 
 # ASCII folding for search normalization:
-GET /people/com.example.id=123/fullName/fold
+GET /v1/people/com.example.id=123/fullName/fold
 # If fullName is "Müller" → returns: "Muller"
-# If fullName is "Æther" → returns: "Aether"
+# If fullName is "Æther" → returns: "AEther"
 # If fullName is "naïve" → returns: "naive"
 ```
 
@@ -123,7 +131,7 @@ GET /people/com.example.id=123/fullName/fold
 `/={separator}` splits the string on the separator and returns a **`string[]`**. In a URL the member follows the usual `/` path separator, so it is written with two slashes:
 
 ```
-GET /products/com.example.sku=ABC/name//=-
+GET /v1/products/com.example.sku=ABC/name//=-
 # If name is "AB-CD" → returns: ["AB","CD"]
 ```
 
@@ -131,7 +139,7 @@ The separator is everything after `/=`, taken literally — it can be more than 
 
 Two properties are worth stating explicitly:
 
-- **`/=` is one token with two behaviours, chosen by the type of the value it is applied to.** On a [number](#dynamic-members-arithmetic) or [decimal](#decimal-operations) it divides (`price/amount//=2` halves the price); on a string it splits (`name//=-`). There is no separate split token to remember.
+- **`/=` is one token with two behaviours, chosen by the type of the value it is applied to.** On a [number](#dynamic-members-arithmetic) or [decimal](#decimal-operations) it divides (`amount//=2` halves a price's amount); on a string it splits (`name//=-`). There is no separate split token to remember.
 - **A separator that does not occur yields a one-element array** holding the whole string — not `null`, not an error. `"ABCD"//=-` returns `["ABCD"]`.
 
 #### Chaining array operators onto the result
@@ -141,7 +149,7 @@ The result is a real array, so the [array operators](operators-catalog.md) apply
 "Split, then keep one piece" is the usual reason to reach for the member at all — pulling the tail off a composite external identifier, for example:
 
 ```
-GET /products/com.example.sku=ABC/name//=%20~last
+GET /v1/products/com.example.sku=ABC/name//=%20~last
 # If name is "AB CD EF" → returns: "EF"
 
 GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)
@@ -151,7 +159,7 @@ GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last)
 `~join(...)` is the inverse and re-assembles the pieces, so a split/join pair can re-punctuate a value in one request:
 
 ```
-GET /products/com.example.sku=ABC/name//=%3A~join(_)
+GET /v1/products/com.example.sku=ABC/name//=%3A~join(_)
 # If name is "AB:CD" → returns: "AB_CD"
 ```
 
@@ -169,7 +177,7 @@ The separator sits inside a URL, and the URL is parsed before the separator is r
 | space | `%20` | Whitespace is expression syntax, never a separator |
 | `?` | `%3F` | A bare `?` starts the query string |
 | `(` / `)` | `%28` / `%29` | Closes an operator's argument list |
-| `,` | `%2C` | Inside `~with(...)` / `~just(...)`, ends the current argument |
+| `,` | `%2C` | In a path, `//=%2C` splits on a comma. Inside `~with(...)` / `~just(...)` a comma ends the current argument, encoded or bare, and no spelling splits on it there |
 | `:` | `%3A` | Inside `~with(...)` / `~orderBy(...)`, separates the alias from the selector |
 
 A `-` is written bare: `//=-` splits on hyphens. A split on `+` or on `~` is not described here: neither splits and chains as written on this release.
@@ -183,7 +191,7 @@ A `~` ends the current selector segment and starts an operator — **except** di
 So an ordinary member operand that needs a literal `~` — a suffix, a prefix or a comparison value — must encode it as `%7E`, or it will be read as the start of an operator:
 
 ```
-GET /products/com.example.sku=ABC/name/+=%7Ev2
+GET /v1/products/com.example.sku=ABC/name/+=%7Ev2
 # Appends "~v2"
 ```
 
@@ -204,7 +212,7 @@ Strings support printf-style formatting:
 
 **Example:**
 ```
-GET /products/com.example.sku=ABC/name/%.10s
+GET /v1/products/com.example.sku=ABC/name/%.10s
 # Returns: first 10 characters of name
 ```
 
@@ -263,6 +271,7 @@ Numbers (integers and floating-point) support arithmetic, comparisons, and round
 | `abs` | number | Absolute value |
 | `evn` | boolean | Is even number |
 | `dec` | decimal | Convert to decimal type |
+| `hex` | string | Hexadecimal text (255 → `"ff"`) |
 
 ### Dynamic Members (Comparisons)
 
@@ -315,20 +324,20 @@ Numbers (integers and floating-point) support arithmetic, comparisons, and round
 
 **Examples:**
 ```
-GET /products/com.example.sku=ABC/name/length/neg
+GET /v1/products/com.example.sku=ABC/name/length/neg
 # Returns: -12 (negated string length)
 
-GET /products/com.example.sku=ABC/price/amount/+=10%
-# Returns: price + 10% (e.g., 100 → 110)
+GET /v1/prices/com.example.priceId=P1/amount/+=10%
+# Returns: amount + 10% (e.g., 100 → 110)
 
-GET /products/com.example.sku=ABC/price/amount/r2
-# Returns: price rounded to 2 decimals
+GET /v1/prices/com.example.priceId=P1/amount/r2
+# Returns: amount rounded to 2 decimals
 
-GET /products/com.example.sku=ABC/price/amount/%.2f
+GET /v1/prices/com.example.priceId=P1/amount/%.2f
 # Returns: "99.99" (formatted string)
 
-GET /people/com.example.id=123/name/length/==-4
-# Returns: false (length is not -4; negation example from task)
+GET /v1/people/com.example.id=123/name/length/==-4
+# Returns: false (a length is never -4)
 ```
 
 ---
@@ -366,6 +375,7 @@ The answer is `200` `"10"`. A refused text answers `400` `failed coercion` with 
 | `neg` | decimal | Negation |
 | `abs` | decimal | Absolute value |
 | `evn` | boolean | Is even |
+| `hex` | string | Hexadecimal text (`"255"` → `"ff"`) |
 
 ### Dynamic Members
 
@@ -388,13 +398,13 @@ Booleans support conversion and inversion.
 
 **Examples:**
 ```
-GET /products/com.example.sku=ABC/hidden/inv
+GET /v1/products/com.example.sku=ABC/hidden/inv
 # Returns: true if product is NOT hidden
 
-GET /products/com.example.sku=ABC/hidden/int
+GET /v1/products/com.example.sku=ABC/hidden/int
 # Returns: 1 if hidden, 0 if not
 
-GET /products/com.example.sku=ABC/hidden/assert
+GET /v1/products/com.example.sku=ABC/hidden/assert
 # Returns: true if hidden, null if not (useful for conditional checks)
 ```
 
@@ -425,19 +435,20 @@ Add or subtract time from a date-time value:
 | `-={h}:{m}:{s}` | Subtract hours:minutes:seconds |
 | `+={h}:{m}:{s}.{ms}` | Add with milliseconds |
 | `-={h}:{m}:{s}.{ms}` | Subtract with milliseconds |
+| `+={date}` / `-={date}` | Add or subtract a date text (`2026-01-01`): the time from 1970-01-01 to that date is added or subtracted |
 
 The time format is `hours:minutes:seconds[.milliseconds]`. Any component can be omitted from the right.
 
 **Examples:**
 ```
-GET /trade-orders/com.example.id=ORD1/createdAt/+=1:00:00
-# Returns: createdAt + 1 hour
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/+=1:00:00
+# Returns: timestamp + 1 hour
 
-GET /trade-orders/com.example.id=ORD1/createdAt/-=0:30:0
-# Returns: createdAt - 30 minutes
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/-=0:30:0
+# Returns: timestamp - 30 minutes
 
-GET /trade-orders/com.example.id=ORD1/createdAt/+=24:0:0
-# Returns: createdAt + 24 hours (next day)
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/+=24:0:0
+# Returns: timestamp + 24 hours (next day)
 ```
 
 ### Dynamic Members (Cron Expressions)
@@ -445,11 +456,11 @@ GET /trade-orders/com.example.id=ORD1/createdAt/+=24:0:0
 Calculate the next occurrence from a cron expression. Use underscores (`_`) instead of spaces in URL paths:
 
 ```
-GET /now/0_0_*_*_1
+GET /v1/now/0_0_*_*_1
 # Returns: next Monday at midnight (cron: "0 0 * * 1")
 
-GET /trade-orders/com.example.id=ORD1/createdAt/0_9_*_*_*
-# Returns: next 9:00 AM occurrence after createdAt
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/0_9_*_*_*
+# Returns: next 9:00 AM occurrence after timestamp
 ```
 
 > **Note:** Cron expressions use standard 5-field format: minute, hour, day-of-month, month, day-of-week.
@@ -464,56 +475,56 @@ Multiple operations can be chained in a single URL path:
 
 ```bash
 # Get product name, uppercase it, check if contains "WIDGET"
-GET /products/com.example.sku=ABC/name/upper/=~WIDGET
+GET /v1/products/com.example.sku=ABC/name/upper/=~WIDGET
 
 # Get order date, add 7 days, extract date part
-GET /trade-orders/com.example.id=ORD1/createdAt/+=168:0:0/date
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/+=168:0:0/date
 
-# Get price, add 25% VAT, round to 2 decimals
-GET /products/com.example.sku=ABC/price/amount/+=25%/r2
+# Get a price's amount, add 25% VAT, round to 2 decimals
+GET /v1/prices/com.example.priceId=P1/amount/+=25%/r2
 
 # Get person name length, check if greater than 10
-GET /people/com.example.id=123/name/length/>=10
+GET /v1/people/com.example.id=123/name/length/>=10
 ```
 
 ### Copy-Paste Reference Examples
 
 ```bash
 # Navigate to person, get name length, negate (returns negative number)
-GET /people/com.example.id=123/name/length/neg
+GET /v1/people/com.example.id=123/name/length/neg
 # If name is "John Doe" (length 8), returns: -8
 
 # Navigate to person, check if name length equals 4 (without negation)
-GET /people/com.example.id=123/name/length/==4
+GET /v1/people/com.example.id=123/name/length/==4
 # Returns: true or false
 
 # Navigate to product, get name, convert to uppercase
-GET /products/com.example.sku=ABC/name/upper
+GET /v1/products/com.example.sku=ABC/name/upper
 
 # Navigate to product name, get length, round to 2 decimals (useful after division)
-GET /products/com.example.sku=ABC/name/length/r2
+GET /v1/products/com.example.sku=ABC/name/length/r2
 
 # Navigate to order creation date, add 1 hour
-GET /trade-orders/com.example.id=ORD1/timestamp/+=1:00:00
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/+=1:00:00
 ```
 
 ### Real-World Scenarios
 
 ```bash
-# Check if product SKU starts with "ELEC-"
-GET /products/com.example.id=123/sku/..5/==ELEC-
+# Check if product name starts with "ELEC-"
+GET /v1/products/com.example.id=123/name/..5/==ELEC-
 
 # Calculate 30-day expiry from order date
-GET /trade-orders/com.example.id=ORD1/createdAt/+=720:0:0
+GET /v1/trade-orders/com.example.id=ORD1/timestamp/+=720:0:0
 
 # Get formatted price string with 2 decimals
-GET /products/com.example.sku=ABC/price/amount/%.2f
+GET /v1/prices/com.example.priceId=P1/amount/%.2f
 
-# Check if quantity is even (for pair-based products)
-GET /inventory/com.example.id=INV1/quantity/evn
+# Check if the length of a product name is even
+GET /v1/products/com.example.sku=ABC/name/length/evn
 
 # Get slug-friendly version of product name
-GET /products/com.example.sku=ABC/name/ld
+GET /v1/products/com.example.sku=ABC/name/ld
 # Returns: "my-product-name" (lowercase, dashes for spaces)
 ```
 
@@ -602,8 +613,8 @@ The null type represents the intentional absence of a value. It parses the liter
 
 **Example:**
 ```
-GET /products~where(category=null)
-# Filters products where category is not set
+GET /v1/products~where(brand=null)
+# Filters products where brand is not set
 ```
 
 **Used for:** Filtering by missing values, explicit null assignments.

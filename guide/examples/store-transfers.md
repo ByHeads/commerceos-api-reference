@@ -26,8 +26,8 @@ Goods moved from one store of a chain to another, from the first request to stoc
 | Object | In this guide | What it needs |
 |---|---|---|
 | Your company | `com.example.companyId=NORDIC-HOME`, Nordic Home AB | Here it has `preferredCurrency` `SEK` (see [Organization examples](organization.md)) |
-| The sending store | `com.example.storeId=DOWNTOWN`, Downtown Store | The company as `owner`, a stock root (`com.example.placeId=DT-ROOT`) and a stock, its sales stock. Here it also has an address with its `countryCode` |
-| The receiving store | `com.example.storeId=HARBOUR`, Harbour Store | The same company as `owner`, a stock root (`HB-ROOT`) and a stock, its sales stock (`com.example.stockId=HB-SALES`). An address as the sending store |
+| The sending store | `com.example.storeId=DOWNTOWN`, Downtown Store | The company as `owner`, a stock root (`com.example.placeId=DT-ROOT`) and a stock, its sales stock. An address with a `countryCode` in which the products' VAT class has a rate; without it `tryApprove` answers `400` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` |
+| The receiving store | `com.example.storeId=HARBOUR`, Harbour Store | The same company as `owner`, a stock root (`HB-ROOT`) and a stock, its sales stock (`com.example.stockId=HB-SALES`). Here it has an address as the sending store; the order is approved with the address on the sending store alone |
 | Two products | `com.example.sku=WIDGET`, `GADGET` | A VAT class, and stock at the sending store: 20 widgets and 10 gadgets in `DT-ROOT` |
 
 A stock root is made with `POST /v1/stores/{id}/stockRoots` and a stock with `POST /v1/stores/{id}/stocks`: see [Purchasing → Setting Up the Stores](../../reference/working-with/purchasing.md#setting-up-the-stores). A store's first stock is its default stock, the one it sells from. The opening stock of this guide was written with [stock entries](../../reference/stock-entries.md).
@@ -221,6 +221,8 @@ And the same request sent before step 1 answers `400`, and no order is made:
   …
 }
 ```
+
+A sending store without an address with a `countryCode` in which the products' VAT class has a rate answers `400` too, with `details` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.`, and no order is made. An order of a store without such an address fails at `tryFulfill` in the same way on an ordinary sale: `400` `Could not fulfill order. No VAT rate applies to …`.
 
 The other sentences that can follow `Could not approve order. ` are in [Purchasing → Setting Up the Stores](../../reference/working-with/purchasing.md#setting-up-the-stores) and [Orders → Dining Option and Store Transfer](../../reference/working-with/orders.md#dining-option-and-store-transfer). An order takes its stocks when `storeTransfer` is set on it, so finish step 1 before you make the first order to a store.
 
@@ -749,6 +751,7 @@ Name the right stock in the `DELETE`: a `DELETE` of a stock removes it whichever
 |---|---|---|---|
 | 2 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | A new order without `currency` |
 | 2 | `400` | `Could not approve order. The receiving store requires one transport stock of its own, separate from its default stock.` | The receiving store has no `transportStock` (step 1). Sent with `tryApprove` in the `POST`, the order is not made |
+| 2 | `400` | `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` | The sending store has no address with a `countryCode` in which the products' VAT class has a rate. No order is made |
 | 2 | `400` | `Could not approve order. ` and another sentence | The transport place, the stores' owner, or an order made before the setup was complete: [Setting Up the Stores](../../reference/working-with/purchasing.md#setting-up-the-stores) lists them |
 | 3, 7 | `409` | `Only the sending store may pick an internal order.` | `pickInternal` by a key whose `node` is not the sending store |
 | 7 | `400` | `Could not pick internal order: No more ordered units remain to pick for this product.` | A pick of a line while a delivery with picked units of it is open, or of more than the line has left |

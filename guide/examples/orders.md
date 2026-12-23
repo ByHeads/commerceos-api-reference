@@ -437,8 +437,8 @@ curl -X PATCH -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-ord
 # Delete: 200 {"deletedCount": 0, "info": "Nothing happened"}
 curl -X DELETE -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001"
 
-# A collection outside the key's scopes: 404
-curl -X GET -u ":readonly-key" "https://example.app.heads.com/api/v1/products"
+# A collection outside the key's scopes: 404 (payment orders take orders.payments:read)
+curl -X GET -u ":readonly-key" "https://example.app.heads.com/api/v1/payment-orders"
 ```
 
 > **Read the value before you conclude anything from a `PATCH`.** `supplierNotifications` and `customerNotifications` are `true` on a new order, so a `PATCH` that sets one to `true` looks as if it landed under any scope. None of these answers is a permission error; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) and [Credentials → Every write scope has a read twin](../../reference/credentials.md#every-write-scope-has-a-read-twin).
@@ -467,7 +467,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
     "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}}
   }'
 
-# Create relationship with payment and delivery terms
+# Create relationship with credit allowed
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships" \
   -H "Content-Type: application/json" \
   -d '{
@@ -483,6 +483,36 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-relations
   -H "Content-Type: application/json" \
   -d '{"creditAllowed": true}'
 ```
+
+### Trade Relationships — Time-relative queries
+
+Trade relationships (the long-lived supplier/customer linkage between two agents, created as above) support `/before/` and `/after/` for picking up newly added or recently amended relationships during a CRM sync.
+
+```bash
+# Default mode: relationships modified after the given ISO timestamp
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/after/2025-02-01T00:00:00.000Z~take(200)"
+
+# Relationships modified before a cutoff
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/before/2025-03-01T00:00:00.000Z~take(200)"
+```
+
+> **Default:** `modify` — and it is the **only** supported mode for trade relationships. Asking for `(create)` returns a 404 because trade relationships are not modelled as discrete events. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
+>
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade relationships — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+
+#### Agent-scoped variants
+
+The same `/before/` and `/after/` filters are available on an agent's `customerRelations` and `supplierRelations` sub-collections, scoped to that agent's role:
+
+```bash
+# Our customers (this company is the supplier) amended since the last sync
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=OUR-COMPANY/customerRelations/after/2025-02-01T00:00:00.000Z~take(200)"
+
+# Our suppliers (this company is the customer) amended before a window end
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=OUR-COMPANY/supplierRelations/before/2025-03-01T00:00:00.000Z~take(200)"
+```
+
+The mode-parameter rules are identical to the global endpoint (`modify` only; `(create)` returns 404). See [Resource Patterns → Trade Relationships → Time-Relative Queries](../../reference/resource-patterns.md#time-relative-queries-on-agent-sub-collections) for the full contract.
 
 ---
 
@@ -618,23 +648,11 @@ The actions' descriptions, the rows of a store transfer and every refusal are in
 
 ## Payment Orders
 
-> **Note:** Payment orders can be created directly via `POST /v1/payment-orders` or via the trade order `createPayment` action.
+> **Note:** A payment is recorded with the trade order action `createPayment` (or `createWalletPayment`). `POST /v1/payment-orders` records none: it answers `201` with an identifier shell, `limitAmount "0"` and `status []`, with no payer, payee, method or currency; `amount` is no member of a payment order, and a `payer` reference that matches nobody leaves a bare agent behind. See [Payment Order Creation](../../reference/working-with/orders.md#payment-order-creation).
 
 ```bash
 # List all payment orders
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders"
-
-# Create a payment order directly
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-orders" \
-  -H "Content-Type: application/json" \
-  -d '[{
-    "identifiers": {"com.myapp.paymentOrderId": "PAY-002"},
-    "amount": "500.00",
-    "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "method": {"identifiers": {"methodId": "com.heads.cash"}},
-    "payer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
-    "payee": {"identifiers": {"com.heads.id": "store1"}}
-  }]'
 
 # Get payment order by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/com.myapp.paymentOrderId=PAY-001"
@@ -661,7 +679,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/af
 
 ## Returns
 
-Three actions drive a trade-order line through its return lifecycle: `commitReturn` (Fulfilled/New → ReturnCommitted), `fulfillReturn` (ReturnCommitted → ReturnFulfilled, with optional restock), and `cancelReturn` (ReturnCommitted → Fulfilled). Money movement is handled separately via a negative `createPayment` — see [Refund Processing](../../reference/working-with/orders.md#refund-processing).
+Three actions drive a trade-order line through its return lifecycle: `commitReturn` (Fulfilled/New → ReturnCommitted), `fulfillReturn` (ReturnCommitted → ReturnFulfilled, with optional restock), and `cancelReturn` (ReturnCommitted → ReturnCancelled; those units cannot be returned again). `fulfillReturn` credits the returned units' money back on their payments by itself; `reversePayment` refunds units released without a credit — see [Refund Processing](../../reference/working-with/orders.md#refund-processing).
 
 ```bash
 # 1. Commit a return on one line item of a fulfilled order
@@ -878,7 +896,17 @@ Examples for IMEI device sales, phone-plan linkage, trade-in (mobilbytte) paymen
 > - **IMEI tracking**: Device items use `instances: [{ "imei": "..." }]` to track the physical device
 > - **Phone-plan linkage**: Plan items use `instances: [{ "phoneImei": "..." }]` to link a subscription to a device IMEI
 > - **`discountable: false`**: Set on trade-in device items to prevent automatic discount rules from applying to them
-> - **Payment method IDs**: `com.heads.mobilbytte` (trade-in credit) and `com.heads.mobilpant` (installment plan)
+> - **Payment method IDs**: `com.example.mobilbytte` (trade-in credit) and `com.example.mobilpant` (installment plan). Neither is on a default installation: create both first, as below. A `methodId` that no method has is not refused by `createPayment`: it answers `200` and creates a payment method with that id and no name
+
+```bash
+# The two payment methods the examples pay with
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-methods" \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"identifiers": {"methodId": "com.example.mobilbytte"}, "name": "Mobilbytte"},
+    {"identifiers": {"methodId": "com.example.mobilpant"}, "name": "Mobilpant"}
+  ]'
+```
 
 ### IMEI device + phone plan order
 
@@ -941,7 +969,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
       "createPayment": {
         "transactionId": "payment1-example-002",
         "timestamp": "2025-01-01T12:00:00Z",
-        "method": { "identifiers": { "methodId": "com.heads.mobilbytte" } },
+        "method": { "identifiers": { "methodId": "com.example.mobilbytte" } },
         "currency": { "identifiers": { "currencyCode": "SEK" } },
         "items": [{ "identifiers": { "com.heads.id": "imei-002" } }]
       }
@@ -949,7 +977,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 ```
 
-> The `createPayment.items` references the trade-in device item by its identifiers. The payment amount is determined by the trade-in valuation.
+> `createPayment.items` names the order line the payment is for; without `amount` the payment is what is still owed on that line.
 
 ### Mobilpant manual discounts
 
@@ -1057,7 +1085,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
       "createPayment": {
         "transactionId": "payment1-example-004",
         "timestamp": "2025-01-01T12:00:00Z",
-        "method": { "identifiers": { "methodId": "com.heads.mobilpant" } },
+        "method": { "identifiers": { "methodId": "com.example.mobilpant" } },
         "currency": { "identifiers": { "currencyCode": "SEK" } },
         "items": [{ "identifiers": { "com.heads.id": "imei-004" } }],
         "amount": "3000"
@@ -1098,7 +1126,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
         {
           "transactionId": "payment1-example-005",
           "timestamp": "2025-01-01T12:00:00Z",
-          "method": { "identifiers": { "methodId": "com.heads.mobilbytte" } },
+          "method": { "identifiers": { "methodId": "com.example.mobilbytte" } },
           "currency": { "identifiers": { "currencyCode": "SEK" } },
           "items": [{ "identifiers": { "com.heads.id": "imei-005" } }],
           "amount": "8000"
@@ -1106,7 +1134,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
         {
           "transactionId": "payment2-example-005",
           "timestamp": "2025-01-01T12:00:00Z",
-          "method": { "identifiers": { "methodId": "com.heads.mobilpant" } },
+          "method": { "identifiers": { "methodId": "com.example.mobilpant" } },
           "currency": { "identifiers": { "currencyCode": "SEK" } },
           "items": [{ "identifiers": { "com.heads.id": "imei-005" } }],
           "amount": "3000"
@@ -1117,6 +1145,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 ```
 
 > **Split payments:** When `createPayment` is an array, each entry creates a separate payment order. Each payment needs its own `transactionId`, `timestamp`, `method`, and `currency`. The `items` and `amount` fields scope the payment to specific order items and values.
+>
+> **A second payment on an order may not be counted in `balanceAmount`.** The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`. The two payments above are for the same line, so check them this way. The form that is counted, each payment naming its lines in `items` with the last line paid first, is in [Working with Orders → Split Payments](../../reference/working-with/orders.md#split-payments).
 
 ---
 
@@ -1159,7 +1189,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 **Differences from other orders:**
 - The `reservedUntil` field triggers stock reservation and moves status to `Reserved`
-- A `PickingOrder` is created automatically for in-store pickup (unless `tryApprove` is set in the same request)
+- A `PickingOrder` is created automatically for in-store pickup when the seller has every line of the order in stock: at the reservation, or later when a stock move brings the stock in. An order approved in the creating request has none at that moment and gets one at the next stock move of its product at the seller
 - When `reservedUntil` expires, a scheduled task releases the reservation and moves items back to `Unreserved`
 
 **Typical workflow:**
@@ -1253,7 +1283,7 @@ The stores the cashier may pick and the labels the tile applies are configured o
 - **Partial returns**: `returnedQuantity` on an item of `commitReturn` and `fulfillReturn` is a target for the line, as `cancelledQuantity` is for `cancelItems`. See [Returning a Part of a Line](#returning-a-part-of-a-line)
 - **The four dates**: `requestedArrivalTime`, `confirmedArrivalTime`, `expectedDepartureTime` and `expectedArrivalTime` are on an order and on each row; a date written on the order is set on every row. See [The Four Dates](../../reference/working-with/orders.md#the-four-dates)
 - **Action names**: Use `tryApprove`/`tryCancel`, not `confirm`/`cancel`
-- **Payments**: Can be created directly via `POST /v1/payment-orders`, or via the trade order actions `createPayment` / `createWalletPayment`
+- **Payments**: Recorded with the trade order actions `createPayment` / `createWalletPayment`. `POST /v1/payment-orders` records no payment: it answers `201` with an identifier shell (`limitAmount "0"`, `status []`)
 - **Shipments**: `POST /v1/shipment-orders` returns an identifier shell with the body dropped. There is no `createShipment` trade order action. `tryFulfill` never creates one. `release` is the only write a shipment order takes
 - **Purchasing**: Receiving against a purchase order and returning to a supplier are separate documents — see [Working with Purchasing](../../reference/working-with/purchasing.md)
 - **createPayment requires currency**: The `createPayment` action requires a `currency` field; omitting it throws "Currency not found."
@@ -1262,6 +1292,6 @@ The stores the cashier may pick and the labels the tile applies are configured o
 - **One seller per order**: `sellers` with two stores is `400` "Several parties given; a trade needs exactly one." — create one order per selling store. A seller with several stock roots is refused the same way
 - **Logical stocks on a line**: `sellerStock` / `buyerStock` on an item pick which of the seller's or buyer's stocks the line is sold from or received into (`"sellerStock": {"identifiers": {…}}` in the create body; `null` = the default stock); `~with(sellerStock,buyerStock)` to read them, `409` to change one once the line is no longer `New` — see [Which logical stock a line uses](../../reference/working-with/orders.md#which-logical-stock-a-line-uses-sellerstock-and-buyerstock)
 - **Till orders**: the delivery mode of an order placed at the till is on the line's `deliveryAddresses` (`[]` = collect in the line's `seller` store, one address = ship there), never on the order-level list, which is a union. The till's open carts are `New` orders without a `suppliersId` — filter with `~where(identifiers/suppliersId)`
-- **Payment methods**: Use `methodId` from `/v1/payment-methods` (e.g., `methodId: "com.heads.cash"`, `methodId: "com.heads.card"`)
-- **Click-and-collect**: Use `POST /v1/trade-orders` with `reservedUntil` for in-store pickup orders. The system reserves stock, creates a picking order, and schedules automatic release.
+- **Payment methods**: Use `methodId` from `/v1/payment-methods` (e.g., `methodId: "com.heads.cash"`, `methodId: "com.heads.store-credit"`). A method that belongs to a payment integration (`com.heads.swish`, the terminal methods) is refused by `createPayment` with `400` `createPayment is not supported for payment methods associated with an integration.`; a `methodId` that no method has is not refused, and a payment method with that id and no name is created
+- **Click-and-collect**: Use `POST /v1/trade-orders` with `reservedUntil` for in-store pickup orders. The system reserves stock, creates a picking order once the seller has every line in stock, and schedules automatic release.
 - **reservedUntil**: A future ISO 8601 timestamp; a time in the past answers `201` and reserves nothing (the order reads `["New"]`). Available at both order level and item level. Reservation expires automatically via a scheduled task, and the order then reads `["Unreserved"]`. The member is write-only: it reads `null` on the order and its lines.

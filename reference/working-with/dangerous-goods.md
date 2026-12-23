@@ -91,7 +91,7 @@ GET /v1/dangerous-goods/unNumber=1263
 
 | Member | On | Description |
 |---|---|---|
-| `dangerousGood` | product, family | "Dangerous goods classification for this product/family" |
+| `dangerousGood` | product, family | "Dangerous goods classification for this product/family". A variant with none of its own reads its family's |
 | `netVolume` | product | "The net volume of one unit of the product, the content marked on the container, in volumeUnit. Counted by dangerous-goods stock totals; not the outer volume." |
 | `volumeUnit` | product | `Liter`, `Milliliter`, `CubicCentimeter`, `CubicMeter`, `FluidOunce` or `Gallon`: "The unit netVolume is given in. Litres when unset. Applied before netVolume in the same request." |
 | `netMass` | product | "The net mass of one unit of the product, the content marked on the container, in massUnit. Counted by dangerous-goods stock totals for goods measured by mass; not the packaged mass." |
@@ -144,7 +144,7 @@ GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
 
 ### Fire category
 
-`fireCategory` is "the fire-permit category the article counts in when its dangerous good does not decide it, such as a liquid with a flash point above 60 °C, which carries no UN number; empty means derived from the dangerous good". A product and a family each have their own: a variant does not read its family's. A category that is none of the five is a coercion `400`.
+`fireCategory` is "the fire-permit category the article counts in when its dangerous good does not decide it, such as a liquid with a flash point above 60 °C, which carries no UN number; empty means derived from the dangerous good". A product and a family each have their own: a variant does not read its family's, though it reads its family's `dangerousGood`. A product joins a family through `parentGroup`; a product has no `family` member, and a body with `"family": {…}` answers `200` and leaves the product outside the family. A category that is none of the five is a coercion `400`.
 
 ---
 
@@ -185,7 +185,7 @@ PATCH /v1/trade-orders/com.example.orderId=PO-7/actions
 
 - The order stays `["New"]`. `PATCH <order> {"actions": {"tryApprove": true}}` and `POST <order>/actions/tryApprove` answer the same `400`.
 - An order that reaches the ceiling is approved: with a ceiling of 20, orders of 16 and 4 are both committed, and an order of 1 after them is refused.
-- **A refused order keeps counting while it is `New`.** With 16 units on committed orders and a refused order of 10 left `New`, an order of 4 is refused too.
+- **A refused order keeps counting while it is `New`.** With 16 units on committed orders and a refused order of 10 left `New`, an order of 4 is refused too. A refused order cannot be cancelled or deleted: `tryCancel` answers `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.`, and a `DELETE` of the order answers `200` with `deletedCount` `0` and leaves it. Delete its lines (`DELETE /v1/trade-orders/{id}/items/{item}`) or lower their quantity to free the ceiling.
 - **The class is written by `key` or by an identifier of yours**, when the dangerous good is created or by `PATCH`. A reference by `{"identifiers": {"code": "…"}}` answers `400` `failed indexing`, and nothing is stored.
 - **Give every class a `code` of its own before a dangerous good names it.** A class is created without a `code`, and with a `code` another class has, with `200` both times. A dangerous good that names a class without a `code` fails with a server error and is not written; do not send it again. A dangerous good that names a class whose `code` another class shares is written with `200`, and its order limit goes by all the classes of that code. Where the classes that have an `orderLimitMode` set carry one and the same mode, `Soft` or `Hard`, whatever their number, that limit holds: with two classes `Hard` and a ceiling of 20, an order of 50 is refused, and with two classes `Soft` a decision of 28 without a reason is refused. A class with no mode set does not count: one class `Hard` beside one without a mode refuses the order of 50 too. Where the set modes differ, there is no order limit: with one class `Hard`, the other `None` and a ceiling of 20, orders of 50 and of 1 are both approved. Give the class a `code` of its own, write `hazardClass` on the dangerous good again, and the next order past the ceiling is refused. A class is not deleted through the API: `DELETE /v1/hazard-classes/{id}` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`.
 - **`hazardClass` reads `null` whatever was written**, in a plain read, with `~just(hazardClass)` and at `/v1/dangerous-goods/{id}/hazardClass`, and a filter on it matches nothing. The order limit is the one way to see that the class is in place.
@@ -317,7 +317,7 @@ A purchase order approved through the API past a soft ceiling writes no row: aft
 4. **A soft limit needs a reason.** A decision on an order proposal above a soft limit is `400` without a `reason` and `200` with one, through `actions/decide` ([Replenishment → Order Limits](replenishment.md#order-limits)). A hard limit takes no reason.
 5. **The net content is on the product, not on the family.** A write of `netVolume` to a family answers `200` and stores nothing.
 6. **A dangerous good's `hazardClass` reads `null` after it is written.** The class is stored and its order limit applies: see [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class).
-7. **An order refused by a hard limit stays `New` and keeps counting against the ceiling.**
+7. **An order refused by a hard limit stays `New` and keeps counting against the ceiling.** It cannot be cancelled or deleted: delete its lines (`DELETE /v1/trade-orders/{id}/items/{item}`) or lower their quantity to free the ceiling.
 
 ---
 

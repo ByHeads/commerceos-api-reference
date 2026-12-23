@@ -453,7 +453,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-r
 }
 ```
 
-**`reportedBy` and `inspectedBy` name who did it.** Each reads the person of the user whose key sent the action. Before the approval `GET …~just(reportedBy,inspectedBy)` answers `"inspectedBy": null` and the plain GET has no `inspectedBy`; after it both hold the member. The same user can report and approve, and the two members then read the same person. In the answer of the request that sets it, the person reads with `name`; in a later `GET`, with `fullName`, `givenName` and `familyName`.
+**`reportedBy` and `inspectedBy` name who did it.** Each reads the person of the user whose key sent the action. Before the approval `GET …~just(reportedBy,inspectedBy)` answers `"inspectedBy": null` and the plain GET has no `inspectedBy`; after it both hold the member. The same user can report and approve, and the two members then read the same person. When the request that sets the member carries a `~just(…)` projection naming it, the person reads there with `name`; without a projection, and in every later `GET`, it reads with `fullName`, `givenName` and `familyName`.
 
 **A revision is a copy.** `revise` leaves the original with `status` `revised` and makes a report that is `pending`, with `revisionNumber` 1, `revisionOf` the original, the original's `reportId` followed by `-001` and the original's `name` followed by `-001`. The original's `revision` reads the copy: send the `revise` to `…~just(status,revision)` and the answer holds it. The copy is counted and reported like any pending report. What it starts with:
 

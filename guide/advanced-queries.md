@@ -1,6 +1,6 @@
 # Advanced CommerceOS API Queries
 
-This document contains 300 advanced GET query examples demonstrating nested operators, filtering, projections, and path navigation.
+This document contains 291 advanced GET query examples demonstrating nested operators, filtering, projections, and path navigation.
 
 > **Note**: All example paths assume the `/v1` API version prefix. For example, `/people` should be requested as `GET /v1/people`.
 
@@ -26,7 +26,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `member` - Access a member
 - `member/nested` - Nested path navigation
 - `alias:member` - Rename output field
-- `member~operator()` - Apply operator to member
+- `member~operator`, `member~operator(args)` - Apply operator to member
 
 ### Where Predicates
 - `field=value` - Equals
@@ -129,7 +129,7 @@ Note: Query 19 corrected - people don't have `createdAt` (only product nodes do)
 38. GET /companies~just(name, relationCount:customerRelations~count)
 40. GET /companies~with(supplierRelations~orderBy(customerId)~take(3))~take(5)
 ```
-Note: Queries 36-40 corrected - companies don't have a `stores` member. To find stores by owner, use `/stores~where(owner/identifiers/key=...)`.
+Note: Queries 36, 37, 38 and 40 corrected - companies don't have a `stores` member. To find stores by owner, use `/stores~where(owner/identifiers/key=...)`.
 
 ### With Relations
 ```
@@ -201,7 +201,7 @@ Note: Query 69 corrected - agents don't have `stockTransactions`. Use `stockRoot
 74. GET /stores~with(timeline~just(identifiers, timestamp)~take(10))~take(5)
 75. GET /stores~with(timeline~take(5))~orderBy(name)~take(3)
 ```
-Note: Queries 71-75 corrected - stores don't have `tradeOrders`. Use `timeline` for receipts, or query `/trade-orders~where(sellers/identifiers/key=STORE_KEY)` directly.
+Note: Queries 71-75 corrected - stores don't have `tradeOrders`. Use `timeline` for receipts, or query `/trade-orders~where(sellers/key=STORE_KEY)` directly.
 
 ### With Assortment
 ```
@@ -488,7 +488,7 @@ F23. GET /product-families~where(!variantDimensions)~take(20)
 F24. GET /product-families~where(variantDimensions=~color)~take(20)
 F25. GET /product-families~where(variantDimensions=~size,variantDimensions=~color)~take(20)
 ```
-Note: `variantDimensions` is a comma-separated string (e.g., `"Apparel::size, Apparel::color"`), not an array.
+Note: `variantDimensions` is a comma-separated string (e.g., `"Product::xSize, Product::xColour"`), not an array.
 
 ### Products as Variants (via parentGroup)
 ```

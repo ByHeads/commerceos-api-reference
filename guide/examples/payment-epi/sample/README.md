@@ -28,7 +28,9 @@ The bank records a waiting `.04` session in its key-value store on CommerceOS, `
 Without CommerceOS that write fails, and the server logs `state pay-... not written`. `--cos` starts
 `cos.mjs` inside the play script and installs the bank against it: a token endpoint, the configuration
 behind a context id (`merchantId` and `environment`, which the bank's `/test` reads back and checks), the store,
-and `PATCH /api/v1/payment-orders/{key}`, all in memory.
+and `PATCH /api/v1/payment-orders/{key}`, all in memory. The stand-in accepts any key and any record on that
+`PATCH`: CommerceOS refuses a key that no payment order has and a record that carries `specification`
+(reference, section 8), so test asynchronous completion against a CommerceOS before you rely on it.
 Every call shows as a `[cos]` line in the play output. For an integration of your own: `node play.mjs 10.04 --base <your integration base url> --cos`
 plays CommerceOS against it, and `node cos.mjs` runs the stand-in alone on port 8790 (`COS_PORT` to change): `cosBaseUrl` `http://localhost:8790`, `tokenUrl` `http://localhost:8790/oauth2/v1/token`, client `play` / `play-secret`.
 

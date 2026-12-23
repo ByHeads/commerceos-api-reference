@@ -1,14 +1,14 @@
-// Server-sent events, read the way CommerceOS reads them (`decodeSSE`) and written the way the
-// integrations that Heads hosts write them (`event()`). Both at the contract commit named in run.mjs.
+// Server-sent events, read the way CommerceOS reads them and written the way the reference,
+// section 5, asks an integration to write them.
 
 /**
- * Splits a byte stream into `{ event?, data? }` records exactly as `decodeSSE` does:
+ * Splits a byte stream into `{ event?, data? }` records exactly as CommerceOS does:
  * UTF-8 with `fatal: true`, records end at a blank line (`\n\n`, never `\r\n\r\n`), a `data:`
  * line contributes `line.substring(6).trim()` and several join with a newline, an `event:`
  * line sets `line.substring(7).trim()`, and every other field (`id:`, `retry:`, comments)
  * is ignored. The CommerceOS offsets assume one space after the colon, so `data:x` loses
  * its first character here as it does in CommerceOS. Bytes after the last blank line are
- * dropped, as in the source.
+ * dropped, as CommerceOS drops them.
  */
 export async function* decodeSSE(bytes) {
     const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -35,7 +35,7 @@ export async function* decodeSSE(bytes) {
 }
 
 /**
- * Yields `{ type: <event>, ...JSON.parse(data) }` per record, as `fetchEventStream` does.
+ * Yields `{ type: <event>, ...JSON.parse(data) }` per record, as CommerceOS does.
  * A record without data yields `{ type }` only.
  */
 export async function* parseEvents(bytes) {

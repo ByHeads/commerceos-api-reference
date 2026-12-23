@@ -169,7 +169,7 @@ curl -i -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/20
 X-Has-More: true
 ```
 
-There is more (`SO-1003`, which carries the time of `SO-1002`) and no `X-Cursor-Next` to reach it with. Repeating the request changes nothing. `identifiers/key` is unique and always there, so a walk sorted on it does not stop this way, except in the rare case of a key of digits only: change `limit` and pull again. If a page ever does answer `X-Has-More: true` without a cursor, the pull has failed: do not save its start time. See [Pagination → Walking a collection](../reference/pagination.md#walking-a-collection).
+There is more (`SO-1003`, which carries the time of `SO-1002`) and no `X-Cursor-Next` to reach it with. Repeating the request changes nothing. `identifiers/key` is unique and always there, so a walk sorted on it does not stop this way, except in the rare case of a key of digits only: change `limit` and pull again. A sort value of digits only (a key, or a text member that holds only digits) can also end the walk early, with `X-Has-More: false` while records remain, not only stop it without a cursor. If a page ever does answer `X-Has-More: true` without a cursor, the pull has failed: do not save its start time. See [Pagination → Walking a collection](../reference/pagination.md#walking-a-collection).
 
 ---
 
@@ -431,7 +431,7 @@ What to look at:
 
 - **The run stopped at the first element that was refused.** The receiver got one request, for the first order of the selection, and none for the others.
 - **`lastStart` did not move.** It is still the start of the last run that succeeded.
-- **`next` is one minute after the failure**, not five: the webhook tries again by itself. The second attempt, at `02:42:50`, fails the same way and reads `"attempts": 2`. At `maxAttempts` the webhook stops and reads `"when": "never"`; see [Retries & Failure Handling](../reference/sync-webhooks.md#retries--failure-handling).
+- **`next` is one minute after the failure**, not five: the webhook tries again by itself. The second attempt, at `02:42:50`, fails the same way and reads `"attempts": 2`. The failure after `maxAttempts` retries stops the webhook, which then reads `"when": "never"`; see [Retries & Failure Handling](../reference/sync-webhooks.md#retries--failure-handling).
 - `~with(errorDetails)` adds what was being sent: `"stage": "out.http"`, `"item": "1/5"`, the URL, the element and the receiver's answer ([What went wrong in a run](../reference/sync-webhooks.md#what-went-wrong-in-a-run)).
 
 The receiver comes back, and the next run, at `02:43:18.965`, succeeds:
@@ -487,7 +487,7 @@ The user `U-1` is not made by this guide: see [Users → Deactivating a user](..
 | `200`, records counted twice on your side | none | The write to your store is an insert. Upsert by `identifiers/key` ([step 6](#step-6--write-by-key-and-a-record-read-twice-is-stored-once)) |
 | Webhook: `"when": "never"` | `Cannot schedule 'WebHook '<name>'' — webhook has no oauth2Client. … Webhook paused.` | No `oauth2Client` on the webhook. Set one and write `when` again ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
 | Webhook: runs succeed, nothing is sent, `error` is `null` | none | The first run ([step 8](#step-8--the-first-run-sends-nothing)); or a client that holds none of `me`, `admin:read`, `admin` and the scope of a config panel or of a key-value store, for which the `lastStart` placeholder resolves to `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
-| Webhook: `error` set, `attempts` above 0 | `Error while executing: Request to <url> with item <n> in sequence failed with: <status>: <status text> – <body>` | The receiver refused an element. The run stopped there, `lastStart` stayed, and the webhook retries a minute later until `maxAttempts` ([step 10](#step-10--a-run-that-fails-keeps-its-window)) |
+| Webhook: `error` set, `attempts` above 0 | `Error while executing: Request to <url> with item <n> in sequence failed with: <status>: <status text> – <body>` | The receiver refused an element. The run stopped there, `lastStart` stayed, and the webhook retries a minute later, `maxAttempts` times; the failure after the last retry stops it ([step 10](#step-10--a-run-that-fails-keeps-its-window)) |
 
 ---
 

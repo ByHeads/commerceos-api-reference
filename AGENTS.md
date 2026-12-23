@@ -43,7 +43,7 @@ commerceos-api-reference/
 │   │   ├── advanced.md           # Advanced query patterns
 │   │   ├── configuration.md      # System configuration examples
 │   │   ├── payment-epi.md        # Build a payment integration: tutorial
-│   │   ├── payment-epi/          # Contract reference, two OpenAPI 3.1 documents, scenarios, the Piggy Bank sample
+│   │   ├── payment-epi/          # Contract reference, flows.md, two OpenAPI 3.1 documents, images of the till's screens, scenarios, the Piggy Bank sample
 │   │   ├── loyalty-epi.md        # Loyalty EPI contract: identify, member search, on-identify, rewards
 │   │   ├── discount-rules.md     # Discount and pricing rules
 │   │   ├── discount-coupons.md   # Coupon codes that activate discount rules
@@ -64,7 +64,7 @@ commerceos-api-reference/
 │   │   ├── units-of-measure.md   # Units, divisibility and conversion
 │   │   ├── users.md              # User and permission examples
 │   │   └── wallets.md            # Gift cards and vouchers: issue with a balance, codes for the till
-│   ├── advanced-queries.md       # 300 advanced query examples
+│   ├── advanced-queries.md       # 291 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any

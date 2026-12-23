@@ -19,7 +19,7 @@
 //   methods           [methodId], first one is what the tool uses
 //   tests             configurationTests of the POST, default "success" per node; "live" calls the
 //                     integration's POST /test with each node's context, as CommerceOS does
-//   terminals         "ok" | "d1" | "500": assignedTerminals 200, the known D1 500, or a 500 with another cause
+//   terminals         "ok" | "500": assignedTerminals 200, or a 500
 //   installError      the record answers 502 with this as `details`: the install the administrator ran failed
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
@@ -125,7 +125,6 @@ export async function startCosStub({ key = KEY, integrations = {}, client = CLIE
                 return send(response, 200, { integrationName: name, configurationTests: tests });
             }
             if (request.method === "GET" && !element[2] && fields === "assignedTerminals") {
-                if (record.terminals === "d1") return send(response, 500, { info: "An unknown error has occured", details: "TypeError: this.sourceIterator.next is not a function" });
                 if (record.terminals === "500") return send(response, 500, { info: "An unknown error has occured", details: "TypeError: Cannot read properties of undefined (reading 'terminals')" });
                 return send(response, 200, { assignedTerminals: record.nodes.map(node => ({ node: { identifiers: { key: node.key } }, terminals: [] })) });
             }

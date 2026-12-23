@@ -343,7 +343,7 @@ PUT /v1/prices
 
 `200`. The answer also holds `"includesTax": false`: the amount is excluding VAT unless the price says otherwise.
 
-> **Note:** Essential fields are `identifiers`, `sellers`, `buyers`, `amount`, `currency`, `from`, `to`. An empty `buyers` array means "applies to all buyers". Use a far-future `to` date for prices without expiration. See [Working with Prices](../working-with/prices.md) for which price applies when several match.
+> **Note:** Essential fields are `identifiers`, `sellers`, `buyers`, `amount`, `includesTax`, `currency`, `from`, `to`. An empty `buyers` array means "applies to all buyers". Use a far-future `to` date for prices without expiration. See [Working with Prices](../working-with/prices.md) for which price applies when several match.
 
 ---
 
@@ -388,7 +388,7 @@ PUT /v1/discount-rules
 ]
 ```
 
-`200`, the rule with `"status": "Active"`, the phase it was placed in, and two lists to read: `errors` and `warnings`. Both are `[]` for the body above. Without `currency` the rule is stored and warns `No currency selected — without one, the rule applies to no transactions.`; without `reason` it warns `No reason selected — set one so the discount is attributed correctly in reports.` Load the [discount reasons](#discount-reasons) before the rules that name them.
+`200`, the rule with `"status": "Active"`, the phase it was placed in, and two lists to read: `errors` and `warnings`. Both are `[]` for the body above. Without `currency` the rule is stored and warns `No currency selected — without one, the rule applies to no transactions.`, and applies all the same, in every currency; without `reason` it warns `No reason selected — set one so the discount is attributed correctly in reports.` Load the [discount reasons](#discount-reasons) before the rules that name them.
 
 > **Note:** A discount rule has `items` (product conditions), `effects` (discount rule effects), and `time` (validity window). `discountPercentage`, `validFrom`, and `validTo` are not members of a rule: a body that sends them is answered `200` and they are not stored.
 >
@@ -412,13 +412,11 @@ PUT /v1/discount-reasons
 [
   {
     "identifiers": { "com.northwind-retail.reason-id": "EMPLOYEE" },
-    "name": "Employee Discount",
-    "description": "Discount for staff purchases"
+    "name": "Employee Discount"
   },
   {
     "identifiers": { "com.northwind-retail.reason-id": "CAMPAIGN" },
-    "name": "Campaign",
-    "description": "Seasonal campaign"
+    "name": "Campaign"
   }
 ]
 ```
@@ -443,8 +441,7 @@ PUT /v1/return-reasons
 [
   {
     "identifiers": { "com.northwind-retail.reason-id": "DEFECT" },
-    "name": "Defective Item",
-    "description": "Returned due to product defect"
+    "name": "Defective Item"
   }
 ]
 ```
@@ -468,17 +465,17 @@ PUT /v1/stock-adjustment-reasons
   {
     "identifiers": { "com.northwind-retail.reason-id": "DAMAGED" },
     "name": "Damaged Goods",
-    "description": "Product damaged and cannot be sold"
+    "direction": "Decrease"
   },
   {
     "identifiers": { "com.northwind-retail.reason-id": "DELIVERY" },
     "name": "Delivery",
-    "description": "Goods received"
+    "direction": "Increase"
   }
 ]
 ```
 
-`200`. Load the reasons before the first adjustment that names one: an adjustment line whose `reason` names no reason creates a nameless one.
+`200`. `direction` (`Increase` or `Decrease`) is the default direction of an adjustment that uses the reason. Load the reasons before the first adjustment that names one: an adjustment line whose `reason` names no reason creates a nameless one.
 
 ---
 
@@ -682,7 +679,7 @@ GET /v1/products/com.northwind-retail.bc-id=SKU-001
 
 Be aware of required fields for key resources:
 - **Prices:** `identifiers`, `amount`, `currency`, `sellers`, `buyers`, `from`, `to` (note: a price written without them is stored: currency defaults to USD, amount to 0, buyers to [], and without `from`/`to` the price has no start and no end)
-- **Trade orders:** `identifiers`, `items`, `sellers`, `supplier`, `customer`, `currency`
+- **Trade orders:** `items`, `sellers`, `supplier`, `customer`, `currency`. `identifiers` is optional: an order without one is reached by its key only
 - **Stock adjustments:** `identifiers`, `timestamp`, `items` (each item needs `product`, `place`, `reason`; `quantity` defaults to 1)
 - **Products:** a `vatClass` before the first sale
 
@@ -799,4 +796,4 @@ This guide uses "BC" as a placeholder for your back-office system. The patterns 
 - Adjust cadence to match your business requirements
 - Add or remove data types based on your integration scope
 
-The key principles remain constant: **use namespaced identifiers, choose one query layer, and design for idempotent operations.**
+The key principles remain constant: **use namespaced identifiers, know the order the query parameters are applied in, and design for idempotent operations.**

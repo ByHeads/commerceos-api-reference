@@ -26,7 +26,7 @@ A surcharge rule carries its products, its currency and its value itself. Key pr
 | `seller` / `buyer` | Scope the rule to specific sellers or buyer groups. Use `include`/`exclude` arrays with identifier references. Non-essential. |
 | `time` | Optional validity window with `start` and `end` dates (ISO format). Both bounds are optional; see [Update a surcharge rule](#update-a-surcharge-rule) for the merge and validation rules when changing one. Non-essential. |
 
-A `Fixed` rule reads `kind`, `amount`, `includesTax`, `currency` (expanded) and `products` (an array), and no `percentage`; a `Percentage` rule reads `kind`, `percentage` and no `amount`.
+A `Fixed` rule reads `kind`, `amount`, `includesTax`, `currency` (expanded) and `products` (an array), and no `percentage`. A rule created as `Percentage` reads `kind`, `percentage` and `"includesTax": false`, and no `amount` and no `currency`. A rule changed from `Fixed` to `Percentage` keeps reading its stored `amount` and `currency`, which are not used for a percentage rule.
 
 **Key differences from discount rules:**
 - No `phase` — surcharge rules have no priority ordering. All matching rules are applied (additive).
@@ -114,6 +114,23 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/surcharge-reaso
   }'
 ```
 
+### `active` and `discountable`
+
+A reason reads two more members, both in a plain `GET`:
+
+| Member | Meaning |
+|---|---|
+| `active` | "Whether this surcharge reason is in active use. Defaults to true on creation; set to false to retire the reason without deleting it." |
+| `discountable` | "Whether surcharges with this reason are included in the discountable pool when discount rules are applied. When true, discounts can reduce or eliminate these surcharges. Defaults to false." So `discountable` decides whether a discount also lowers a deposit. |
+
+A reason cannot be deleted: `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the reason stays. Retire it instead:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/surcharge-reasons/com.example.surchargeReasonId=pant" \
+  -H "Content-Type: application/json" \
+  -d '{"active": false}'
+```
+
 ---
 
 ## Section 2: Fixed Surcharge Rules — Pant (Bottle Deposits)
@@ -166,6 +183,8 @@ What it reads back:
 > ```
 >
 > Prefer the first: it is what the customer sees, it survives a rate change, and one rule serves lines at different rates.
+>
+> **The net of a gross deposit reads rounded to two decimals**, and `surchargeAmountInclVat` is worked back from the rounded net. A deposit of `1` with `includesTax: true` on a 6 % line reads `"surchargeAmount": "0.94"`, `"surchargeAmountExclVat": "0.94"` (not `0.943396`) and `"surchargeAmountInclVat": "0.9964"` on the receipt item. The customer pays 1 and the line's `totalAmount` is right; read what was paid from `totalAmount`, not from `surchargeAmountInclVat`.
 
 ### Get a surcharge rule
 
@@ -183,7 +202,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/surcharge-rules
   }'
 ```
 
-**Changing the value.** `amount`, `includesTax`, `percentage` and `kind` are ordinary members: a `PATCH` with `{"amount": "2"}` changes the deposit, and `{"kind": "Percentage", "percentage": "2.5"}` turns the rule into a percentage rule.
+**Changing the value.** `amount`, `includesTax`, `percentage` and `kind` are ordinary members: a `PATCH` with `{"amount": "2"}` changes the deposit, and `{"kind": "Percentage", "percentage": "2.5"}` turns the rule into a percentage rule. The rule changed this way keeps its stored `amount` and `currency` in the read (`"kind": "Percentage", "amount": "2", "percentage": "2.5", "includesTax": true`); they are not used.
 
 **Moving a rule's validity window.** The `time` member is merged with what is stored, then the **resulting** window is validated. Send both bounds in one call and they are validated and applied together — so a seasonal rule can be moved to a period that starts after its current end in a single request:
 
@@ -206,6 +225,14 @@ A bound you omit keeps its stored value; a bound sent as `null` is cleared (open
 ```bash
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/surcharge-rules/com.example.surchargeRuleId=pant-1kr"
 ```
+
+A `DELETE` removes the rule. It answers `200`:
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+A `GET` of the rule then answers `200` `null`. This differs from a discount rule, whose `DELETE` only sets it `Inactive` and keeps it. A surcharge rule has no `status`: to stop one and keep it, end its `time` (`{"time": {"end": "<now>"}}`).
 
 ---
 
@@ -430,7 +457,13 @@ When surcharge rules match items in a trade order, the computed surcharges appea
 
 ### Receipt item with pant surcharge
 
-A customer buys 2x Coca-Cola 33cl (1 SEK pant deposit each):
+A customer buys 2x Coca-Cola 33cl (1 SEK pant deposit each) on a 25 % line. A surcharge's plain read is `reason` and `amountExclVat`; `rule`, `amountInclVat`, `vatAmount` and `count` are read only when asked for, and so are the line's `surchargeAmountInclVat` and `surchargeAmountExclVat`:
+
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2026-00042~with(items~with(surchargeAmountInclVat,surchargeAmountExclVat,surcharges~with(rule,amountInclVat,vatAmount,count)))"
+```
+
+One item of the answer:
 
 ```json
 {
@@ -441,18 +474,18 @@ A customer buys 2x Coca-Cola 33cl (1 SEK pant deposit each):
   "salesAmount": "19.84",
   "taxAmount": "4.96",
   "discountAmount": "0",
-  "surchargeAmount": "1.79",
-  "surchargeAmountInclVat": "2.00",
-  "surchargeAmountExclVat": "1.79",
-  "totalAmount": "26.80",
+  "surchargeAmount": "1.6",
+  "surchargeAmountInclVat": "2",
+  "surchargeAmountExclVat": "1.6",
+  "totalAmount": "26.8",
   "unitAmount": "9.92",
   "vatPercentage": "25",
   "surcharges": [
     {
       "reason": { "name": "Pant" },
-      "amountExclVat": "1.79",
-      "amountInclVat": "2.00",
-      "vatAmount": "0.21",
+      "amountExclVat": "1.6",
+      "amountInclVat": "2",
+      "vatAmount": "0.4",
       "count": "2",
       "rule": {
         "@type": "surcharge rule",
@@ -479,13 +512,13 @@ A customer buys 2x Coca-Cola 33cl (1 SEK pant deposit each):
 | `surcharges[].count` | How many times the rule was applied. Equals quantity for per-unit surcharges (2 bottles = count 2). |
 | `surcharges[].rule` | Reference to the surcharge rule that generated this surcharge. |
 
-> **How `count` works:** For per-unit surcharges like pant, `count` equals the item quantity. If the customer buys 2 bottles with a 1 SEK pant deposit, `count` is `"2"` and `amountInclVat` is `"2.00"` (2 x 1 SEK).
+> **How `count` works:** For per-unit surcharges like pant, `count` equals the item quantity. If the customer buys 2 bottles with a 1 SEK pant deposit, `count` is `"2"` and `amountInclVat` is `"2"` (2 x 1 SEK); on a 25 % line that is `amountExclVat` `"1.6"` and `vatAmount` `"0.4"`.
 
 ---
 
 ## Section 7: Receipt-Level vs Item-Level Surcharges
 
-Surcharges appear at two levels on a receipt:
+A receipt reads its surcharges in two places, and they are the same surcharges:
 
 ### Item-level surcharges (`receipt.items[n].surcharges`)
 
@@ -493,59 +526,46 @@ Applied per product line. Each receipt item has its own `surcharges[]` array sho
 
 **Use case:** Pant on individual beverage lines, environmental fees on specific electronics.
 
-### Receipt-level surcharges (`receipt.surcharges`)
+### The receipt's list (`receipt.surcharges`)
 
-Applied to the receipt as a whole, not tied to any specific product line.
+`receipt.surcharges` lists every line's surcharges in one array. There is no surcharge that belongs to the receipt and to no line: a delivery charge or a service fee is a line of its own. An export that adds `receipt.surcharges` to the lines' surcharges counts each surcharge twice.
 
-**Use case:** Delivery charges, service fees, order-level handling fees.
+```bash
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2026-00042~just(totalAmount,surcharges,items~just(surchargeAmount,surcharges))"
+```
+
+A receipt with two lines that each carry a deposit answers the two entries twice, once on their lines and once in the receipt's list (each entry in its plain read, `reason` and `amountExclVat`):
 
 ```json
 {
   "@type": "receipt",
-  "identifiers": { "receiptID": "RCP-2026-00042" },
+  "totalAmount": "263.6",
   "items": [
     {
-      "description": "Coca-Cola 33cl",
-      "quantity": "2",
+      "@type": "receipt item",
+      "surchargeAmount": "1.6",
       "surcharges": [
-        {
-          "reason": { "name": "Pant" },
-          "amountInclVat": "2.00",
-          "amountExclVat": "1.79",
-          "vatAmount": "0.21",
-          "count": "2"
-        }
+        { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "1.6" }
       ]
     },
     {
-      "description": "Fanta Orange 50cl",
-      "quantity": "1",
+      "@type": "receipt item",
+      "surchargeAmount": "0.94",
       "surcharges": [
-        {
-          "reason": { "name": "Pant" },
-          "amountInclVat": "2.00",
-          "amountExclVat": "1.79",
-          "vatAmount": "0.21",
-          "count": "1"
-        }
+        { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "0.94" }
       ]
     }
   ],
   "surcharges": [
-    {
-      "reason": { "name": "Service Charge" },
-      "amountInclVat": "15.00",
-      "amountExclVat": "12.00",
-      "vatAmount": "3.00",
-      "count": "1"
-    }
+    { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "1.6" },
+    { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "0.94" }
   ]
 }
 ```
 
-Both levels use the `receipt item surcharge` type with the same fields. The difference is scope:
-- **Item-level:** in `receipt.items[n].surcharges` — per product line
-- **Receipt-level:** in `receipt.surcharges` — per receipt
+(The reasons are shortened to their names here.) Both places use the `receipt item surcharge` type with the same fields:
+- **Per line:** `receipt.items[n].surcharges`
+- **All lines together:** `receipt.surcharges`, the same entries in one list
 
 ---
 
@@ -601,6 +621,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/surcharge-reasons
 | Has `phase` | Yes (priority ordering) | No |
 | Has `reason` | Yes (`discount reason`) | Yes (`surcharge reason`) |
 | Manual override | Yes (`manualDiscounts` on trade order items) | No manual surcharges |
+| `DELETE` | Sets the rule `Inactive` and keeps it; the `remove` action removes it | Removes the rule (`200`, `deletedCount: 1`; a `GET` then answers `null`). No `status`: end its `time` to stop it and keep it |
 | `includesTax` field | Yes (on discount rule) | Yes (on a fixed amount) |
 | `multiplicity` / `targeting` | Yes (`PerUnit`/`PerApplication`, `All`/`LowestValue`/`HighestValue`) | No |
 | Receipt field | `discountAmount`, `discounts[]` | `surchargeAmount`, `surcharges[]` |
@@ -644,7 +665,12 @@ After creating surcharge rules, verify the setup by creating a test trade order 
 
 ```bash
 # Check that surcharges appear on the receipt
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-TEST-001?fields=items.surcharges,surcharges"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-TEST-001~just(items~with(surcharges))"
+
+# The same, with the rule and the VAT split of each surcharge
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-TEST-001~with(items~with(surcharges~with(rule,amountInclVat,vatAmount,count)))"
 ```
+
+Do not write `?fields=items.surcharges,surcharges`: a dotted name in `fields` is read as one member name and answers `null` (`{"@type": "receipt", "items.surcharges": null, "surcharges": […]}`).
 
 An order line also shows the effect before any receipt exists: a product at 100 net and 25 % with a `Fixed` `2.5` `includesTax: true` rule reads `totalAmount: "127.5"` (`100` + `2` net surcharge, plus 25 %).

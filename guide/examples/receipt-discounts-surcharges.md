@@ -31,56 +31,71 @@ How to extract discount and surcharge data from receipts using field expansion. 
 
 Receipts store discount and surcharge data at two levels: **receipt-level totals** and **per-item breakdowns**. Understanding this structure is essential for correct extraction.
 
+Members marked `*` are in the default read of their object. Every other member is read only when asked for with `~with(…)` or `~just(…)`.
+
 ```
 receipt
 ├── totalDiscountAmount          ← total discount across all items (excl VAT)
 ├── totalDiscountAmountInclVat   ← same, incl VAT
 ├── totalDiscountAmountExclVat   ← same, excl VAT
-├── surcharges[]                 ← receipt-level surcharges (delivery, service fees)
+├── surcharges[]                 ← every line's surcharges in one array (the same entries as items[].surcharges[])
 │   └── receipt item surcharge
-│       ├── reason    { identifiers, name }            ← always inline
-│       ├── amountInclVat, amountExclVat, vatAmount
+│       ├── reason *  { identifiers, name, ... }       ← always inline
+│       ├── amountExclVat *
+│       ├── amountInclVat, vatAmount
 │       ├── count
-│       └── rule?     { identifiers, name, ... }       ← reference, expandable
-└── items[]
-    ├── discountAmount           ← total discount on this line (excl VAT)
+│       └── rule?                                      ← the surcharge rule
+└── items[] *
+    ├── discountAmount *         ← total discount on this line (excl VAT)
     ├── discountAmountInclVat
     ├── discountAmountExclVat
-    ├── discountPercentage
-    ├── surchargeAmount          ← total surcharge on this line (excl VAT)
+    ├── discountPercentage *
+    ├── surchargeAmount *        ← total surcharge on this line (excl VAT)
     ├── surchargeAmountInclVat
     ├── surchargeAmountExclVat
     ├── totalAmountInclVatExclSurcharges
     ├── vatAmountExclSurcharges
     ├── discounts[]              ← per-rule discount breakdown
     │   └── receipt item discount
-    │       ├── reason  { identifiers, name, active }  ← always inline
-    │       ├── amount, amountInclVat, amountExclVat
-    │       ├── notes   (string[])
-    │       ├── manual  (boolean)
-    │       └── rule?   { identifiers, name, ... }     ← reference, expandable
+    │       ├── reason *      { identifiers, name, active }  ← always inline
+    │       ├── amount *      ← excl VAT
+    │       ├── couponUses *  ← the coupon uses that enabled the discount; [] when none
+    │       ├── manual *      (boolean)
+    │       ├── notes *       (string[])
+    │       ├── amountInclVat, amountExclVat
+    │       └── rule?                                  ← the discount rule
     └── surcharges[]             ← per-rule surcharge breakdown
         └── receipt item surcharge
-            ├── reason  { identifiers, name }           ← always inline
-            ├── amountInclVat, amountExclVat, vatAmount
+            ├── reason *  { identifiers, name, ... }    ← always inline
+            ├── amountExclVat *
+            ├── amountInclVat, vatAmount
             ├── count
-            └── rule?   { identifiers, name, ... }      ← reference, expandable
+            └── rule?                                   ← the surcharge rule
+```
+
+A discount's default read is `reason`, `amount`, `couponUses`, `manual`, `notes`; a surcharge's is `reason`, `amountExclVat`. `rule` and the VAT-split amounts are read only when asked for:
+
+```
+~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))
 ```
 
 **Two levels of detail:**
 
-- **Summary fields** (`discountAmount`, `surchargeAmount`) — a single number, the total across all applied rules. Available on each item without expanding `discounts[]` or `surcharges[]`.
-- **Breakdown arrays** (`discounts[]`, `surcharges[]`) — per-rule detail showing which specific rule or manual action produced each discount/surcharge. Requires `~with(discounts)` or `~with(surcharges)` expansion.
+- **Summary fields** (`discountAmount`, `surchargeAmount`) — a single number, the total across all applied rules. In the plain read of each item, without expanding `discounts[]` or `surcharges[]`.
+- **Breakdown arrays** (`discounts[]`, `surcharges[]`) — per-rule detail showing which specific rule or manual action produced each discount/surcharge. Requires `~with(items~with(discounts))` or `~with(items~with(surcharges))` expansion.
 
 ---
 
 ## Receipt Summary Fields
 
-Get discount and surcharge totals without expanding per-item detail.
+Get discount totals without expanding per-item detail.
+
+The plain read of a receipt holds no discount or surcharge total. Its members are `identifiers`, `checkoutId`, `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. The receipt totals are read with `~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)` or `~just(…)`. The items, each with `discountAmount` and `surchargeAmount`, are in the plain read; they need no expansion.
 
 ```bash
-# Get receipt with default fields (includes summary amounts)
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}"
+# The plain read, with the three discount totals added
+curl -u ":banana" \
+  "https://example.app.heads.com/api/v1/receipts/{key}~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)"
 ```
 
 ```bash
@@ -95,9 +110,9 @@ Response:
 {
   "@type": "receipt",
   "identifiers": { "key": "6b401deb013d7b07ba8139933e7c9395", "receiptID": "MPK00000000002" },
-  "totalAmount": "925.00",
-  "totalDiscountAmount": "75.00",
-  "totalDiscountAmountInclVat": "93.75"
+  "totalAmount": "169.25",
+  "totalDiscountAmount": "39.8",
+  "totalDiscountAmountInclVat": "49.75"
 }
 ```
 
@@ -107,44 +122,59 @@ Response:
 
 ## Expanding Items — Per-Line Totals
 
-Expand items to see per-line discount and surcharge summary amounts.
+The items are in a receipt's plain read, each with `discountAmount`, `discountPercentage` and `surchargeAmount`: `~with(items)` adds nothing. The five VAT-split members of a line are outside the plain read; ask for them by name.
 
 ```bash
-# Expand items to see per-line discount amounts
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items)"
+# The lines with their VAT-split discount and surcharge amounts
+curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discountAmountInclVat,discountAmountExclVat,surchargeAmountInclVat,surchargeAmountExclVat,totalAmountInclVatExclSurcharges))"
 ```
 
-Response (items excerpt):
+Response (items excerpt; `receiptText` and `product` are left out). The first line is at 25 % VAT with a 25 % discount, the second at 12 % with a deposit of 1 that includes VAT:
 
 ```json
 {
   "items": [
     {
+      "@type": "receipt item",
       "description": "T-Shirt Summer Collection",
-      "quantity": "2",
-      "salesAmount": "500.00",
-      "discountAmount": "50.00",
-      "discountAmountInclVat": "62.50",
-      "discountAmountExclVat": "50.00",
-      "discountPercentage": "10",
-      "surchargeAmount": "0.00",
-      "surchargeAmountInclVat": "0.00",
-      "surchargeAmountExclVat": "0.00",
-      "totalAmount": "500.00",
-      "totalAmountInclVatExclSurcharges": "500.00"
+      "quantity": "1",
+      "salesAmount": "119.4",
+      "taxAmount": "29.85",
+      "discountAmount": "39.8",
+      "surchargeAmount": "0",
+      "totalAmount": "149.25",
+      "unitAmount": "159.2",
+      "vatPercentage": "25",
+      "discountPercentage": "25",
+      "discountAmountInclVat": "49.75",
+      "discountAmountExclVat": "39.8",
+      "surchargeAmountInclVat": "0",
+      "surchargeAmountExclVat": "0",
+      "totalAmountInclVatExclSurcharges": "149.25"
     },
     {
+      "@type": "receipt item",
       "description": "Soda 33cl",
-      "quantity": "3",
-      "salesAmount": "45.00",
-      "discountAmount": "0.00",
-      "surchargeAmount": "2.68",
-      "surchargeAmountInclVat": "3.00",
-      "surchargeAmountExclVat": "2.68"
+      "quantity": "1",
+      "salesAmount": "16.97",
+      "taxAmount": "2.14",
+      "discountAmount": "0",
+      "surchargeAmount": "0.89",
+      "totalAmount": "20",
+      "unitAmount": "16.97",
+      "vatPercentage": "12",
+      "discountPercentage": "0",
+      "discountAmountInclVat": "0",
+      "discountAmountExclVat": "0",
+      "surchargeAmountInclVat": "0.9968",
+      "surchargeAmountExclVat": "0.89",
+      "totalAmountInclVatExclSurcharges": "19.0032"
     }
   ]
 }
 ```
+
+`salesAmount` is the line's net after the discount (159.2 − 39.8), and `totalAmount` is `salesAmount` plus `taxAmount`, plus the surcharge with its VAT. The deposit's net reads rounded to two decimals and `surchargeAmountInclVat` is worked back from it (`0.9968` for a deposit of 1); the line's `totalAmount` is what the customer pays.
 
 This is what most integrations need for line-level totals. Each item has summary fields for discounts and surcharges without the per-rule breakdown.
 
@@ -155,50 +185,41 @@ This is what most integrations need for line-level totals. Each item has summary
 Get the full per-rule discount breakdown for each item.
 
 ```bash
-# Expand items with their discount breakdown
+# Expand items with their discount breakdown: each discount in its default read
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts))"
+
+# The same, with the rule (its identifiers and name) and the VAT-split amounts of each discount
+curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule~just(identifiers,name),amountInclVat,amountExclVat)))"
 ```
 
-Each item's `discounts[]` array contains individual discount entries:
+Each item's `discounts[]` array contains individual discount entries. The answer of the second request (items excerpt):
 
 ```json
 {
   "items": [
     {
       "description": "T-Shirt Summer Collection",
-      "discountAmount": "50.00",
+      "discountAmount": "39.8",
       "discounts": [
         {
+          "@type": "receipt item discount",
           "reason": {
+            "@type": "discount reason",
             "identifiers": { "com.example.id": "campaign-summer" },
             "name": "Summer Campaign",
             "active": true
           },
-          "amount": "25.00",
-          "amountInclVat": "31.25",
-          "amountExclVat": "25.00",
-          "notes": [],
+          "amount": "39.8",
+          "couponUses": [],
           "manual": false,
+          "notes": [],
           "rule": {
-            "identifiers": { "com.example.id": "summer-promo-20pct" },
-            "name": "Summer 20% off"
-          }
-        },
-        {
-          "reason": {
-            "identifiers": { "com.example.id": "loyalty-gold" },
-            "name": "Gold Member",
-            "active": true
+            "@type": "discount rule",
+            "identifiers": { "com.example.id": "summer-promo-25pct" },
+            "name": "Summer 25% off"
           },
-          "amount": "25.00",
-          "amountInclVat": "31.25",
-          "amountExclVat": "25.00",
-          "notes": [],
-          "manual": false,
-          "rule": {
-            "identifiers": { "com.example.id": "gold-member-5pct" },
-            "name": "Gold Member 5%"
-          }
+          "amountInclVat": "49.75",
+          "amountExclVat": "39.8"
         }
       ]
     }
@@ -206,17 +227,22 @@ Each item's `discounts[]` array contains individual discount entries:
 }
 ```
 
+The first request answers the same entry without `rule`, `amountInclVat` and `amountExclVat`.
+
 ### Receipt Item Discount Fields
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `reason` | object | Discount reason — always embedded inline. Has `identifiers`, `name`, `active`. |
-| `amount` | decimal | Discount amount (excl VAT) |
-| `amountInclVat` | decimal | Discount amount including VAT |
-| `amountExclVat` | decimal | Discount amount excluding VAT |
-| `notes` | string[] | Free-text notes added by cashier (for manual discounts) |
-| `manual` | boolean | `true` = cashier-applied manual discount; `false` = automatic from a rule |
-| `rule` | object? | Reference to the discount rule. Present for automatic discounts, absent/null for manual. |
+| Field | Type | In the default read | Description |
+|-------|------|---------------------|-------------|
+| `reason` | object | yes | Discount reason — always embedded inline. Has `identifiers`, `name`, `active`. A discount whose rule has no reason reads a reason with the key `nil`, no name and `active` `false`: `{"@type": "discount reason", "identifiers": {"key": "nil"}, "active": false}`. |
+| `amount` | decimal | yes | Discount amount (excl VAT) |
+| `couponUses` | array | yes | "The discount coupon uses that enabled the discount, if any"; `[]` when none. A use has `coupon`, `enteredCode`, `amount`, `amountInclVat` and `reversed`. See [Discount Coupons → Inspecting Redemption History on Receipts](./discount-coupons.md#inspecting-redemption-history-on-receipts). |
+| `manual` | boolean | yes | `true` = cashier-applied manual discount; `false` = automatic from a rule |
+| `notes` | string[] | yes | Free-text notes added by cashier (for manual discounts) |
+| `amountInclVat` | decimal | no, `~with(amountInclVat)` | Discount amount including VAT |
+| `amountExclVat` | decimal | no, `~with(amountExclVat)` | Discount amount excluding VAT |
+| `rule` | object? | no, `~with(rule)` | The discount rule. Present for automatic discounts, absent/null for manual. |
+
+An export that groups discounts by `reason.name` must expect the `nil` reason, which has no `name`.
 
 **The `manual` field:**
 - `manual: false` → automatic discount from a rule. `rule` references the specific discount rule.
@@ -234,39 +260,43 @@ curl -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule)))"
 ```
 
-With `rule` expanded, you get the full rule definition including phase, effects, and conditions:
+With `rule` expanded, you get the full rule definition including phase, effects, and conditions (the rule is shortened here: its conditions and the rest of its members are left out):
 
 ```json
 {
+  "@type": "receipt item discount",
   "reason": {
+    "@type": "discount reason",
     "identifiers": { "com.example.id": "campaign-summer" },
     "name": "Summer Campaign",
     "active": true
   },
-  "amount": "25.00",
-  "amountInclVat": "31.25",
-  "amountExclVat": "25.00",
-  "notes": [],
+  "amount": "39.8",
+  "couponUses": [],
   "manual": false,
+  "notes": [],
   "rule": {
     "@type": "discount rule",
-    "identifiers": { "com.example.id": "summer-promo-20pct" },
-    "name": "Summer 20% off",
-    "includesTax": false,
-    "phase": {
-      "identifiers": { "com.example.id": "promotions" },
-      "name": "Promotions",
-      "priority": 400
-    },
+    "identifiers": { "com.example.id": "summer-promo-25pct" },
+    "name": "Summer 25% off",
     "effects": [
       {
         "@type": "percentage discount rule effect",
-        "items": ["product"],
-        "percentage": "20",
+        "items": ["products"],
         "multiplicity": "PerUnit",
-        "targeting": "All"
+        "targeting": "All",
+        "minimumResultingPrice": "0",
+        "percentage": "25"
       }
-    ]
+    ],
+    "status": "Active",
+    "phase": {
+      "@type": "discount phase",
+      "identifiers": { "com.example.id": "promotions" },
+      "name": "Promotions",
+      "priority": 300
+    },
+    "includesTax": true
   }
 }
 ```
@@ -294,42 +324,45 @@ With `rule` expanded, you get the full rule definition including phase, effects,
 Same expansion pattern applies to surcharges on items.
 
 ```bash
-# Per-item surcharge breakdown
+# Per-item surcharge breakdown: each surcharge in its default read (reason, amountExclVat)
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(surcharges))"
 
-# With full surcharge rule expanded
+# With the surcharge rule, the VAT split and the count
 curl -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(surcharges~with(rule)))"
+  "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(surcharges~with(rule,amountInclVat,vatAmount,count)))"
 ```
 
-Response with pant (bottle deposit) surcharge example:
+The answer of the second request, with a pant (bottle deposit) surcharge of 1 that includes VAT, on a line at 12 % (the rule is shortened to its own figures):
 
 ```json
 {
   "items": [
     {
       "description": "Soda 33cl",
-      "quantity": "3",
-      "surchargeAmount": "2.68",
+      "quantity": "1",
+      "surchargeAmount": "0.89",
       "surcharges": [
         {
+          "@type": "receipt item surcharge",
           "reason": {
+            "@type": "surcharge reason",
             "identifiers": { "com.example.id": "pant" },
-            "name": "Pant"
+            "name": "Pant",
+            "discountable": false
           },
           "amountExclVat": "0.89",
-          "amountInclVat": "1.00",
-          "vatAmount": "0.11",
-          "count": "1",
           "rule": {
             "@type": "surcharge rule",
             "identifiers": { "com.example.id": "pant-1kr" },
             "name": "Pant 1kr",
+            "currency": { "@type": "currency", "identifiers": { "currencyCode": "SEK" } },
             "kind": "Fixed",
             "amount": "1",
-            "includesTax": true,
-            "currency": { "identifiers": { "currencyCode": "SEK" } }
-          }
+            "includesTax": true
+          },
+          "amountInclVat": "0.9968",
+          "vatAmount": "0.1068",
+          "count": "1"
         }
       ]
     }
@@ -337,44 +370,54 @@ Response with pant (bottle deposit) surcharge example:
 }
 ```
 
+The first request answers the same entry with `reason` and `amountExclVat` only. The net is rounded to two decimals and `amountInclVat` is worked back from it, so a deposit of 1 reads `0.9968`; the line's `totalAmount` holds what the customer pays.
+
 ### Receipt Item Surcharge Fields
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `reason` | object | Surcharge reason — always embedded inline. Has `identifiers`, `name`. |
-| `amountInclVat` | decimal | Surcharge amount including VAT |
-| `amountExclVat` | decimal | Surcharge amount excluding VAT |
-| `vatAmount` | decimal | VAT portion of the surcharge |
-| `count` | decimal | Number of times the surcharge rule was applied (typically equals item quantity for per-unit surcharges) |
-| `rule` | object? | Reference to the surcharge rule. Expandable with `~with(rule)`. |
+| Field | Type | In the default read | Description |
+|-------|------|---------------------|-------------|
+| `reason` | object | yes | Surcharge reason — always embedded inline. Has `identifiers`, `name` and `discountable` ("Whether surcharges with this reason are included in the discountable pool when discount rules are applied"). The reason's own `active` (`false` retires a reason without deleting it) is read on `/v1/surcharge-reasons`. See [Surcharge Rules → `active` and `discountable`](./surcharge-rules.md#active-and-discountable). |
+| `amountExclVat` | decimal | yes | Surcharge amount excluding VAT |
+| `amountInclVat` | decimal | no, `~with(amountInclVat)` | Surcharge amount including VAT |
+| `vatAmount` | decimal | no, `~with(vatAmount)` | VAT portion of the surcharge |
+| `count` | decimal | no, `~with(count)` | Number of times the surcharge rule was applied (typically equals item quantity for per-unit surcharges) |
+| `rule` | object? | no, `~with(rule)` | The surcharge rule. |
 
 ---
 
 ## Receipt-Level Surcharges
 
-Receipt-level surcharges apply to the receipt as a whole — delivery fees, service charges, etc. These are a **separate array** from item-level surcharges.
+`receipt.surcharges` lists every line's surcharges in one array. There is no surcharge that belongs to the receipt and to no line: the entries are the same ones as in `items[n].surcharges[]`. A delivery fee or a service charge is a line of its own.
 
 ```bash
-# Get receipt-level surcharges
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(surcharges)"
+# Every line's surcharges in one array
+curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~just(totalAmount,surcharges,items~just(surchargeAmount,surcharges))"
 ```
+
+A receipt with two lines that each carry a deposit (the reasons are shortened to their names):
 
 ```json
 {
+  "@type": "receipt",
+  "totalAmount": "263.6",
   "surcharges": [
+    { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "1.6" },
+    { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "0.94" }
+  ],
+  "items": [
     {
-      "reason": {
-        "identifiers": { "com.example.id": "delivery" },
-        "name": "Home Delivery"
-      },
-      "amountExclVat": "39.20",
-      "amountInclVat": "49.00",
-      "vatAmount": "9.80",
-      "count": "1",
-      "rule": {
-        "identifiers": { "com.example.id": "delivery-standard" },
-        "name": "Standard Delivery"
-      }
+      "@type": "receipt item",
+      "surchargeAmount": "1.6",
+      "surcharges": [
+        { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "1.6" }
+      ]
+    },
+    {
+      "@type": "receipt item",
+      "surchargeAmount": "0.94",
+      "surcharges": [
+        { "@type": "receipt item surcharge", "reason": { "name": "Pant" }, "amountExclVat": "0.94" }
+      ]
     }
   ]
 }
@@ -382,12 +425,12 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(surc
 
 **Receipt `surcharges[]` vs `items[n].surcharges[]`:**
 
-| Level | Array | Typical use |
-|-------|-------|-------------|
-| Receipt-level | `receipt.surcharges[]` | Delivery fees, service charges, order-level fees |
-| Item-level | `receipt.items[n].surcharges[]` | Pant/deposit, environmental fees, per-product fees |
+| Array | Holds |
+|-------|-------|
+| `receipt.items[n].surcharges[]` | The surcharges of one line: pant/deposit, environmental fees, per-product fees |
+| `receipt.surcharges[]` | The surcharges of all lines, the same entries in one list |
 
-Both arrays contain `receipt item surcharge` entries with the same structure.
+Both arrays contain `receipt item surcharge` entries with the same structure. An export that adds both counts each surcharge twice.
 
 ---
 
@@ -403,14 +446,14 @@ curl -u ":banana" \
 
 This expands:
 - `items` — with nested `discounts` and `surcharges` on each item
-- `surcharges` — receipt-level surcharges
+- `surcharges` — the receipt's list, which repeats every line's surcharges
 
-To also expand the `rule` reference on every discount and surcharge:
+To also read the `rule` and the VAT-split amounts of every discount and surcharge:
 
 ```bash
-# With rule expansion on both discounts and surcharges at both levels
+# Each line's discounts and surcharges with their rule and their VAT-split amounts
 curl -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule),surcharges~with(rule)),surcharges~with(rule))"
+  "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))"
 ```
 
 `~with()` accepts comma-separated fields at each nesting level: `~with(discounts,surcharges)` expands both arrays on each item.
@@ -453,33 +496,37 @@ Receipts can contain both automatic (rule-based) and manual (cashier-applied) di
 
 ```bash
 curl -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts))"
+  "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule~just(name),amountInclVat,amountExclVat)))"
 ```
+
+The shape of the answer, shortened to the members that tell the two kinds apart (an illustration at 25 % VAT):
 
 ```json
 {
   "items": [
     {
       "description": "Wireless Headphones",
-      "discountAmount": "30.00",
+      "discountAmount": "30",
       "discounts": [
         {
           "reason": { "name": "Summer Campaign" },
-          "amount": "20.00",
-          "amountInclVat": "25.00",
-          "amountExclVat": "20.00",
-          "notes": [],
+          "amount": "20",
+          "couponUses": [],
           "manual": false,
-          "rule": { "name": "Summer 20% off" }
+          "notes": [],
+          "rule": { "name": "Summer 20% off" },
+          "amountInclVat": "25",
+          "amountExclVat": "20"
         },
         {
           "reason": { "name": "Manager Override" },
-          "amount": "10.00",
-          "amountInclVat": "12.50",
-          "amountExclVat": "10.00",
-          "notes": ["Customer complaint - goodwill discount"],
+          "amount": "10",
+          "couponUses": [],
           "manual": true,
-          "rule": null
+          "notes": ["Customer complaint - goodwill discount"],
+          "rule": null,
+          "amountInclVat": "12.5",
+          "amountExclVat": "10"
         }
       ]
     }
@@ -508,8 +555,10 @@ A complete walkthrough for exporting receipt data to an accounting system that n
 
 ```bash
 curl -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/after/{startDate}~with(items~with(discounts,surcharges))~take(1000)"
+  "https://example.app.heads.com/api/v1/receipts/after/{startDate}~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))~take(1000)"
 ```
+
+`rule` and the VAT-split amounts are not in the default read of a discount or a surcharge. Without `~with(rule,…)` on `discounts`, step 3 finds no rule on any discount.
 
 ### Step 2: Extract per-item amounts
 
@@ -526,7 +575,7 @@ For each item in the receipt:
 
 ### Step 3: Map to accounting categories
 
-- Group discounts by `reason.name` for reporting
+- Group discounts by `reason.name` for reporting. A discount whose rule has no reason reads a reason with the key `nil` and no `name`: give it a group of its own
 - Use `rule.identifiers` to match against ERP discount codes
 - Use the `manual` flag to separate manual overrides from system-applied discounts
 
@@ -545,9 +594,9 @@ For each receipt:
       amount       = discount.amount
 ```
 
-### Step 4: Handle receipt-level surcharges separately
+### Step 4: Count each surcharge once
 
-Don't forget receipt-level surcharges (delivery, service fees). These are in `receipt.surcharges[]`, not on any item.
+Take the surcharges from the lines. `receipt.surcharges[]` repeats every line's surcharges in one array and holds nothing else: an export that adds both counts each surcharge twice.
 
 ---
 
@@ -589,9 +638,13 @@ To read the discounts of every line, expand the items in one read:
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}~with(items~with(discounts))"
 ```
 
-### `reason` is inline, `rule` is a reference
+### `reason` is inline, `rule` is asked for
 
-The discount `reason` (name, active flag) is **always embedded** in the response — you don't need `~with()` for it. The discount `rule` is a **reference** — you see basic fields (identifiers, name) by default, and need `~with(rule)` for the full rule details including effects, phase, and conditions.
+The discount `reason` (name, active flag) is **always embedded** in the response — you don't need `~with()` for it. A discount's default read is `reason`, `amount`, `couponUses`, `manual`, `notes`; a surcharge's is `reason`, `amountExclVat`. `rule` and the VAT-split amounts are read only when asked for: `~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))`. `~with(rule)` answers the full rule, with effects, phase and conditions; `rule~just(identifiers,name)` keeps it short.
+
+### A rule without a reason gives a `nil` reason
+
+A discount whose rule has no reason reads `"reason": {"@type": "discount reason", "identifiers": {"key": "nil"}, "active": false}`: the key `nil`, no name, `active` `false`. An export that groups by `reason.name` must expect it.
 
 ### `discountAmount` vs `discounts[].amount`
 
@@ -609,7 +662,7 @@ The `discountAmount` on a receipt item is the **total** discount across all appl
 
 ### Package and bundle discounts are split per line
 
-A rule that prices several units together — "any 3 for 499", a 3-for-2 — is recorded as a **separate discount row on each matched line**, split in proportion to each line's value so that the rows sum to the package discount. There is no receipt-level "bundle" entry to look for; each line's `discounts[]` entry carries its own `amount` / `amountInclVat` / `amountExclVat` and the same `rule`. A return refunds the returned line's recorded share, pro-rated by quantity — the pricing rules are not re-run. See [Discount Rules → Example 19](./discount-rules.md#example-19-package-price-any-3-t-shirts-for-499) and [What Happens on a Return](./discount-rules.md#what-happens-on-a-return).
+A rule that prices several units together — "any 3 for 499", a 3-for-2 — is recorded as a **separate discount row on each matched line**, split in proportion to each line's value. There is no receipt-level "bundle" entry to look for; each line's `discounts[]` entry carries its own `amount` and, when asked for, `amountInclVat` / `amountExclVat` and the same `rule`. What each line pays is in minor units and the lines sum to the package price. The discount is rounded to minor units excluding VAT, and `amountInclVat` is that amount with VAT added, not rounded: three units at 200, 200 and 300 incl. VAT (25 %) sold for 499 read `amount` 45.94, 45.94, 68.91 (sum 160.79) and `amountInclVat` 57.425, 57.425, 86.1375. To know what was paid per unit read `unitAmountAfterDiscountInclVat`; do not derive it from `unitAmountInclVat` − `amountInclVat` rounded. A return refunds the returned line's recorded share, pro-rated by quantity — the pricing rules are not re-run. See [Discount Rules → Example 19](./discount-rules.md#example-19-package-price-any-3-t-shirts-for-499) and [What Happens on a Return](./discount-rules.md#what-happens-on-a-return).
 
 ### Surcharges don't have `manual` or `notes`
 
@@ -625,4 +678,8 @@ The `count` on a surcharge reflects how many times the surcharge rule was applie
 
 ### Receipt-level vs item-level surcharges
 
-`receipt.surcharges[]` and `receipt.items[n].surcharges[]` are different arrays. Receipt-level surcharges (delivery fees) are not duplicated inside item surcharges, and vice versa. Make sure you account for both when calculating totals.
+`receipt.surcharges[]` repeats the entries of every `receipt.items[n].surcharges[]` in one array. There is no surcharge that belongs to the receipt and to no line. Count the surcharges from one of the two places, not both.
+
+### A dotted name in `fields` reads nothing
+
+`?fields=items.discounts,surcharges` answers `"items.discounts": null`: a dotted name in `fields` is read as one member name. Write `~just(items~with(discounts))`.

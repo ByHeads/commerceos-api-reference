@@ -1,15 +1,14 @@
-// Scenario C1 against the stub CommerceOS: the four read calls, the sub-steps, the D1 warning, and the
+// Scenario C1 against the stub CommerceOS: the four read calls, the sub-steps, a 500 on assignedTerminals, and the
 // context of the node the run uses. The whole run is tested in run.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCosClient, runCosScenario, COS_SCENARIO, D1_WARNING } from "./cos.mjs";
+import { createCosClient, runCosScenario, COS_SCENARIO } from "./cos.mjs";
 import { startCosStub, KEY } from "./cos-stub.mjs";
 
 const AUTH = `Basic ${Buffer.from(":" + KEY).toString("base64")}`;
 const stub = await startCosStub({
     integrations: {
         Mock: { baseUrl: "http://epi.example/cos", nodes: [{ name: "Shade AB", key: "node-shade", contextConfigId: "v5EX" }], methods: ["com.mock.one", "com.mock.two"] },
-        Broken: { terminals: "d1" },
         Crashed: { terminals: "500" },
         Inactive: { status: "Inactive", nodes: [], methods: [] },
         Flaky: { nodes: [{ name: "Veddesta" }, { name: "Kungsängen" }], tests: { Veddesta: "success", Kungsängen: "fail" } },
@@ -45,15 +44,7 @@ test("C1 passes on a healthy integration: four read calls, four sub-steps, Basic
     assert.deepEqual(outcome.context, { configId: "v5EX", configHash: "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k", debugInfo: { nodeName: "Shade AB", baseUrl: "http://epi.example/cos", name: "Mock" } });
 });
 
-test("C1 passes with a D1 warning when assignedTerminals answers the known 500, and fails on any other 500", async () => {
-    const outcome = await runCosScenario({ client: client(), integration: "Broken" });
-    assert.equal(outcome.result, "pass");
-    assert.deepEqual(outcome.failures, []);
-    assert.deepEqual(outcome.steps.map(s => s.result), ["pass", "pass", "pass", "pass"]);
-    assert.deepEqual(outcome.warnings, [{ step: "step 3 assignedTerminals", path: "D1", message: `${D1_WARNING} — details: TypeError: this.sourceIterator.next is not a function` }]);
-    assert.equal(outcome.title, "CommerceOS side: Active, test success per node, assignedTerminals 500, known defect D1, warning, context of the node read");
-    assert.ok(outcome.context, "the context is still read after the warning");
-    // Heads owns D1; a 500 with another cause is the partner's problem, or a new defect.
+test("C1 expects 200 from assignedTerminals and fails on a 500", async () => {
     const crashed = await runCosScenario({ client: client(), integration: "Crashed" });
     assert.equal(crashed.result, "fail");
     assert.deepEqual(crashed.warnings, []);

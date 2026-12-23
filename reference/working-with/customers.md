@@ -145,7 +145,7 @@ All agents share these common members:
 |-------|------|-------------|
 | `owner` | reference | Owning company |
 | `organizationNumber` | string | Store registration number |
-| `openingHours` | string | Opening hours, as clauses `[weekdays ]HH:MM-HH:MM` separated by `;`: `Mo-Fr 10:00-21:00; Sa-Su 10:00-18:00`. Weekdays are two letters (`Mo Tu We Th Fr Sa Su`), ranges `Mo-Fr`, lists `Sa,Su`; three-letter names or a comma between clauses are refused |
+| `openingHours` | string | Opening hours, as clauses `weekdays HH:MM-HH:MM` separated by `;`: `Mo-Fr 10:00-21:00; Sa-Su 10:00-18:00`. Each clause names its days: weekdays are two letters (`Mo Tu We Th Fr Sa Su`), ranges `Mo-Fr`. A comma separates time ranges of the same days (`Mo 10:00-12:00,13:00-17:00`), not clauses: `Mo-Fr 10:00-21:00, Sa-Su 10:00-18:00` answers `200` and reads back `Mo 10:00-21:00; Mo 10:00-18:00; Tu …`: the weekend is gone. The read is expanded to one clause per day. `""` and `null` clear it. A clause without days (`10:00-18:00`) answers `500` `Invalid syntax`, a three-letter name (`Mon-Fri`) `500` `Invalid weekday: 'Mon'`, and a time without minutes (`Mo-Fr 10-21`) `500` `Invalid time range` |
 | `gln` | string | The Global Location Number of the store: 13 digits, the last a GS1 check digit. A code that is not valid is refused; `null` clears it. Not in a plain read |
 | `fiscalYearStart` | datetime | "The date when the fiscal year starts for this store." The store's own: the company's is another value. A date without a time is midnight UTC; `null` clears it. Not in a plain read |
 | `contactPersons` | array (read-only) | The contact persons of the store, as on a company. See [Contact Persons](#contact-persons) |
@@ -167,6 +167,16 @@ A code with a wrong check digit, with another length or with letters is refused 
 A GLN sent as a JSON number is a `400` `failed coercion` at `/gln` (`The input value was not a valid strict string`). A store's `fiscalYearStart` that is no date is a `400` `failed coercion` at `/fiscalYearStart` (`The input value was not a valid date-time`).
 
 `gln` is not in a plain read: ask with `~just(name,gln)` or `~with(gln)`. It filters (`GET /v1/companies~where(gln=7350012000011)`), and it is not unique: two companies may hold the same GLN. A person has none.
+
+### Scopes
+
+| Address | Read | Written |
+|---|---|---|
+| `/v1/people`, `/v1/companies`, `/v1/agents` | `supply-chains:write` only | `supply-chains:write` |
+| `/v1/stores` | `org:read`, for the key's own stores | `supply-chains:write` |
+| `/v1/customers` | `customers:read` | Stores nothing: write at `/v1/trade-relationships/{id}` |
+
+Under `customers:read`, `suppliers:read`, `supply-chains:read`, `users:read` and `org:read`, `/v1/people`, `/v1/companies` and `/v1/agents` answer `404`. A key with `customers:read` reads people only through a customer, at `/v1/customers/{id}/customerAgent`. The scopes of trade relationships, buyer sub trade relationships, contact persons, the agent finder, customer groups and confirmation attempts are named in their sections.
 
 ---
 
@@ -249,6 +259,8 @@ PUT /v1/people/com.example.customerId=CUST-001
   "contactMethods": {"email": "john.new@example.com"}
 }
 ```
+
+A `POST` of one object creates and answers `409` when the identifier is taken; a `POST` of a list creates or updates each element and answers `200`, as the list-body examples of this page do. See [A `POST` of One Object Creates, a `POST` of a List Creates or Updates](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates).
 
 ---
 
@@ -810,7 +822,7 @@ Nothing of a refused request is stored.
 
 ### One Relationship for a Supplier and a Customer
 
-There is one trade relationship for a supplier and a customer. Send one `POST` for each pair of parties, keep the identifier you gave the relationship, and change it by `PATCH` at its address: the members a `PATCH` does not name stay as they were. A `POST` that names a pair that is already related does not make a second relationship.
+There is one trade relationship for a supplier and a customer. Send one `POST` for each pair of parties, keep the identifier you gave the relationship, and change it by `PATCH` at its address: the members a `PATCH` does not name stay as they were. A `POST` that names a pair that is already related under another identifier does not make a second relationship and is not refused: it answers `201` with the relationship that is there, puts its statuses and delivery policies back to those of a new one, moves `intervalStart` to now and gives it the identifier of the body (a value of the same identifier key is replaced). Only the same identifier again is `409`. Look the pair up before a `POST`, and change a relationship by `PATCH` at its identifier.
 
 ### Deleting a Trade Relationship
 
@@ -1428,7 +1440,7 @@ POST /v1/discount-rules
 }
 ```
 
-> **How it works:** Customer groups are a subtype of Agent in the data model (`CustomerGroup → Cohort → Agent`), so the `buyer.include` array accepts customer group identifiers directly. When the discount engine evaluates an order, it checks whether the order's buyer agent belongs to any of the included customer groups.
+> **How it works:** A customer group is an agent, so `buyer.include` takes a customer group's identifiers. When the discount engine evaluates an order, it checks whether the order's buyer agent belongs to any of the included customer groups.
 
 For more discount rule examples with buyer conditions, see [Discount Rules](../../guide/examples/discount-rules.md#example-9-staff-discount-with-floor-price).
 
@@ -1515,7 +1527,7 @@ POST /v1/labels
   "identifiers": {"com.example.labelId": "vip"},
   "title": "VIP Customer",
   "color": "#FFD700",
-  "applicableOnlyTo": ["person", "company"]
+  "applicableOnlyTo": ["Person", "Company"]
 }
 
 # Assign label to a person
@@ -1541,7 +1553,7 @@ POST /v1/labels
   "identifiers": {"com.example.labelId": "preferred-supplier"},
   "title": "Preferred Supplier",
   "color": "#00AA00",
-  "applicableOnlyTo": ["company"]
+  "applicableOnlyTo": ["Company"]
 }
 
 # Assign label to a supplier (companies are at /v1/companies)
@@ -1670,11 +1682,10 @@ GET /v1/confirmation-attempts/com.example.attemptId=ATT-001~just(success)
 | Status | Cause | Resolution |
 |--------|-------|------------|
 | 400 | Invalid identifier format | Use `com.namespace.key` |
-| 400 | Missing required field | Include givenName/familyName (person), name (company) |
 | 400 | Invalid phone format | Include country code (+46...) |
 | 400 | Invalid country code | Use ISO 3166-1 alpha-2 |
-| 404 | Agent not found | Verify identifier exists |
-| 409 | Duplicate identifier | Use PUT for upsert |
+| 404 | A `PATCH` at an identifier no agent has | Read first: a `GET` there answers `200` `null` |
+| 409 | A `POST` of one object whose identifier exists | Send it in a list, or `PUT` it at its address ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)) |
 
 ### Validation Rules
 
@@ -1718,9 +1729,10 @@ GET /v1/confirmation-attempts/com.example.attemptId=ATT-001~just(success)
 
 ### Preconditions
 
-- Referenced agents must exist (owner, parent, supplier, customer)
+- A referenced agent (owner, parent, supplier, customer) need not exist: an external identifier that no agent holds is not refused, and an agent with that identifier is created (see [Owner vs Parent](#owner-vs-parent)). Read the reference back after the write
 - Currency must exist for trade relationships
-- Labels must exist before assignment
+- A label need not exist before assignment: `POST /v1/people/{id}/labels` with an identifier that no label holds answers `201` and creates a label without a title
+- A person or a company without a name is created as it is sent: no name member is required
 
 ---
 
@@ -1921,7 +1933,7 @@ POST /v1/prices
 }
 ```
 
-> **Note:** If `buyers` is omitted or empty `[]`, the price applies to all buyers. If `from`/`to` are omitted, the price defaults to `Time.always` (always valid). The example above explicitly sets these for clarity.
+> **Note:** If `buyers` is omitted or empty `[]`, the price applies to all buyers. A price without `from`/`to` is always valid. The example above explicitly sets these for clarity.
 
 ### Step 6: First Order
 
@@ -2031,7 +2043,7 @@ GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001)
 |---------|--------|-----|
 | `contactPoints` instead of `contactMethods` | Field ignored | Use `contactMethods` |
 | Phone without country code | Finder may fail | Include `+` and country code |
-| `parent` on store | Field rejected | Use `owner` for stores |
+| `parent` on store | `200`, nothing linked | Use `owner` for stores |
 | Bare identifier keys | 400 Bad Request | Use `com.namespace.key` |
 | GET for agent finder | `200` `null`, and the finder is not called | Call it with `PUT`, `PATCH` or `POST` and a body ([Methods and Actions](../methods-and-actions.md#calling-a-method)) |
 | Agent finder called without a body | `400` `no request body` | Send a body; `{}` answers every agent |
@@ -2055,7 +2067,7 @@ GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001)
   "nationalities": [],
   "emailAddresses": ["karin@example.com"],
   "phoneNumbers": ["+46701234567"],
-  "postalAddresses": […],
+  "postalAddresses": ["SE\u001b\u001b11143\u001bStockholm\u001bKungsgatan 1\u001b"],
   "relationships": [
     {"supplier": "Chain AB", "consents": {"membershipTerms": true, "promotionalMaterial": false}, "from": "2026-12-22T02:13:40.295Z", "to": "+275760-09-13T00:00:00.000Z"}
   ],
@@ -2070,6 +2082,8 @@ GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001)
 ```
 
 - **The export is one object, and its parties are names, not references.** The relationships are those where the person is the customer; the orders, payments, shipments and receipts are those where the person is either party. An open end reads `+275760-09-13T00:00:00.000Z`, not `null`.
+- **A postal address is one string, without its role.** Its parts are separated by the control character U+001B (`\u001b` in the JSON): country, an empty part, postal code, city, line 1, an empty part. Split the string at that character before the export is shown to anyone.
+- **Two members of an order line do not read as values.** `unitAmount` reads `"+"`, and `status` reads an object that names no status. Take a line's figures from `quantity` and `totalAmount`.
 - **It is answered to a write of `true` only.** `false`, `null` and a `GET` of the member answer `200` `null`, `~just(gdprExportData)` reads `null`, and the member is not in `~withAll`. A `PATCH` of the person with `{"gdprExportData": true}` answers the person, not the export.
 - **The same member is at `/v1/agents/{id}/gdprExportData` for a person**, at `…/customerAgent/gdprExportData` of a trade relationship (through `/v1/trade-relationships` under `supply-chains:read`, or `/v1/customers` under `customers:read`), and at `/v1/me/gdprExportData` for the caller's own person, which needs the scope `me` alone. A company has no such member (`404`).
 - **The key needs the scope that reaches the person and one scope of each of four families:** `orders.sales:read` (or `:write`), `orders.payments:read` (or `:write`), `logistics:read` (or `:write`), and `retail:read` (or `retail:write`, `receipts:write`).
@@ -2096,12 +2110,12 @@ PATCH /v1/people/com.example.customerId=CUST-001
 | Request | Answer |
 |---|---|
 | `DELETE /v1/people/{key}` | `200 {"deletedCount": 0, "info": "Nothing happened"}` — the person is still there |
-| `PATCH /v1/people/{key} {"gdprForgotten": true}` | `200`; the person now reads `givenName "GDPR"`, `familyName "Forgotten"`, `fullName "GDPR Forgotten"`, `emailAddress null`, `gdprForgotten true` |
+| `PATCH /v1/people/{key} {"gdprForgotten": true}` | `200`; the person now reads `givenName "GDPR"`, `familyName "Forgotten"`, `fullName "GDPR Forgotten"`, `contactMethods.email` `null`, `emailAddresses` `[]`, `gdprForgotten true` |
 | the same `PATCH` again | `200`, unchanged |
 | `PATCH /v1/people/{key} {"gdprForgotten": false}` | `200`, and the flag still reads `true` — erasure cannot be undone |
 | `GET /v1/companies~just(gdprForgotten)` | `null`: the member exists on people only |
 
-Erasure also clears the national ID, nationality, every email address, phone number and postal address, and removes the person's user login. It is **refused silently** when the person takes part in any trade order whose status is anything other than only `New` or only `Unreserved`: the `PATCH` answers `200` and the flag reads `false` afterwards. An approved, fulfilled or cancelled order blocks it for good. Read `gdprForgotten` back; a `200` alone does not mean the person was erased.
+Erasure also clears the national ID, nationality, every email address, phone number and postal address, removes the person's user login, and removes the person's confirmation attempts. It is **refused silently** when the person takes part in any trade order whose status is anything other than only `New` or only `Unreserved`: the `PATCH` answers `200` and the flag reads `false` afterwards. An approved, fulfilled or cancelled order blocks it for good. Read `gdprForgotten` back; a `200` alone does not mean the person was erased.
 
 ---
 

@@ -29,8 +29,12 @@ export function createBank({ now = () => new Date(), idPrefix = `PB-${Date.now()
         return session;
     }
 
-    /** Appends one transaction on the session's money and returns it. */
-    function post(sessionId, actions, amount) {
+    /**
+     * Appends one transaction on the session's money and returns it. `token` is the token of the request
+     * that asks for the transaction: a refund's request carries a token other than the sale's, and
+     * CommerceOS refuses an answer that carries the sale's. Without it, the session's own token.
+     */
+    function post(sessionId, actions, amount, token) {
         const session = get(sessionId);
         const transaction = {
             transactionId: nextId(),
@@ -38,7 +42,7 @@ export function createBank({ now = () => new Date(), idPrefix = `PB-${Date.now()
             amount: amount ?? session.amount,
             currencyCode: session.currencyCode,
             methodId: session.methodId,
-            token: session.token,
+            token: token ?? session.token,
             // The items this money is about: echoed, so the payment record in CommerceOS lists them.
             specification: session.specification,
             timestamp: now().toISOString(),
@@ -91,8 +95,11 @@ export function createBank({ now = () => new Date(), idPrefix = `PB-${Date.now()
             return post(sessionId, actions);
         },
 
-        /** A later move on settled money: `Debit` captures, `Annul` releases, `Credit` refunds. */
-        record: (sessionId, actions, amount) => post(sessionId, actions, amount),
+        /**
+         * A later move on settled money: `Debit` captures, `Annul` releases, `Credit` refunds.
+         * `token` is the token of the request, echoed on the transaction.
+         */
+        record: (sessionId, actions, amount, token) => post(sessionId, actions, amount, token),
 
         /**
          * The money that `action` can still move on the session, in cents: a `Credit` refunds debited

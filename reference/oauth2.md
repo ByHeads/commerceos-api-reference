@@ -105,7 +105,7 @@ PUT /v1/config/oauth2
 
 ## The Client Record
 
-A client is a credential on a user. It is created under the user and read, changed and deleted at `/v1/oauth2-clients/clientID=<id>`. `admin` writes and reads it; `admin:read` reads it. No other scope has `/v1/oauth2-clients` or the member `oauth2Clients` of a user: both are `404`.
+A client is a credential on a user. It is created under the user and read, changed and deleted at `/v1/oauth2-clients/clientID=<id>`. `admin` writes and reads it; `admin:read` reads it. No other scope has `/v1/oauth2-clients`: it is `404`. Under `users:read` the member `oauth2Clients` of a user is there and reads `[]`, whatever clients the user holds.
 
 ```bash
 curl -X POST -u ":banana" \
@@ -143,7 +143,7 @@ curl -X POST -u ":banana" \
 | `grants` | string[] | The grant types the client may use: `client_credentials`, `authorization_code`, `refresh_token`. A name the server does not have is stored and never usable |
 | `scopes` | string[] | The scopes a token of the client can carry. Same names as [an API key's](credentials.md#scope-names), plus `openid`, `profile`, `email`, `phone`, `address` and `identity` for a login. The list reads back sorted |
 | `redirectURIs` | string[] | The addresses `/authorize` may send a browser back to. The list reads back sorted, and the first as it reads is the default |
-| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. A written `0` or `null` is the same as none: the member reads `0` and the token lives 3600 s |
+| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. To go back to that, write `null`. A `0` written over a set lifetime is stored as a lifetime of 0 seconds: the member reads `0` as when unset, the token answers `expires_in` `0` and every request with it is `401`. A `0` written where nothing is set changes nothing |
 | `refreshTokenLifetimeSeconds` | number | The life of a refresh token. Reads `0` until set, and the token then lives 2592000 s (30 days) |
 | `node` | agent | The company or store a token of the client acts within, whoever its user is |
 
@@ -199,7 +199,8 @@ No user holds it. The token endpoint answers `200` to it, and nothing takes the 
 - **A body is a form** (`Content-Type: application/x-www-form-urlencoded`) **or JSON** (`application/json`). Under any other content type, and under none, the body is not read: `/token` answers `400` `unsupported_grant_type`, `/introspect` `400` `invalid_request` (``Missing `token` parameter in request body``), `/revoke` `401`.
 - **A secret with `+`, `/`, `=`, `&` or a space** works in a form body, url-encoded, and under Basic.
 - **A secret with a colon works in the body only.** Under Basic, `/token` and `/introspect` answer `401` `invalid_client` to it. Generate secrets without a colon.
-- **A client is refused when its user is `inactive`.** A client that no user holds is not refused here.
+- **At `/token` and `/introspect` a client is refused when its user is `inactive` or it does not hold the grant.** A client that no user holds is not refused here.
+- **At `/revoke` (standard form) only a wrong client id or secret is refused**: a client of an inactive user, or one that does not hold the grant, still revokes.
 
 ```bash
 curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
@@ -215,7 +216,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 
 | Status | `error` | `error_details` | When |
 |---|---|---|---|
-| `401` | `invalid_client` | `Client has been revoked or is invalid.` | An unknown `client_id`; a wrong secret; a public client that sends a secret; a confidential client with no stored secret, whatever it sends; a client that does not hold the grant asked for; a client whose user is inactive; a deleted client |
+| `401` | `invalid_client` | `Client has been revoked or is invalid.` | An unknown `client_id`; a wrong secret; a public client that sends a secret; a confidential client with no stored secret, whatever it sends; at `/token` and `/introspect`, a client that does not hold the grant asked for and a client whose user is inactive; a deleted client |
 | `401` | `invalid_client` | `Confidential clients require client_secret.` | A confidential client that sends no secret, or an empty one, in the body or under Basic |
 | `400` | `invalid_request` | ``Check the `client_id` parameter`` | No client id at all, in the body or in a Basic header |
 | `400` | `invalid_request` | none; `error_description` is `The body is not JSON.` | A JSON content type and a body that does not parse, or no body |
@@ -723,10 +724,11 @@ PATCH /v1/config/oauth2
 200  { "@type": "oauth2 config", …, "privateKeyPem": "********", "publicKeyPem": "-----BEGIN PUBLIC KEY-----\n…" }
 ```
 
-- Every token signed before it stops at the next request, the tokens under the retired keys included, and the key list holds the new key alone.
+- After a key pair is written, every token signed before it stops at the next request, the tokens under the retired keys included, and the key list holds the new key alone.
 - What a token from before answers: the API `401`; introspection `200` `{"active": false}`; `/userinfo` `401`; a refresh `400` `invalid_request`, `Cannot decrypt the refresh token`; the exchange of a code from before `400` `invalid_request` with `"error_description": "malformed jwt"`. `/revoke` answers `200` as it does for any token.
 - A client gets `401` on the API and must ask for a new token: client credentials at once, a login by signing in again (its refresh token is dead too).
-- A change of `algorithm` alone does the same. With an RSA key under `RS256`, a `PATCH` of `{"algorithm": "RS384"}` keeps the key and its `kid`, the key list reads `"alg": "RS384"`, and the API answers `401` to the `RS256` tokens.
+- A change of `algorithm` alone stops the tokens the current key signed under the old algorithm, and no others. With an RSA key under `RS256`, a `PATCH` of `{"algorithm": "RS384"}` answers `200` and keeps the key and its `kid`; the key reads `"alg": "RS384"` in the key list, and to the tokens it signed under `RS256` the API answers `401` and introspection `{"active": false}`. A token issued after the change works.
+- After a change of `algorithm` alone the key list still holds the retired keys, each with the algorithm it was retired under. A token under a retired key verifies until that key's time is out: the API answers `200` to it and introspection `"active": true`.
 - The tokens are refused for their signature. They are not removed: when the earlier key pair, or the earlier algorithm, is written back, the tokens signed under it that have not expired work again, and those signed in between stop.
 
 **What a client must do.**
@@ -761,7 +763,7 @@ Every error of the routes is a JSON object:
 | `400` | `unsupported_token_type` | `introspect` | A `token_type_hint` the server does not have |
 | `400` | `unsupported_response_type` | `authorize` | A response type other than `code` |
 | `400` | `login_required` | `authorize` | `prompt` other than `login` |
-| `401` | `invalid_client` | `token`, `revoke`, `introspect`, `authorize` | The client is unknown, sent a wrong secret or none, does not hold the grant, or its user is inactive; at `authorize` also an address that is not registered |
+| `401` | `invalid_client` | `token`, `revoke`, `introspect`, `authorize` | The client is unknown, sent a wrong secret or none; at `token` and `introspect` also a client that does not hold the grant or whose user is inactive; at `authorize` also an address that is not registered |
 | `401` | `unauthorized_client` | `authorize` | The client does not hold `authorization_code` |
 | `401` | `unauthorized` | `revoke`, `userinfo` | No token, or at `userinfo` one that is not taken. With a `WWW-Authenticate: Bearer` challenge |
 | `404` | `not_found` | all | The server is off; at `userinfo` also a user whose agent is no person |

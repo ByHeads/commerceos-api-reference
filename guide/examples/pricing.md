@@ -13,6 +13,18 @@ Curl examples for prices (net or including VAT), currencies, and VAT classes.
 
 > **See also:** [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/prices` | `prices.sales:read`, `prices.purchase:read` or `prices:read` | `prices:write` |
+| `/v1/currencies` (and `/v1/countries`, `/v1/fx-pairs`, `/v1/fx-rates`) | `geo:write` | `geo:write` |
+| `/v1/currency-denominations` | `pos:read` | `pos:write` |
+| `/v1/vat-classes`, `/v1/vat-areas` and the other VAT collections (rules, rate defaults, registrations) | `products:read` | `products:write` |
+| `/v1/company` | `org:read` | |
+
+There is no `/v1/currencies` route under `geo:read`: a key needs `geo:write` also to list currencies.
+
 ---
 
 ## Prices
@@ -34,7 +46,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
     "identifiers": {"com.myapp.priceId": "PRICE-001"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
-    "amount": 199.00,
+    "amount": "199.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
 
@@ -77,7 +89,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
     "identifiers": {"com.myapp.priceId": "PRICE-002"},
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
-    "amount": 149.00,
+    "amount": "149.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "from": "2024-12-01T00:00:00Z",
     "to": "2024-12-31T23:59:59Z"
@@ -91,7 +103,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "buyers": [{"identifiers": {"com.myapp.customerId": "CUST-001"}}],
-    "amount": 179.00,
+    "amount": "179.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
 
@@ -103,7 +115,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
     "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "buyers": [{"identifiers": {"com.myapp.groupId": "wholesale-customers"}}],
-    "amount": 150.00,
+    "amount": "150.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
 
@@ -115,7 +127,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~where(buye
 # Update price
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
   -H "Content-Type: application/json" \
-  -d '{"amount": 189.00}'
+  -d '{"amount": "189.00"}'
 
 # Move a price's validity window (both bounds in one call, applied atomically)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-002" \
@@ -136,7 +148,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.mya
 
 > **Net or gross.** A price is net unless `includesTax` is `true`; `includesTax` is in every price read and defaults to `false`. With it set, `amount` is the figure on the shelf and the net is derived from the product's VAT rate at sale time: a price of `125` with `includesTax: true` on a 25 % product reads `unitAmountExclVat: "100"`, `unitAmountInclVat: "125"` on the order line, the same as a net price of `100`. A gross amount sent without the flag is taxed again. See [Working with Prices → Prices That Include VAT](../../reference/working-with/prices.md#prices-that-include-vat).
 
-> **Validity windows.** A bound you omit keeps its stored value; a bound sent as `null` is cleared. Send both bounds together when moving a window — the pair is validated as a whole, so the new `from` may be later than the stored `to`. A resulting window whose `to` is not later than its `from` is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the price unchanged. See [Working with Prices → Updating Validity](../../reference/working-with/prices.md#updating-validity).
+> **Validity windows.** A bound you omit keeps its stored value; a bound sent as `null` is cleared. Send both bounds together when moving a window — the pair is validated as a whole, so the new `from` may be later than the stored `to`. A resulting window whose `to` is earlier than its `from` is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the price unchanged; a `to` equal to the `from` is accepted and gives a window of one instant. See [Working with Prices → Updating Validity](../../reference/working-with/prices.md#updating-validity).
 
 ---
 

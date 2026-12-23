@@ -79,7 +79,7 @@ paths:
       tags:
         - "Lifecycle"
       summary: "Test the configuration of the context"
-      description: "The administrator runs the test method on the integration: one call per configured node. Read the configuration behind the context id, check it against your provider, and answer true. false, an empty body or a non-2xx counts as fail for that node. When you can name the reason, answer a non-2xx with an error body: the administrator sees '<code>: <message>' next to the failed status. false shows no reason."
+      description: "The administrator runs the test method on the integration: one call per configured node. Read the configuration behind the context id, check it against your provider, and answer the JSON literal true. The back office accepts only true; anything else fails there with 'The integration did not accept the configuration.' The test method of the API (POST /v1/payment-integrations/{id}/test) reports success for any truthy JSON body (\"ok\", {}, 1, []) and fail for false, null, 0, \"\", an empty body, a non-2xx or a failed call. When you can name the reason, answer a non-2xx with an error body: the administrator sees '<code>: <message>' next to the failed status in the back office. The API test method answers only success or fail per node name, with no reason."
       parameters:
         - "$ref": "#/components/parameters/ConfigId"
         - "$ref": "#/components/parameters/ConfigHash"
@@ -180,7 +180,7 @@ paths:
       tags:
         - "Payment"
       summary: "Start a payment: a stream of steps"
-      description: "The cashier chooses your method on the POS. CommerceOS allocates a key, paymentKey, and calls this route; the payment order itself exists after your first Create or Complete step. The response is a Server-Sent-Events stream: per step one line `event: <type>`, one line `data: <JSON>`, a blank line. Step types: Create, Cancellable, Wait, ShowImage, VisitPage, RenderView (intermediate); Complete, Decline, Cancel, Fail (final). A stream holds zero or more intermediate steps and exactly one final step. The `data:` JSON, with the type added, matches the schema Step<Type>, or PaymentStep for any of them. A step with no fields, such as Cancel, can omit the `data:` line. CommerceOS sets no timeout of its own and makes no retry: a dropped stream is a transport error to the cashier, and the next attempt reuses the same paymentKey when no order exists yet, so answer a repeated PUT for a completed key with the same result."
+      description: "The cashier chooses your method on the POS. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS allocates a key, paymentKey, and calls this route; the payment order itself exists after your first Create or Complete step. The response is a Server-Sent-Events stream: per step one line `event: <type>`, one line `data: <JSON>`, a blank line. Step types: Create, Cancellable, Wait, ShowImage, VisitPage, RenderView (intermediate); Complete, Decline, Cancel, Fail (final). A stream holds zero or more intermediate steps and exactly one final step. The `data:` JSON, with the type added, matches the schema Step<Type>, or PaymentStep for any of them. A step with no fields, such as Cancel, can omit the `data:` line. CommerceOS sets no timeout of its own and makes no retry: a dropped stream is a transport error to the cashier, and the next attempt reuses the same paymentKey when no order exists yet, so answer a repeated PUT for a completed key with the same result."
       parameters:
         - name: "paymentKey"
           in: "path"
@@ -193,9 +193,12 @@ paths:
       requestBody:
         required: true
         content:
-          "application/json":
+          "text/plain":
             schema:
-              "$ref": "#/components/schemas/PaymentInitDto"
+              type: "string"
+              contentMediaType: "application/json"
+              contentSchema:
+                "$ref": "#/components/schemas/PaymentInitDto"
       responses:
         "200":
           description: "One SSE message per step, see the operation description. Each data line, with the event type added as type, is a PaymentStep."
@@ -214,7 +217,7 @@ paths:
       tags:
         - "Payment"
       summary: "Capture, release or refund"
-      description: "Today CommerceOS calls this route only for a refund from a till: actions [Credit] with reversalArgs, one call per refunded payment. The contract also allows a capture (Debit) or a release (Annul) of a reservation; no CommerceOS flow sends those today. CommerceOS adds one payment record from the answer. It calls once and does not retry. Treat every call as a new transaction: CommerceOS never retries this call, and two equal partial refunds of one line arrive with the same token and body, so answering the second with the first would refund the customer once instead of twice. Refuse a call for more than the payment has left: answer a non-2xx with an error body. Every non-2xx status is handled the same way. The cashier sees '<code>: <message>' from the first error as a red alert, and the refund is not recorded. A body without errors shows 'Payment failed: Error: Request failed: <status>.' instead. A key whose stream did not end in Complete has no payment: answer 404 with an error body."
+      description: "The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. Today CommerceOS calls this route only for a refund from a till: actions [Credit] with reversalArgs, one call per refunded payment. A refund's request carries a token other than the sale's: answer each transaction with the token of its request. The contract also allows a capture (Debit) or a release (Annul) of a reservation; no CommerceOS flow sends those today. CommerceOS adds one payment record from the answer. It calls once and does not retry. Treat every call as a new transaction: CommerceOS never retries this call, and two equal partial refunds of one line arrive with the same token and body, so answering the second with the first would refund the customer once instead of twice. Refuse a call for more than the payment has left: answer a non-2xx with an error body. Every non-2xx status is handled the same way. One error is shown to the cashier as '<code>: <message>' ('<message>' alone when it has no code), several as 'Multiple errors occurred: a; b', as a red alert, and the refund is not recorded. A body without errors shows 'Payment failed: Error: Request failed: <status>.' instead. A key whose stream did not end in Complete has no payment: answer 404 with an error body."
       parameters:
         - name: "paymentKey"
           in: "path"
@@ -227,9 +230,12 @@ paths:
       requestBody:
         required: true
         content:
-          "application/json":
+          "text/plain":
             schema:
-              "$ref": "#/components/schemas/TransactionInitDto"
+              type: "string"
+              contentMediaType: "application/json"
+              contentSchema:
+                "$ref": "#/components/schemas/TransactionInitDto"
       responses:
         "200":
           description: "OK"
@@ -248,7 +254,7 @@ paths:
       tags:
         - "Payment"
       summary: "Cancel a payment that sent a Cancellable step"
-      description: "The cashier presses Cancel on the waiting dialog, after your stream sent Cancellable and then Wait. CommerceOS calls once, in parallel with the open stream. Answer 2xx, then end the stream with a Cancel step: the final step closes the payment, not this call. Answer 2xx for every known token, also when your provider can no longer cancel: then end the stream with the real outcome. A non-2xx does not show your message: the current POS shows the cashier an internal error (HTTP 500, 'Cannot enter scope since there is already an active transaction.'), and the stream keeps running."
+      description: "The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The cashier presses Cancel on the waiting dialog, after your stream sent Cancellable and then Wait. CommerceOS calls once per press, in parallel with the open stream. Answer 2xx, then end the stream with a Cancel step: the final step closes the payment, not this call. Answer 2xx for every known token, also when your provider can no longer cancel: then end the stream with the real outcome. A non-2xx answer to the cancel call shows the cashier 'Cancel failed: <code>: <message>' from your error body, with an OK button. The payment is not cancelled: the waiting dialog and its cancel button stay, the stream keeps running, and the cashier can press cancel again."
       parameters:
         - name: "cancellationToken"
           in: "path"
@@ -261,9 +267,12 @@ paths:
       requestBody:
         required: true
         content:
-          "application/json":
+          "text/plain":
             schema:
-              "$ref": "#/components/schemas/CancelDto"
+              type: "string"
+              contentMediaType: "application/json"
+              contentSchema:
+                "$ref": "#/components/schemas/CancelDto"
       responses:
         "2XX":
           description: "Accepted. The body is ignored, and an empty body is fine."
@@ -458,7 +467,7 @@ components:
           description: "The receiving party. For direction Payment this is the organization node of the call; for Payout it is the customer."
         token:
           type: "string"
-          description: "An opaque id of the money this payment is about. Echo it on every transaction you return."
+          description: "An opaque id of the money this payment is about. Echo it on every transaction you return. A refund's request carries a token other than the sale's."
         locale:
           type: "string"
           description: "The cashier's locale, for example sv-SE. Use it for texts that you return."
@@ -552,7 +561,7 @@ components:
           description: "The money that moved. CommerceOS creates one payment record per item on Complete. Empty on Create."
         issuedWalletKey:
           type: "string"
-          description: "The key of a wallet that this payment issued, for example a new gift card."
+          description: "The key of a wallet that this payment issued, for example a new gift card. Set it only on a payment that issues a wallet: CommerceOS then creates no payment order and no payment records from the step."
       required:
         - "methodId"
         - "amount"
@@ -951,7 +960,7 @@ components:
           type: "array"
           items:
             "$ref": "#/components/schemas/EpiErrorDetail"
-          description: "At least one error. Only the first is shown to the cashier."
+          description: "At least one error. One is shown as '<code>: <message>'; several as 'Multiple errors occurred: a; b'."
       required:
         - "errors"
       description: "The body of a non-2xx answer on every route except PUT /payments/{paymentKey}. On the stream route CommerceOS discards the body and the cashier sees 'Request failed: <status>.'; report a payment error as a Fail step in a 200 stream instead. A non-2xx whose body is not JSON with errors is shown as 'Request failed: <status>.' followed by a parse note."
@@ -1000,7 +1009,7 @@ components:
           type: "array"
           items:
             type: "string"
-          description: "Fill {0}, {1} of the message or the translation."
+          description: "Fill {0}, {1} of the translation behind translationKey. A message is shown as written."
       required:
         - "type"
       description: "Intermediate. Show the cashier a waiting message. Send one at intervals while you wait for the provider: the HTTP runtime closes a stream with no bytes after about five minutes."
@@ -1016,10 +1025,13 @@ components:
         audience:
           "$ref": "#/components/schemas/Audience"
           description: "Who sees it. Default: merchant."
+        appName:
+          type: "string"
+          description: "The app the customer scans with. Default: the method's name."
       required:
         - "type"
         - "url"
-      description: "Intermediate. Show an image, for example a QR code."
+      description: "Intermediate. Show an image, for example a QR code. The POS writes the text beside the image."
     StepVisitPage:
       type: "object"
       properties:
@@ -1143,7 +1155,7 @@ components:
           additionalProperties:
             type: "string"
     ConfigTypeString:
-      description: "The type of one configuration member, written as in the CommerceOS API's own type declarations: one base and an optional trailing ? for optional. Bases: string, number, boolean; secret (a string that CommerceOS masks for administrators and shows in clear only to your integration); a union of quoted values such as 'TEST' or 'LIVE' (two or more, joined by or only; add or null for an optional one); the name of another type of the schema (a nested group of fields), or that name followed by [] (a list of them); string[] or number[] (a list of scalars); object or object[] (free-form JSON). Nothing else: no (read-only), no and, and no name that is also a type of the CommerceOS API (secret, string, product, ...). A member without ? or or null is required: the form shows Required until it has a value, and the configuration is refused without it."
+      description: "The type of one configuration member, written as in the CommerceOS API's own type declarations: one base and an optional trailing ? for optional. Bases: string, number, boolean; secret (a string that CommerceOS masks for administrators and shows in clear only to your integration); a union of quoted values such as 'TEST' or 'LIVE' (two or more, joined by or only; add or null for an optional one); the name of another type of the schema (a nested group of fields), or that name followed by [] (a list of them); string[] or number[] (a list of scalars); object or object[] (free-form JSON). Nothing else: no (read-only), no and, and no name that is also a type of the CommerceOS API (secret, string, product, ...). A member without ? or or null is required: the form in the back office shows Required until it has a value. The API does not enforce the declaration: it stores a configuration without a required member, and a number for a string member, so check the values yourself in POST /test."
       type: "string"
       pattern: "^\\S.*$"
     ConfigMember:

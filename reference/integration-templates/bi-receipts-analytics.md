@@ -276,7 +276,7 @@ curl -u ":banana" -H "Accept: text/csv" \
   "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 
-Two things to settle before this feeds a warehouse loader. **An array-valued member is always quoted and its elements are joined with `[+]`** — a flat projection like the one above has none, but widen it and `gtin` or `labels` arrive as one field rather than several, with `;arrayDelimiter=` deciding the separator inside it. And **a semicolon delimiter has to be quoted**: `;delimiter=";"` is semicolon-separated CSV, while the plain `;delimiter=;` and `;delimiter=,` both answer `200` with every field run together, which a CSV reader loads as a single column rather than rejecting. Count the columns of the first row you load. See [CSV serializer parameters](../../reference/overview.md#csv-serializer-parameters) and [Gotcha 45](../../reference/common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header).
+Two things to settle before this feeds a warehouse loader. **An array-valued member is always quoted and its elements are joined with `[+]`** — a flat projection like the one above has none, but widen it and `gtin` or `labels` arrive as one field rather than several, with `;arrayDelimiter=` deciding the separator inside it. And **a semicolon delimiter has to be quoted**: `;delimiter=";"` is semicolon-separated CSV, while the plain `;delimiter=;` answers `400` `Invalid content type parameter '=', which takes string`, and `;delimiter=,` answers `200` with every field run together, which a CSV reader loads as a single column rather than rejecting. Count the columns of the first row you load. See [CSV serializer parameters](../../reference/overview.md#csv-serializer-parameters) and [Gotcha 45](../../reference/common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header).
 
 ### Export Fields Checklist
 
@@ -359,7 +359,8 @@ Keep the start time of the last pull and fetch the receipts after it, less a mar
 # The window after that time, paged as under Cursor-Based Pagination below
 GET /v1/receipts/after/2024-12-15T10:00:00.000Z?orderby=identifiers/key&limit=500&fields=all
 
-# Or use the finder: every receipt from that time on, optionally of one seller
+# Or use the finder: the receipts after that time, optionally of one seller.
+# A receipt stamped at exactly timestampFrom is not answered
 POST /v1/receipts/@find
 {
   "timestampFrom": "2024-12-15T10:00:00.000Z",
@@ -621,23 +622,23 @@ Returns create separate receipts with negative amounts. The body below is what a
     "com.acme.originalReceiptKey": "abc123"
   },
   "timestamp": "2024-12-16T09:00:00Z",
-  "totalAmount": "-500.00",
+  "totalAmount": "-500",
   "items": [
     {
       "product": {"identifiers": {"com.acme.sku": "PROD-001"}},
       "description": "Widget - RETURN",
       "quantity": "-1",
-      "unitAmount": "400.00",
-      "salesAmount": "-400.00",
-      "taxAmount": "-100.00",
-      "totalAmount": "-500.00"
+      "unitAmount": "400",
+      "salesAmount": "-400",
+      "taxAmount": "-100",
+      "totalAmount": "-500"
     }
   ],
   "payments": [
     {
       "paymentType": "REFUND",
       "method": "com.heads.card",
-      "amount": "-500.00",
+      "amount": "-500",
       "currencyCode": "SEK",
       "consumerPrintout": "Refund\nAmount: -500.00 SEK",
       "merchantPrintout": "VISA ****1234\nRefund Approved"
@@ -713,7 +714,7 @@ GROUP BY product_sku
 ORDER BY return_value DESC
 ```
 
-> **Note:** Return reasons are captured at the store/POS level and may be stored in your external systems. The receipt schema captures the transaction details but not the reason for return.
+> **Note:** A return line of a receipt carries `returnReasonName` (read-only: the reason's name), `returnReason` (the return reason itself) and `returnNotes`; also `returnInternalNotes` and `manualReturn`. None is in the item's default read: ask with `~with(items~with(returnReason,returnReasonName,returnNotes))`. Fill `return_reason_key` of `fact_receipt_line` from `returnReason`.
 
 **Stock reconciliation from receipts: skip the lines that were not restocked**
 
@@ -1146,7 +1147,7 @@ CREATE TABLE fact_receipt_item (
     line_total DECIMAL(18,2),
     discount_amount DECIMAL(18,2),
     vat_percentage DECIMAL(5,2),
-    return_reason_key VARCHAR(64),
+    return_reason_key VARCHAR(64), -- return lines only: from the line's returnReason
     restock BOOLEAN, -- return lines only: FALSE never re-entered stock; NULL on sale lines
     PRIMARY KEY (receipt_key, line_number)
 );
@@ -1165,12 +1166,15 @@ CREATE TABLE fact_receipt_payment (
 -- Fact: Receipt VAT Groups
 CREATE TABLE fact_receipt_vat (
     receipt_key VARCHAR(64) REFERENCES fact_receipt_header(receipt_key),
+    vat_area VARCHAR(100),
+    vat_treatment VARCHAR(50),
     vat_rate DECIMAL(5,2),
+    vat_exemption_reason VARCHAR(50) NOT NULL DEFAULT '', -- '' when the group has no exemptionReason
     quantity DECIMAL(18,4),
     net_amount DECIMAL(18,2),
     gross_amount DECIMAL(18,2),
     vat_amount DECIMAL(18,2),
-    PRIMARY KEY (receipt_key, vat_rate)
+    PRIMARY KEY (receipt_key, vat_area, vat_treatment, vat_rate, vat_exemption_reason)
 );
 ```
 
@@ -1415,10 +1419,14 @@ GET /v1/stores~with(addresses,owner)~take(500)
 GET /v1/products~with(vatClass,vatRates,categories)~take(1000)
 
 # Load customers for dim_customer (people)
-GET /v1/people~with(addresses,customerGroups)~take(1000)
+GET /v1/people~with(addresses)~take(1000)
 
 # Load customers for dim_customer (companies)
-GET /v1/companies~with(addresses,customerGroups)~take(500)
+GET /v1/companies~with(addresses)~take(500)
+
+# A customer's groups, for the segment column: from its trade relationship.
+# customerGroups of a person or a company lists the groups that agent owns, not the ones it is a member of
+GET /v1/trade-relationships/{id}/groups
 
 # Load payment methods
 GET /v1/payment-methods~take(100)

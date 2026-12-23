@@ -138,7 +138,7 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 
 `~metadata` answers at the first and is `404` at the second. In a body, a key the schema does not declare is `400 Unknown config panel member '<key>'`, and inside a group `400 Unknown member '<key>' of '<type>'`.
 
-**Lists.** A `PUT` or a `PATCH` of a list at its own path stores the list and answers it. `PUT` of `null` and `DELETE` at the path remove it (`DELETE` answers `{"deletedCount": 1, "info": "Deleted 1 items"}`); where no list is held, `PUT` of `null` answers `204`. A single value written to a list member is stored as a list of that value.
+**Lists.** A `PUT` or a `PATCH` of a list at its own path stores the list and answers it. `PUT` of `null` and `DELETE` at the path remove it (`DELETE` answers `{"deletedCount": 1, "info": "Deleted 1 items"}`); where no list is held, `PUT` of `null` answers `204`. A single value written to a list member of scalars is stored as a list of that value: `"one"` written to a `string[]?` member answers `200` `["one"]`. An object written to a list of objects is refused: `{"weightKg": 5}` to a `carrier parcel[]?` member answers `400` `Unknown member 'weightKg' of 'carrier parcel[]'`. Send the list.
 
 **A write envelope at the path of one value.** At the path of one value a body of `@if`, `@value` and `@resolveValue` is a [write envelope](../resource-patterns.md#write-envelopes-if-resolvevalue-and-value): `{"@value": 6}` writes `6`, `{"@if": "false", "@value": 9}` writes nothing and answers the value held, `{"@value": null}` removes the value, and `$this` in a condition is the value held. It holds for a number, a text inside a group, a list and a secret. So a secret is made once, [at random](../overview.md#random-text-v1random), and kept:
 
@@ -153,7 +153,7 @@ curl -g -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 
 Inside a body of values no envelope is applied: the keys are refused as keys the schema does not take, `400 Unknown config panel member '@if'` at the top, `400 Unknown member '@value' of 'number'` at a member and `400 Unknown member '@if' of '<type>'` in a group. Write the one value at its own path. The body of the panel itself on the administrator's route is an envelope position as any element's is: `PUT /v1/config-panels/<name>` with `{"@if": "false", "configuration": {…}}` writes nothing.
 - `schema`, `configurationType`, `title` and `documentationUrl` are the administrator's members and have no place on this route: a body that carries them is read as values and refused by the schema (`400`). The administrator's full element is at `/v1/config-panels/<name>` ([Configuration examples → Config Panels](../../guide/examples/configuration.md#config-panels)).
-- `DELETE /v1/context/<panel>` is `403 Panel scopes cannot create or delete panels`: the panel is the administrator's, whatever the caller's scope.
+- `DELETE /v1/context/<panel>` is a `403`: the panel is the administrator's. Under `<panel>:write` or `admin` the answer is `403 Panel scopes cannot create or delete panels` (`authorizedScopes: ["config"]`). Under `<panel>:read` or `admin:read` it is `403 This config panel is read-only` (`authorizedScopes: ["<panel>:write"]`).
 - A name no panel has is `404 No config panel is named <name>`. A store's name at the root answers the same: stores are under `kv` ([below](#key-value-stores)).
 - A panel whose values have never been written answers `{}`.
 - `com.heads.i18n` is the name of the panel that says which countries a tenant is used in and which languages in each ([below](#the-countries-and-languages-panel-comheadsi18n)). Not every tenant has it: on one that does not, `GET /v1/context/com.heads.i18n` answers `404` `No config panel is named com.heads.i18n` like any other name no panel has, and `GET /v1/config-panels/com.heads.i18n` answers `200` `null`.
@@ -520,7 +520,8 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 | `GET /v1/context/kv/<store>/<key>`, a store the scopes do not reach or nobody created | `404` |
 | A write under `<panel>:read` / `admin:read` | `403 This config panel is read-only`, `authorizedScopes: ["<panel>:write"]` |
 | A write under `<store>:read` / `admin:read` | `403 This key-value store is read-only`, `authorizedScopes: ["<store>:write"]` |
-| `DELETE /v1/context/<panel>` | `403 Panel scopes cannot create or delete panels`, `authorizedScopes: ["config"]` |
+| `DELETE /v1/context/<panel>` under `<panel>:write` or `admin` | `403 Panel scopes cannot create or delete panels`, `authorizedScopes: ["config"]` |
+| `DELETE /v1/context/<panel>` under `<panel>:read` or `admin:read` | `403 This config panel is read-only`, `authorizedScopes: ["<panel>:write"]` |
 | `DELETE /v1/context/kv/<store>` | `403 Store scopes cannot create or delete stores`, `authorizedScopes: ["config"]` |
 | `PUT /v1/context/<panel>` with `null` for a required member | `400 Missing required config panel member '<member>'` — a member the body leaves out is kept, and the write answers `200` |
 | `PUT /v1/context/<panel>/<member>` with a value outside its type | `400 failed coercion` naming the member |

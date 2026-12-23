@@ -40,6 +40,8 @@ A member session at the till is identified by `{key}`, a UUID the POS applicatio
 
 Every call carries the three context headers of § 3 of the payment reference. `?` marks an optional field; a decimal is a string.
 
+The bodies of this section are JSON sent as `text/plain;charset=UTF-8`: parse them as JSON whatever the header says. That holds for every call with a body: `identify`, `member-search`, `on-identify`, `complete` and `rewards/reserve`. CommerceOS sets `accept: application/json` and the context headers, and no content type of its own.
+
 | Call | Body → answer | When |
 |---|---|---|
 | `GET /methods` | → an array of providers: `{ providerId, name, supports: { tiers, rewards, search?, onIdentify? }, customerExternalIdNamespace, customerGroupExternalIdNamespace, storeExternalIdNamespace, terminalExternalIdNamespace }` | the `configure` action on a configuration |
@@ -47,9 +49,9 @@ Every call carries the three context headers of § 3 of the payment reference. `
 | `POST /member-search` | `{ name, limit? }` → `{ hits: [{ customerId, displayName?, email?, mobilePhone? }], total }`; a hit's `customerId` identifies through `identify`; `limit` defaults to 10 and your service caps it | announced with `supports.search`. No till calls it yet |
 | `POST /on-identify` | `{ customerKey, customerId?, loyaltyKey?, storeId, terminalId }` → any 2xx, body ignored | announced with `supports.onIdentify`; sent in the background whenever a customer is attached to a till order, however they were picked: identified, found in the till's customer search, created at the till, or picked in the order wizard. A failure is logged and never shown to the cashier; there is no retry |
 | `POST /members/{key}/complete` | `{ receiptContext?: { storeId, terminalId, receiptId, timestamp } }` → any 2xx | after payment |
-| `POST /members/{key}/cancel` | empty → any 2xx | the cart is cleared |
+| `POST /members/{key}/cancel` | empty → any 2xx | the cart is discarded, parked carts included; an `identify` answer arrives for a cart that was already discarded; or the customer is taken off the cart and the provider does not declare `supports.rewards`. A provider with rewards keeps its session when the customer is removed |
 | `POST /members/{key}/rewards/reserve` | `{ couponIdentifier, storeId }` → `{ couponDescription?, lineItemCodes?, member?, data? }` | a coupon is scanned |
-| `POST /members/{key}/rewards/complete`, `POST /members/{key}/rewards/cancel` | empty → any 2xx | the reward is used, or released |
+| `POST /members/{key}/rewards/complete`, `POST /members/{key}/rewards/cancel` | empty → any 2xx | No till calls these two routes yet (as with `member-search`). The till calls `rewards/reserve` only. A reserved reward is settled by the session's `complete` and released by the session's `cancel` |
 
 The fields of `on-identify`:
 
@@ -143,7 +145,7 @@ The answer is `200`, here without `status`:
 ## 5. Checklist
 
 - [ ] Every contextful route checks `X-EPI-Context-Config-Id` and refuses a call without it with a 400 and an error body.
-- [ ] `identify` answers an unknown identifier with a non-2xx and `errors[].code` `UnknownMember`; the cashier sees `<code>: <message>`.
+- [ ] `identify` answers an unknown identifier with a non-2xx and `errors[].code` `UnknownMember`. For `UnknownMember` the till shows its own "unknown member" text after its "lookup failed" text; nothing for a tapped card; or, with the POS profile's member lookup on search miss, the offer to create the customer. The integration's message is not shown. Any other error body shows as `<code>: <message>` after the till's "lookup failed" text.
 - [ ] `on-identify` answers quickly and never depends on `customerId` or `loyaltyKey` being present.
 - [ ] `complete` and `cancel` are idempotent on `{key}`: the till can repeat them.
 - [ ] `member-search` caps `limit` and answers `total` for the whole match, not the page.

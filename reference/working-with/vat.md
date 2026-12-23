@@ -83,7 +83,7 @@ Agents (vatId) ─ VAT registrations
 - A **VAT rate default** says which class a bare percentage stands for in an area. One per area and percentage.
 - A **VAT registration** is an agent's VAT number. The home registration (no country) is what `vatId` reads and writes; further registrations each name the country they apply in.
 - **Products** get a class through `vatClass` on a product, family or group. A product without a class, own or inherited, cannot be sold. `vatRates` on a product shows the treatment and rate it carries in each area right now.
-- **How a sale is taxed.** The rule for the line's class in the area of the place the sale is supplied from (the place supplied from, else the store's stock root through its place chain, else the store's main or delivery address, else the place supplied to; a tenant with a single area falls back to it), at the receipt's or delivery's timestamp. Goods shipped to another area or country are `Export` or `IntraEuSupply` at 0 % with a VATEX reason, decided by the areas' `euVatScope` (a destination country with no area by its EU membership). The treatment the line ended up with is stamped on the receipt item and VAT group.
+- **How a sale is taxed.** The rule for the line's class in the area of the place the sale is supplied from (the place supplied from, else the store's stock root through its place chain, else the store's main or delivery address, else the place supplied to; a tenant with a single area falls back to it), at the receipt's or delivery's timestamp. Goods shipped to a buyer in a country outside the EU are `Export`; to a buyer in another EU country they are `IntraEuSupply` when the buyer holds a VAT registration there, and `Standard` at the seller's rate when it holds none. `Export` and `IntraEuSupply` are 0 % with a VATEX reason (`VATEX-EU-G`, `VATEX-EU-IC`). Whether a country counts as EU is decided by the areas' `euVatScope` (a destination country with no area by its EU membership). The buyer's country is taken from its `main` or `delivery` address; that alone is enough, also on an imported receipt. The treatment the line ended up with is stamped on the receipt item and VAT group.
 - **How an agent gets its area.** A supplier, a store or a company reaches its area through its stock root's place, else its `main` or `delivery` address — the address's place, else the address's country. Every member of an address is optional, so a supplier with no street address is placed by `PATCH /v1/companies/<key> {"addresses": {"main": {"countryCode": "DK"}}}`; the address reads back as `{"@type": "address", "countryCode": "DK"}`. The address goes on the supplier's company — `/v1/suppliers` is the trade relationship and takes no address. `nationality` plays no part: it only names the country of the home VAT registration, and an agent with a nationality and no address is in no area.
 - **The reference pack.** Heads ships classes, areas, rules and rate defaults for SE, NO, DK, FI and AX. A tenant installs an area from it with one request; the platform re-applies the pack at every start, so pack rows that are still as shipped cannot be deleted.
 
@@ -294,7 +294,7 @@ GET /v1/vat-classes/com.heads.cid=vat-class-food
  {"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"dd589674daf2e0f58b3406f6f717fa14","com.heads.cid":"vat-class-passenger-transport"},"name":"Persontransport","supplyKind":"Services"}]
 ```
 
-`supplyKind` is `null` when unset, which means goods; the pack sets it on its three Services classes only.
+`supplyKind` is `null` when unset, which means goods; the pack sets it on its four Services classes only (restaurant and catering, passenger transport, accommodation, culture and events).
 
 ### Creating Your Own Class
 
@@ -641,11 +641,11 @@ A product with no class, own or inherited, reads `"vatClass": null` and `"vatRat
 ```http
 PATCH /v1/trade-orders/com.example.orderId=O-1/actions
 {"tryApprove": true}
-→ 400 Could not approve order. No VAT rate applies to Docs unclassed; the line cannot be posted until a VAT rule covers it.
+→ 400 Could not approve order. No VAT rate applies to <product name>; the line cannot be posted until a VAT rule covers it.
 
 POST /v1/receipts
 [{... "items": [{"product": {"identifiers": {"com.example.sku": "NOCLASS-1"}}, "quantity": "1", "unitAmount": "100"}] ...}]
-→ 400 No VAT rate applies to Docs unclassed; the line cannot be posted until a VAT rule covers it.
+→ 400 No VAT rate applies to <product name>; the line cannot be posted until a VAT rule covers it.
 ```
 
 `tryFulfill` answers the same text after `Could not fulfill order.`. The fix is a `vatClass` on the product or on one of its groups. That mends the receipt and every order created from then on. An order that already holds the line keeps the VAT it was priced with: sending the same order again does not price it again, and neither does writing a line's `unitAmountExclVat` with the value it has. Create a new order, under a new identifier, once the class is in place. A different `unitAmountExclVat` on any of the order's lines (`PATCH /v1/trade-order-items/{key}`) also prices the whole order again.
@@ -691,7 +691,7 @@ Read on a Swedish store, with the loaf priced `53` gross, the novel `150` net an
 | `vatPercentage` | The rate the line resolved to; `"0"` on a line no rule covers |
 | `totalAmount` | Line total including VAT |
 
-A posted receipt is taxed at its `timestamp` with the rule in force then. Goods delivered to a buyer in another VAT area or country are taxed as `Export` or `IntraEuSupply` at 0 %, visible as `vatPercentage: "0"` on the line and as the treatment stamped on the receipt item.
+A posted receipt is taxed at its `timestamp` with the rule in force then. Goods delivered to a buyer in a country outside the EU are taxed as `Export`; to a buyer in another EU country as `IntraEuSupply` when the buyer holds a VAT registration there, and as `Standard` at the seller's rate when it holds none. `Export` and `IntraEuSupply` are 0 % with a VATEX reason (`VATEX-EU-G`, `VATEX-EU-IC`), visible as `vatPercentage: "0"` on the line and as the treatment stamped on the receipt item.
 
 ---
 
@@ -699,14 +699,16 @@ A posted receipt is taxed at its `timestamp` with the rule in force then. Goods 
 
 ### Receipt Item Stamps
 
-Every receipt line records what it was taxed by. The four stamps are non-essential:
+Every receipt line records what it was taxed by. The four stamps are non-essential, and so is `vatAmount`:
 
 ```bash
-GET /v1/receipts/receiptID=DOC00000000003/items~with(vatArea,vatTreatment,vatExemptionReason,supplyKind)
+GET /v1/receipts/receiptID=DOC00000000003/items~with(vatAmount,vatArea,vatTreatment,vatExemptionReason,supplyKind)
 ```
 
+The answer is an array with one object for each line. The line is shortened here: the other members of a receipt item's default read (`receiptText`, `product`, `package`, `packageQuantity`, `salesAmount`, `taxAmount`, `discountAmount`, `surchargeAmount`, `packageUnitAmount`, `discountPercentage`) are left out. `vatAmount` is outside the default read and is asked for.
+
 ```json
-{"@type":"receipt item","description":"Sourdough loaf","quantity":"2","unitAmount":"50","vatPercentage":"6","vatAmount":"6","totalAmount":"106","vatArea":"Sverige","vatTreatment":"Standard","vatExemptionReason":null,"supplyKind":"Goods"}
+[{"@type":"receipt item","description":"Sourdough loaf","quantity":"2","unitAmount":"50","vatPercentage":"6","vatAmount":"6","totalAmount":"106","vatArea":"Sverige","vatTreatment":"Standard","vatExemptionReason":null,"supplyKind":"Goods"}]
 ```
 
 | Member | Meaning |

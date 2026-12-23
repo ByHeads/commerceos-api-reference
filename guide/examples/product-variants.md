@@ -36,7 +36,7 @@ A variant is a product in a product family. The family says in which dimensions 
 | On the variant | Comes from | Step |
 |---|---|---|
 | Its value in each dimension, in `attributes` | The family's `variantDimensions` and `variantValues` | [4](#step-4-create-the-family), [5](#step-5-make-the-variants) |
-| `name` | The family's name, then the title of each value. A value without a title gives its key | [2](#step-2-give-the-values-codes-and-titles) |
+| `name` | The family's name, then the title of each value in the language of the key's user (the user's preferred language, else the installation's default). A value without a title there gives its key | [2](#step-2-give-the-values-codes-and-titles) |
 | `articleNumber` in each assortment | The family's article number, then the code of each value. A value without a code gives its key | [2](#step-2-give-the-values-codes-and-titles) |
 | The other `attributes` | The family's `attributes` | [4](#step-4-create-the-family), [9](#step-9-change-an-attribute-for-the-whole-family) |
 | `instanceTypes` | The product group the family is in | [3](#step-3-the-group-and-its-instance-types) |
@@ -125,7 +125,7 @@ Response `200`:
                   "title": { "@type": "localized text", "en-US": "Off-white", "sv-SE": "Off-white" }, "code": "OW" } } }
 ```
 
-Give a value its title in every language the tenant uses. The sizes get neither a code nor a title here: `S`, `M` and `L` are what the name and the article number should say, and a value's key stands in for both. `xSizeEnum` reads `"S": { "title": {} }` for each of them.
+Give a value its title in every language the tenant uses: a variant's name takes the title in the language of the key's user (the user's preferred language, else the installation's default), or the value's key when it has no title there. The sizes get neither a code nor a title here: `S`, `M` and `L` are what the name and the article number should say, and a value's key stands in for both. `xSizeEnum` reads `"S": { "title": {} }` for each of them.
 
 A code is distinct within its list. Writing `"NV"` to `offwhite` as well answers `400` `Another value already has the code NV.`
 
@@ -253,7 +253,7 @@ Response `200`: the six variants it made.
     { "@type": "product", "identifiers": { … }, "name": "Tee Off-white L", "gtin": [], "status": "Active" } ] }
 ```
 
-Each name is the family's name and the titles of step 2, with the key where a value has no title. Read what else a variant got:
+Each name is the family's name and the titles of step 2 in the language of the key's user (the user's preferred language, else the installation's default), with the key where a value has no title there. Read what else a variant got:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE/variants~just(name,attributes,instanceTypes,assortmentContexts~just(articleNumber))"
@@ -503,7 +503,7 @@ The family is loaded. Its variants are products like any other: they take prices
 | The product group `TOPS` (step 3) | Cannot be removed through the API. `DELETE /v1/product-groups/com.example.groupId=TOPS` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the group reads as before, with the family in it. A group has no `status` |
 | The GS1 series `main-gtin13` (step 7), seven codes further on | `DELETE /v1/gs1-series/com.example.seriesId=main-gtin13`. It answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}` and the series is removed: its address reads `null`. The variants keep the GTINs it issued |
 | The value `XL` that step 8 added to `xSizeEnum` | `PATCH /v1/elements/types/xSizeEnum` with `{"values": ["S", "M", "L"]}` retires it. A product that carries a retired value keeps it: see [Defining a property](../../reference/working-with/products.md#defining-a-property) |
-| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property). The lists stay, with their codes and titles: `DELETE /v1/elements/types/xColourEnum` and `DELETE /v1/elements/types/xSizeEnum` remove them. With the three properties deleted, the family and each of its variants read `"attributes": null` |
+| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | First clear `variantDimensions` on the family: `PATCH /v1/product-families/com.example.familyId=TEE` with `{"variantDimensions": null}`. A family whose dimension properties are deleted reads `"variantDimensions": "::, ::"`, and `ensureVariants` there answers `500`. Then `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property). The lists stay, with their codes and titles: `DELETE /v1/elements/types/xColourEnum` and `DELETE /v1/elements/types/xSizeEnum` remove them. With the three properties deleted, the family and each of its variants read `"attributes": null` |
 
 A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
@@ -530,7 +530,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 
 | `400` | `A value of property 'Product::xSize' must be a non-empty string.` | An empty value in a combination (step 8) |
 | `400` | `'variants' must be an array of combinations of values.` | `variants` of `ensureVariants` is not an array (step 8) |
 | `400` | `Could not make the variants. The GS1 series cannot issue that many codes.` | `autoGtin` is on and the series has fewer codes left than there are variants to make. Nothing is made (step 8) |
-| `200`, a name or an article number with a value's key in it | none | The value had no title, or no code, when the variant was made. Set them before `ensureVariants` (step 2) |
+| `200`, a name or an article number with a value's key in it | none | The value had no title in the language of the key's user (the user's preferred language, else the installation's default), or no code, when the variant was made. Set them before `ensureVariants` (step 2) |
 
 ---
 

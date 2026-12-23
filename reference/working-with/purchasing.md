@@ -573,13 +573,13 @@ POST /v1/deliveries
 
 ### Safe Receiving
 
-**Always send your own identifier.** A `POST` is an upsert. A retry with the same identifier is harmless **for the `order` and `orderItems` shapes**, which carry no lines of their own: the replay resolves to the existing delivery and applies the body to it. A body with inline `items` is different — the lines carry no identifier of their own, so every replay adds them again while the delivery is `New`, and is refused once it is `Delivered`. Give each inline line an `identifiers` of its own and the replay changes nothing: the delivery keeps its lines as they were. Without an identifier, every retry is a new document:
+**Always send your own identifier.** A `POST` of a list is an upsert ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)). A retry with the same identifier is harmless **for the `order` and `orderItems` shapes**, which carry no lines of their own: the replay resolves to the existing delivery and applies the body to it. A body with inline `items` is different — the lines carry no identifier of their own, so every replay adds them again while the delivery is `New`, and is refused once it is `Delivered`. Give each inline line an `identifiers` of its own and the replay changes nothing: the delivery keeps its lines as they were. Without an identifier, every retry is a new document:
 
 | Request | Deliveries afterwards |
 |---|---|
 | `POST [{ "identifiers": { "com.example.deliveryId": "GR-1" }, "order": {…PO-1…} }]` twice | one — the second `POST` is an update of `GR-1` and adds no lines |
 | `POST [{ "identifiers": { "com.example.deliveryId": "GR-1" }, "sender", "receiver", "currency", "items": [{ "orderItem": …, "quantity": "8" }] }]` twice while `GR-1` is `New` | one — with the line **a second time**: `200`, the same delivery, two lines of 8 |
-| the one-request receipt, same body with `"actions": { "approve": true }`, twice | one, `Delivered` — the replay is `400` `Items can only be added while the delivery is New.` and changes nothing; the `approve` in the body is a no-op on a `Delivered` delivery |
+| the one-request receipt, same body with `"actions": { "approve": true }`, twice | one, `Delivered` — the replay is `409` `Items can only be added while the delivery is New.` and changes nothing; the `approve` in the body is a no-op on a `Delivered` delivery |
 | `POST [{ "order": {…PO-1…} }]` once more, without identifiers, while `GR-1` is `New` | still one — the request fails and nothing is stored |
 
 After a timeout on a body with inline `items`, read the delivery before you resend:
@@ -734,7 +734,7 @@ GET /v1/deliveries/com.example.deliveryId=GR-1~just(totalAmount,totalAmountExclV
 | Member | Values | Notes |
 |---|---|---|
 | `status` | `New` \| `Delivered` | On the item and on the document. An array, as on trade orders — but a delivery has one status at a time, so `~where(status=Delivered)` is enough. |
-| `discrepancy` | `ZeroDelivery` \| `Underdelivery` \| `Overdelivery` \| `None` | On the item and on the document. The document aggregates every non-`None` value its lines carry, so a delivery with one short line and one surplus line reads `["Underdelivery", "Overdelivery"]`. A delivery whose lines were all removed reads `["None"]`. |
+| `discrepancy` | `ZeroDelivery` \| `Underdelivery` \| `Overdelivery` \| `None` | On the item and on the document. The document aggregates every non-`None` value its lines carry, so a delivery with one short line and one surplus line reads `["Overdelivery", "Underdelivery"]`. A delivery whose lines were all removed reads `["None"]`. |
 
 ### Several Rows for One Order Row
 
@@ -839,7 +839,7 @@ PATCH /v1/deliveries/{identifier}/actions
 
 | Action | Payload | Effect | Errors |
 |---|---|---|---|
-| `approve` | `true` | Posts the received quantities: the units move into the receiver's stock **and onto the receiver's place** (its stock root), and status becomes `["Delivered"]`; a stock count or a stock entry afterwards finds them there, so an echo of the shelf count writes nothing. Unless already registered, stamps `actualArrivalTime` when the receiver is in the organization hierarchy under the root organization, otherwise `actualDepartureTime` when the sender is; neither when no party is. Idempotent once `Delivered`. What happens to a shortfall is the order's `underdeliveryPolicy`: `"Cancel"` auto-cancels the undelivered remainder (the order then reads `["Fulfilled", "Cancelled"]`); `"LeaveOpen"` (default) leaves it `Committed` for a later delivery. | `409` when a line received more than was ordered and the order's `overdeliveryPolicy` is `"Reject"` — nothing moves and status stays `["New"]`. `409` on a mixed status. `400` on a delivery with no items. |
+| `approve` | `true` | Posts the received quantities: the units move into the receiver's stock **and onto the receiver's place** (its stock root), and status becomes `["Delivered"]`; a stock count or a stock entry afterwards finds them there, so an echo of the shelf count writes nothing. Unless already registered, stamps `actualArrivalTime` when the receiver is in the organization hierarchy under the root organization, otherwise `actualDepartureTime` when the sender is; neither when no party is. Idempotent once `Delivered`. What happens to a shortfall is the order's `underdeliveryPolicy`: `"Cancel"` auto-cancels the undelivered remainder (the order then reads `["Cancelled", "Fulfilled"]`); `"LeaveOpen"` (default) leaves it `Committed` for a later delivery. | `409` when a line received more than was ordered and the order's `overdeliveryPolicy` is `"Reject"` — nothing moves and status stays `["New"]`. `409` on a mixed status. `400` on a delivery with no items. |
 | `registerArrival` | `true` or an ISO 8601 timestamp | Stamps `actualArrivalTime` (`true` means now). No stock effect. | `400` on an unparsable timestamp |
 | `registerDeparture` | `true` or an ISO 8601 timestamp | Stamps `actualDepartureTime`. No stock effect. | `400` on an unparsable timestamp |
 | `addItemsFromOrder` | `{ "order": {…} }`, or a list of them | Adds every committed row of the named order. See [One Delivery for Several Orders](#one-delivery-for-several-orders). | Listed there |
@@ -1119,7 +1119,7 @@ Essential members:
 
 | Member | Type | Notes |
 |---|---|---|
-| `identifiers` | common identifiers | `returnersId` is your return number — issued automatically on creation when `/v1/config/root-order` has a `supplierReturnSerial` and the returner sits under the root organization node. `returneesId` is the supplier's number for the return. Both are writable. |
+| `identifiers` | return identifiers | `returnersId` is your return number — issued automatically on creation when `/v1/config/root-order` has a `supplierReturnSerial` and the returner sits under the root organization node. `returneesId` is the supplier's number for the return. Both are writable. |
 | `timestamp` | date-time | |
 | `returner` | agent | Who sends the goods back. |
 | `returnee` | agent | Who receives them. |
@@ -1127,7 +1127,7 @@ Essential members:
 | `status` | string[] | `New` \| `Committed` \| `Fulfilled` \| `Cancelled` |
 | `items` | return item[] | Each with `product`, `quantity`, `reason` and `status`. |
 
-Non-essential: `orders` (backlink) and `labels`, as on deliveries. On an item, `orderItem` and `deliveryItem` (the provenance of the line — whichever it was created from), `productInstances` (the returned serial- or batch-tracked units) and `totalAmount`.
+Non-essential: `orders` (backlink) and `labels`, as on deliveries. On an item, `orderItem` and `deliveryItem` (the provenance of the line — whichever it was created from), `productInstances` (the returned serial- or batch-tracked units), `return` (the return the item belongs to), `package` and `totalAmount`.
 
 A return and its items read their money with `~with(…)` or `~just(…)`; a plain `GET` does not hold these members:
 
@@ -1742,6 +1742,9 @@ The full order field reference is in [Working with Orders → Field Reference](o
 | Run one action | POST | `/v1/returns/{id}/actions/{name}` | The action's value as the body |
 | Set the carrier or the exchange rate | PATCH | `/v1/returns/{id}` | `carrier`, a reference to an agent; `exchangeRate`, see [Exchange Rates](exchange-rates.md#the-exchange-rate-of-a-return) |
 | Read the totals | GET | `/v1/returns/{id}~just(totalAmount,totalAmountExclVat)` | Not in a plain read |
+| Time window | GET | `/v1/returns/after/{ts}`, `/before/{ts}` | Incremental reads |
+
+Returns have no finder: filter the collection with `~where(…)`, or read a time window.
 
 ### Store Transfers and Picking Rows
 

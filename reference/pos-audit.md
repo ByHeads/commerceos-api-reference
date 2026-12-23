@@ -33,6 +33,8 @@ The tills keep a journal of what happens at them. `/v1/pos-audit-events` is that
 
 **Naming the POS terminal of a new audit report needs a scope that reads POS terminals**, such as `pos:read`, beside `retail:write`. Under `retail:write` alone `create` answers `400` `Invalid posTerminal — must match exactly one existing POS terminal.`
 
+**Rendering a report needs `pos:read` or `pos:write`** beside `retail:read`: see [Rendering a report](#rendering-a-report).
+
 ---
 
 ## POS Audit Events
@@ -203,6 +205,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 
 [`~renderTemplate(templateId=…)`](operators-catalog.md#rendertemplateparameters) "renders it with a template of its format, such as the control strip". A `templateId` that no template has answers `404` `No template found matching the provided identifiers.`
 
+The operator is under `pos:read` and `pos:write`, as templates are: a key that renders an audit report holds one of them beside `retail:read`. Under `retail:read` alone the request answers `404`.
+
 ### Refusals
 
 | Request | Status | `details` |
@@ -213,7 +217,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 | `to` not later than `from` | `400` | `to must be later than from.` |
 | A `supplier` whose identifier names nobody | `400` | `Invalid supplier — must match exactly one existing agent.` |
 | No `supplier`, and a caller without an organization node | `400` | `A supplier is required: the caller has no organization node.` |
-| A terminal whose jurisdiction has no audit report | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` |
+| A terminal whose jurisdiction has no audit report: its store's own main address has no `countryCode` `SE` or `NO`. The owner's country is not read | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` |
 
 Under `retail:read`, `create` answers `200` `null` and makes nothing.
 

@@ -53,7 +53,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/p
   }'
 
 # None of the printer, template, display or sequence members is in the default body
-# (a plain GET is identifiers, status, profile, associatedNode and posPrefix) - name them
+# (a plain GET is identifiers, status, posPrefix, profile, assignedDevice and associatedNode;
+# assignedDevice is absent on a terminal no device is bound to) - name them
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202~just(receiptPrinter,receiptTemplate,documentPrinter,documentTemplate,secondaryScreenIndex,customerDisplayScale,receiptSequence,receiptCopySequence)"
 ```
 
@@ -462,7 +463,7 @@ PUT /v1/pos-functions/posFunctionId=void-sale/order  7   # 404
 GET /v1/pos-functions/posFunctionId=void-sale/name       # 200  "Void Sale"
 ```
 
-> **A `404` on a leaf means "no such member"; a `200 null` does not.** The four members a subtype narrows — `cartVisibility`, `reason`, `returnReason` and `paymentMethod` — are declared on every function and carried by one subtype each, so on a function that is not that subtype they answer `200 null` rather than `404`. Reading `null` there tells you this function does not carry the member; reading `404` tells you nothing does. (`DELETE` distinguishes neither — it never answers `404`, so it is not a probe; see [What a `DELETE` reports](../../reference/overview.md#what-a-delete-reports).)
+> **A `404` on a leaf means "no such member"; a `200 null` does not.** The four members a subtype narrows are declared on every function: `cartVisibility` (park and get parked), `reason` (manual discount and preset discount), `returnReason` and `paymentMethod` are carried by their own subtypes only. On a function that is not one of those subtypes they answer `200 null` rather than `404`. Reading `null` there tells you this function does not carry the member; reading `404` tells you nothing does. (`DELETE` distinguishes neither — it never answers `404`, so it is not a probe; see [What a `DELETE` reports](../../reference/overview.md#what-a-delete-reports).)
 
 ### The order function: collect in store and ship to customer
 
@@ -508,6 +509,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/p
   -H "Content-Type: application/json" \
   -d '{"collectInStoreStores": {"remove": [{"identifiers": {"com.heads.id": "store-gothenburg"}}]}}'
 ```
+
+Send these writes without a projection, with the list projected whole (`~just(collectInStoreStores)`) or with another member projected (`~just(name)`). Under an address that projects into the list (`~just(collectInStoreStores~just(name))`, `~with(collectInStoreStores~just(name))`), `add` and `remove` answer `200` and store nothing, and the plain array answers `400` `Found no matching 'store' using this index. Check identifiers.` for a store that exists ([Operators → Projections on a write](../../reference/operators.md#projections-on-a-write)).
 
 With `collectInStoreStores` = one other store and `collectInStoreCurrentStore: true`, the store picker on a till offers exactly that store and the till's own, the till's own preselected.
 
@@ -790,7 +793,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-product-til
 # → 200 {"@type": "product tile", "featured": true, "ignoresExternalAvailability": true, "externalRank": 3}
 ```
 
-`showsFeaturedRow` is not in a tile set's default body and reads `false` until set: name it with `~just(...)` or `~with(...)`. A tile's default body holds `featured` and, on a product tile, `ignoresExternalAvailability` and `externalRank` once it has one. A function tile takes `featured` and reads `externalRank` as `null`. All four are on the standalone collections `/v1/pos-tile-sets`, `/v1/pos-product-tiles` and `/v1/pos-function-tiles` as well as on a profile's nested `tileSets`.
+`showsFeaturedRow` is not in a tile set's default body and reads `false` until set: name it with `~just(...)` or `~with(...)`. A tile's default body holds `featured` and `ignoresExternalAvailability`, on a function tile too; a product tile also `externalRank` once it has one. A function tile takes `featured` and reads `externalRank` as `null`. All four are on the standalone collections `/v1/pos-tile-sets`, `/v1/pos-product-tiles` and `/v1/pos-function-tiles` as well as on a profile's nested `tileSets`.
 
 ### Layout, empty cells and a product tile's view
 
@@ -876,9 +879,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
  "tileSets": [ … ]}
 ```
 
-A later `PATCH` of the profile that names `tileSetPlacements` adds the placements it does not hold yet and keeps the others.
+A later `PATCH` of the profile that names `tileSetPlacements` adds the placements it does not hold yet and keeps the others. Project the list whole, as above, or another member (`~just(name)`): under an address that projects into the list (`~just(tileSetPlacements~just(identifiers))`) a new placement answers `400` `Found no matching 'POS tile set placement' using this index.` ([Operators → Projections on a write](../../reference/operators.md#projections-on-a-write)).
 
-A `POST` to the profile's `tileSetPlacements` adds the placements it names and keeps the others; an identifier the list already holds is `409`. A `PUT` there replaces the list: every placement the list held is removed, and the placements that are new to the list are stored. A placement the list already held is removed even when the `PUT` names it, and the answer still shows it, so read the list afterwards. Neither checks the slot against the surface: see [gotcha 116](../../reference/common-gotchas.md#116-a-tile-set-placement-in-a-slot-its-surface-lacks-blocks-every-write-of-the-profile).
+A `POST` to the profile's `tileSetPlacements` adds the placements it names and keeps the others; an identifier the list already holds is `409` when the body is one object; in a list body it answers `200` and changes nothing. A `PUT` there replaces the list: every placement the list held is removed, and the placements that are new to the list are stored. A placement the list already held is removed even when the `PUT` names it, and the answer still shows it, so read the list afterwards. Neither checks the slot against the surface: see [gotcha 116](../../reference/common-gotchas.md#116-a-tile-set-placement-in-a-slot-its-surface-lacks-blocks-every-write-of-the-profile).
 
 **Read them back.** `tileSetPlacements` is not in a profile's default body. A placement's own default body is `surface`, `slot` and `tileSet`; `identifiers`, `order` and `size` are named with `~with(...)`:
 
@@ -1141,6 +1144,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptI
 
 # Get receipt items with the order lines they settle inlined (non-essential, so ~with is required).
 # Empty for ordinary walk-in lines; populated for click-and-collect, pickup and special orders.
+# An import (POST /v1/receipts) makes a fulfilled trade order for the receipt: its lines read one
+# order item each in orderItems, and orders reads that order, under a scope that reads orders.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001/items~with(orderItems)"
 
 # The order line behind a single receipt line
@@ -1168,8 +1173,11 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(ti
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/after/-=24~map(com.heads.receipt-csv)"
 
 # Create/import a receipt (typically done by POS system)
-# Required fields: identifiers.receiptID, prefix, ordinal, seller, buyer, posTerminal, currencyCode, timestamp, items, payments
-# Payment fields: method, amount, consumerPrintout, merchantPrintout (required on create)
+# Required: identifiers.receiptID, prefix, ordinal, seller, buyer, posTerminal, currencyCode, timestamp, items.
+# payments is optional, and so are consumerPrintout and merchantPrintout of a payment.
+# payments[].method names a payment method by its methodId. An id that no payment method has is not
+# refused: the import creates a payment method with that id and no name. Create your payment methods
+# first, or check GET /v1/payment-methods/methodId=<id>.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
   -H "Content-Type: application/json" \
   -d '{
@@ -1185,8 +1193,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
       {
         "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
         "quantity": 1,
-        "unitAmount": "159.20",
-        "vatPercentage": "25"
+        "unitAmount": "159.20"
       }
     ],
     "payments": [
@@ -1215,7 +1222,7 @@ The same `/before/` and `/after/` pattern works for **many other collections** b
 
 ## Z Reports — Time-relative queries
 
-Z reports are point-in-time POS audit events emitted at end-of-day (or end-of-shift). The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
+A Z report holds the sums of one till's report day. The server makes it in the night after the day ends (see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports)). No request and no end of shift makes one. The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
 
 ```bash
 # Default mode: z-reports issued after the given ISO timestamp
@@ -1490,6 +1497,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/enrollment-toke
 ```
 
 The scope `enrollment:read` is "Read access to device enrollment token metadata. Secrets are never returned." — it lists `/v1/enrollment-tokens` with `name` and `orgNode` in the default body and `expiresAt`, `maxUses`, `uses` and `revoked` under `~withAll`, and no `secret` under any projection; the admin key sees the same. `enrollment:write` creates, changes and revokes tokens. A key holding only `pos:read` or `pos:write` does not reach the collection (`404`), and `enrollment:read` reaches nothing else: `/v1/pos-terminals` under it is a `404`. A `POST` without `expiresAt` is `400 enrollment tokens must set expiresAt (at most 30 days ahead)`.
+
+`orgNode` is stored only when the key reads the node (`supply-chains:read` or `org:read` beside `enrollment:write`); otherwise the token is made without it and the answer is still `200`. Read `orgNode` back. A `POST` that names no `orgNode` also answers `200`, and the token is made without one.
 
 ---
 

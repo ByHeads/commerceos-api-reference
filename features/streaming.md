@@ -51,11 +51,11 @@ Two things it is **not**:
 
 | Accept Header | Response `Content-Type` | Body built |
 |---------------|-------------------------|------------|
-| `application/x-ndjson;stream=true` | `application/x-ndjson` | **Incrementally** — one line at a time, as the collection advances |
-| `application/json;stream=true` | `application/json` | **Incrementally** — one array element at a time |
-| `text/csv;stream=true` | `text/csv` | **Incrementally** — header row, then one row at a time |
-| `application/sql;stream=true` | `application/sql` | **Incrementally** — one `batchSize` group of statements at a time |
-| `application/vnd.ms-sqlserver.csv;stream=true` | `application/vnd.ms-sqlserver.csv` | **Incrementally** — header row, then one row at a time |
+| `application/x-ndjson;stream=true` | `application/x-ndjson` | **Incrementally** — the lines of a read batch (200 records) at a time, as the collection advances |
+| `application/json;stream=true` | `application/json` | **Incrementally** — the array elements of a read batch (200) at a time |
+| `text/csv;stream=true` | `text/csv` | **Incrementally** — header row, then the rows of a read batch (200) at a time |
+| `application/sql;stream=true` | `application/sql` | **Incrementally** — a read batch of 200 `batchSize` groups of statements at a time |
+| `application/vnd.ms-sqlserver.csv;stream=true` | `application/vnd.ms-sqlserver.csv` | **Incrementally** — header row, then the rows of a read batch (200) at a time |
 | *any of the above without `;stream=true`* | unchanged | Whole body first |
 
 `text/csv` needs objects: a value that is not an object (one text, a list of texts, a number) answers `406`, streamed or not — see [Response Formats](../reference/overview.md#response-formats-accept-header). `application/sql` needs SQL statements, which a mapped type makes: a collection of ordinary resources answers `400`, streamed or not — see [SQL export](sql-export.md).
@@ -84,13 +84,13 @@ Only the value case reports itself, which makes the diagnosis one-sided: **a req
 
 A streamed body and a buffered body of the same request hold the same bytes (but for the last newline of JSON, [below](#two-response-differences-when-you-switch-to-streamtrue)). What differs is when they leave, and that shows in one place a client can see: what a failure part-way does to the response.
 
-- **For `application/x-ndjson`, `application/json`, `text/csv` and `application/vnd.ms-sqlserver.csv`, a record is sent when it is built.** A request whose 101st record cannot be built answers `200` with 100 records and the [marker](#with-streaming) when streamed, and `400` with no record when buffered. A request whose first record cannot be built answers `400` either way.
-- **For `application/sql`, what is sent is a whole `batchSize` group** (default 1000 statements), not one statement. With 201 statements of which the last cannot be written, `Accept: application/sql;stream=true` answers `400`: all of them are in the first group. `;stream=true;batchSize=100` answers `200` with 200 statements and the marker, and `;stream=true;batchSize=150` answers `200` with 150 statements and the marker. Lower `batchSize` if you want bytes sooner.
+- **For `application/x-ndjson`, `application/json`, `text/csv` and `application/vnd.ms-sqlserver.csv`, the records of a read batch (200) are sent when the batch has been read.** A failure inside a batch still leaves the records before it in the body. A request whose 101st record cannot be built answers `200` with 100 records and the [marker](#with-streaming) when streamed, and `400` with no record when buffered. A request whose first record cannot be built answers `400` either way.
+- **For `application/sql`, what is sent is a whole `batchSize` group** (default 1000 statements), not one statement. With 201 statements of which the last cannot be written, `Accept: application/sql;stream=true` answers `400`: all of them are in the first group. `;stream=true;batchSize=100` answers `200` with 200 statements and the marker, and `;stream=true;batchSize=150` answers `200` with 150 statements and the marker. A read batch is 200 such groups (200,000 statements at the default `batchSize` of 1000), so the first bytes leave after that many statements or at the end of the collection: lower `batchSize` for an earlier first byte.
 - **On a small collection that reads without a failure, streamed and buffered look alike.** Someone testing the feature against twenty records will conclude it does nothing. Test on a collection large enough to matter.
 
 ### How It Works
 
-The server reads the collection in batches of 200 records, each within its own read transaction. The batch commits, then the next batch begins. That is how the server reads, and not something a client builds on: no request shows where one batch ends and the next begins, and a record is sent when it is built ([above](#when-the-first-bytes-leave)), not when its batch is complete. What a client does see is that a write can land between two batches ([below](#a-streamed-response-is-not-a-point-in-time-snapshot)).
+The server reads the collection in batches of 200 records, each within its own read transaction. The batch commits, then the next batch begins. That is how the server reads, and not something a client builds on: no request shows where one batch ends and the next begins, though the records of a batch are sent when the batch has been read ([above](#when-the-first-bytes-leave)). What a client does see is that a write can land between two batches ([below](#a-streamed-response-is-not-a-point-in-time-snapshot)).
 
 ```
 [Batch 1] → commit → [Batch 2] → commit → ...
@@ -160,16 +160,16 @@ The line-oriented formats already end each row with a newline, so for `applicati
 
 When sending large arrays in `PUT`, `POST`, or `PATCH` requests, the API splits the input into transaction chunks (default 200 items per chunk). Each chunk is committed in its own database transaction — see [Transaction chunking](#3-transaction-chunking) for what that means when one of them fails, and for the `X-Transaction-Count` header that resizes them.
 
-By default, all chunks are processed and results are buffered before the response is sent. To stream results back as each chunk commits, add `;stream=true` to the `Content-Type` header:
+The format of the request body (JSON, NDJSON, CSV) only decides how the items are written down. The server reads the whole body, writes it chunk by chunk and starts the answer when the last chunk is done. `Accept: …;stream=true` then decides how that answer is delivered; `stream` is read on `Accept` only, and `;stream=true` on `Content-Type` has no effect:
 
 ```bash
 curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
-  -H "Content-Type: application/json;stream=true" \
+  -H "Content-Type: application/json" \
   -H "Accept: application/json;stream=true" \
   -d '[{"identifiers":{"com.example.id":"1"},"name":"A"}, {"identifiers":{"com.example.id":"2"},"name":"B"}]'
 ```
 
-You can also send input as NDJSON, which always streams:
+You can also send input as NDJSON:
 
 ```bash
 curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
@@ -181,16 +181,17 @@ curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
 EOF
 ```
 
-### Input Content Types That Stream
+### Input Content Types
 
-| Content-Type | Streaming |
+| Content-Type | How the items are written down |
 |--------------|-----------|
-| `application/json` | Buffered (default); add `;stream=true` to stream |
-| `application/json;stream=true` | Streams — results sent after each chunk commits |
-| `application/x-ndjson` | Always streams |
-| `text/csv` | Always streams |
+| `application/json` | One JSON array |
+| `application/x-ndjson` | One JSON object per line |
+| `text/csv` | A header row, then one row per item |
 
-> **Tip:** When streaming input, also set `Accept: application/json;stream=true` (or `Accept: application/x-ndjson`) to stream the response. Otherwise the output is buffered even though the input was processed in streaming mode.
+For each of them the body is read to its end before it is parsed, every chunk is written in turn, and the answer is built after the last.
+
+> **Tip:** Set `Accept: application/json;stream=true` (or `Accept: application/x-ndjson;stream=true`) to have the answer delivered streamed. Otherwise it is buffered.
 
 ---
 
@@ -199,6 +200,8 @@ EOF
 A `POST`, `PATCH` or `PUT` whose body is an **array** is split into transaction chunks, and each chunk is committed on its own. The default chunk size is **200 items**.
 
 Despite living on this page, chunking is not a streaming feature. It applies to every array write — buffered or streamed, JSON or NDJSON or CSV. A body that is a single object is a single transaction and none of this applies to it.
+
+A write of 25,000 items or more does not answer the items. Read them back.
 
 ### An Error Status Does Not Mean Nothing Was Written
 
@@ -432,7 +435,7 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 
 - **Long-running exports behind a timeout:** the first chunk ships early, so a proxy or client with a first-byte timeout does not kill the request while the collection is still being assembled. This is the case streaming is for.
 - **Large exports you want to process row by row:** `Accept: application/x-ndjson;stream=true`. Lines arrive as the collection advances and each one parses on its own.
-- **Bulk imports:** Importing large datasets where you want incremental progress feedback.
+- **Bulk imports with a large answer:** the answer of a large write, delivered streamed with `Accept: …;stream=true`. It starts when the last chunk is written: there is no progress while the write runs.
 - **Memory-constrained clients:** Mobile or embedded clients that cannot buffer entire result sets. (This is about *client* memory — streaming does not reduce server memory.)
 - **Pipeline processing:** When each item can be processed independently as it arrives.
 
@@ -449,7 +452,7 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 
 ```
 Need to process > 1000 items?
-  ├── Yes → Use streaming (Accept/Content-Type with stream=true)
+  ├── Yes → Use streaming (Accept with stream=true)
   │   └── Need all-or-nothing? → Add X-Transaction-Count: all
   └── No  → Use default buffered mode
 ```
@@ -515,7 +518,7 @@ EOF
 ```bash
 # 50 items per transaction, streamed
 curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
-  -H "Content-Type: application/json;stream=true" \
+  -H "Content-Type: application/json" \
   -H "Accept: application/json;stream=true" \
   -H "X-Transaction-Count: 50" \
   -d '[...]'
@@ -526,7 +529,7 @@ curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
 | Header | Direction | Values | Default |
 |--------|-----------|--------|---------|
 | `Accept` | Response format | `application/json`, `application/x-ndjson`, `text/csv`, `application/sql`, `application/vnd.ms-sqlserver.csv` — each with an optional `;stream=true` | `application/json` |
-| `Content-Type` | Request format | `application/json`, `application/json;stream=true`, `application/x-ndjson`, `text/csv` | `application/json` |
+| `Content-Type` | Request format | `application/json`, `application/x-ndjson`, `text/csv` | `application/json` |
 | `X-Transaction-Count` | Chunk size | number, `all`, `-1`, `*` | `200` |
 
 Not emitted on streamed responses: `Link`, `X-Cursor-Next`, `X-Has-More`. These are
