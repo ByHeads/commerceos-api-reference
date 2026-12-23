@@ -1189,6 +1189,8 @@ GET /v1/trade-orders/{id}/items/{itemKey}/statusDetails
 
 The reliable move is not to work out which kind you are on. `~first`, `~last`, `~take(n)` and `~skip(n)` work on both, so use them whenever you are not naming a specific element, and the distinction stops mattering.
 
+**In `~just` and in a mapped type a position reads `null`, not `404`.** The address `…/items/0` is a `404`; `~just(items/0/name)` and a mapped type member `"items/0/name"` answer `200` with `null`. Write `items~first/name` there.
+
 **Positional indexing inside a nested array still works.** The rule is about the collection you are indexing, not about how deep you are: `.../items~first/statusDetails/1` returns the second status row, because `statusDetails` is an ordinary array even though `items` is not.
 
 Related: [Array Index Access](resource-patterns.md#array-index-access), [Accessing Order Items](working-with/orders.md#accessing-order-items).
@@ -1485,7 +1487,7 @@ PUT /v1/people
 
 **One identifier value that two objects carry is a `409`, not this `400`.** When two records already hold the same value of one identifier, the identifier names neither: a read by it, a write at that address and a body that names the object by it answer `409 failed indexing` with `More than one 'Person' carries the used identifier, so it names none of them.` Find the carriers with `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`, reach each by its `key`, and take the identifier off one of them. See [An Identifier Value That Two Objects Carry Names Neither](overview.md#an-identifier-value-that-two-objects-carry-names-neither).
 
-**A write that gives an object a value another object carries is not refused.** It answers `200` and makes the duplicate: a `PUT /v1/products` whose `@value` gives product B the `com.example.supplierSku` value that product A carries, or a `PUT` of a new product with that value, is stored, and from then on `GET /v1/products/com.example.supplierSku=…` answers `409 failed indexing` with `More than one 'Product' carries the used identifier, so it names none of them.` Read by the value before you write it to another object.
+**A write that gives an object a value another object carries is not refused.** It answers `200` and makes the duplicate: a `PUT /v1/products` whose `@value` gives product B the `com.example.supplierSku` value that product A carries is stored, and from then on `GET /v1/products/com.example.supplierSku=…` answers `409 failed indexing` with `More than one 'Product' carries the used identifier, so it names none of them.` Read by the value before you write it to another object.
 
 **Where it applies.** Top-level collections (`POST`, `PUT` and `PATCH` with array bodies), nested references (`owner`, `customerAgent`, `product` on an order item, …) and path lookups on a `;`-separated segment, `GET /v1/people/com.example.a=1;com.example.b=2`. `identifiers.key` takes part like any other identifier: the key of X together with an identifier owned by Y is refused. A **single-object `POST`** whose identifier is already taken keeps answering `409 conflict`, as it always did.
 
@@ -2402,7 +2404,7 @@ Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-an
 |---|---|---|
 | a calendar, a calendar rule, a replenishment rule, an order rule, a delivery that is `New` | `deletedCount` 1 | Removed |
 | a trade restriction, an exchange rate, a discount phase that nothing names, a user role, a role assignment, a device role, a payment terminal | `deletedCount` 1 | Removed. A user role goes with every assignment of it |
-| a stock place | `deletedCount` 1, `409`, or `200` without a body | Removed when it belongs to an organization and is not in use. `409` and unchanged while it holds stock or has places below it, and when it belongs to no organization. Under `geo:write` alone, no body and unchanged at `/v1/stock-places`, and removed at `/v1/places` ([Deleting a Stock Place](working-with/stock.md#deleting-a-stock-place)) |
+| a stock place | `deletedCount` 1, `409`, or `200` without a body | Removed when it belongs to an organization and is not in use. `409` and unchanged while it is in use (stock, places below it, an unfinished count or a draft adjustment that names it), and when it belongs to no organization. Under `geo:write` alone, no body and unchanged at `/v1/stock-places`, and removed at `/v1/places` ([Deleting a Stock Place](working-with/stock.md#deleting-a-stock-place)) |
 | a GS1 series, a barcode scanner, an Epson ePOS printer | `deletedCount` 1 | Removed, also while in use. The products keep the GTINs the series issued, and a device or a till that named the scanner or the printer reads `null` there |
 | a stock | `deletedCount` 1 | Removed, also when it is the store's transport stock or its default stock and holds goods. The store's `transportStock` then reads `null` |
 | `transportStock` of a store, `transportPlace` of a stock | `deletedCount` 1 | The member reads `null`. The stock and the place it named stay |
@@ -4225,7 +4227,7 @@ Related: [Sync Webhooks](sync-webhooks.md).
 <a id="204-only-the-auth-members-of-a-sync-webhook-are-masked"></a>
 ## 204. A Sync Webhook Read Masks by Member Name, and a Key Under Another Name Reads in Clear
 
-A read prints `********` for the secrets under `auth`, and for a member named `password`, `client_secret` or `authorizationHeader` wherever it stands in `in` or `out`. A key under any other name in a request's `headers` or `body`, or in its `url`, reads in clear and travels with a copy of the webhook; a `body` member of a masked name is lost in a copy. When a call fails, the URL is printed with its key in `error` and in `errorDetails`, and the headers that were sent are printed in `errorDetails.requestHeaders`, a header written from `auth.customHeader` included: a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]` there, and any other name reads in clear. `Authorization` and `X-Token` read `[redacted]`; `X-Api-Key` reads in clear, with the key a config panel reference resolved to. Every key with the `advanced` scope reads `errorDetails`. Put a key under `auth`, in `authorizationHeader` where the receiver takes it, or under a header name that is redacted.
+A read prints `********` for the secrets under `auth`, and for a member named `password`, `client_secret` or `authorizationHeader` wherever it stands in `in` or `out`. A key under any other name in a request's `headers` or `body`, or in its `url`, reads in clear and travels with a copy of the webhook; a `body` member of a masked name is lost in a copy. When a call fails, the URL is printed with its key in `error` and in `errorDetails`, every config panel placeholder in it resolved (a token written as `{<panel>/<member>}` in a `signinUrl` reads in clear there while the address cannot be reached), and the headers that were sent are printed in `errorDetails.requestHeaders`, a header written from `auth.customHeader` included: a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]` there, and any other name reads in clear. `Authorization` and `X-Token` read `[redacted]`; `X-Api-Key` reads in clear, with the key a config panel reference resolved to. Every key with the `advanced` scope reads `errorDetails`. Put a key under `auth`, in `authorizationHeader` where the receiver takes it, or under a header name that is redacted.
 
 Related: [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what-a-read-shows-of-a-secret).
 
@@ -4401,6 +4403,14 @@ Related: [A Stock Count from Queue to Approval](../guide/examples/stock-counts.m
 Only a draft falls back on the key's organization. A posted adjustment takes its owner from the place of its first row, and where that place has no owner the request answers `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.` Name `owner` in the body.
 
 Related: [Working with Stock](working-with/stock.md).
+
+---
+
+## 226. `verified` Written Under `media:read` Answers `200` and Stores Nothing
+
+Writing `verified` on an attachment takes `media:write` beside the scope that writes its owner. Under `media:read` in place of it the `PATCH` answers `200` with `"verified": false` in the file, and nothing is stored: no `verifiedAt`, no `verifiedBy`. With no media scope the address answers `404`. Read `verified` in the answer, not the status.
+
+Related: [Supplier Compliance → Who Verified a Document](working-with/supplier-compliance.md#who-verified-a-document), [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200).
 
 ---
 

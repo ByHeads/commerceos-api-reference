@@ -526,9 +526,12 @@ receipt.items[].discounts[]
 ```bash
 # Get receipt with items expanded
 GET /v1/receipts/{id}~with(items)
+
+# The same, with each line's discounts, instances and manual notes
+GET /v1/receipts/{id}~with(items~with(discounts,instances,manualNotes))
 ```
 
-> **Note:** A line's `discounts`, `instances` and `manualNotes` can also be read at the line's position (`/v1/receipts/{id}/items/0/discounts`); the answer is the same array the expanded read gives. One read with `~with(items)` gives every line at once.
+> **Note:** `~with(items)` answers each line without its `discounts`, `instances` and `manualNotes`: the second request gives them for every line at once. One line's array can also be read at the line's position (`/v1/receipts/{id}/items/0/discounts`); the answer is the same array the second request gives.
 
 ### Calculating Total Discounts
 
@@ -676,11 +679,11 @@ For mobile devices, instances contain IMEI data:
 To access instance data, expand items on the receipt:
 
 ```bash
-# Get receipt with items expanded (includes instances)
-GET /v1/receipts/{id}~with(items)
+# Get receipt with items expanded, each line with its instances, discounts and manual notes
+GET /v1/receipts/{id}~with(items~with(discounts,instances,manualNotes))
 ```
 
-> **Note:** A line can also be addressed by its position: `GET /v1/receipts/{id}/items/0` answers the first line, and `/items/0/instances`, `/items/0/discounts` and `/items/0/manualNotes` answer that line's array, the same as the expanded read gives it. A position the receipt does not have answers `200 null`. One read with `~with(items)` gives every line at once.
+> **Note:** `~with(items)` alone answers each line without the three arrays. A line can also be addressed by its position: `GET /v1/receipts/{id}/items/0` answers the first line, and `/items/0/instances`, `/items/0/discounts` and `/items/0/manualNotes` answer that line's array, the same as the request above gives it. A position the receipt does not have answers `200 null`. That is the current behaviour: test for `null`, and do not build on the status.
 
 ### Instance Types
 

@@ -164,7 +164,7 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | `/v1/about` | Which build the server runs: the release its code is based on, the kind of environment, the feature flags. Open to every credential — see [About the Server](about.md), which also says where the OpenAPI documents are served |
 | `/v1/random` | Text made at random: 32 letters and digits, or text that fits a pattern — see [Random text](#random-text-v1random) |
 | `/v1/assert` | `PUT` what a set of paths should hold and get one answer: `200` `null` when every assertion holds, `409` with an entry for each path that does not. It writes nothing — see [Assert](assert.md) |
-| `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers, or none where a path is refused: a `refused paths` document with the error of each refused path — see [Write and Read → A Refused Path](write-and-read.md#a-refused-path) |
+| `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers; where a path is refused, nothing is written and the answer is a `refused paths` document with the error of each refused path — see [Write and Read → A Refused Path](write-and-read.md#a-refused-path) |
 | `/v1/read` | `PUT` a list of paths, or an object of name to path, and get what a `GET` of each prints in one document. It writes nothing — see [Write and Read](write-and-read.md#read-put-v1read) |
 
 See [Query Operator Examples](../guide/examples/query-operators.md#system-resources) for runnable curl versions.
@@ -235,7 +235,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 
 | Scope | Concepts |
 |-------|----------|
-| **org** | People, companies, and stores in your organization; identifiers and contact data live here. `org:read` lists `/v1/stores` and reads `/v1/company` and `/v1/store`. |
+| **org** | People, companies, and stores in your organization; identifiers and contact data live here. `org:read` lists `/v1/stores` and reads `/v1/company` and `/v1/store`. `/v1/company` answers the company a key is bound to, and `200` `null` for a key bound to a store or to no organization; `/v1/store` answers the store of a key bound to one, without the store's `owner`, and `200` `null` for any other key. A store's key reads its company at neither. |
 | **me** | `/v1/me`, the agent the key acts as, `/v1/us`, and `/v1/context`, the context of the request. |
 | **suppliers** / **customers** | `suppliers:read` lists `/v1/suppliers`; `customers:read` lists `/v1/customers` and customer groups. Both are read-only families. See [Customers](working-with/customers.md). |
 | **products** | Catalog items, categories, groups/families, and pricing metadata used by ordering and stock. Also brands, batches, package classes, age restrictions, hazard classes and dangerous goods, fire permits and the journal of dangerous goods limit overrides, product copy templates, commodity codes and GS1 series, and the VAT areas, classes, codes, rules, rate defaults and registrations ([VAT](working-with/vat.md)). |
@@ -1029,6 +1029,8 @@ Node gives up when the headers of a response pass 16 kB. So:
 ### Error Types
 
 Every error body names what went wrong in its `@type` discriminator. **Branch on `@type` rather than on the status code.** The status codes below are the ordinary ones each type is raised with, not a contract — treat the column as indicative, and read `@type` when you need to know what actually happened.
+
+No request under `/api/v1` is answered `429`. The one route that answers it is outside `/api/v1`, the route on which a sync webhook receives deliveries ([Sync Webhooks → The rate limit](sync-webhooks.md#the-rate-limit)).
 
 | `@type` | Typical status | Meaning | Type-specific members |
 |---------|----------------|---------|-----------------------|

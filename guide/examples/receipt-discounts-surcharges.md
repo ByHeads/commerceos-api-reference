@@ -583,7 +583,7 @@ A line's discounts can be read at the line's position:
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}/items/0/discounts"
 ```
 
-A position the receipt does not have answers `200 null`, not `404`. To read the discounts of every line, expand the items in one read:
+To read the discounts of every line, expand the items in one read:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}~with(items~with(discounts))"

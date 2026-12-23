@@ -1,6 +1,6 @@
 # Sync Webhooks
 
-Sync webhooks are automated data synchronization tasks that pull data from the API, optionally transform it, and push it to an external endpoint. They support scheduling, retries, and post-sync mutations.
+Sync webhooks are automated data synchronization tasks that pull data from the API, optionally transform it, and push it to an external endpoint. They support scheduling, retries, and post-sync mutations. A webhook with `receive` starts from its inbox in place of `in`: a sender pushes the data to a route of the webhook ([Receiving Deliveries (`receive`)](#receiving-deliveries-receive)).
 
 ---
 
@@ -153,7 +153,7 @@ The three auth shapes with a panel member, and the signing secret:
 }
 ```
 
-`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A `sign.secret` that is a reference reads back as written (`"secret": "com.example.vendor/signingSecret"`), and one written as the key itself reads `********`. `basic.username`, `receive.pathToken` and `receive.verification.secret` read back as written whatever they hold. `authorizationHeader`, a `customHeader` value, `password` and `client_secret` read `********` either way — see [What a read shows of a secret](#what-a-read-shows-of-a-secret). That is the read of `in` and `out`: a `customHeader` on an `out` is printed in `errorDetails` after a failed call, in clear unless its name is one that is redacted there, and `X-API-Key` is not ([which names](#what-errordetails-shows-of-a-header)).
+`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A `sign.secret` that is a reference reads back as written (`"secret": "com.example.vendor/signingSecret"`), and one written as the key itself reads `********`. `basic.username` reads back as written whatever it holds. `receive.pathToken` and `receive.verification.secret` read back as written too, and they are references always: a value of another shape answers `400`. `authorizationHeader`, a `customHeader` value, `password` and `client_secret` read `********` either way — see [What a read shows of a secret](#what-a-read-shows-of-a-secret). That is the read of `in` and `out`: a `customHeader` on an `out` is printed in `errorDetails` after a failed call, in clear unless its name is one that is redacted there, and `X-API-Key` is not ([which names](#what-errordetails-shows-of-a-header)).
 
 > **Panel members are typed, and the type is checked where the value is used.** A credential must resolve to a string — a `number` member in `authorizationHeader` is a configuration error at run time, not at write. Declare credentials as `secret`, everything else by its type, and keep a `requiredOnCreate` on what the webhook cannot run without, so the administrator's form will not save a panel that would stop the webhook.
 
@@ -430,8 +430,9 @@ The member holds the whole header value, `Bearer …` included.
 }
 ```
 
-A header named `X-API-Key` on an `out` reads in clear in `errorDetails.requestHeaders` after a failed call, with the key the reference resolved to: see [What a read shows of a secret](#what-errordetails-shows-of-a-header) for the names that read `[redacted]` there.
+A header named `X-API-Key` on an `out` reads in clear in `errorDetails.requestHeaders` after a failed call, with the key the reference resolved to: see [What `errorDetails` shows of a header](#what-errordetails-shows-of-a-header) for the names that read `[redacted]` there.
 
+<a id="request-signing"></a>
 **Request signing** (Standard Webhooks), composable with any of the above:
 ```json
 {
@@ -516,9 +517,11 @@ Some vendors (e.g. Tripletex) issue a session token via a signin endpoint and ex
 }
 ```
 
+The two tokens are placeholders, so a read of the webhook shows the placeholders; they read resolved in `error` while the address cannot be reached (below).
+
 Given a response of `{ "value": { "token": "abc123", ... } }`, the webhook resolves `user` to `"0"` (literal) and `password` to `"abc123"` (path lookup), then sends `Authorization: Basic <base64("0:abc123")>` on every subsequent request.
 
-`signinUrl` reads as written, to every key that reads the webhook: a read masks the values in `customSignin.headers` and `customSignin.body`, and not the address. Write a token the address carries as a config panel placeholder, `{<panel>/<member>}`, as above: the placeholder resolves when the signin request is sent, under the scopes of the webhook's client, and a read shows the placeholder. `scheme.basic.password` reads `********` although it holds an expression and no secret; the mask goes by the member's name.
+`signinUrl` reads as written, to every key that reads the webhook: a read masks the values in `customSignin.headers` and `customSignin.body`, and not the address. Write a token the address carries as a config panel placeholder, `{<panel>/<member>}`, as above: the placeholder resolves when the signin request is sent, under the scopes of the webhook's client, and a read of `out` shows the placeholder. A placeholder keeps the token out of that read, and not out of `error` and `errorDetails.url`: while the address cannot be reached (a refused connection, a DNS miss, a timeout, a reset), both hold the whole address with every placeholder resolved, `Unreachable: Connection refused when contacting signin endpoint 'https://…?consumerToken=<the token>&…'`, and `error` is in a plain read of the webhook. A signin that answers a status prints no address. Where the vendor takes the token in a header or in the body, write it in `customSignin.headers` or `customSignin.body`. `scheme.basic.password` reads `********` although it holds an expression and no secret; the mask goes by the member's name.
 
 **Token caching.** The full `Authorization` header value (`Bearer ...` or `Basic ...`) is cached per `out.url` for `tokenExpirationSeconds` seconds (default 3600). The cache is invalidated on a 401 from the target — a fresh signin handshake runs and the next request is retried with the new header.
 
@@ -867,10 +870,52 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   }]'
 ```
 
-- `pathToken` and `verification.secret` each name a `secret` member of a config panel, as `<panel>/<member>`. The webhook's client holds the panel's scope, belongs to a user and has a `node`, as for any webhook ([Authorized Scopes](#authorized-scopes)).
+- `pathToken` and `verification.secret` each name a `secret` member of a config panel, as `<panel>/<member>`. They are references always: a value of another shape answers `400`. The webhook's client holds the panel's scope, belongs to a user and has a `node`, as for any webhook ([Authorized Scopes](#authorized-scopes)).
+- The write checks the shape of the two references and nothing more. A reference to a member that is not typed `secret`, to a member the panel does not have, or to a panel the client's scopes do not reach is stored with `200`, and the route then answers `404` (the path token) or `401` (the signing secret) to every delivery. The webhook's `error` stays `null`: read the route's answer, not the webhook.
 - The route is `/hooks/vendor-stock/<the value of pathToken>`. The first segment is the webhook's `com.heads.id`.
-- With the scheme `standard-webhooks` the sender signs as [Standard Webhooks](https://www.standardwebhooks.com) says: the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, the signature over `<id>.<timestamp>.<body>`.
+- With the scheme `standard-webhooks` the sender signs as [Standard Webhooks](https://www.standardwebhooks.com) says: the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, the signature over `<id>.<timestamp>.<body>`. The header names `svix-id`, `svix-timestamp` and `svix-signature` are taken too. A signing secret that begins `whsec_` is base64-decoded to the key, and any other secret is used as its bytes, as for [`auth.sign`](#request-signing). The other schemes are `stripe`, `github`, `shopify` and `hmac` ([below](#the-members-of-receive)).
+- A webhook has `in` or `receive`, never both: a write that would give it both answers `400`.
 - `receive` is written whole. A `PATCH` that names `receive` without `verification` answers `400` with the details "`receive.verification` is required: an unverified delivery is never stored.", so a change of one member sends the others again.
+
+### The members of `receive`
+
+| Member | Default | What it does |
+|---|---|---|
+| `verification` | required | How a delivery proves its origin (next table). An unverified delivery is never stored |
+| `pathToken` | required | The config panel member that holds the last segment of the route, as `<panel>/<member>` |
+| `enabled` | `true` | `false` closes the route (`404`) and keeps the configuration. The inbox and its runs go on |
+| `maxBodyBytes` | `262144` (256 kB) | The largest body the route takes. A larger delivery answers `413` |
+| `maxPending` | `10000` | How many deliveries may wait for a run |
+| `overflow` | `reject` | What a full inbox does with a new delivery. `reject`: `429` with `retry-after: 30` until a run has caught up. `dropOldest`: the oldest pending delivery is discarded and the new one stored, for a feed where the latest state replaces the earlier ones |
+| `rateLimit` | `{"perSecond": 50, "burst": 200}` | The rate of the route for this webhook: `burst` deliveries at once, `perSecond` after that. Beyond it a delivery answers `429` with `retry-after: 1` |
+| `retentionDays` | `7` | How long a processed or failed delivery stays in the inbox, and so how long its `webhook-id` is known as a duplicate |
+| `maxAttempts` | `5` | How many runs one delivery gets before it reads `failed`. The inbox goes on past it. Not the webhook's own `maxAttempts` |
+| `maxPerRun` | `1000` | How many deliveries one run takes. The rest go to a run that follows at once |
+| `resultSelector` | none | A path into the body of a delivery that selects what goes through `map` and `out`, `data` for `{"type": "contact.updated", "data": {…}}`. An array there is one item for each element. Without it the whole body is one item |
+
+`verification`:
+
+| Member | Default | What it does |
+|---|---|---|
+| `scheme` | required | `standard-webhooks`; `stripe` (`Stripe-Signature: t=…,v1=…` over `<t>.<body>`, with the endpoint's `whsec_…` secret as it is); `github` (`X-Hub-Signature-256: sha256=<hex>` over the body, the id from `X-GitHub-Delivery`); `shopify` (`X-Shopify-Hmac-Sha256: <base64>` over the body, the id from `X-Shopify-Webhook-Id`); or `hmac`, which the `hmac` member describes |
+| `secret` | required | The config panel member that holds the sender's signing secret, as `<panel>/<member>`. Several references separated by spaces for a rotation: a delivery that verifies under any of them is taken |
+| `toleranceSeconds` | `300` | How far the timestamp of a delivery may lie from the server's clock, behind or ahead, for a scheme that carries one |
+| `hmac` | none | For the scheme `hmac` only: how the sender signs |
+
+`verification.hmac`, for a sender that signs the payload with an HMAC in a way of its own:
+
+| Member | Default | What it does |
+|---|---|---|
+| `signatureHeader` | required | The header that holds the signature |
+| `algorithm` | `sha256` | `sha1`, `sha256` or `sha512` |
+| `encoding` | `hex` | How the digest is written in the header: `hex` or `base64` |
+| `prefix` | none | A text before the digest, `sha256=` for one |
+| `template` | `{body}` | What is signed, over `{body}`, `{timestamp}` and `{id}` |
+| `timestampHeader` | none | The header that holds a timestamp in Unix seconds. When set, `toleranceSeconds` applies |
+| `idHeader` | none | The header that holds the sender's message id, by which a duplicate is known |
+| `secretEncoding` | `raw` | How the secret becomes the key: `raw` or `base64` |
+
+A sender that gives no message id is known as a duplicate by a hash of the body.
 
 ### What the route answers
 
@@ -879,23 +924,25 @@ Every answer has an empty body.
 | Answer | When |
 |---|---|
 | `202` | The delivery is stored. It reads in `deliveries` with `"status": "pending"`, and `"processed"` after the run |
-| `200` | A delivery with a `webhook-id` the inbox already holds. Nothing is stored and nothing is sent again |
-| `401` | The signature does not verify, or the `webhook-timestamp` is too old |
-| `404` | No webhook of that `com.heads.id`, a wrong path token, or `"enabled": false` in `receive`. The three cannot be told apart |
-| `413` | The body is larger than `maxBodyBytes`. A body of 300 kB was refused with the default |
+| `200` | A delivery with a `webhook-id` the inbox already holds. Nothing is stored and nothing is sent again. An id is known for `retentionDays`; after that the delivery is stored again |
+| `401` | The signature does not verify; the `webhook-timestamp` is more than `toleranceSeconds` from the server's clock, behind or ahead; the delivery lacks the three headers; or `verification.secret` names no `secret` member the webhook's client reads |
+| `404` | No webhook of that `com.heads.id`; a wrong path token; `"enabled": false` in `receive`; or a `pathToken` that names no `secret` member the webhook's client reads. They cannot be told apart |
+| `413` | The body is larger than `maxBodyBytes`, 262,144 bytes unless set |
 | `429` with `retry-after: 1` | More deliveries than the webhook's rate limit allows |
-| `429` with `retry-after: 30` | The inbox holds `maxPending` deliveries that wait for a run |
+| `429` with `retry-after: 30` | The inbox holds `maxPending` deliveries that wait for a run, with `overflow` `reject`, the default |
 
-A sender treats `200` and `202` as delivered, waits for the seconds of `retry-after` on a `429`, and does not send a `401`, a `404` or a `413` again unchanged.
+The write of the webhook checks neither reference beyond its shape, and neither answer sets the webhook's `error`: a `404` or a `401` on every delivery of a webhook just written is first a reference to check.
+
+A sender treats `200` and `202` as delivered, waits for the seconds of `retry-after` on a `429`, sends again after any `5xx`, and does not send a `401`, a `404` or a `413` again unchanged.
 
 ### The rate limit
 
-This is the one rate limit a client of the API meets, and it is on this route only: a request under `/api/v1` is never answered `429`.
+No request under `/api/v1` is answered `429`. This route is.
 
-- The limit is counted for each webhook: a burst of 200 deliveries, and 50 a second after that. 400 deliveries of one `webhook-id` sent within a second were answered 237 times with `200` and 163 times with `429`.
+- The limit is counted for each webhook: a burst of 200 deliveries, and 50 a second after that. Of 400 deliveries within a second, about 200 and what the second refills go through, and the rest answer `429`. Do not size a sender to the numbers: read `retry-after`.
 - A duplicate counts as a delivery. The signature is checked first: a delivery that does not verify answers `401` and is not counted.
-- `receive.rateLimit` sets another limit for the webhook. With `{"perSecond": 1, "burst": 3}`, ten deliveries at once were answered three times with `200` and seven times with `429`.
-- `receive.maxPending` is the other bound. With `"maxPending": 2`, six new deliveries at once were answered twice with `202` and four times with `429` and `retry-after: 30`, and so was the next one.
+- `receive.rateLimit` sets another limit for the webhook. With `{"perSecond": 1, "burst": 3}`, three of ten deliveries sent at once go through and seven answer `429`.
+- `receive.maxPending`, 10,000 unless set, is the other bound. With `"maxPending": 2` and `overflow` `reject`, two of six new deliveries sent at once answer `202` and four answer `429` with `retry-after: 30`, and so does every later one until a run has taken the two.
 
 ### Reading the inbox
 
@@ -909,11 +956,16 @@ GET /v1/sync-webhooks/com.example.hookId=H-2~with(deliveries)
 ]
 ```
 
-A run that fails before it reaches the inbox leaves the delivery `pending` and sets the webhook's `error`: a client without a `node` read `Webhook's oauth2Client has no node (tenant) set.`, and the delivery went out on the next run. `"runOnce": true` on the webhook runs the inbox at once.
+- `status` is `pending` while the delivery waits for a run, `processed` when it has gone through `map`, `out` and `then`, and `failed` after `receive.maxAttempts` runs that did not get it through. A delivery that failed has the error of its last attempt in `error`.
+- The `replay` action of a delivery puts it back in the inbox as `pending`, with all its attempts again, and starts a run.
+- `body` is the delivery as it was received, kept with the delivery for `retentionDays`. It is read with `…/deliveries~with(body)`, under `admin` only: under `advanced` without `admin`, and under `admin:read`, it reads `null`.
+- A run that fails before it reaches the inbox leaves the delivery `pending` and sets the webhook's `error` (`Webhook's oauth2Client has no node (tenant) set.` for a client without a `node`); the delivery goes out on the next run that reaches the inbox. `"runOnce": true` on the webhook runs the inbox at once.
 
 ---
 
 ## Execution Flow
+
+A webhook with `receive` starts from its inbox in place of step 1: each stored delivery goes through steps 2 to 4 ([Receiving Deliveries (`receive`)](#receiving-deliveries-receive)).
 
 ### 1. Fetch Source Data (`in`)
 
@@ -1541,7 +1593,7 @@ A sync webhook has no member `authorizedScopes`. A write that names it answers `
 
 - **Keep credentials in a config panel** - Name them as `<panel>/<member>` in `auth` and type the member `secret`: the webhook reads the value at run time, every API read of the webhook and of the panel outside `/v1/context` shows `********`, and an administrator rotates the key in the back office without touching the webhook. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels)
 - **Give the webhook's client the panel's own scope** - `<panel>:read` reads secrets in clear; a client that reaches the panel only through `admin:read` stops with a configuration error, and a URL placeholder under it interpolates the mask
-- **A failed call keeps the headers it sent** - `errorDetails.requestHeaders` prints `[redacted]` for a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key`, and prints any other header as it was sent, a header written from `auth.customHeader` included: `X-Api-Key` reads in clear there. See [What a read shows of a secret](#what-errordetails-shows-of-a-header)
+- **A failed call keeps the headers it sent** - `errorDetails.requestHeaders` prints `[redacted]` for a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key`, and prints any other header as it was sent, a header written from `auth.customHeader` included: `X-Api-Key` reads in clear there. See [What `errorDetails` shows of a header](#what-errordetails-shows-of-a-header)
 - **A read masks by member name** - The credential members of `auth` read `********`, and the mask written back keeps the secret. A member of the same name elsewhere in `in` or `out` reads `********` too. A key written under any other name in a request's `headers` or `body`, or in its `url`, reads in clear. See [What a read shows of a secret](#what-a-read-shows-of-a-secret)
 - **Use OAuth 2.0** when possible - Tokens are cached and refreshed automatically
 - **Keep secrets out of `url`, `headers` and `body`** - They read in clear to every key that reads the webhook, and a URL is printed in `error` and `errorDetails`. Put a credential in `auth`, in `authorizationHeader` where the receiver takes it, and use authorized scopes for an `in` on the API itself
@@ -1577,7 +1629,7 @@ The default read of a webhook has neither `in` nor `out`, so it shows no credent
 }
 ```
 
-A key placed in `headers`, in a query string or in a `body` under a name the mask does not go by is read by every key that reads the webhook, and it travels with a copy of the webhook. A URL is also printed in `error` and in `errorDetails` when a run fails on it. Write a credential in `auth`: a header that carries a key goes in `auth.customHeader`, not in `headers`.
+A key placed in `headers`, in a query string or in a `body` under a name the mask does not go by is read by every key that reads the webhook, and it travels with a copy of the webhook. A URL is also printed in `error` and in `errorDetails` when a run fails on it, with every placeholder resolved: a `{<panel>/<member>}` in the address reads there as the value it stands for, a `secret` member included. Write a credential in `auth`: a header that carries a key goes in `auth.customHeader`, not in `headers`.
 
 <a id="what-errordetails-shows-of-a-header"></a>
 **`auth` keeps a key out of a read of `in` and `out`, and not out of `errorDetails`.** When a call to an external `out` fails, `errorDetails.requestHeaders` holds the headers that were sent, those written from `auth` included, with the value a `<panel>/<member>` reference resolved to. A header reads `[redacted]` there when its name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key`, in upper or lower case; a header of any other name reads as it was sent:
@@ -1591,7 +1643,7 @@ The hyphen in `X-Api-Key` is enough for the name to read in clear: a webhook wit
 - Where the receiver takes the key in `Authorization`, write it in `auth.authorizationHeader`: that header reads `[redacted]`.
 - Where the receiver names the header and the name reads in clear (`X-Api-Key` is the common one), the key is in `errorDetails` after every failed call. Give `advanced` only to keys that may read that key, and ask the receiver whether it takes another spelling: `X-ApiKey` reads `[redacted]`.
 
-`basic.username`, a `sign.secret` that names a config panel member (`"secret": "com.example.vendor/signingSecret"`), `receive.pathToken` and `receive.verification.secret` read as written: a reference is not the secret, and a key written there as itself reads in clear. The other credential members (`authorizationHeader`, a `customHeader` value, `password`, `client_secret`, and a `sign.secret` written as the key itself) read `********` whether they hold the key itself or a reference.
+`basic.username`, a `sign.secret` that names a config panel member (`"secret": "com.example.vendor/signingSecret"`), `receive.pathToken` and `receive.verification.secret` read as written: a reference is not the secret. A key written as itself in `basic.username` reads in clear. The two `receive` members hold a reference always: a value of another shape answers `400` and is not stored. The other credential members (`authorizationHeader`, a `customHeader` value, `password`, `client_secret`, and a `sign.secret` written as the key itself) read `********` whether they hold the key itself or a reference.
 
 ```bash
 GET /v1/sync-webhooks/com.example.hookId=H-1/out/http/auth
@@ -1874,6 +1926,10 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `"Config panel credential is missing or not a string"` | A credential names a panel member that does not exist, is not a string, or is on a panel the client's scopes do not reach | Check the member name and type on `/v1/config-panels/<name>~with(schema)` and the client's scopes |
 | The webhook saved (`200`) with a reference to a panel or member that does not exist, or that the client's scopes do not reach | Only the *form* of a reference is checked on write; whether the panel and member exist, whether the member is a string and whether the client reaches it are checked when the value is used | The first run stops with `Config panel credential is missing or not a string`. Check the reference against `/v1/config-panels/<name>~with(schema)` and the client's scopes before arming the webhook |
 | `"Placeholder {api/v1/context/<panel>/<member>} resolved to nothing (strict)"` | A strict `{<panel>/<member>!}` placeholder found no value | Set the value on the panel, or drop the `!` to let the text `null` through |
+| `400` with the details ``A sync webhook polls (`in`) or is pushed to (`receive`), never both. Clear `in` first.`` | A write gives `receive` to a webhook that has `in`, or names both | Take `in` off the webhook first |
+| `400` with the details ``A sync webhook polls (`in`) or is pushed to (`receive`), never both. Clear `receive` first.`` | A write gives `in` to a webhook that has `receive` | Take `receive` off the webhook first |
+| `400` with the details `` `receive.verification` is required: an unverified delivery is never stored.`` | A write names `receive` without `verification`, a `PATCH` of one member of `receive` among them | Send `receive` whole |
+| `400` with the details `` `receive.pathToken` must name a config panel secret by its path (e.g. `com.partner.configuration/pathToken`).``, or the like for `receive.verification.secret` | The member holds a value that is not of the shape `<panel>/<member>` | Put the value in a `secret` member of a config panel and name the member |
 | `abort` rejected with `400` | No run is in flight — `inFlightSince` is empty or has gone stale | Nothing is running to stop. To prevent *future* runs, pause the webhook (`when: "never"`). See [Aborting a Run in Progress](#aborting-a-run-in-progress) |
 | `"Previous run was aborted by operator request."` in `error` | An operator called `abort` and the run stopped at its next checkpoint | Informational, not a failure — no attempt was consumed and `lastStart` is unchanged. It clears on the next clean run |
 
@@ -1895,7 +1951,7 @@ On a webhook that has not failed, both read `null`:
 
 | `stage` | What failed | Members beside `stage` and `timestamp` | What to do |
 |---------|-------------|-----------------------------------------|------------|
-| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData`, and for an external `out` `requestHeaders` and `responseHeaders` (a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]`; any other, `X-Api-Key` among them, reads as sent: [What a read shows of a secret](#what-errordetails-shows-of-a-header)) | Read `responseData` for the receiver's answer and `requestBody` for what was sent; correct the mapping or the receiver |
+| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData`, and for an external `out` `requestHeaders` and `responseHeaders` (a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]`; any other, `X-Api-Key` among them, reads as sent: [What `errorDetails` shows of a header](#what-errordetails-shows-of-a-header)) | Read `responseData` for the receiver's answer and `requestBody` for what was sent; correct the mapping or the receiver |
 | `run` | The run, before or outside a call for one item | `transient`: `true` for a conflict with another write or a stale snapshot, which is retried within seconds | Wait when `transient` is `true`; read `error` otherwise |
 | `config` | The webhook's configuration | — | Correct the webhook or the config panel it names ([Common Errors](#common-errors)) |
 | `unreachable` | A target could not be reached | `endpoint` (`in`, `out`, `signin` or `token`) and `url` | Check the address and the network; the run is repeated without consuming an attempt ([Unreachable target](#unreachable-target--webhookunreachableretryms)) |

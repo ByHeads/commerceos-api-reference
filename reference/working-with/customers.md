@@ -870,7 +870,7 @@ GET /v1/companies/com.example.companyId=OUR-COMPANY/supplierRelations/before/202
 GET /v1/people/com.example.customerId=CUST-001/supplierRelations/after/2025-01-01T00:00:00Z
 ```
 
-Filtering is on `_modifiedTag` **AND** the agent's role on the relationship — the customer-side collection only sees relationships where the agent is the `supplierAgent`, and vice versa. The default mode is `(modify)`; `(create)` is not supported for trade relationships and returns 404. See [Resource Patterns → Trade Relationships](../resource-patterns.md#time-relative-queries-on-agent-sub-collections) for the mode-parameter rules, and [Operators → Time-relative queries](../operators.md#time-relative-queries-before-and-after) for inclusivity and chaining.
+Filtering is on the time the relationship was last modified **and** on the agent's role on the relationship — the customer-side collection only sees relationships where the agent is the `supplierAgent`, and vice versa. The default mode is `(modify)`; `(create)` is not supported for trade relationships and returns 404. See [Resource Patterns → Trade Relationships](../resource-patterns.md#time-relative-queries-on-agent-sub-collections) for the mode-parameter rules, and [Operators → Time-relative queries](../operators.md#time-relative-queries-before-and-after) for inclusivity and chaining.
 
 ### Project References
 

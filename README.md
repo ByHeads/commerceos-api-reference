@@ -128,7 +128,7 @@ commerceos-api-reference/
 │   ├── trade-records.md          # Ledger log of order activity; writable sync markers
 │   ├── mapped-types.md           # Data transformation
 │   ├── mapped-types-dry-run.md   # Stateless dry-run endpoint for mapped types
-│   ├── sync-webhooks.md          # Automated data synchronization
+│   ├── sync-webhooks.md          # Automated data synchronization, and receiving deliveries a sender pushes
 │   ├── resource-patterns.md      # Common resource patterns
 │   ├── type-members.md           # Type member reference
 │   ├── openapi-extensions.md     # OpenAPI vendor extensions (x-* properties)

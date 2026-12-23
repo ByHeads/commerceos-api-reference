@@ -22,7 +22,7 @@ One supplier taken from the first request to a register that is complete: the co
 | `users:read` | `verifiedBy` on the certificate (step 6) |
 | `orders.sales:write`, `products:read` | The purchase orders and the product they name (steps 9 and 10) |
 
-A scope that is missing does not always refuse. Without `geo:read` the `defaultCurrency` of step 3 answers `200` and is not stored, and without `users:read` the `verifiedBy` of step 6 reads `null`. Under `supply-chains:read` in place of `supply-chains:write` a `PATCH` answers `200` and stores nothing, and a `POST` of a new contact, certification or site audit answers `400` `Found no matching '…' using this index. Check identifiers.`: see [Supplier Compliance → Scopes](../../reference/working-with/supplier-compliance.md#scopes).
+A scope that is missing does not always refuse. Without `geo:read` the `defaultCurrency` of step 3 answers `200` and is not stored, and without `users:read` the `verifiedBy` of step 6 reads `null`. Under `media:read` in place of `media:write` the `verified` write of step 6 answers `200` with `"verified": false` and stores nothing, and with no media scope it answers `404`. Under `supply-chains:read` in place of `supply-chains:write` a `PATCH` answers `200` and stores nothing, and a `POST` of a new contact, certification or site audit answers `400` `Found no matching '…' using this index. Check identifiers.`: see [Supplier Compliance → Scopes](../../reference/working-with/supplier-compliance.md#scopes).
 
 The key belongs to a user. Two steps record the agent of that user: who verified a document (step 6) and who imposed and released a trade restriction (step 8). On this page the user is a service account held by the company.
 

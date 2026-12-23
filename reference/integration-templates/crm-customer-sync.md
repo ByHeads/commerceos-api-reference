@@ -530,7 +530,7 @@ Content-Type: application/json
 ]
 ```
 
-`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request. The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
+`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
 
 A webhook takes four things from its client:
 

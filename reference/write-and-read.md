@@ -451,7 +451,7 @@ Without a credential both answer `401` `unauthorized`.
 
 - **The whole write is one transaction**, whatever its size and whatever `X-Transaction-Count` says. An array body of 450 objects whose last path is refused stores nothing.
 - **A refusal undoes what the server stored, and nothing else.** Send a method or an action that calls another system (a payment terminal, a wallet provider) in a request of its own, not beside paths that may be refused.
-- **A path the key reads and cannot write is not refused.** It answers `200` with the value it holds and stores nothing; the other paths are written ([above](#a-path-the-key-reads-and-cannot-write)). Compare the answer with what was sent.
+- **A path the key reads and cannot write** answers `200` and stores nothing: see [A path the key reads and cannot write](#a-path-the-key-reads-and-cannot-write).
 - **A value that nothing takes is not refused.** The path answers `null` (`api/v1/about/cos-tag`, a panel's `configurationHash`, a count), and nothing is stored. Compare the answer with what was sent.
 - **`/v1/read` is not a snapshot.** Do not build on its paths being read at one moment.
 - **`/v1/read` answers a collection whole.** Take a part: `~take(100)`.

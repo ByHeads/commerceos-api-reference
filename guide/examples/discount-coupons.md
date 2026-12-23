@@ -7,7 +7,9 @@ Curl examples for discount coupons — the codes that gate when a [discount rule
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
-> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
+> and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from
+> whoever holds a key bound to the company.
 
 > **See also:** [Examples Index](../examples.md) | [Discount Rules](./discount-rules.md) | [Receipt Discounts & Surcharges](./receipt-discounts-surcharges.md) | [Reference Documentation](../../reference/)
 

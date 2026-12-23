@@ -32,7 +32,7 @@ This guide provides a production-ready integration template with copy-paste payl
 8. [Phase 4: Status Synchronization](#phase-4-status-synchronization)
 9. [Idempotency and Error Recovery](#idempotency-and-error-recovery)
 10. [Webhook Configuration](#webhook-configuration)
-11. [SLA and Throughput Guidance](#sla-and-throughput-guidance)
+11. [Batch Sizes, Peak Traffic and Monitoring](#sla-and-throughput-guidance)
 12. [Production Checklist](#production-checklist)
 13. [Copy-Paste Payload Reference](#copy-paste-payload-reference)
 
@@ -583,7 +583,8 @@ GET /v1/trade-orders/com.acme.order-id=WEB-2024-123457~with(payments,totalAmount
 
 ## Phase 3: Shipment Management
 
-### Approve Order (Commit Stock)
+<a id="approve-order-commit-stock"></a>
+### Approve Order
 
 Approve the order before it is paid and fulfilled:
 
@@ -730,7 +731,7 @@ Content-Type: application/json
 ]
 ```
 
-`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request. The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
+`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
 
 A webhook takes four things from its client:
 
@@ -1073,12 +1074,15 @@ The selection takes every shipment order that does not carry the marker, whateve
 
 ---
 
-## SLA and Throughput Guidance
+<a id="sla-and-throughput-guidance"></a>
+## Batch Sizes, Peak Traffic and Monitoring
 
-### Batch Size Recommendations
+### Batch Sizes
 
-| Operation | Recommended Batch Size |
-|-----------|----------------------|
+A starting point, not a limit of the server:
+
+| Operation | Batch Size |
+|-----------|------------|
 | Order queries | 50-100 per page |
 | Bulk status updates | 100-500 per batch |
 | NDJSON streaming | 1000+ items |
@@ -1096,7 +1100,6 @@ For high-traffic events (flash sales, Black Friday):
 
 | Metric | Threshold | Action |
 |--------|-----------|--------|
-| Order creation latency | > 500ms | Investigate |
 | Error rate | > 1% | Alert |
 | Queue depth | > 1000 orders | Scale |
 | Payment success rate | < 95% | Review payment provider |
@@ -1132,12 +1135,12 @@ For high-traffic events (flash sales, Black Friday):
 
 - [ ] **Webhook endpoints** — External endpoints ready
 - [ ] **Monitoring** — Order processing dashboards configured
-- [ ] **Alerting** — Alerts for failures and SLA breaches
+- [ ] **Alerting** — Alerts for failures and delays
 - [ ] **Runbook** — Document manual intervention procedures
 
 ### Post-Launch
 
-- [ ] **Performance** — Monitor latency and throughput
+- [ ] **Performance** — Monitor latency against your own baseline
 - [ ] **Error rates** — Track and investigate failures
 - [ ] **Reconciliation** — Verify order counts match between systems
 

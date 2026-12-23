@@ -107,7 +107,7 @@ commerceos-api-reference/
 │   ├── common-gotchas.md         # Known pitfalls
 │   ├── platform-takeaways.md     # Cross-cutting behaviors
 │   ├── email-integrations.md     # Email provider config
-│   ├── sync-webhooks.md          # Webhook synchronization
+│   ├── sync-webhooks.md          # Webhook synchronization, and receiving deliveries a sender pushes
 │   ├── working-with/             # Domain-specific guides
 │   │   ├── calendars-and-supply-routes.md  # Time zones, calendars, supply routes and their schedule
 │   │   ├── replenishment.md      # Replenishment rules and order proposals

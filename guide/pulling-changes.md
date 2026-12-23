@@ -16,6 +16,7 @@ An integration that polls asks the same question again and again: what changed a
 | Scope | Who holds it | What it is for |
 |---|---|---|
 | `orders.sales:read` | The key that pulls (steps 1 to 6), and the webhook's OAuth2 client (steps 7 to 10) | `GET /v1/trade-orders` and its `after` route |
+| `org:read` | Whoever sets the guide up, on a key bound to the company | `GET /v1/company`, for the identifier of your own company that the examples write as `com.heads.id=ourcompany` |
 | `me` | The webhook's OAuth2 client | The placeholder `{api/v1/context/webhook/lastStart}` in the webhook's own request. Without it, or one of the other scopes that step 7 names, the placeholder resolves to the text `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
 | `admin` | Whoever sets the webhook up | Creating the OAuth2 client ([Credentials → OAuth2 clients](../reference/credentials.md#oauth2-clients)) |
 | `advanced` | Whoever sets the webhook up | Creating and running the sync webhook |
@@ -48,7 +49,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
-> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
+> and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from
+> whoever holds a key bound to the company.
 
 The first two answer `200`, the order `201`. `SO-1002` (one unit) and `SO-1003` (four units) go in one request, as an array of two bodies of the same shape; it answers `200`, and both orders carry the same `timestamp`, to the millisecond. [Step 3](#step-3--page-the-window-to-its-end) comes back to that.
 

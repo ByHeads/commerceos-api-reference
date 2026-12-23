@@ -309,7 +309,7 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 - [ ] `items[].vatPercentage` — Tax rate
 - [ ] `items[].restock` — Return line: `true` went back into stock, `false` kept aside, `null` not a return — non-essential, needs `~with(restock)`
 
-Note: an export reads `discounts` and `instances` from the expanded items (`~with(items)`), every line in one read. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`.
+Note: an export reads `discounts` and `instances` with `~with(items~with(discounts,instances))`, every line in one read. `~with(items)` alone answers each line without them. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`.
 
 Note on unit prices: `unitAmount` is VAT-exclusive and present by default. If the warehouse wants a
 gross unit price column too, request `unitAmountInclVat` explicitly — it is non-essential, as is its

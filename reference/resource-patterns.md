@@ -1702,21 +1702,21 @@ A `supplier` reference without a `name` that matches nothing is refused with `40
 Both `customerRelations` and `supplierRelations` accept the same `/before/` and `/after/` path filters as the global `/v1/trade-relationships` collection, scoped to the parent agent:
 
 ```bash
-# Customer relationships (this agent is the supplier) modified at/after a cutoff
+# Customer relationships (this agent is the supplier) modified after a cutoff
 GET /v1/agents/{id}/customerRelations/after/2025-01-01T00:00:00Z
 
-# Customer relationships modified strictly before a cutoff
+# Customer relationships modified before a cutoff
 GET /v1/agents/{id}/customerRelations/before/2025-03-01T00:00:00Z
 
-# Supplier relationships (this agent is the customer) modified at/after a cutoff
+# Supplier relationships (this agent is the customer) modified after a cutoff
 GET /v1/agents/{id}/supplierRelations/after/2025-01-01T00:00:00Z
 ```
 
 The agent-scoped variants also work on the concrete `/people`, `/companies`, and `/stores` collections (e.g. `/v1/companies/{id}/customerRelations/after/{ts}`).
 
-The filter is on `_modifiedTag` **AND** the agent's role:
+The filter is on the time the relationship was last modified **and** on the agent's role:
 
-- `/agents/SUPPLIER-A/customerRelations/after/{ts}` returns only relationships where `SUPPLIER-A` is the `supplierAgent` **and** `_modifiedTag >= ts`. It does **not** include relationships where some other agent is the supplier, nor relationships where this agent appears as the `customerAgent` — for that, use `supplierRelations`.
+- `/agents/SUPPLIER-A/customerRelations/after/{ts}` returns only relationships where `SUPPLIER-A` is the `supplierAgent` **and** the relationship was modified after `ts`. It does **not** include relationships where some other agent is the supplier, nor relationships where this agent appears as the `customerAgent` — for that, use `supplierRelations`.
 
 **Mode parameter** — matches the global `/v1/trade-relationships` endpoint:
 
@@ -1727,7 +1727,7 @@ The filter is on `_modifiedTag` **AND** the agent's role:
 
 See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behaviour.
 
-**Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by `_modifiedTag`. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
+**Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by the time of the last modification. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
 
 ---
 

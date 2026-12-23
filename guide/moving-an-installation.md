@@ -674,7 +674,7 @@ null
 
 - **A stored password, by the API alone.** Without the operator's text the user chooses a new password.
 - **The secrets of `/v1/config`, of webhooks and of credentials**, unless you hold their values.
-- **Sync webhooks and their mapped types**, by the steps of this guide. Copy each as [Copying a webhook without its secrets](../reference/sync-webhooks.md#copying-a-webhook-without-its-secrets) says.
+- **Sync webhooks, their mapped types and their OAuth2 clients**, by the steps of this guide. Copy each as [Copying a webhook without its secrets](../reference/sync-webhooks.md#copying-a-webhook-without-its-secrets) says.
 - **Keys.** Every object has a new `identifiers.key`, and the root organization is another object. Address by your own identifiers.
 - **Numbers the installation gives**, a user's `userId` among them.
 - **Sessions, and the tokens the old installation issued.** Every user signs in again, and every client asks the new installation for a token once its OAuth2 server is set up.

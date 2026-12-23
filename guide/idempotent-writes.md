@@ -585,7 +585,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/key=<key
 
 The answer is `200` with the label, `"com.example.labelId": "batch-2"`. The body of step 8 sent once more answers `200` with the three labels under the keys they had.
 
-To stay out of this, list a new identifier beside the one you find the object by, in one `identifiers` object of a collection body, as every step before this one does. See [Overview → An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) and [Adding an Identifier to an Object You Can Only Find by Another One](../reference/overview.md#adding-an-identifier-to-an-object-you-can-only-find-by-another-one).
+To stay out of this, list a new identifier beside the one you find the object by, in one `identifiers` object of a collection body. See [Overview → An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) and [Adding an Identifier to an Object You Can Only Find by Another One](../reference/overview.md#adding-an-identifier-to-an-object-you-can-only-find-by-another-one).
 
 ---
 

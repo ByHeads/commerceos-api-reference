@@ -7,7 +7,9 @@ Curl examples for agents, people, companies, and stores.
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
-> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
+> and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from
+> whoever holds a key bound to the company.
 
 > **See also:** [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
@@ -80,7 +82,9 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/people/com.mya
 ## Companies
 
 ```bash
-# List all companies
+# List all companies the tenant knows, suppliers and customers among them. The scope is
+# supply-chains:write; under a key without it the address answers 404.
+# Your own company: GET /v1/company
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies"
 
 # Get company by external ID
@@ -285,6 +289,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents"
 # Agents of one type: read the typed collection. @type cannot be filtered on
 # (~where(@type=person) answers 200 [] whatever the data holds).
 # A customer group is an agent too, and reads with "@type": "customer group"
+# (the three typed collections take supply-chains:write; /v1/stores is listed under org:read too)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores"
