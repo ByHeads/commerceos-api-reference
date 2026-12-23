@@ -47,6 +47,7 @@ GET /v1/sync-webhooks/com.example.hookId=product-sync
 | Field | Type | Description |
 |-------|------|-------------|
 | `in` | request | The API request to fetch source data |
+| `receive` | webhook receive | Deliveries pushed to the webhook, in place of `in`: see [Receiving Deliveries (`receive`)](#receiving-deliveries-receive). A webhook has `in` or `receive`, not both |
 | `out` | request \| webhook output | The external delivery target. Either an HTTP request, written as `{ "http": { ... } }` with `method`/`url`/`auth`/`headers` inside it, or a direct SQL Server write via `{ "tds": { ... } }`. A request written flat, as `"out": {"method": …, "url": …}` without the `http` member, is answered `201` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target. Use one or the other — specifying both `http` and `tds` is rejected on write. **TDS targets do not support [resume-from-failure](#resume-after-failure)**: the entire batch is re-sent on retry, so make sure the target schema is idempotent (e.g. use `MERGE` rather than blind `INSERT`s). |
 | `map` | mapped type | Reference to a mapped type for data transformation |
 | `then` | object | Actions to perform after successful sync. Keys in `then.set` that look like a resource path become side-effect writes against that resource; all other keys are written back onto the source object. See [`then.set` key routing](#thenset-key-routing). |
@@ -837,6 +838,78 @@ Some APIs accept pagination fields in the request body rather than the query str
 | Items from later pages aren't marked synced          | A page failed; everything before it is synced, the failing page and after aren't              | This is by design — the next run resumes (status-based `in` query skips already-marked items).                   |
 
 Use `verboseLogging: true` while developing — each page fetch is logged with its URL, response size, and the running totals.
+
+---
+
+## Receiving Deliveries (`receive`)
+
+A webhook with `receive` does not fetch its source data: a sender pushes it. The webhook then has a route of its own, outside `/api/v1`:
+
+```
+POST /hooks/<com.heads.id of the webhook>/<path token>
+```
+
+A delivery that is accepted is stored in the webhook's inbox and goes through `map`, `out` and `then` in a run a few seconds later. The route takes no API key and no bearer token: the path token and the signature of the delivery are what it checks.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.heads.id": "vendor-stock", "com.example.hookId": "H-2"},
+    "name": "Stock pushed by the vendor",
+    "when": "never",
+    "oauth2Client": {"identifiers": {"clientID": "vendor-feed"}},
+    "receive": {
+      "verification": {"scheme": "standard-webhooks", "secret": "com.example.vendor/webhookSecret"},
+      "pathToken": "com.example.vendor/pathToken"
+    },
+    "out": {"http": {"method": "POST", "url": "https://example.com/webhooks/stock"}}
+  }]'
+```
+
+- `pathToken` and `verification.secret` each name a `secret` member of a config panel, as `<panel>/<member>`. The webhook's client holds the panel's scope, belongs to a user and has a `node`, as for any webhook ([Authorized Scopes](#authorized-scopes)).
+- The route is `/hooks/vendor-stock/<the value of pathToken>`. The first segment is the webhook's `com.heads.id`.
+- With the scheme `standard-webhooks` the sender signs as [Standard Webhooks](https://www.standardwebhooks.com) says: the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, the signature over `<id>.<timestamp>.<body>`.
+- `receive` is written whole. A `PATCH` that names `receive` without `verification` answers `400` with the details "`receive.verification` is required: an unverified delivery is never stored.", so a change of one member sends the others again.
+
+### What the route answers
+
+Every answer has an empty body.
+
+| Answer | When |
+|---|---|
+| `202` | The delivery is stored. It reads in `deliveries` with `"status": "pending"`, and `"processed"` after the run |
+| `200` | A delivery with a `webhook-id` the inbox already holds. Nothing is stored and nothing is sent again |
+| `401` | The signature does not verify, or the `webhook-timestamp` is too old |
+| `404` | No webhook of that `com.heads.id`, a wrong path token, or `"enabled": false` in `receive`. The three cannot be told apart |
+| `413` | The body is larger than `maxBodyBytes`. A body of 300 kB was refused with the default |
+| `429` with `retry-after: 1` | More deliveries than the webhook's rate limit allows |
+| `429` with `retry-after: 30` | The inbox holds `maxPending` deliveries that wait for a run |
+
+A sender treats `200` and `202` as delivered, waits for the seconds of `retry-after` on a `429`, and does not send a `401`, a `404` or a `413` again unchanged.
+
+### The rate limit
+
+This is the one rate limit a client of the API meets, and it is on this route only: a request under `/api/v1` is never answered `429`.
+
+- The limit is counted for each webhook: a burst of 200 deliveries, and 50 a second after that. 400 deliveries of one `webhook-id` sent within a second were answered 237 times with `200` and 163 times with `429`.
+- A duplicate counts as a delivery. The signature is checked first: a delivery that does not verify answers `401` and is not counted.
+- `receive.rateLimit` sets another limit for the webhook. With `{"perSecond": 1, "burst": 3}`, ten deliveries at once were answered three times with `200` and seven times with `429`.
+- `receive.maxPending` is the other bound. With `"maxPending": 2`, six new deliveries at once were answered twice with `202` and four times with `429` and `retry-after: 30`, and so was the next one.
+
+### Reading the inbox
+
+```
+GET /v1/sync-webhooks/com.example.hookId=H-2~with(deliveries)
+```
+
+```json
+"deliveries": [
+  {"@type": "webhook delivery", "key": "7e00b18c…", "deliveryId": "msg_2ZkX81", "receivedAt": "2026-03-02T11:10:46.289Z", "status": "processed", "attempts": 1, "lastAttemptAt": "2026-03-02T11:11:04.211Z"}
+]
+```
+
+A run that fails before it reaches the inbox leaves the delivery `pending` and sets the webhook's `error`: a client without a `node` read `Webhook's oauth2Client has no node (tenant) set.`, and the delivery went out on the next run. `"runOnce": true` on the webhook runs the inbox at once.
 
 ---
 

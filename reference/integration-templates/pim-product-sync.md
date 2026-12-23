@@ -1272,7 +1272,6 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 | 400 Bad Request | No | Fix payload |
 | 404 Not Found | No | A `PATCH` at an address nothing holds: create with `PUT` |
 | 409 Conflict | No | The object is there: use `PUT`, or an array body, to write it again |
-| 429 Rate Limited | Yes | Exponential backoff |
 | 5xx Server Error | Yes | Retry with backoff |
 
 ### Idempotent Operations
