@@ -433,6 +433,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com
 # Create a sync webhook. It runs as an OAuth2 client that exists, is held by a
 # user, and has scopes and a node: without "oauth2Client" the answer is 201 and
 # the webhook parks itself at once ("when" reads "never", "error" says why)
+# Make the client first, with POST /v1/users/<user>/oauth2Clients (Credentials → OAuth2 clients):
+# a "clientID" the tenant does not have is not refused. The answer is 200, a client of that
+# name is made with no scopes, no node and no user, and the webhook runs nothing
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   -H "Content-Type: application/json" \
   -d '{
@@ -804,11 +807,11 @@ The tenant's settings are documents under `/v1/config`. Every one of them takes 
 | `/v1/config/click-and-collect` | [The templates of the "order picked" notification](#click-and-collect-v1configclick-and-collect-v1configroot-click-and-collect) at the caller's organization | an object |
 | `/v1/config/root-click-and-collect` | The same two templates at the root organization | |
 | `/v1/config/local-credentials` | [The e-mail templates of local sign-in](#the-e-mails-of-local-sign-in-v1configlocal-credentials): invitation, password reset, password changed | reads `null` |
-| `/v1/config/file-signing` | [The secret that signs the links of `Signed` files](#file-signing-v1configfile-signing) | |
+| `/v1/config/file-signing` | [The secret that signs the links of `Signed` files](#file-signing-v1configfile-signing) | reads `null` |
 | `/v1/config/booking` | The appointment booking service: its base URL, the operator's and the admin's e-mail address, the secret that signs its links, and the subject and body of the link, confirmation and cancellation e-mails | reads `null` |
-| `/v1/config/bankID` | BankID: `environment`, `certificate`, `privateKey` (a secret) and `caCertificate` | |
-| `/v1/config/oauth2` | The built-in OAuth2 server: `publicURL`, the key pair (`privateKeyPem`, a secret, and `publicKeyPem`), `algorithm`, `requirePKCE`, and the action `rotateKeyPair` | |
-| `/v1/config/consumer-signin` | The consumer sign-in and registration pages: which sign-in methods are on, the lifetimes of tokens and links, texts, branding and the validation of customer data | |
+| `/v1/config/bankID` | BankID: `environment`, `certificate`, `privateKey` (a secret) and `caCertificate` | reads `null` |
+| `/v1/config/oauth2` | The built-in OAuth2 server: `publicURL`, the key pair (`privateKeyPem`, a secret, and `publicKeyPem`), `algorithm`, `requirePKCE`, and the action `rotateKeyPair` | reads `null` |
+| `/v1/config/consumer-signin` | The consumer sign-in and registration pages: which sign-in methods are on, the lifetimes of tokens and links, texts, branding and the validation of customer data | reads `null` |
 
 `/v1/config/order`, `/v1/config/kivra` and `/v1/config/click-and-collect` act at the caller's organization: the node the key or token is bound to, and the root for a caller bound to none. A read answers the value in effect there (the node's own, else the nearest ancestor's), a write is stored at that node, and `null` removes the node's own value.
 

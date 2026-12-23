@@ -420,7 +420,7 @@ PATCH /v1/stock-places/com.example.stockPlaceId=WH-001-A1
 
 ### Deleting a Stock Place
 
-`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `stock:write`. Under `geo:write` alone the `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` answers `404`: read the place after a `DELETE`.
+`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `stock:write`. Under `geo:write` alone the `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` answers `404`: read the place after a `DELETE`. A stock place is also a place: it is reached, and deleted, through `/v1/places` under `geo:write`, where `DELETE /v1/places/{id of the stock place}` answers `"deletedCount": 1` and the stock place is gone.
 
 ```bash
 DELETE /v1/stock-places/com.example.stockPlaceId=WH-001-A3

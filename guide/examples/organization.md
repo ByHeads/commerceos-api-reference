@@ -155,7 +155,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.m
 
 ## The Root Organization
 
-The root organization is one agent at the top of the tenant's organization. A company that acts for the tenant owns stores, buys from suppliers and holds cash, and it names the root organization as its `parent`. A supplier or a customer is a company without `parent`. Its name is the one the tenant's setup gave it, `System` in the answers below: find it at its address, not by name.
+The root organization is one agent at the top of the tenant's organization. A company that acts for the tenant owns stores, buys from suppliers and holds cash, and it names the root organization as its `parent`. A supplier or a customer is a company without `parent`. The root organization's name is the one the tenant's setup gave it, `System` in the answers below: find it at its address, not by name.
 
 ```bash
 # Read the root organization. The scope is admin; under a key without it the address answers 404

@@ -364,7 +364,7 @@ Read a decimal member with `/num` (or `/str`) in a mapped row for this format, a
    ```javascript
    { "Gtins": "gtin~join(;)" }
    ```
-   prints `N'7312345678909;7312345678902'`.
+   prints `N'7312345678909;7312345678916'`.
 
 3. **Export to separate tables** for one-to-many relationships by creating multiple mapped types.
 
@@ -411,7 +411,7 @@ The `application/vnd.ms-sqlserver.csv` format prints CSV for SQL Server BULK INS
 - Dot (`.`) decimal separator; a decimal prints as its number (`12.5`)
 - A date prints as ISO 8601 without the `Z`: `2028-12-21T19:52:08.670`
 - A field that holds the delimiter or a double quote is in double quotes, with the quotes inside it doubled: `"Shirt, Blue"`
-- An object or a list prints as its JSON text in one quoted field: `"[""7312345678909"",""7312345678902""]"`, `"{""@type"":""wallet balance"",""available"":""500"",""currency"":""SEK"",""validThru"":""2028-12-21T19:52:08.670Z"",""status"":""active""}"`. An empty list prints `[]`. Inside the JSON text a date keeps its `Z` and a decimal its quotes
+- An object or a list prints as its JSON text in one quoted field: `"[""7312345678909"",""7312345678916""]"`, `"{""@type"":""wallet balance"",""available"":""500"",""currency"":""SEK"",""validThru"":""2028-12-21T19:52:08.670Z"",""status"":""active""}"`. An empty list prints `[]`. Inside the JSON text a date keeps its `Z` and a decimal its quotes
 
 `GET /v1/wallets~just(walletId,initialAmount,validThru)` in this format:
 
@@ -478,7 +478,7 @@ Each statement is checked before it is written. A statement that cannot be writt
 | Empty `WHERE` | `SQL serialization error: DELETE statement requires at least one WHERE condition` |
 | Empty `VALUES` list | `SQL serialization error: INSERT statement requires at least one row in VALUES` |
 | `GO` with a value that is not `true` | `SQL serialization error: GO must be true` |
-| A list as a value | `SQL serialization error: Arrays must be serialized as JSON columns or separate tables in column 'Gtins'. Value: ["7312345678909","7312345678902"]` |
+| A list as a value | `SQL serialization error: Arrays must be serialized as JSON columns or separate tables in column 'Gtins'. Value: ["7312345678909","7312345678916"]` |
 | An object as a value | `SQL serialization error: Objects must be flattened or serialized as JSON columns in column 'Balance'. Value: {"available":"500","currency":"SEK",…}` |
 
 ### 9.2 Mid-Stream Errors

@@ -232,15 +232,14 @@ A return has `exchangeRate` under the same rule, and no `fixedExchangeRate`: "Th
 - Until a rate is fixed it reads the journal's rate of today, as an order does: with a rate of `1.45` in the journal for the organization, a return in that currency reads `"exchangeRate": "1.45"`. It reads `null` when the journal holds no rate for the pair, and for a credential bound to no organization. A rate written by a credential bound to a store reads for that store.
 - `"0"` and `null` release it, and the return reads the journal's rate again. A return can be created with its rate.
 
-Refusals, all `400`:
+Refusals, `400` unless said:
 
 | Sent | `details` |
 |---|---|
 | a write by a credential that is bound to no organization | `The exchange rate is set from the perspective of an organization; this credential is bound to none.` |
 | a negative rate | `Could not set the exchange rate: The pinned rate must be positive.` |
 | a rate on a return in the organization's own currency | `Could not set the exchange rate: The trade currency is the entity's functional currency; there is no rate to pin.` |
-
-A write on a return whose rows hold different rates is refused with `409` `The rows of this return hold different exchange rates.` A rate written on the return goes to all its rows, so a return written through this member alone does not come to that.
+| a write on a return whose rows hold different rates | `409` `The rows of this return hold different exchange rates.` A rate written on the return goes to all its rows, so a return written through this member alone does not come to that |
 
 A write under `returns:read` answers `200` and stores nothing.
 

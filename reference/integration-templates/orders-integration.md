@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with order-placing systems (e-commerce platforms, EDI systems, B2B portals). It covers order creation, payment attachment, shipment handling, status tracking, webhooks, idempotency patterns, and production operations.
 
-**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, `org:read` to read your own company's identifiers, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -732,8 +732,9 @@ Content-Type: application/json
 ```
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them. The request takes
-> `supply-chains:write`, which is not among the scopes of this guide: under them it answers `404`.
+> `GET /v1/company~just(identifiers,name)` and use one of them. The request takes `org:read`
+> and a key whose `node` is the company: it answers that company, `null` for a key on a store or
+> without a `node`, and `404` without the scope. `GET /v1/companies` takes `supply-chains:write`.
 
 The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
 
@@ -828,7 +829,7 @@ Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-202
 > Four things decide whether this webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
 >
 > - **`out` is written as `{"http": {…}}`.** A request written flat, `"out": {"method": …, "url": …}`, is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target.
-> - **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write. `authorizedScopes` is not kept. [Before the Webhooks](#before-the-webhooks) creates the client. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing.
+> - **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write. [Before the Webhooks](#before-the-webhooks) creates the client. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing.
 > - **A value in `then.set` is a selector, read from the receiver's answer.** A fixed text is written in single quotes inside the string, `"'true'"`. Written `"true"`, the run sends the order and then fails with `Error while executing: Type mismatch`; a bare word such as `"yes"` resolves to nothing, the identifier is not written, and every run sends the same orders again.
 > - **The selection leaves out what was sent**, with `identifiers/com.acme.status-synced=null`. This webhook sends an order once, when it is wholly `Committed`. For a feed of the changes that move an order, select by time instead: [Pulling Changes Without Losing Any](../../guide/pulling-changes.md); [step 1](../../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode) says which writes move it.
 

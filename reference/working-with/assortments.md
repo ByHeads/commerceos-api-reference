@@ -401,7 +401,8 @@ None of the queries in [Reading assortments](#reading-assortments) can see the d
 | `POST …/assortment` with a node that is not in the assortment | `500` `Property 'assortment' is readonly.` |
 | `POST …/assortment` with a node that is already in it | `200`, the node |
 | `PUT …/assortment`, `PATCH …/assortment {"add": […]}` | `500`, the same message |
-| `DELETE …/assortment/{node}` | `500`, the same message |
+| `DELETE …/assortment/{node}`, the node in the assortment | `500`, the same message. The node stays |
+| `DELETE …/assortment/{node}`, the node not in the assortment | `200` with an empty body |
 | `DELETE …/assortment` | `200 {"deletedCount": 0, "info": "Nothing happened"}` |
 
 ---
@@ -719,7 +720,9 @@ All `200` unless stated.
 | Key | Request | What happens |
 |---|---|---|
 | `products:write` alone | create with `assortmentContexts` | created, and each context is stored with its owner. The answer shows the contexts without `owner` |
-| `products:write` + `org:read`, key on a store | create with `assortmentContexts`, owner inside the key's own company | `500` `Cannot read properties of undefined (reading 'identifiers')`, nothing created |
+| `products:write` + `org:read`, key on a store | create with `assortmentContexts`, the owner the company of the key's store | `500` `Cannot read properties of undefined (reading 'identifiers')`, nothing created |
+| `products:write` + `org:read`, key on a store | create with `assortmentContexts`, the owner another store of that company | `400` `Found no matching 'agent' using this index. Check identifiers.`, nothing created |
+| `products:write` + `org:read`, key on a store | create with `assortmentContexts`, the owner the key's own store | created; the context is stored for the owner of the assortment the store uses |
 | `products:write` alone | create with `assortmentOwners: [SOUTH]` | created, in no assortment, and no default either |
 | `products:write` + `supply-chains:read` | create with an unknown owner in `assortmentOwners` | `400` `Found no matching 'agent' using this index. Check identifiers.`, nothing created |
 | `products:write` + `supply-chains:read` | create with an unknown owner in `assortmentContexts` | created, a nameless agent is created and made the owner |
@@ -763,9 +766,9 @@ The `500` is current behaviour and may change.
 
 | Status | When |
 |---|---|
-| `500`, first body | a write on `/assortment` |
-| `500`, second body | a create with `assortmentContexts` whose owner is inside the key's own company, under `products:write` + `org:read` with the key on a store |
-| `400` | an unknown owner in `assortmentOwners`, for a key that cannot create agents |
+| `500`, first body | a write on `/assortment`; a `DELETE` of a node there answers it only for a node that is in the assortment |
+| `500`, second body | a create with `assortmentContexts` whose owner is the company of the key's store, under `products:write` + `org:read` with the key on a store |
+| `400` | an unknown owner in `assortmentOwners`, for a key that cannot create agents; an owner in `assortmentContexts` that the key does not reach, such as another store of its company |
 | `404` | a company or agent by id under a read scope; `PATCH` on a product that does not exist; `/v1/us` under `read:api` |
 
 Both `500`s are current behaviour and may change. Do not match on the `details` text.

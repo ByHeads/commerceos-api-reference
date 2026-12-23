@@ -521,7 +521,7 @@ Stock transfers (movements between logical stocks — see the [Stock & Inventory
 # Default mode: transfers created at or after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Transfers created before a cutoff (exclusive end), newest first
+# Transfers created before a cutoff (exclusive end), oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/before/2025-03-01T00:00:00.000Z~take(100)"
 ```
 

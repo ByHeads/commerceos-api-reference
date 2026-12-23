@@ -258,7 +258,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/x-reports/after/2
 
 `/v1/x-reports` lists X reports only, and `/v1/z-reports` Z reports. Both are read-only: a `POST` answers `200` `[null]` and makes nothing. Both have `/after/{timestamp}` and `/before/{timestamp}`, in the mode `create` only; see [Z Reports — Time-relative queries](../guide/examples/pos.md#z-reports--time-relative-queries).
 
-**The server makes the Z reports, at night.** A report day runs from 01:00 to 01:00 on the server's clock. Between 01:00 and 04:00 the server makes each terminal's Z report for the day that just ended, and for at most three earlier days that have none. No request makes a Z report, and the Z report of today does not exist until the next night: read an X report for the day so far. From 00:30 on, the open and the parked carts of the terminal are discarded, so that they fall in the day that ends.
+**The server makes the Z reports, at night.** A report day runs from 01:00 to 01:00 on the server's clock. Between 01:00 and 04:00 the server makes each terminal's Z report for the day that just ended. A terminal that lacks earlier days gets them first, oldest first, some each quarter of an hour until 04:00, and the rest the next night. No request makes a Z report, and the Z report of today does not exist until the next night: read an X report for the day so far. From 00:30 on, the open and the parked carts of the terminal are discarded, so that they fall in the day that ends; a cart that has taken a payment is kept.
 
 A report's `reportId` is the terminal's prefix, `PXR` or `PZR`, and ten digits. A Z report also answers `serialNumber`: "The sequence number of the z report among the z reports of its POS terminal".
 
@@ -266,7 +266,7 @@ The plain GET answers `identifiers`, `timestamp`, `empty`, `intervalStart`, `int
 
 | Figure | What it is |
 |---|---|
-| `totalSaleAmount`, `totalDeliveredAmount`, `totalReturnAmount`, `totalNetSaleAmount` | "The total sale amount for the interval", the delivered amount, the return amount, the net sale amount |
+| `totalSaleAmount`, `totalDeliveredAmount`, `totalReturnAmount`, `totalNetSaleAmount` | "The total sale amount for the interval", the delivered amount, the return amount, the net sale amount. `totalSaleAmount` is after cash rounding and `totalNetSaleAmount` before it: on a day with rounded cash receipts, `totalSaleAmount` plus `totalReturnAmount` differs from `totalNetSaleAmount` by the receipts' `roundingAmount` |
 | `grandTotalSaleAmount`, `grandTotalReturnAmount`, `grandTotalNetSaleAmount` | The grand totals of sales, returns and net sales |
 | `receiptCount` | "The number of receipts for the interval" |
 | `totalParkedAmount`, `totalParkedCount` | The amount and the number of parked receipts |

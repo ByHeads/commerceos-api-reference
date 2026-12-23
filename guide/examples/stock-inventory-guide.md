@@ -323,7 +323,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places~wher
 
 #### Deleting a stock place
 
-`DELETE` removes a stock place of an organization that is not in use, under `stock:write`. Under `geo:write` alone the `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` of a stock place answers `404`:
+`DELETE` removes a stock place of an organization that is not in use, under `stock:write`:
 
 ```bash
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.id=stockholm-shelf-a3"
@@ -334,6 +334,8 @@ Response `200`, and a `GET` of the place then answers `null`:
 ```json
 { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
+
+Under `geo:write` alone the same `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` of a stock place answers `404`: read the place after a `DELETE`.
 
 | Place | Answer |
 |---|---|

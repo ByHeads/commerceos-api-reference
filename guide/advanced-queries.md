@@ -33,7 +33,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `field!=value` - Not equals
 - `field>value` / `field<value` - Greater/less than
 - `field>=value` / `field<=value` - Greater/less or equal
-- `field=~value` - Contains: on a text, a part of it (`name=~Phone`); on a list, an element equal to the value (`languages=~sv`, `status=~New`). On a list of texts written in digits, such as `gtin`, `=~` matches nothing (`200` `[]`); use `gtin~any(=7312345000017)`
+- `field=~value` - Contains: on a text, a part of it (`name=~Phone`); on a list, an element equal to the value (`languages=~sv`, `status=~New`). On a list of texts written in digits, such as `gtin`, `=~` matches nothing (`200` `[]`); use `gtin~any(=7312345000014)`
 - `field!~value` - Not contains
 - `field` - Truthy check
 - `!field` - Falsy check

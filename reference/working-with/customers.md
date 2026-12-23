@@ -830,7 +830,7 @@ For a relationship with a manufacturer it answers `200`:
 
 After it, a `GET` at the relationship's identifier answers `200` `null`, a `PATCH` there is `404`, and neither the customer's `supplierRelations` nor the supplier's `customerRelations` lists it. The two agents stay, and the identifier is free again.
 
-A `DELETE` does not remove a relationship whose supplier is a manufacturer in neither way. To mark such a relationship as ended, set the statuses.
+A `DELETE` does not remove a relationship whose supplier is not a manufacturer in either way. To mark such a relationship as ended, set the statuses.
 
 ### Querying Relationships
 

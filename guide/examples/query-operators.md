@@ -429,9 +429,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/methods"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/types/CameraBarcodeScannerDecoder~just(identifiers,enum)"
 # → {"enum": {"Auto": {"title": {"en-US": "Auto (recommended)", "sv-SE": "Auto (rekommenderas)", …}}, "Native": {…}, …}}
 
+# Define a property of products: a PUT at Product::x<Name> with an objectType (String, Numeral,
+# Flag, or UserDefinedEnum with its "values"). Scope: elements. Another Product:: id that names
+# no property answers 400 with the rule for the name. See Working with Products → Defining a property
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xSize" \
+  -H "Content-Type: application/json" \
+  -d '{"objectType": "UserDefinedEnum", "values": ["S", "M", "L"], "title": {"en-US": "Size"},
+       "description": {"en-US": "The size printed on the label"}}'
+
 # Every element carries a title and a description: "An explanation of the element for
 # its users; a field shows it in a tooltip beside its label"
-# (Product::xSize is the property that the PUT below defines, written with a "description" beside its title)
+# (Product::xSize is the property that the PUT above defines)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xSize~just(identifiers,title,description)"
 # → {"@type": "property", "identifiers": {"elemId": "Product::xSize"}, "title": {"en-US": "Size"},
 #    "description": {"en-US": "The size printed on the label"}}
@@ -442,15 +450,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properti
 # → {"@type": "property", "identifiers": {"elemId": "Product::xSize"}, "name": "xSize", "title": {"en-US": "Size"}, "published": true,
 #    "subjectType": "Product", "objectType": "xSizeEnum"}
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/methods~where(thisType=Product)~take(1)~with(thisType,resultType)"
-# → [{"@type": "method", "identifiers": {"elemId": "Product::getQuantityCommittable()"}, "name": "getQuantityCommittable", "title": {},
+# → [{"@type": "method", "identifiers": {"elemId": "Product::…()"}, "name": "…", "title": {},
 #     "published": false, "thisType": "Product", "resultType": "Numeral"}]
-
-# Define a property of products: a PUT at Product::x<Name> with an objectType (String, Numeral,
-# Flag, or UserDefinedEnum with its "values"). Scope: elements. Another Product:: id that names
-# no property answers 400 with the rule for the name. See Working with Products → Defining a property
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xSize" \
-  -H "Content-Type: application/json" \
-  -d '{"objectType": "UserDefinedEnum", "values": ["S", "M", "L"], "title": {"en-US": "Size"}}'
 
 # Title an external identifier before any record carries it, so the back office shows
 # the title instead of the raw key. Under Instance::, only a namespaced key (exactly three

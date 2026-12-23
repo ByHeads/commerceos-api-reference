@@ -1291,7 +1291,7 @@ Accept: text/csv;delimiter=|
 
 ```
 "@type""name""gtin""unit"
-"product""Shirt, Blue""7312345678909[+]7312345678902"
+"product""Shirt, Blue""7312345678909[+]7312345678916"
 ```
 
 That parses cleanly as one column named `@type"name"gtin"unit`. There is no error to catch and nothing in the body says the delimiter was dropped — **count the columns of the first row you load.**
@@ -1305,7 +1305,7 @@ Accept: text/csv;delimiter=;      → 400  Invalid content type parameter '=', w
 Four related points:
 
 - **Unquoted, a comma also swallows every parameter after it**, because the two are lost at different stages: a semicolon reaches the parameters and ends one assignment, while a comma never reaches them at all — the header is a comma-separated list of media types and is cut there first. So `;delimiter=;arrayDelimiter=/` loses the delimiter and keeps the array delimiter, and `;delimiter=,;quoteChar=~~` loses both. Quoted, neither cut happens and `;delimiter=",";quoteChar=~~` keeps both.
-- **`arrayDelimiter` has the same three holes and the same fix**, and unquoted it fails more quietly. `;arrayDelimiter=,` joins an array's elements with nothing at all — `["7312345678909", "7312345678902"]` comes back as `"73123456789097312345678902"`, with no boundary left to recover. `;arrayDelimiter=","` joins them on a comma.
+- **`arrayDelimiter` has the same three holes and the same fix**, and unquoted it fails more quietly. `;arrayDelimiter=,` joins an array's elements with nothing at all — `["7312345678909", "7312345678916"]` comes back as `"73123456789097312345678916"`, with no boundary left to recover. `;arrayDelimiter=","` joins them on a comma.
 - **Quoting has to close to count.** An unbalanced or early-closing quote is ordinary text, so `;delimiter="` is the one character `"`, and `;delimiter=a"b` is the three characters `a"b`. If a quoted delimiter appears not to have applied, check that the closing quote is there before suspecting anything else.
 - **This is not the same thing as a misspelled parameter name.** A name the format does not recognize is ignored and the default applies, so `delimiter` silently stays a comma — see [gotcha 35](#35-a-misspelled-accept-parameter-name-is-silent-a-bad-value-is-not). Here the name is right and the *value* is the problem, and in the quiet cases the delimiter does not stay a comma: it becomes nothing at all. The two produce different bodies, so the column count tells you which one you hit. Note that a space *before* the `=` makes it a name problem rather than a value one — `;delimiter = ";"` names a parameter called `delimiter ` and is ignored in silence.
 
@@ -1542,7 +1542,9 @@ Retired: described a difference of an older release.
 
 ---
 
-## 52. A Second Open Delivery on an Order Row Is Refused
+<a id="52-a-second-open-delivery-on-an-order-row-is-refused"></a>
+
+## 52. An Order Row Takes One Open Delivery, and a Second One Fails
 
 An order row sits on at most one delivery that is not yet approved. `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take a committed row that is already on an open delivery. The request fails with a server error and nothing is stored; sent again it fails again, so do not retry it:
 
@@ -1627,7 +1629,7 @@ Related: [Orders → Status Behavior](working-with/orders.md#status-behavior), [
 
 Filtering through a **single** reference goes through `identifiers/`: `~where(currency/identifiers/currencyCode=SEK)`, `~where(customer/identifiers/com.example.customerId=CUST-001)`. Filtering through an **array** relation — `buyers`, `sellers`, `products` on a price, `sellers` on a trade order, `categories` on a product — does not: the identifier sits directly under the relation name, and the `identifiers/` form is a `200 []` that matches nothing, with no complaint. The rule holds on every collection.
 
-The separator is `/`. A dotted path such as `customer.identifiers.com.example.customerId` is read as one member name that does not exist, and the filter answers `400` `Invalid where key 'customer.identifiers.com.example.customerId': field not found`.
+The separator is `/`. A dot does not separate, and a dotted path fails in one of two ways. One that ends in a namespaced identifier (`customer.identifiers.com.example.customerId`), or that has two parts (`currency.currencyCode`, `buyers.key`), answers `400` `Invalid where key 'customer.identifiers.com.example.customerId': field not found`. One of the form `<relation>.identifiers.<name without a dot>` (`currency.identifiers.currencyCode`, `customer.identifiers.key`) answers `200` and matches nothing.
 
 ```bash
 # RIGHT - array relation: identifier directly under the relation name
@@ -1640,15 +1642,19 @@ GET /v1/trade-orders~where(sellers/com.example.storeId=STORE-001)~take(50)
 # WRONG - 200 [] with nothing matched
 GET /v1/prices~where(buyers/identifiers/com.example.groupId=wholesale-customers)~take(100)
 
-# WRONG - 400, the dotted path is no member
+# WRONG - 400, field not found
 GET /v1/trade-orders~where(customer.identifiers.com.example.customerId=CUST-001)~take(50)
+GET /v1/prices~where(currency.currencyCode=SEK)~take(100)
+
+# WRONG - 200 with nothing matched, where the / form matches
+GET /v1/prices~where(currency.identifiers.currencyCode=SEK)~take(100)
 
 # Single reference: the identifiers/ segment is the form that works
 GET /v1/prices~where(currency/identifiers/currencyCode=SEK)~take(100)     # matches
 GET /v1/prices~where(currency/currencyCode=SEK)~take(100)                 # 200 []
 ```
 
-Measured on `/v1/prices`, `/v1/trade-orders`, `/v1/products` and `/v1/stock-places`: `buyers/…`, `sellers/…`, `products/…` and `categories/…` match with the identifier directly under the name and return `[]` with `identifiers/`; the single references `currency`, `customer` and `owner` match with `identifiers/` and return `[]` without it; every dotted spelling returns `[]`. An empty result from a filter through a relation is therefore not proof that nothing matches — check which of the two forms the relation takes before trusting it. On a trade order the filter is on the order-level `sellers` only; there is no line-level seller filter (see [gotcha 60](#60-sellersid-filters-on-a-trade-order-take-the-identifier-directly-and-there-is-no-line-level-seller-filter)).
+Measured on `/v1/prices`, `/v1/trade-orders`, `/v1/products` and `/v1/stock-places`: `buyers/…`, `sellers/…`, `products/…` and `categories/…` match with the identifier directly under the name and return `[]` with `identifiers/`; the single references `currency`, `customer` and `owner` match with `identifiers/` and return `[]` without it; a dotted spelling answers `400` or matches nothing, as above. An empty result from a filter through a relation is therefore not proof that nothing matches — check which of the two forms the relation takes before trusting it. On a trade order the filter is on the order-level `sellers` only; there is no line-level seller filter (see [gotcha 60](#60-sellersid-filters-on-a-trade-order-take-the-identifier-directly-and-there-is-no-line-level-seller-filter)).
 
 Related: [Prices → Customer Groups as Buyers](working-with/prices.md#customer-groups-as-buyers-price-lists), [Operators → `~where`](operators-catalog.md#wherepredicates).
 
@@ -4141,7 +4147,7 @@ GET /v1/epi-configurations/EPI1
 → 200
 ```
 
-An integration is addressed by its key or as `name=<name>`. An EPI configuration is addressed by its `contextConfigId` written bare, and by its key as `key=<key>`: its key written bare is read as a `contextConfigId`, and `GET /v1/epi-configurations/<key>` answers `200` `null`, as for any `contextConfigId` no configuration has. A script that builds both addresses the same way gets a `404` on one of them, and the integration stays as it was.
+An integration is addressed by its key or as `name=<name>`. An EPI configuration is addressed by its `contextConfigId` written bare, and by its key as `key=<key>`: its key written bare is read as a `contextConfigId`, and `GET /v1/epi-configurations/<key>` answers `200` `null`, as for any `contextConfigId` no configuration has. A script that builds both addresses the same way fails on one of them. By bare name the integration is `404`, and it stays as it was. By bare key the configuration reads `200` `null` and nothing is addressed: `PUT /v1/epi-configurations/<key>/configure` answers `404`, where `key=<key>` answers `204`.
 
 Related: [Config Import/Export → Implementation Details](../features/config-import-export.md#implementation-details).
 
@@ -4215,7 +4221,7 @@ Related: [Sync Webhooks](sync-webhooks.md).
 
 ## 204. Only the `auth` Members of a Sync Webhook Are Masked
 
-A read prints `********` for the secrets under `auth`. A key placed in a request's `headers`, in its `url` or in its `body` reads in clear, is printed in `error` and `errorDetails`, and travels with a copy of the webhook. Put a key under `auth`, or name a config panel member.
+A read prints `********` for the secrets under `auth`. A key placed in a request's `headers`, in its `url` or in its `body` reads in clear and travels with a copy of the webhook. When a call fails, the URL is printed with its key in `error` and in `errorDetails`, and the headers that were sent are printed in `errorDetails`: `Authorization` and `X-Token` read `[redacted]` there, `X-Api-Key` read in clear. Put a key under `auth`, or name a config panel member.
 
 Related: [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what-a-read-shows-of-a-secret).
 
@@ -4231,7 +4237,7 @@ Related: [OAuth2](oauth2.md), [Connect With OAuth2](../guide/oauth2.md).
 
 ## 206. PKCE Is Enforced Only Where `requirePKCE` Is `true`
 
-Where `requirePKCE` of `/v1/config/oauth2` is `false`, a public client that sends no `code_challenge` gets a code, and the code is exchanged with the `client_id` alone. A client that does send a challenge must send its verifier. Write `"requirePKCE": true` on a tenant that has a public client.
+Where `requirePKCE` of `/v1/config/oauth2` is `false`, a public client that sends no `code_challenge` gets a code, and the code is exchanged with the `client_id` alone. A client that does send a challenge must send its verifier. Write `"requirePKCE": true` on a tenant that has a public client. Every client of the tenant, confidential ones too, must then send a `code_challenge`.
 
 Related: [OAuth2](oauth2.md).
 
@@ -4265,7 +4271,7 @@ Related: [OAuth2](oauth2.md).
 
 A path the key reads and cannot write is not refused. The answer holds the value the path had, not the value sent. Compare each value of the answer with what was sent.
 
-Related: [Write and Read](write-and-read.md), [gotcha 148](#148-patch-v1-with-a-map-of-paths-answers-200-and-stores-nothing).
+Related: [Write and Read → A Refused Path](write-and-read.md#a-path-the-key-reads-and-cannot-write), [gotcha 148](#148-patch-v1-with-a-map-of-paths-answers-200-and-stores-nothing).
 
 ---
 
@@ -4279,7 +4285,7 @@ Related: [Receipts → Receipt Finder](receipts.md#receipt-finder).
 
 ## 212. An Order Rule's `currency` Replaces the Request's
 
-An order that matches an active order rule with a `currency` reads the rule's currency, whatever `currency` the body of `POST /v1/trade-orders` named, and a `PATCH` of `currency` answers `200` and leaves it. The body names a `currency` all the same: without one the `POST` is `400`. Read `currency` in the answer.
+The API describes order rules with "Values the request gives itself replace what the rules set". For the currency the server answers otherwise: an order that matches an active order rule with a `currency` reads the rule's currency, whatever `currency` the body of `POST /v1/trade-orders` named, and a `PATCH` of `currency` answers `200` and leaves it. The body names a `currency` all the same: without one the `POST` is `400`. Read `currency` in the answer, do not build on either.
 
 Related: [Working with Purchasing → Order Rules and Supplier Instructions](working-with/purchasing.md#order-rules-and-supplier-instructions).
 
@@ -4295,7 +4301,7 @@ Related: [Replenishment and Order Proposals](working-with/replenishment.md).
 
 ## 214. A Hazard Class Needs a `code` of Its Own
 
-A hazard class is created without a `code`, or with a `code` another class has, with `200`. A dangerous good that names a class without a `code` fails with a server error. One that names a class whose `code` is shared is written and gets no order limit, under `orderLimitMode` `Hard` too. Give the class a `code` of its own and write `hazardClass` on the dangerous good again.
+A hazard class is created without a `code`, or with a `code` another class has, with `200`. A dangerous good that names a class without a `code` fails with a server error. One that names a class whose `code` is shared is written, and gets no order limit when the classes of that code do not carry the same `orderLimitMode`: `Hard` beside `None` approves every order, two classes `Hard` refuse an order past the ceiling. Give the class a `code` of its own and write `hazardClass` on the dangerous good again.
 
 Related: [Dangerous Goods](working-with/dangerous-goods.md).
 
@@ -4311,7 +4317,7 @@ Related: [Replenishment and Order Proposals](working-with/replenishment.md).
 
 ## 216. A Family's Supply Relations Are Under `/v1/product-families`
 
-`PUT /v1/products/{a family's identifier}/supplyRelations/{trade relationship}` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it. The family's `supplyRelations` stays as it was. Address a family at `/v1/product-families/{id}/supplyRelations/{trade relationship}`.
+`PUT /v1/products/{a family's identifier}/supplyRelations/{trade relationship}` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it. The family's `supplyRelations` stays as it was, and what is left is a product that cannot be deleted and shares the family's identifier. Address a family at `/v1/product-families/{id}/supplyRelations/{trade relationship}`.
 
 Related: [Product Packages](../guide/examples/product-packages.md).
 
@@ -4319,7 +4325,7 @@ Related: [Product Packages](../guide/examples/product-packages.md).
 
 ## 217. A Variant Made Through a Family's `variants` Gets No GTIN
 
-Whatever `autoGtin` says, a variant created by an entry of `variants` reads `"gtin": []`. `ensureVariants` gives a new variant its GTIN at once. For a variant made through `variants`, issue one with `actions.issueTo` on the GS1 series.
+Whatever `autoGtin` says, a variant created by an entry of `variants` reads `"gtin": []`. `ensureVariants` gives a new variant its GTIN at once where `autoGtin` is in effect and the key is bound to an organization. For a variant made through `variants`, issue one with `actions.issueTo` on the GS1 series.
 
 Related: [Working with Products](working-with/products.md), [From a Family to Its Variants](../guide/examples/product-variants.md).
 
@@ -4333,9 +4339,11 @@ Related: [Wallets](../guide/examples/wallets.md).
 
 ---
 
-## 219. A Cash Transfer Completed After the Till's End of Day Is in No Report's Figures
+<a id="219-a-cash-transfer-completed-after-the-tills-end-of-day-is-in-no-reports-figures"></a>
 
-The pending cash register report lists the transfer in `outgoingCashTransfers`. `outgoingTransfer` and `expected` stay as they were, after `report` too, and the next report does not count it. Complete the day's transfers before the end of day.
+## 219. A Cash Transfer Completed After a Report Turned `pending` and Before the Till's Next Start of Day Is in No Report's Figures
+
+The pending cash register report lists the transfer in `outgoingCashTransfers`. `outgoingTransfer` and `expected` stay as they were when the report turned `pending`, after `report` too, and the next report, started later, does not count it. A transfer completed after the till's next start of day belongs to the next report, which counts it when it turns `pending`. Complete the day's transfers before the end of day.
 
 Related: [Cash](cash.md), [Closing the Till](../guide/examples/closing-the-till.md).
 
@@ -4349,9 +4357,11 @@ Related: [Sales Reports](sales-reports.md).
 
 ---
 
-## 221. The Buckets of `timeSeries` and the `hour` of `sales` Are UTC
+<a id="221-the-buckets-of-timeseries-and-the-hour-of-sales-are-utc"></a>
 
-A receipt at 23:30 UTC is in that UTC day, whatever the till's local date. Grouped by `hour`, `sales` answers the UTC hour and `receipts` the till's local hour: a sale at 00:03 in Stockholm in winter reads `23` in `sales` and `0` in `receipts`.
+## 221. The Buckets of `timeSeries` Are UTC, and the `hour` of `sales` Is Not the Till's Local Hour
+
+A receipt at 23:30 UTC is in that UTC day, whatever the till's local date; weeks, months and quarters are cut at UTC midnight too. The `hour` of `sales` is not the till's local hour and is not to be relied on: where the server's clock is in the till's time zone it reads the UTC hour (a sale at 00:03 in Stockholm in winter reads `23`), elsewhere another hour. For sales by local hour use `receipts` grouped by `hour`, which reads `0` for that sale.
 
 Related: [Sales Reports](sales-reports.md), [Sales Statistics](../guide/examples/sales-statistics.md).
 

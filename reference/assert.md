@@ -185,7 +185,7 @@ An entry of `failures`:
 
 It is left out when there is none of the three (a failed `is not` alone) and for a path no write changes (a length). With two or more values from `resolveSuggest`, all of them are in `suggestions` too. A `resolveSuggest` selector whose identifier no element has answers nothing, and the next source is used.
 
-- **A `suggest` that is an array is a list of candidates.** The first is `suggestion`. Two or more different ones are all in `suggestions` too; one candidate, or the same one twice, gives `suggestion` alone. An empty array is as if `suggest` was not given.
+- **A `suggest` that is an array is a list of candidates.** The first is `suggestion`. Two or more different ones are all in `suggestions` too; one candidate, or the same one twice, gives `suggestion` alone. An empty array suggests nothing of its own, and a `resolveSuggest` beside it is still not read. `"suggest": null` is as if `suggest` was not given.
 - **A value that is itself a list is written inside a list of candidates.** For a path that holds a list, `"suggest": ["a", "b"]` suggests `"a"`, with `"b"` as the second candidate. `"suggest": [["a", "b"]]` suggests the list.
 - **`resolveSuggest` is not read beside a `suggest`.** Its selectors are not resolved then, and one that addresses nothing is not refused.
 - **A `null` is never suggested.** A `null` among the candidates is passed over, and a failed `{"is": null}` has no `suggestion`. Write the `null` yourself to make such an assertion hold.

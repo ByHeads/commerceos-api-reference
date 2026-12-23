@@ -21,6 +21,7 @@ Run a store's purchasing from your own system: say who supplies a product and by
 | Recalculate one holding (step 7) | `products:read` beside `supply-chains:write`: under `supply-chains:write` alone the product is not found |
 | Read a proposal's `product` and `package`, and its `route` | `products:read`, `logistics:read`. Without them the members read `null` |
 | Read the orders in the answer of `placeOrders`, and the order afterwards (steps 11 and 12) | a scope that reaches orders, such as `orders.sales:read`. Without one the orders are placed and the list reads `[]` |
+| Read the tenant's supplier owner (below) | `config`. Without it the address answers `404` |
 
 An integration that only works with proposals (steps 7 to 9, 11 and 12) needs `supply-chains:write`, `products:read`, `logistics:read` and `orders.sales:read`. `write:api` carries everything on this page. See [Replenishment → Scopes](../../reference/working-with/replenishment.md#scopes).
 
@@ -34,7 +35,7 @@ An integration that only works with proposals (steps 7 to 9, 11 and 12) needs `s
 | The products, in a category, each with a package | Milk 1 l (`com.example.sku=MILK-1L`, carton of 6), Butter 500 g (`BUTTER`, carton of 10) and Cheese 1 kg (`CHEESE`, carton of 4), all in the category Dairy (`com.example.catId=DAIRY`). Packages are in [Product Packages](./product-packages.md) |
 | Stock | 4 milk, 3 butter and 2 cheese on Store 1's default stock |
 
-**Whose relationship the store orders under.** In this guide no supplier owner reaches Store 1: the store is its own customer towards suppliers, and everything below goes by the trade relationship between the supplier and the store. Read `GET /v1/config/root-trade-relationship~just(supplierOwner)` first. Where it names a company and the store's parents end at the root organization, the store orders under that company's relationship with the supplier, and three things move with it:
+**Whose relationship the store orders under.** In this guide no supplier owner reaches Store 1: the store is its own customer towards suppliers, and everything below goes by the trade relationship between the supplier and the store. Read `GET /v1/config/root-trade-relationship~just(supplierOwner)` first. The read takes the scope `config`. A key without it reads `relationship~just(customerAgent)` on a purchase order the store has placed: the `customerAgent` is the company where a supplier owner reaches the store, and the store where none does. Where the configuration names a company and the store's parents end at the root organization, the store orders under that company's relationship with the supplier, and three things move with it:
 
 | What | Where it is then |
 |---|---|

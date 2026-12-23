@@ -776,11 +776,11 @@ Accept: text/csv;stream=true
 | `quoteChar` | string | `"` | Wraps a quoted field. An empty value disables quoting |
 | `stream` | boolean | `false` | Serialize and send the collection incrementally instead of building the whole body first — see [Streaming](../features/streaming.md) |
 
-A record that renders as `{"@type": "product", "name": "Shirt, Blue", "gtin": ["7312345678909", "7312345678902"], "unit": null}` comes back like this at the defaults:
+A record that renders as `{"@type": "product", "name": "Shirt, Blue", "gtin": ["7312345678909", "7312345678916"], "unit": null}` comes back like this at the defaults:
 
 ```
 @type,name,gtin,unit
-product,"Shirt, Blue","7312345678909[+]7312345678902",
+product,"Shirt, Blue","7312345678909[+]7312345678916",
 ```
 
 **The same four parameters serve a CSV *upload*.** `Content-Type: text/csv;delimiter=|` is read by the same parser out of the same settings, so a request body is split on the delimiter, array delimiter and quote character you name — and the three delimiters that need quoting below need it there too.
@@ -797,7 +797,7 @@ A field holds the member's value as the JSON of the same request prints it, laid
 | A decimal (`"12.5"` in JSON) | `12.5` |
 | An object | `"@type=wallet balance,available=500,currency=SEK,validThru=2028-12-21T19:52:08.670Z,status=active"`: `key=value` pairs joined by the delimiter, in one quoted field |
 | An object inside an object | a quoted field inside the field, its quotes doubled: `"@type=wallet provider,identifiers=""@type=wallet provider identifiers,key=56961453415866638a0db6a10392b15e,providerId=com.heads.gift-card"",providerId=com.heads.gift-card"` |
-| A list of scalars | `"7312345678909[+]7312345678902"`: joined by `arrayDelimiter`, always quoted |
+| A list of scalars | `"7312345678909[+]7312345678916"`: joined by `arrayDelimiter`, always quoted |
 | A list of objects | `"@type=label,title=Sale,appliedToCount=1[+]@type=label,title=""New, in"",appliedToCount=1"`: each object as its pairs, inside the list's one pair of quotes |
 | An empty list | `""` |
 | `null` | an empty field |
@@ -810,7 +810,7 @@ wallet,10000001,500,2028-12-21T19:52:08.670Z
 wallet,10000002,125.5,2028-12-21T19:52:08.704Z
 ```
 
-The pairs of an object are joined by the `delimiter` of the request, and the elements of a list by its `arrayDelimiter`. With `Accept: text/csv;delimiter=|;arrayDelimiter=/` the fields above read `"@type=label|title=Sale|appliedToCount=1/@type=label|title=New, in|appliedToCount=1"` and `"7312345678909/7312345678902"`.
+The pairs of an object are joined by the `delimiter` of the request, and the elements of a list by its `arrayDelimiter`. With `Accept: text/csv;delimiter=|;arrayDelimiter=/` the fields above read `"@type=label|title=Sale|appliedToCount=1/@type=label|title=New, in|appliedToCount=1"` and `"7312345678909/7312345678916"`.
 
 An object is not printed as JSON here. A loader that needs JSON in the field asks for `application/vnd.ms-sqlserver.csv`, which prints an object or a list as its JSON text, or narrows the request to scalar members with `~just(...)`.
 
@@ -820,7 +820,7 @@ Quoting is decided per field, and it is not a fixed "a comma is quoted" rule —
 
 | Member value | Field, at the defaults |
 |---|---|
-| `["7312345678909", "7312345678902"]` | `"7312345678909[+]7312345678902"` — joined, then quoted |
+| `["7312345678909", "7312345678916"]` | `"7312345678909[+]7312345678916"` — joined, then quoted |
 | `["7312345678909"]` | `"7312345678909"` — one element, still quoted |
 | `Shirt, Blue` | `"Shirt, Blue"` — it contains the delimiter |
 | `Widget` | `Widget` — nothing to escape |
@@ -833,7 +833,7 @@ Quoting is decided per field, and it is not a fixed "a comma is quoted" rule —
 
 ```
 @type|name|gtin|unit
-product|Shirt, Blue|"7312345678909[+]7312345678902"|
+product|Shirt, Blue|"7312345678909[+]7312345678916"|
 ```
 
 A loader that assumes a field containing a comma is always quoted will misread that row.
@@ -843,8 +843,8 @@ A loader that assumes a field containing a comma is always quoted will misread t
 Nothing limits it to a single character, and nothing checks it against the delimiter:
 
 ```
-Accept: text/csv;quoteChar='    →  product,'Shirt, Blue','7312345678909[+]7312345678902',
-Accept: text/csv;quoteChar=~~   →  product,~~Shirt, Blue~~,~~7312345678909[+]7312345678902~~,
+Accept: text/csv;quoteChar='    →  product,'Shirt, Blue','7312345678909[+]7312345678916',
+Accept: text/csv;quoteChar=~~   →  product,~~Shirt, Blue~~,~~7312345678909[+]7312345678916~~,
 ```
 
 **An empty `quoteChar` disables quoting altogether**, as the parameter's description promises, and it is the only way to get an unquoted field. It is also the only way to get a row that does not line up:
@@ -852,7 +852,7 @@ Accept: text/csv;quoteChar=~~   →  product,~~Shirt, Blue~~,~~7312345678909[+]7
 ```
 Accept: text/csv;quoteChar=
 @type,name,gtin,unit
-product,Shirt, Blue,7312345678909[+]7312345678902,
+product,Shirt, Blue,7312345678909[+]7312345678916,
 ```
 
 The header declares four columns and the data row now has five, because nothing protects the comma inside `Shirt, Blue`. Reach for this only when you know no value can contain the delimiter.
@@ -889,14 +889,14 @@ That is the RFC 2045 quoted-string form, and it is not specific to `delimiter` o
 ```
 Accept: text/csv;delimiter=,
 "@type""name""gtin""unit"
-"product""Shirt, Blue""7312345678909[+]7312345678902"
+"product""Shirt, Blue""7312345678909[+]7312345678916"
 ```
 
 That parses cleanly, as one column named `@type"name"gtin"unit`. Nothing in the status code or the body says the delimiter was dropped.
 
 **Unquoted, the two are lost at different stages, and that is why a comma takes the rest of the header with it.** A semicolon reaches the parameters and ends one assignment; a comma never reaches them at all, because the header is a comma-separated *list of media types* and is cut there first. So `;delimiter=;arrayDelimiter=/` loses the delimiter and keeps the array delimiter, while `;delimiter=,;arrayDelimiter=/` loses both — everything past the comma has become a second media type that matches nothing. The same is true of any parameter, not just the array delimiter: `;delimiter=,;quoteChar=~~` returns a body byte-identical to `;delimiter=,` on its own. Quoted, neither cut happens: `;delimiter=",";quoteChar=~~` keeps both, and `text/csv;delimiter=",", application/json` is still a two-entry list whose first entry matches.
 
-**`arrayDelimiter` has the same three holes and the same fix**, and unquoted its failure is quieter still — `;arrayDelimiter=,` joins an array's elements with nothing at all, so `["7312345678909", "7312345678902"]` comes back as `"73123456789097312345678902"` and there is no boundary left to find. A value is also read only as far as its first comma, so `;arrayDelimiter=x,y` sets it to `x`. Quote it and both go away: `;arrayDelimiter=","` joins on a comma and `;arrayDelimiter="x,y"` on the three characters you wrote.
+**`arrayDelimiter` has the same three holes and the same fix**, and unquoted its failure is quieter still — `;arrayDelimiter=,` joins an array's elements with nothing at all, so `["7312345678909", "7312345678916"]` comes back as `"73123456789097312345678916"` and there is no boundary left to find. A value is also read only as far as its first comma, so `;arrayDelimiter=x,y` sets it to `x`. Quote it and both go away: `;arrayDelimiter=","` joins on a comma and `;arrayDelimiter="x,y"` on the three characters you wrote.
 
 **Anything else needs no quoting, at any length** — `|`, `::`, `[+]`, even `a b`. Unquoted, **leading whitespace is kept and trailing whitespace is trimmed**, so `;delimiter= |` is a two-character delimiter (space, then pipe) while `;delimiter=| ` is just `|`. That asymmetry is also why an all-whitespace value ends up empty, and quoting is how you keep whitespace at either end.
 

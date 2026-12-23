@@ -190,7 +190,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/afte
 # (useful when you want to ignore later edits and look at when the order itself happened)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after(create)/2025-02-01T00:00:00.000Z~take(100)"
 
-# Orders placed before a cutoff (exclusive end), newest first
+# Orders placed before a cutoff (exclusive end)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/before/2025-03-01T00:00:00.000Z~take(100)"
 ```
 

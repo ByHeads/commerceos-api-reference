@@ -275,7 +275,7 @@ POST /v1/products
 {
   "identifiers": {"com.example.sku": "PROD-002"},
   "name": "Premium Headphones",
-  "gtin": ["7312345678909", "7312345678902"],
+  "gtin": ["7312345678909", "7312345678916"],
   "plu": ["1234"],
   "status": "Active",
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
@@ -337,13 +337,13 @@ POST /v1/products
 {
   "identifiers": {"com.example.sku": "PROD-004"},
   "name": "Product Bundle",
-  "gtin": ["7312345678909", "7312345678902", "7312345678903"]
+  "gtin": ["7312345678909", "7312345678916", "7312345678923"]
 }
 
 # Add GTIN to existing product
 PATCH /v1/products/com.example.sku=PROD-004
 {
-  "gtin": ["7312345678909", "7312345678902", "7312345678903", "7312345678904"]
+  "gtin": ["7312345678909", "7312345678916", "7312345678923", "7312345678930"]
 }
 ```
 
@@ -801,7 +801,7 @@ POST /v1/products
   "identifiers": {"com.example.sku": "IPHONE-16"},
   "name": "iPhone 16",
   "instanceType": "MobileDevice",
-  "gtin": ["0194252123456"],
+  "gtin": ["0194252123454"],
   "status": "Active",
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
@@ -1153,7 +1153,7 @@ Refusals, all `400` unless said:
 | Another `property` sent to a binding at its number | `A property binding keeps its property.` |
 | A default of the wrong kind | `Value for the default of property '<name>' must be a string.`, and the like for a number or a boolean |
 | An empty text as the default of a property that takes its values from a list | `A value of property '<name>' must be a non-empty string.` |
-| A default for a property whose value is neither a text, a number, a boolean nor a value of a list (`UserFacet`) | `Property '<name>' takes no default value through the API.` The property is bound without a default |
+| A default for a property whose value is neither a text, a number, a boolean nor a value of a list (`UserFacet`) | `Property '<name>' takes no default value through the API.` Bind such a property without a default |
 | An `optionality` that is neither value | The coercion text, `Invalid data format. A value could not be coerced to the expected target type.` |
 | A number that names no binding | `404` |
 

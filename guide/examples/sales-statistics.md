@@ -465,7 +465,7 @@ Response `200`, each row cut to `bucketStart`, `count` and `totalAmount`:
 }
 ```
 
-**A day is a UTC day.** A sale made in Stockholm at 00:30 on 13 November, `2026-11-12T23:30:00Z`, is in the row of 12 November. Weeks, months and quarters are cut at UTC midnight too. The `hour` dimension of `sales` reads the UTC hour of that sale as well, `23`; `receipts` grouped by `hour` (step 9) reads the local hour, `0`.
+**A day is a UTC day.** A sale made in Stockholm at 00:30 on 13 November, `2026-11-12T23:30:00Z`, is in the row of 12 November. Weeks, months and quarters are cut at UTC midnight too. The `hour` dimension of `sales` is not the till's local hour and is not to be relied on: on the server this guide was run on, whose clock is in the till's time zone, it read the UTC hour of that sale, `23`, and where the server's clock is in another zone it reads another hour ([Sales Reports](../../reference/sales-reports.md#the-hour-of-sales)). For sales by local hour use `receipts` grouped by `hour` (step 9), which reads `0`.
 
 A bucket starts on its calendar boundary. With `"bucket": "week"` and the filter on `store:Station Road` the month answers one row, `"bucketStart": "2026-11-09"`, the Monday of the week, with the store's 9 units for 1 510.
 

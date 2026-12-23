@@ -187,7 +187,7 @@ The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}
 | `to` | `date-time` | "The end of the period. Exclusive." |
 | `currencyCode` | `currency code?` | "The currency of the sales to count; absent counts every currency" |
 
-**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions.
+**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." That holds for [`receipts`](#receipts); a `sales` read grouped by `hour` answers another hour ([below](#the-hour-of-sales)). The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions.
 
 Figures are decimal strings. Purchase prices and margins are not answered.
 
@@ -286,6 +286,10 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 
 **What a return does to the figures.** The amounts are net of returns: `originalAmount`, `discount`, `totalAmount`, `vatAmount` and `netPrice` hold the sales less the returns. `count` is not: it holds the units sold, and the units returned are in `returnCount` alone. `returnAmount` is the amount returned, above zero, VAT included; it is already taken off `totalAmount`, so do not subtract it again. A till that sold three bottles at 20 and took one back reads, for that product, `"count": "3"`, `"totalAmount": "40"`, `"returnCount": "1"` and `"returnAmount": "20"`.
 
+<a id="the-hour-of-sales"></a>
+
+**The `hour` of `sales` is not the till's local hour, and is not to be relied on.** Where the server's clock is in the till's time zone it reads the UTC hour of the sale; elsewhere it reads another hour. Measured on a server and a till both in Stockholm: a sale made at 00:03 local time, `23:03Z`, reads `"hour": {"id": "23", "name": "23:00"}` in a `sales` read grouped by `hour`, at a store with a `timeZone` and at one without. For sales by local hour use [`receipts`](#receipts) grouped by `hour`: it reads the same receipt in the till's local hour, `"0"`.
+
 | Request | Status | `details` |
 |---|---|---|
 | No dimension, or more than three | `400` | `Give one to three dimensions.` |
@@ -324,8 +328,6 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 "The buckets that hold sales, in time order": a day without sales has no row. `bucketStart` is "the first day of the bucket, as YYYY-MM-DD". With `"bucket": "month"` and `"filters": [{"dimension": "product", "values": ["b1ad0809…"]}]` the same period answers one row, `"bucketStart": "2026-12-01"`, with the 3 mugs.
 
 **A bucket is a UTC day**, and a week, a month and a quarter are cut at UTC midnight too. A sale made at 01:30 on 6 October in Stockholm, `2026-10-05T23:30:00Z`, is in the bucket `2026-10-05`. For a store east or west of UTC the sales of the hours around local midnight are in the neighbouring bucket.
-
-**The `hour` of `sales` is a UTC hour too.** A sale made at a till in Stockholm at 00:03 local time, `23:03Z`, reads `"hour": {"id": "23", "name": "23:00"}` in a `sales` read grouped by `hour`, at a store with a `timeZone` and at one without. [`receipts`](#receipts) grouped by `hour` reads the same receipt in the local hour, `"0"`.
 
 | Request | Status | `details` |
 |---|---|---|
@@ -436,6 +438,8 @@ With `"groupBy": "pos"` there is a row for each group in `rows`, and no totals:
 | `averageLinesPerReceipt` | "The average number of lines of a receipt" |
 
 A till whose six receipts, one of them a return of 20, sum to 487.75 reads `"receiptCount": "6"` and `"averageReceiptAmount": "81.29"`.
+
+**The figures are before cash rounding.** `totalAmount` and `averageReceiptAmount` sum each receipt's `totalAmount`, so they differ from what was paid, and from a Z report's `totalSaleAmount`, by the receipts' `roundingAmount`. Two of that till's cash receipts were rounded down by 0.25 each: the customers paid 487.25, and the day's [Z report](pos-audit.md#x-and-z-reports) reads `"totalSaleAmount": "507.25"` and `"totalReturnAmount": "-20"`, 0.50 below the 487.75 of the statistics.
 
 A row grouped by `pos` names the till and its store, as above. A row grouped by `user` or by `hour` holds the `id` alone, without a `name`: `"dimensions": {"user": {"id": "U00001"}}`, and `"dimensions": {"hour": {"id": "9"}}` for the receipts made from 09:00 to 10:00 in the till's local time.
 

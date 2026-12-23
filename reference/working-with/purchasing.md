@@ -1485,7 +1485,7 @@ An order takes each value from the first of three places that has it:
 
 | From | What |
 |---|---|
-| The request | Whatever the body of `POST /v1/trade-orders` gives. "Values the request gives itself replace what the rules set" |
+| The request | Whatever the body of `POST /v1/trade-orders` gives. "Values the request gives itself replace what the rules set". The `currency` is the exception: see "Send `currency` in the request" below |
 | The order rules that match its seller and buyer | The currency, the payment term, the delivery term, the delivery address, the contacts and the supplier instruction. "Each value comes from the highest-priority rule that sets it" |
 | The trade relationship between the order's supplier and its customer | What no rule sets, among them the relationship's `defaultSupplierInstruction` |
 
@@ -1522,7 +1522,7 @@ What the table shows:
 - **A rule's instruction replaces the relationship's.**
 - **The rules are combined value by value.** The order took the payment term of the rule at priority 30 and the address and the instruction of the rule at priority 20.
 - **The rows read the same.** Each order row reads `supplierInstruction` and `paymentTerm` as the order does.
-- **Send `currency` in the request.** An order without `currency` is refused with `400`, also when a rule that matches it carries a `currency`, or its relationship a `defaultCurrency`: the body of a `POST` must name one. A rule's `currency` is the one value of a rule that the request does not replace: an order that matches an active rule with a `currency` reads the rule's currency, whatever the body named, and a `PATCH` of `currency` on the order answers `200` and leaves it. An order placed from proposals takes the relationship's `defaultCurrency`.
+- **Send `currency` in the request.** An order without `currency` is refused with `400`, also when a rule that matches it carries a `currency`, or its relationship a `defaultCurrency`: the body of a `POST` must name one. For the currency, the description and the answer differ. The description says "Values the request gives itself replace what the rules set". The server answers otherwise: an order that matches an active rule with a `currency` reads the rule's currency, whatever the body named, and a `PATCH` of `currency` on the order answers `200` and leaves it, while a payment term the same request names does replace the rule's. Read `currency` in the answer, do not build on either. An order placed from proposals takes the relationship's `defaultCurrency`.
 
 ### Order Rules
 

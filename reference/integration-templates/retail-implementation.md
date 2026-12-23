@@ -78,20 +78,20 @@ PUT /v1/products
   {
     "identifiers": {
       "com.northwind-retail.bc-id": "SKU-001",
-      "com.northwind-retail.gtin": "0731234567890"
+      "com.northwind-retail.gtin": "0731234567891"
     },
     "name": "Wireless Headphones",
     "status": "Active",
-    "gtin": ["0731234567890"]
+    "gtin": ["0731234567891"]
   },
   {
     "identifiers": {
       "com.northwind-retail.bc-id": "SKU-002",
-      "com.northwind-retail.gtin": "0731234567897"
+      "com.northwind-retail.gtin": "0731234567907"
     },
     "name": "Noise Cancelling Earbuds",
     "status": "Active",
-    "gtin": ["0731234567897"]
+    "gtin": ["0731234567907"]
   }
 ]
 ```
@@ -666,7 +666,7 @@ PUT /v1/products/com.northwind-retail.bc-id=SKU-001
   "name": "Phone",
   "identifiers": {
     "com.northwind-retail.bc-id": "SKU-001",
-    "com.northwind-retail.gtin": "0731234567890"
+    "com.northwind-retail.gtin": "0731234567891"
   }
 }
 

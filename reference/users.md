@@ -63,7 +63,7 @@ GET /v1/users/com.example.userId=U-1
 | `scanTokenCredentials` | `scan token credentials[]` | — | QR-card credentials |
 | `oidcGenericCredentials` | `oidc generic credentials[]` | — | The user's identity at a generic OIDC provider. Request with `~with(oidcGenericCredentials)` |
 | `roleAssignments` | `user role assignment[]` | — | **Not** in the default representation — see below |
-| `inactive` | `boolean?` | — | Absent when the user is active |
+| `inactive` | `boolean?` | — | Not in a plain `GET`; `true` under `~with(inactive)` or `~withAll` on a deactivated user, never `false` |
 | `hidden` | `boolean?` | — | Advisory flag; collection reads do not filter on it |
 | `labels` | `label[]` | — | |
 | `config` | `user config?` | — | `darkModeActive`, `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`; and `favorites`, the user's favourite menu destinations in the back office. Stored on create and on a `PATCH` of a user that has none — see [Updating a user](#updating-a-user) |
@@ -175,7 +175,7 @@ PATCH /v1/users/com.example.userId=U-1
 Two consequences worth planning around:
 
 - **A deactivated user still appears in `/v1/users` and still counts in `~count`.** If your integration needs an active-users list, filter for it yourself.
-- **`inactive` is absent rather than `false` for an active user.** Use the falsy check, which matches an absent member; a predicate written as `inactive=false` compares against a value that is not there.
+- **`inactive` is not in a plain `GET`, and it is never `false`.** `~with(inactive)` or `~withAll` reads `true` on a deactivated user; on an active user `~with(inactive)` reads `null` and `~withAll` leaves the member out. Use the falsy check, which matches an absent member; a predicate written as `inactive=false` compares against a value that is not there.
 
 ```bash
 # Active users only
@@ -213,7 +213,7 @@ The API authorizes a request from the **scopes carried by the credential that ma
 - **Don't create a user without an agent.** The account has no name of its own; a user with an empty `agent` cannot be displayed sensibly, and authorization rejects a credential whose user has no holder: its API key answers `401`, and so does a token of its OAuth2 client, which the token endpoint still issues with `200`. See [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 - **Don't expect a copied user to carry its secrets.** Credential secrets read back as a `********` placeholder, and that placeholder written back changes nothing: a secret that is set stays as it is, and one created with the placeholder is empty. So a user read and written back whole keeps its secrets, and a user copied elsewhere by its read has none — see [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 - **Don't treat `DELETE` as a purge.** It deactivates. The user, its identifiers and its credentials all remain (refused while the account is inactive, working again when it is reactivated) — and the response is `{"deletedCount": 1, "info": "Deleted 1 items"}` either way, because the count reports that a setter ran rather than that a record is gone ([What a `DELETE` reports](overview.md#what-a-delete-reports)).
-- **Don't assume the default representation is complete.** Roles, PIN and scan-token credentials, labels and config all need `~with(...)` or `~withAll`.
+- **Don't assume the default representation is complete.** Roles, PIN and scan-token credentials, `inactive`, labels and config all need `~with(...)` or `~withAll`.
 - **Don't expect a user's roles to constrain an API key.** Attaching a narrow role to a user does not narrow what its API key can reach; the key's `scopes` array does that.
 
 ---

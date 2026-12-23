@@ -352,7 +352,7 @@ Packages participate in the supply chain (supply relations); sets participate in
 
 Supply relations specify the terms under which a product is traded between parties. The `package` field specifies which physical packaging unit is used.
 
-A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}` for a product, `/v1/product-families/{id}/supplyRelations/{trade relationship id}` for a family. A family is addressed under `/v1/product-families`: a `PUT` at `/v1/products/{family's identifier}/supplyRelations/…` answers `200` too, and creates a product named `Unnamed product` with that identifier to hold the relation, while the family's own `supplyRelations` stays as it was. There is no `/v1/supply-relations` collection: that address answers `404`.
+A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}` for a product, `/v1/product-families/{id}/supplyRelations/{trade relationship id}` for a family. Do not address a family under `/v1/products`: a `PUT` at `/v1/products/{family's identifier}/supplyRelations/…` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it, while the family's own `supplyRelations` stays as it was. What is left is a product that cannot be deleted and shares the family's identifier, so `/v1/products/{that identifier}` answers it from then on. There is no `/v1/supply-relations` collection: that address answers `404`.
 
 ### Create a supply relation with carton packaging
 

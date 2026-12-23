@@ -154,11 +154,11 @@ GET /v1/products~where(status!=Discontinued)
 GET /v1/products~where(name=~Phone)
 GET /v1/people~where(languages=~sv)          # languages=~s matches nothing
 
-# A value in digits does not match a list of texts with =~ (gtin=~7312345000017 answers []),
-# and = compares the whole list (gtin=7312345000017 matches only a gtin of ["7312345000017"]).
+# A value in digits does not match a list of texts with =~ (gtin=~7312345000014 answers []),
+# and = compares the whole list (gtin=7312345000014 matches only a gtin of ["7312345000014"]).
 # To match one element, ask the list with ~any inside the predicate. Without a ~just(…) after it,
-# each product in the answer carries one member more, "gtin~any(=7312345000017)": true:
-GET /v1/products~where(gtin~any(=7312345000017))
+# each product in the answer carries one member more, "gtin~any(=7312345000014)": true:
+GET /v1/products~where(gtin~any(=7312345000014))
 
 # A list member that holds an element which meets a predicate (see ~any below)
 GET /v1/products~where(labels~any(identifiers/com.example.labelId=sale))

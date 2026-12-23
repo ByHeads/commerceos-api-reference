@@ -1,6 +1,6 @@
 # Write and Read: `PUT /v1/write`, `PUT /v1/read`
 
-`PUT /v1/write` writes a set of paths in one request and one transaction: every path is written, or none. `PUT /v1/read` reads a set of paths in one request and answers them in one document. A path that is refused, in either, answers `400` `refused paths` with the error of each such path. Use them for a screen that needs six values, and for a set of values that must land together.
+`PUT /v1/write` writes a set of paths in one request and one transaction: where a path is refused, none is written. `PUT /v1/read` reads a set of paths in one request and answers them in one document. A path that is refused, in either, answers `400`, or a server error where a path met a fault ([below](#a-refused-path)), with a `refused paths` document that has the error of each such path. A path the caller reads and may not write is not refused: it [answers its stored value and writes nothing](#a-refused-path). Use them for a screen that needs six values, and for a set of values that must land together.
 
 ---
 
@@ -28,10 +28,10 @@ PUT /v1/write
 Content-Type: application/json
 ```
 
-- **Scope:** none of its own. The endpoint is open to every credential, as `/v1/assert` is. Each path is written under the caller's scopes, as the caller's own `PUT` to it: a path they may not write is refused with the error that `PUT` answers.
+- **Scope:** none of its own. The endpoint is open to every credential, as `/v1/assert` is. Each path is written under the caller's scopes, as the caller's own `PUT` to it. A path outside the caller's scopes is refused with the error that `PUT` answers. A path the caller reads and cannot write is not refused: its entry in the answer is the value the path holds, and nothing is written to it ([below](#a-refused-path)).
 - **The body** is a JSON object. A key is a path from the base, `api/v1/…` (a leading `/` is accepted). Its value is what a `PUT` to that path takes.
 - **The answer** is `200` with an object: under each path, as the request wrote it and in the order of the body, what a `PUT` of the value to the path answers.
-- **All or none.** Where a path is refused, nothing is stored and the answer is `400` [`refused paths`](#a-refused-path).
+- **All or none.** Where a path is refused, nothing is stored and the answer is a [`refused paths`](#a-refused-path) document: `400`, or a server error where a path met a fault.
 - `POST` and `PATCH` answer as `PUT` does. `GET /v1/write` answers `200` `{}`.
 
 ```bash
@@ -153,7 +153,7 @@ Content-Type: application/json
 - **The body** is an object that gives each path a name, or an array of paths. A path is written from the base, `api/v1/…` (a leading `/` is accepted). Two names may hold the same path.
 - **A path is what a `GET` takes in its address**: an identifier, operators (`~where`, `~just`, `~count`), a [placeholder](working-with/configuration-store.md#placeholders), a fallback (`<path> ?? 'none'`). It takes no query string. A format suffix is read as a part of the last segment: `api/v1/people.csv` is `not found`.
 - **Each value is what a `GET` of the path prints**, `null` where the `GET` prints `null`: an identifier that nobody has.
-- **Nothing is written.** Where a path cannot be read, nothing is answered: `400` [`refused paths`](#a-refused-path).
+- **Nothing is written.** Where a path cannot be read, nothing is answered but a [`refused paths`](#a-refused-path) document: `400`, or a server error where a path met a fault.
 - `POST` and `PATCH` answer as `PUT` does. `GET /v1/read` answers `200` `{}`. `[]` and `{}` answer `{}`.
 
 An object answers under its names, in the order of the body:
@@ -229,7 +229,7 @@ PUT /v1/write
 
 ## A Refused Path
 
-Every path is tried, in the order of the body, also after one was refused. Then the request is refused whole: `400` with a `refused paths` document. A write stores nothing of any path. A read answers no value.
+Every path is tried, in the order of the body, also after one was refused. Then the request is refused whole: `400`, or a server error where a path met a fault ([below](#the-status-of-a-refusal)), with a `refused paths` document. A write stores nothing of any path. A read answers no value.
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/write" \
@@ -262,7 +262,7 @@ The person's `givenName` reads as before.
 
 The `Error-Info` response header carries the document without `failures`.
 
-**The status is `400` where every refused path was refused for the request.** Where a path met a fault of the server instead, the answer is a server error and not `400`. The document is still `refused paths`, the entry of that path in `failures` is an `internal error`, and nothing is stored or answered then either. Read the entries of `failures`, not the status alone, to tell a path to correct from a fault to report.
+<a id="the-status-of-a-refusal"></a>**The status is `400` where every refused path was refused for the request.** Where a path met a fault of the server instead, the answer is a server error and not `400`. The document is still `refused paths`, the entry of that path in `failures` is an `internal error`, and nothing is stored or answered then either. Read the entries of `failures`, not the status alone, to tell a path to correct from a fault to report.
 
 Three paths, the first a value outside the type of a panel member and the last a member the panel lacks, answer `2 of 3 paths were refused. Nothing is written.` with both errors in `failures`, in body order:
 
@@ -296,6 +296,7 @@ PUT /v1/read
 What you need to know about a refusal:
 
 - **A path the key's scopes do not reach is refused as its own request is.** Under a key that holds `products:read` alone, a person's path is `not found` in a read and in a write.
+- <a id="a-path-the-key-reads-and-cannot-write"></a>**A path the key reads and cannot write is not refused.** Under the same key, a write of a product's `name` answers `200` with the name the product has, and stores nothing, as the key's own `PUT` to the path does. The request is not refused and the other paths are written. Compare each value of the answer with the value sent, or write under a key that holds the write scope of every path ([gotcha 210](common-gotchas.md#210-a-v1write-under-a-read-scope-answers-200-and-stores-nothing)).
 - **A path that needs what a refused path would have made is refused too.** A panel that the first path fails to create makes the path of its value `not found`. Read `failures` from the top.
 - **A method among the paths that is refused** has its own document under its path: an `api/v1/assert` that fails holds a `failed assertion` ([below](#an-assertion-among-the-paths)), an `api/v1/read` with a refused path holds a `refused paths`.
 - **One path is refused by `/v1/write` itself.** `api/v1/order-proposal-recalculation` answers, in `failures`, a `bad request` with `details` `'/v1/order-proposal-recalculation' runs after the transaction of its request, so it cannot be written together with other paths. Send it in a request of its own.` It is refused when it is the one path of the body too.
@@ -447,6 +448,7 @@ Without a credential both answer `401` `unauthorized`.
 
 - **The whole write is one transaction**, whatever its size and whatever `X-Transaction-Count` says. An array body of 450 objects whose last path is refused stores nothing.
 - **A refusal undoes what the server stored, and nothing else.** Send a method or an action that calls another system (a payment terminal, a wallet provider) in a request of its own, not beside paths that may be refused.
+- **A path the key reads and cannot write is not refused.** It answers `200` with the value it holds and stores nothing; the other paths are written ([above](#a-path-the-key-reads-and-cannot-write)). Compare the answer with what was sent.
 - **A value that nothing takes is not refused.** The path answers `null` (`api/v1/about/cos-tag`, a panel's `configurationHash`, a count), and nothing is stored. Compare the answer with what was sent.
 - **`/v1/read` is not a snapshot.** Do not build on its paths being read at one moment.
 - **`/v1/read` answers a collection whole.** Take a part: `~take(100)`.

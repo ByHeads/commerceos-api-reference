@@ -544,7 +544,7 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-S-BLK
   },
   "name": "Premium T-Shirt - Small - Black",
   "status": "Active",
-  "gtin": ["7312345678001"],
+  "gtin": ["7312345678015"],
   "attributes": {
     "Product::xSize": "S",
     "Product::xColour": "Black"
@@ -561,7 +561,7 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-M-BLK
   },
   "name": "Premium T-Shirt - Medium - Black",
   "status": "Active",
-  "gtin": ["7312345678002"],
+  "gtin": ["7312345678022"],
   "attributes": {
     "Product::xSize": "M",
     "Product::xColour": "Black"
@@ -578,7 +578,7 @@ PUT /v1/products/com.acme.pim-id=TSHIRT-PREMIUM-L-WHT
   },
   "name": "Premium T-Shirt - Large - White",
   "status": "Active",
-  "gtin": ["7312345678003"],
+  "gtin": ["7312345678039"],
   "attributes": {
     "Product::xSize": "L",
     "Product::xColour": "White"
@@ -666,9 +666,9 @@ For large catalogs, stream products as NDJSON:
 PUT /v1/products
 Content-Type: application/x-ndjson
 
-{"identifiers":{"com.acme.pim-id":"PIM-001"},"name":"Product 1","status":"Active","gtin":["7312345670001"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
+{"identifiers":{"com.acme.pim-id":"PIM-001"},"name":"Product 1","status":"Active","gtin":["7312345670019"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
 {"identifiers":{"com.acme.pim-id":"PIM-002"},"name":"Product 2","status":"Active","gtin":["7312345670002"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
-{"identifiers":{"com.acme.pim-id":"PIM-003"},"name":"Product 3","status":"Active","gtin":["7312345670003"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
+{"identifiers":{"com.acme.pim-id":"PIM-003"},"name":"Product 3","status":"Active","gtin":["7312345670033"],"vatClass":{"identifiers":{"com.heads.cid":"vat-class-standard"}}}
 ```
 
 **A bulk load commits in chunks of 200 products, not as one transaction.** If product 401 fails, that chunk rolls back and products 1–400 are already in the catalog — and the response is an ordinary error status that looks like nothing landed. Plan the loader around that:
@@ -1019,11 +1019,11 @@ PUT /v1/products/com.acme.pim-id=SHARED-PRODUCT
 {
   "identifiers": {
     "com.acme.pim-id": "SHARED-PRODUCT",
-    "com.acme.gtin": "7312345670100"
+    "com.acme.gtin": "7312345670101"
   },
   "name": "Shared Catalog Product",
   "status": "Active",
-  "gtin": ["7312345670100"],
+  "gtin": ["7312345670101"],
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}},
   "assortmentOwners": [],
   "assortmentContexts": [
@@ -1455,11 +1455,11 @@ Content-Type: application/json
   "identifiers": {
     "com.acme.pim-id": "COMPLETE-PRODUCT",
     "com.acme.sku": "SKU-COMPLETE-001",
-    "com.acme.gtin": "7312345670999"
+    "com.acme.gtin": "7312345670996"
   },
   "name": "Complete Example Product",
   "status": "Active",
-  "gtin": ["7312345670999"],
+  "gtin": ["7312345670996"],
   "plu": ["9999"],
   "instanceType": "MobileDevice",
   "instanceProperties": {
@@ -1578,7 +1578,7 @@ GET /v1/products~with(labels)~take(100)
 GET /v1/products~where(labels~any(identifiers/com.acme.label-id=new-arrival))~with(labels)~take(100)
 
 # Get products by GTIN
-GET /v1/products~where(gtin~any(=7312345670999))~first
+GET /v1/products~where(gtin~any(=7312345670996))~first
 
 # Get category tree
 GET /v1/product-categories/com.acme.cat-id=ROOT~with(childCategories~with(childCategories))

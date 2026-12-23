@@ -329,7 +329,7 @@ The import flow follows this ordering:
 
 2. **Post-Import Actions**: After PUT succeeds:
    - **Integrations**: For each item in the collection, call `PUT /{path}/{key}/install` with `{"install": true}`. `{key}` is the item's `identifiers.key` and, where the file has none, its `identifiers.name`. With a name the request answers `404` (see below)
-   - **Configurations**: For each item, call `PUT /v1/epi-configurations/{key}/configure` with `{"configure": true}`. `{key}` is the item's `identifiers.key` and, where the file has none, its `identifiers.contextConfigId`.
+   - **Configurations**: For each item, call `PUT /v1/epi-configurations/{key}/configure` with `{"configure": true}`. `{key}` is the item's `identifiers.key` and, where the file has none, its `identifiers.contextConfigId`. With a key the request answers `404` (see below)
 
 3. **Action Logging**: Install and configure actions are logged separately with success/failure counts
 
@@ -338,6 +338,7 @@ What the API answers to these two requests:
 - `PUT /v1/payment-integrations/<key>/install` with `{"install": true}` answers `204`, and the integration reads `"status": "Active"`. This was run on a native wallet integration, which needs no OAuth2 client.
 - An integration is not addressed by its bare name: `PUT /v1/payment-integrations/<name>/install` answers `404` `The requested resource was not found.`, and the integration stays as it was. By name the address is `/v1/payment-integrations/name=<name>`. An export file holds no `identifiers.key`, so for an integration from an export the name is what `{key}` holds: **the install step of an import fails for every integration that comes from an export file**, the log shows one `install:` error for each, and the integrations stay `Inactive`. After such an import, send `PUT /v1/payment-integrations/name=<name>/install` with `{"install": true}` yourself for each integration, once its OAuth2 client has a secret ([OAuth2 Client Prerequisite](#oauth2-client-prerequisite)).
 - `PUT /v1/epi-configurations/<contextConfigId>/configure` with `{"configure": true}` answers `204`: a configuration is addressed by its bare `contextConfigId`. On a native wallet integration the request made the wallet provider and its payment method.
+- A configuration is not addressed by its bare key: `PUT /v1/epi-configurations/<key>/configure` answers `404` `The requested resource was not found.`, and `GET /v1/epi-configurations/<key>` answers `200` `null`. By key the address is `/v1/epi-configurations/key=<key>`, and `PUT /v1/epi-configurations/key=<key>/configure` answers `204`. So the configure step fails for an item of the file that carries `identifiers.key`: send the request yourself with `key=<key>` or with the `contextConfigId`.
 - A configuration written with a `contextConfigId` in its identifiers keeps it: `PUT /v1/epi-configurations` with an array whose element names `"contextConfigId": "Ab_9"`, an integration and a node the target holds answers `200`, and the configuration reads that `contextConfigId`.
 
 ### OAuth2 Client Prerequisite
