@@ -86,14 +86,14 @@ Receipt
   │     ├── taxAmount ───────────────── Tax amount
   │     ├── totalAmount ─────────────── Line total (incl. VAT)
   │     ├── discountAmount ───────── Discount amount
-  │     ├── discounts[] ──────────── Discount breakdown (item subpaths currently unsupported)
+  │     ├── discounts[] ──────────── Discount breakdown
   │     ├── vatPercentage ────────── Tax rate
   │     ├── vatArea ──────────────── Name of the VAT area the line was taxed in (non-essential)
   │     ├── vatTreatment ─────────── Standard, ZeroRated, Exempt, ReverseCharge, IntraEuSupply, Export, OutsideScope (non-essential)
   │     ├── vatExemptionReason ───── VATEX code when the treatment carries one, else null (non-essential)
   │     ├── supplyKind ───────────── Goods or Services (non-essential)
   │     ├── restock ──────────────── Return line: did the units go back into stock? null on sale lines (non-essential)
-  │     └── instances[] ──────────── IMEI/serial data (item subpaths currently unsupported)
+  │     └── instances[] ──────────── IMEI/serial data
   ├── payments (Payment[]) ───────── Payment transactions
   │     ├── method ───────────────── Payment method
   │     ├── amount ───────────────── Amount paid
@@ -309,7 +309,7 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 - [ ] `items[].vatPercentage` — Tax rate
 - [ ] `items[].restock` — Return line: `true` went back into stock, `false` kept aside, `null` not a return — non-essential, needs `~with(restock)`
 
-Note: receipt item subpaths for `discounts` and `instances` are currently unsupported, so avoid relying on those expansions in receipt exports.
+Note: an export reads `discounts` and `instances` from the expanded items (`~with(items)`), every line in one read. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`.
 
 Note on unit prices: `unitAmount` is VAT-exclusive and present by default. If the warehouse wants a
 gross unit price column too, request `unitAmountInclVat` explicitly — it is non-essential, as is its
@@ -947,7 +947,9 @@ POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 `200`, with the client: the `scopes` are sorted, the `node` is the company, `grants` reads `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=U-1/oauth2Clients` reads it back.
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
+> `GET /v1/companies~just(identifiers,name)` and use one of them. The request takes
+> `supply-chains:write`, and the list holds every company the tenant knows, suppliers and
+> customers among them: pick your own by its `name`.
 
 A webhook takes four things from its client:
 

@@ -284,7 +284,7 @@ A certificate or an audit report is kept as a file among the organization's `att
 - **It is the user of the key that wrote `verified: true`.** Written by a key without a user, `verified` and `verifiedAt` are set and `verifiedBy` reads `null`.
 - **The first verifier stays.** `verified: true` on a file that is verified already stamps nothing.
 - **`verified: false` empties `verifiedAt` and `verifiedBy`.** `true` after it stamps the new caller.
-- **Scopes.** The attachment needs `media:read` beside the scope that reaches its owner; without it the attachment reads `null`. `verifiedBy` needs `users:read` on top: without it the member reads `null`, which is not proof that nobody verified the document.
+- **Scopes.** The attachment needs `media:read` beside the scope that reaches its owner; without it the attachment reads `null`. Writing `verified` takes `media:write` beside `supply-chains:write`. Under `supply-chains:write` with `media:read` the `PATCH` answers `200` with `"verified": false` in the file and stores nothing; with no media scope it answers `404`. `verifiedBy` needs `users:read` on top: without it the member reads `null`, which is not proof that nobody verified the document.
 
 ---
 
@@ -315,6 +315,7 @@ A certificate or an audit report is kept as a file among the organization's `att
 | `PATCH` with `"labels": []` on a manufacturer relationship | `200`, and no label is removed | `PUT …/labels` with `[]`, or `{"labels": {"remove": […]}}` |
 | A `POST` under `supply-chains:read` | `400` `Found no matching '…' using this index. Check identifiers.` | Grant `supply-chains:write` |
 | Reading `verifiedBy` without `users:read` | `null` | Grant `users:read` beside `media:read` |
+| Writing `verified` with `media:read` and not `media:write` | `200` with `"verified": false`, and nothing is stored | Grant `media:write` beside `supply-chains:write` |
 | Counting on a certification's key after it was deleted and made again | The new certification has a new key | Address it by your own identifier |
 
 ---

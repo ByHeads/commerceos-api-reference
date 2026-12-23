@@ -315,7 +315,7 @@ Response `200`: the family with its variants. The keys are those of step 5: no p
 
 From here every variant is addressed as any product: `GET /v1/products/com.example.sku=TEE-OFFWHITE-M` answers `Tee Off-white M`.
 
-A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
+A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, and only under a key bound to an organization, so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
 
 Another identifier for a variant that has an external identifier is refused, in the same namespace or in a new one. Sending `com.example.sku` `TEE-NAVY-SMALL` for navy and `S` answers `400`, and so does `com.example.ean` for it. A second identifier is added by addressing the variant as a product: `PATCH /v1/products/com.example.sku=TEE-NAVY-S` with `{"identifiers": {"com.example.ean": "…"}}`.
 
@@ -408,7 +408,7 @@ The other refusals, and the call that hands out codes without attaching them, ar
 
 ## Step 8: Later Variants Get Their GTIN When They Are Made
 
-With `autoGtin` on the family, a variant the family makes takes the next code of the series at once. The setting holds for the family and the products in it.
+With `autoGtin` on the family, a variant the family makes takes the next code of the series at once, when the key is bound to an organization: a key without one makes the variant without a GTIN. The setting holds for the family and the products in it.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE" \

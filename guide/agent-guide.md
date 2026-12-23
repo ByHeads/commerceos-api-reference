@@ -278,7 +278,8 @@ Creating order?
 **Create order with quantity-based items:**
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
+> `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
@@ -892,10 +893,10 @@ curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
 | Accept Header | Behavior | First Byte | Use Case |
 |---------------|----------|------------|----------|
 | `application/json` | Buffered - waits for all items | After the whole body is built | Small datasets, simple parsing |
-| `application/json;stream=true` | One well-formed array, serialized incrementally | After the first batch | Large exports, standard JSON parser |
+| `application/json;stream=true` | One well-formed array, serialized incrementally | After the first record | Large exports, standard JSON parser |
 | `application/x-ndjson` | Line-delimited - one object per line | After the whole body is built | CLI pipelines |
-| `application/x-ndjson;stream=true` | Line-delimited, built incrementally | After the first batch | Large exports, row-by-row processing |
-| `text/csv;stream=true` | Header row, then rows incrementally | After the first batch | Large tabular exports |
+| `application/x-ndjson;stream=true` | Line-delimited, built incrementally | After the first record | Large exports, row-by-row processing |
+| `text/csv;stream=true` | Header row, then rows incrementally | After the first record | Large tabular exports |
 
 ### 7.3 Transaction and Streaming Semantics
 

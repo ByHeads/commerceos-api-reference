@@ -433,11 +433,11 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.example.frei
 # → { "accountId": "A-1", "apiKey": "k-123" }
 
 # A key with admin:read
-curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.example.freight"
+curl -u ":<key with admin:read>" "https://example.app.heads.com/api/v1/context/com.example.freight"
 # → { "accountId": "A-1", "apiKey": "********" }
 
 # A key with config, on the administrator's route
-curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.freight/configuration"
+curl -u ":<key with config>" "https://example.app.heads.com/api/v1/config-panels/com.example.freight/configuration"
 # → { "accountId": "A-1", "apiKey": "********" }
 ```
 

@@ -350,7 +350,7 @@ A `PUT` that names a mapped type in the `X-Request-Map` header has its body mapp
 
 ```
 PUT /v1/products
-X-Request-Map: com.myapp.product-import
+X-Request-Map: com.example.product-import
 
 [
   {"sku":"P-1","title":"Widget","state":"Active"}
@@ -358,19 +358,19 @@ X-Request-Map: com.myapp.product-import
 ```
 
 ```json
-[{"@type": "product", "identifiers": {"@type": "common identifiers", "key": "…", "com.myapp.sku": "P-1"}, "name": "Widget", "gtin": [], "status": "Active"}]
+[{"@type": "product", "identifiers": {"@type": "common identifiers", "key": "…", "com.example.sku": "P-1"}, "name": "Widget", "gtin": [], "status": "Active"}]
 ```
 
 Mapped type body:
 ```json
 {
-  "identifiers": { "com.myapp.sku": "sku" },
+  "identifiers": { "com.example.sku": "sku" },
   "name": "title",
   "status": "state"
 }
 ```
 
-- The body is one object or a list of them, on the collection or on one element (`PUT /v1/products/com.myapp.sku=P-1`). The answer is a list in each case
+- The body is one object or a list of them, on the collection or on one element (`PUT /v1/products/com.example.sku=P-1`). The answer is a list in each case
 - A second `PUT` of the same body updates the same products
 - A header that names no active mapped type answers `404` `There is no active mapped type with name '<name>'`, and nothing is written
 - **The header works on `PUT` only.** A `POST` or a `PATCH` that carries it fails, and nothing is stored
@@ -386,7 +386,7 @@ const externalData = [
 ];
 
 const apiPayload = externalData.map(item => ({
-  identifiers: { "com.myapp.sku": item.sku },
+  identifiers: { "com.example.sku": item.sku },
   name: item.title,
   status: item.state
 }));
@@ -397,7 +397,7 @@ Content-Type: application/json
 
 [
   {
-    "identifiers": { "com.myapp.sku": "P-1" },
+    "identifiers": { "com.example.sku": "P-1" },
     "name": "Widget",
     "status": "Active"
   }

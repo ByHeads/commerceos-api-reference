@@ -162,7 +162,7 @@ GET /v1/products~where(status=Pending)~orderBy(name)~take(100)
 | `images` | array | Product images, by URL or with content stored in CommerceOS — see [Images](#images) |
 | `files` | array | Documents attached to the product, such as datasheets; content stored in CommerceOS — see [Files](#files) |
 | `attributes` | object | The product's values for the tenant-defined attributes of products, by qualified name (`Product::season`) — see [Tenant-Defined Attributes](#tenant-defined-attributes) |
-| `autoGtin` | boolean | Whether the product gets a GTIN from the buyer's own GS1 series when an order for it is approved; read, the setting in effect (own or inherited). A variant that a family makes with `ensureVariants` gets its code when it is made — see [Getting a GTIN from your own series](#getting-a-gtin-from-your-own-series) |
+| `autoGtin` | boolean | Whether the product gets a GTIN from the buyer's own GS1 series when an order for it is approved; read, the setting in effect (own or inherited). A variant that a family makes with `ensureVariants` gets its code when it is made, under a key bound to an organization and with `autoGtin` in effect for it — see [Getting a GTIN from your own series](#getting-a-gtin-from-your-own-series) |
 | `createdAt` | datetime | Creation timestamp (read-only) |
 | `createdBy` | reference | Creator agent (read-only) |
 | `notesForPicking` | string | Warehouse picking notes |
@@ -337,13 +337,13 @@ POST /v1/products
 {
   "identifiers": {"com.example.sku": "PROD-004"},
   "name": "Product Bundle",
-  "gtin": ["7312345678909", "7312345678916", "7312345678923"]
+  "gtin": ["7312345678923", "7312345678930", "7312345678947"]
 }
 
 # Add GTIN to existing product
 PATCH /v1/products/com.example.sku=PROD-004
 {
-  "gtin": ["7312345678909", "7312345678916", "7312345678923", "7312345678930"]
+  "gtin": ["7312345678923", "7312345678930", "7312345678947", "7312345678954"]
 }
 ```
 
@@ -421,7 +421,7 @@ GET /v1/products/com.example.sku=PRODUCE-001~with(plu)
 
 ### Getting a GTIN from your own series
 
-A tenant that owns a GS1 company prefix registers it as a GS1 series (`/v1/gs1-series`, `codeType` `GTIN13`). A product can then be given a code from that series automatically, the first time an order for it is approved, instead of being created with one. A variant that a family makes with [`ensureVariants`](#creating-variant-products) gets its code at once, when it is made. Codes can also be taken on request: see [Codes on request](#codes-on-request). The switch is `autoGtin`, a member of every product node:
+A tenant that owns a GS1 company prefix registers it as a GS1 series (`/v1/gs1-series`, `codeType` `GTIN13`). A product can then be given a code from that series automatically, the first time an order for it is approved, instead of being created with one. A variant that a family makes with [`ensureVariants`](#creating-variant-products) gets its code at once, when it is made, if `autoGtin` is in effect for it and the key is bound to an organization; a key without an organization makes the variant without a GTIN. Codes can also be taken on request: see [Codes on request](#codes-on-request). The switch is `autoGtin`, a member of every product node:
 
 > Whether this product, or the products in this group or family, get a GTIN from the buyer's own GS1 series when an order for them is approved: read, the setting in effect (its own, else the nearest ancestor's; null when neither has one); written, the node's own setting, cleared with null.
 

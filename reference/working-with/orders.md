@@ -2267,7 +2267,7 @@ POST /v1/labels
 }
 ```
 
-> **Note:** `applicableOnlyTo` takes type names. For trade orders, use `"TradeOrder"` (PascalCase). Labels without `applicableOnlyTo` (or with an empty array) are applicable to all entity types.
+> **Note:** `applicableOnlyTo` takes type names. For trade orders, use `"TradeOrder"` (PascalCase). A label created without `applicableOnlyTo` is applicable to all entity types. An empty array is not the same: the label is then applicable to nothing, and assigning it to an order answers `400` `Label '…' is not applicable for objects of this type` ([Labels → Type Restrictions](../../guide/examples/labels.md#type-restrictions-with-applicableonlyto)).
 
 ### Assigning Labels
 

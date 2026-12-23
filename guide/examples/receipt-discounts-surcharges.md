@@ -572,19 +572,20 @@ Quick reference for field expansion operators used with receipts.
 
 ## Pitfalls and Gotchas
 
-### Direct item subpaths don't work for discounts
+<a id="direct-item-subpaths-dont-work-for-discounts"></a>
 
-You **cannot** access discounts via a direct path:
+### A direct item subpath reads one line's discounts
+
+A line's discounts can be read at the line's position:
 
 ```bash
-# ✗ This does NOT work
+# The discounts of the first line: an array, [] when the line has none
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}/items/0/discounts"
 ```
 
-Instead, expand items inline and read discounts from the response:
+A position the receipt does not have answers `200 null`, not `404`. To read the discounts of every line, expand the items in one read:
 
 ```bash
-# ✓ Correct approach
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}~with(items~with(discounts))"
 ```
 

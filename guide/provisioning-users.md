@@ -121,7 +121,7 @@ curl -X POST -u ":banana" \
 
 The value of an API key belongs to one record: a value that another key already holds is refused with `409` and `details` `Another API key already holds this value.`, on the user's sub-collection and on `/v1/apikey-credentials` alike. Generate a fresh value per key. A PIN is held by one record in the same way: `409` `Another PIN already holds this value.`
 
-**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists.
+**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists. An OAuth2 client is the exception: a new one written at `/v1/oauth2-clients` is stored with `200` under no user, and the API takes none of its tokens ([Credentials → Removing a credential](../reference/credentials.md#removing-a-credential)).
 
 The full set of ten types, and what identifies each one, is in the [Credentials reference](../reference/credentials.md#the-ten-types).
 

@@ -404,7 +404,7 @@ PATCH /v1/products
 
 **`PUT` with an empty array is not a way round it.** `PUT /v1/products []` answers `200` and writes nothing — a `PUT` of an array on a root collection is element-wise, exactly like `POST`, so an empty body is zero elements rather than an instruction to empty the collection. The [Choosing an Operation](#choosing-an-operation) row that pairs `replace: []` with `PUT []` describes a member array; on a root collection one is a `400` and the other is a silent no-op, and neither clears anything.
 
-To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. The response says which happened: `{"deletedCount": 1, …}` when the record went, `{"deletedCount": 0, "info": "Nothing happened"}` when it did not (a product, for instance, is not deletable). See [What a `DELETE` reports](overview.md#what-a-delete-reports).
+To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. `{"deletedCount": 0, "info": "Nothing happened"}` or an answer without a body says nothing was removed (a product, for instance, is not deletable). `{"deletedCount": 1, …}` says the resource did something, which is not always a removal: read the record. See [What a `DELETE` reports](overview.md#what-a-delete-reports) and [gotcha 105](common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ### Several roots in one body: `PATCH /v1`
 
@@ -592,10 +592,11 @@ PUT /v1/labels
 
 The label already known as `com.example.labelId=PROMO-Q1` is now **also** reachable as `com.example.campaignId=CMP-2026-014`. Both work; the object is the same one, with the same `identifiers.key`.
 
-Two things to be clear about:
+Three things to be clear about:
 
 - **It adds, it does not replace.** The outer identifier stays on the object. Nothing in this form removes an identifier.
 - **Nothing else is touched.** Members not mentioned anywhere in the payload keep their stored values, exactly as with any other partial write.
+- **A value another object carries is not refused.** The write answers `200`, both objects carry the value, and it then names neither: see [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). Read by the value before you write it.
 
 The typical use is an integration adopting a second external ID — a new PIM namespace, a migration from a legacy key — that needs to stamp it onto objects it can currently only find by the old one, without a read-then-write round trip per object and without risking a collision with the other members.
 

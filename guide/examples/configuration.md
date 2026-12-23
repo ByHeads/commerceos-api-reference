@@ -6,7 +6,8 @@ Curl examples for countries, languages, templates, mapped types, dynamic propert
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
+> `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
 
 > **See also:** [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
@@ -805,7 +806,7 @@ The tenant's settings are documents under `/v1/config`. Every one of them takes 
 | `/v1/config/authn-lockout`, `/v1/config/audit-log-rules`, `/v1/config/lifecycle-audit-log-rules`, `/v1/config/mutation-audit-log-rules` | The lockout policy and the audit log rules: [Sign-in and Audit](../../reference/sign-in-and-audit.md). `audit-log-rules` is a list of both kinds of rule; a rule is made with `POST` and removed with `DELETE` in the collection of its kind, and a `POST` at the list answers `201` and makes nothing ([Audit log rules](../../reference/sign-in-and-audit.md#audit-log-rules)) | `authn-lockout` reads `null` until its first `PUT`; the others are lists |
 | `/v1/config/gateway-api`, `/v1/config/infrasec`, `/v1/config/spar` | The SMS provider, the fiscal control unit and the population register lookup | reads `null` |
 | `/v1/config/click-and-collect` | [The templates of the "order picked" notification](#click-and-collect-v1configclick-and-collect-v1configroot-click-and-collect) at the caller's organization | an object |
-| `/v1/config/root-click-and-collect` | The same two templates at the root organization | |
+| `/v1/config/root-click-and-collect` | The same two templates at the root organization | an object |
 | `/v1/config/local-credentials` | [The e-mail templates of local sign-in](#the-e-mails-of-local-sign-in-v1configlocal-credentials): invitation, password reset, password changed | reads `null` |
 | `/v1/config/file-signing` | [The secret that signs the links of `Signed` files](#file-signing-v1configfile-signing) | reads `null` |
 | `/v1/config/booking` | The appointment booking service: its base URL, the operator's and the admin's e-mail address, the secret that signs its links, and the subject and body of the link, confirmation and cancellation e-mails | reads `null` |
@@ -1152,6 +1153,7 @@ The secret signs the `contentUrl` of a file whose `accessControl` is `Signed` ([
 - `DELETE /v1/config/file-signing/secret` removes the secret. A `DELETE` or a `PUT` of `null` at the document answers `200` and [changes nothing](../../reference/common-gotchas.md#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put).
 
 ```bash
+# On a tenant where /v1/config/file-signing was never written the first write is a PUT: a PATCH answers 404
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/file-signing" \
   -H "Content-Type: application/json" \
   -d '{"secret": "a-long-random-value"}'
@@ -1207,7 +1209,7 @@ The setting is kept for each organization node. `/v1/config/order` has this one 
 
 ```bash
 # A key bound to store A switches the dialog off for that store
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/order" \
+curl -X PATCH -u ":<key bound to store A>" "https://example.app.heads.com/api/v1/config/order" \
   -H "Content-Type: application/json" \
   -d '{"exportOnApproval": false}'
 # → { "@type": "order config", "exportOnApproval": false }
@@ -1310,8 +1312,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-integration
 # First, get the integration key:
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/epi-integrations/name=Mock/identifiers/key"
 # Then, get the node (agent) key:
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/identifiers/key"
-#   (`com.heads.id=ourcompany` stands for an identifier of your own company: use the one your tenant has)
+#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/company/identifiers/key"
+#   (your own company, read under org:read with a key bound to it; any other key reads null there)
 # Then use those keys. The answer carries identifiers.contextConfigId, schema (the integration's
 # types, read-only), configurationType and configuration with every secret member masked as ********.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \

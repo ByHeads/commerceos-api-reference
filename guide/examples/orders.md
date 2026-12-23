@@ -183,14 +183,14 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/c
 Trade orders expose `/before/` and `/after/` for time-sliced reads — useful for incremental sync between an external order system and CommerceOS. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for the shared mechanics.
 
 ```bash
-# Default mode: orders modified at or after the given ISO timestamp
+# Default mode: orders modified after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Explicit creation-time filter: orders placed at or after the given timestamp
+# Explicit creation-time filter: orders placed after the given timestamp
 # (useful when you want to ignore later edits and look at when the order itself happened)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after(create)/2025-02-01T00:00:00.000Z~take(100)"
 
-# Orders placed before a cutoff (exclusive end)
+# Orders modified before a cutoff
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/before/2025-03-01T00:00:00.000Z~take(100)"
 ```
 
@@ -523,10 +523,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders
 ### Shipment Orders — Time-relative queries
 
 ```bash
-# Default mode: shipment orders modified at or after the given ISO timestamp
+# Default mode: shipment orders modified after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Explicit creation-time filter: shipment orders created at or after the given timestamp
+# Explicit creation-time filter: shipment orders created after the given timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/after(create)/2025-02-01T00:00:00.000Z~take(100)"
 ```
 
@@ -646,10 +646,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 ### Payment Orders — Time-relative queries
 
 ```bash
-# Default mode: payment orders modified at or after the given ISO timestamp
+# Default mode: payment orders modified after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Explicit creation-time filter: payment orders created at or after the given timestamp
+# Explicit creation-time filter: payment orders created after the given timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/after(create)/2025-02-01T00:00:00.000Z~take(100)"
 ```
 

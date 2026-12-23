@@ -1218,10 +1218,10 @@ The same `/before/` and `/after/` pattern works for **many other collections** b
 Z reports are point-in-time POS audit events emitted at end-of-day (or end-of-shift). The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
 
 ```bash
-# Default mode: z-reports issued at or after the given ISO timestamp
+# Default mode: z-reports issued after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/z-reports/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Z reports issued before a cutoff (exclusive end), oldest first
+# Z reports issued before a cutoff, oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/z-reports/before/2025-03-01T00:00:00.000Z~take(100)"
 ```
 

@@ -510,30 +510,27 @@ Content-Type: application/json
   {
     "identifiers": {"clientID": "crm-receipt-feed"},
     "scopes": ["retail:read", "customers:read"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "OUR-COMPANY"}}
   },
   {
     "identifiers": {"clientID": "crm-gdpr-sync"},
     "scopes": ["supply-chains:write"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "OUR-COMPANY"}}
   },
   {
     "identifiers": {"clientID": "crm-customer-export"},
     "scopes": ["supply-chains:write"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "OUR-COMPANY"}}
   },
   {
     "identifiers": {"clientID": "crm-new-pos-customers"},
     "scopes": ["supply-chains:write"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "OUR-COMPANY"}}
   }
 ]
 ```
 
-> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
-
-The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
+`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request. The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
 
 A webhook takes four things from its client:
 

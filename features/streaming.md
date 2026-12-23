@@ -90,10 +90,10 @@ A streamed body and a buffered body of the same request hold the same bytes (but
 
 ### How It Works
 
-The collection is read in batches of 200, each within its own read transaction. The batch commits, then the next batch begins. The size of a batch and what it means for a write that lands between two batches ([below](#a-streamed-response-is-not-a-point-in-time-snapshot)) were not measured for this page: no request shows where one batch ends and the next begins.
+The server reads the collection in batches of 200 records, each within its own read transaction. The batch commits, then the next batch begins. That is how the server reads, and not something a client builds on: no request shows where one batch ends and the next begins, and a record is sent when it is built ([above](#when-the-first-bytes-leave)), not when its batch is complete. What a client does see is that a write can land between two batches ([below](#a-streamed-response-is-not-a-point-in-time-snapshot)).
 
 ```
-[Batch 1: 200 chunks] → commit → stream → [Batch 2: 200 chunks] → commit → stream → ...
+[Batch 1] → commit → [Batch 2] → commit → ...
 ```
 
 Streaming composes with the query operators normally — `~where`, `~skip`, `~take` and projections such as `~just(...)` all behave exactly as they do on a buffered request, and a filter still narrows the collection before any line is built.
@@ -101,7 +101,7 @@ Streaming composes with the query operators normally — `~where`, `~skip`, `~ta
 > **`~orderBy` cancels the head start.** A sort has to see every element before it can emit the first one, so
 > `~orderBy(name)` on a streamed export delays the first line until the whole collection has been read. The same
 > goes for the other draining operators, `~count` and `~last`. If the source is already in a usable order — the
-> [time-relative endpoints](../reference/operators.md#time-relative-queries-before-and-after) return records in time order — drop
+> [time-relative endpoints](../reference/operators.md#time-relative-queries-before-and-after) return records in time order in mode `create` — drop
 > the sort and keep the incremental delivery.
 
 ### A Streamed Response Is Not a Point-in-Time Snapshot
@@ -109,7 +109,7 @@ Streaming composes with the query operators normally — `~where`, `~skip`, `~ta
 This is the one correctness property streaming gives up, and it is worth deciding about deliberately rather than discovering later.
 
 - **Buffered:** the whole collection is read inside a single read transaction, so the response is a consistent snapshot — every record is as it stood at one moment.
-- **Streamed:** each batch of 200 is read in its own read transaction. A write that lands between two batches is invisible to the parts of the body already sent and visible to the parts still to come, so one response can mix two states of the data.
+- **Streamed:** each batch is read in its own read transaction. A write that lands between two batches is invisible to the parts of the body already sent and visible to the parts still to come, so one response can mix two states of the data.
 
 In practice that means a record updated mid-export can appear with its new values while an earlier, related record in the same body still shows the old ones. Nothing is corrupted and nothing is lost — the body is just not a single instant.
 
@@ -258,7 +258,7 @@ Lowering the number goes the other way: more transactions, each one cheaper, and
 
 A streamed `GET` also works 200 items at a time, each batch in its own read transaction, which is why a streamed response is not a point-in-time snapshot ([A streamed response is not a point-in-time snapshot](#a-streamed-response-is-not-a-point-in-time-snapshot)).
 
-That is a **separate mechanism that happens to share the same default.** Streamed reads use their own fixed 200-item batches; `X-Transaction-Count` does not change them. The header is read once, on the write path, and only ever splits an array request body — it has no effect on a `GET`, and there is no header, query parameter or `Accept` parameter that resizes a read batch.
+That is a **separate mechanism that happens to share the same default.** Streamed reads use their own fixed batches; `X-Transaction-Count` does not change them. The header is read once, on the write path, and only ever splits an array request body — it has no effect on a `GET`, and there is no header, query parameter or `Accept` parameter that resizes a read batch.
 
 ---
 
@@ -290,7 +290,7 @@ A buffered error body carries **no per-item counters** — neither `processedCou
 
 The one exception is a failure that strikes *while the collection is being read out*, after the `200` status line and headers have already gone on the wire. There is no status code left to change at that point, so the failure is appended to the body instead. It is a record that cannot be built: a mapped type whose selector fails on one record of the collection, a SQL statement with a value that cannot be written. Handle it because it is the one failure a `200` will not tell you about. The response is **truncated, not corrupted**: everything delivered before the marker is valid.
 
-**The marker covers the read machinery too, not just the data.** A streamed collection is read one 200-item batch at a time, each in its own read transaction ([How it works](#how-it-works)), and a failure of one of *those* transactions between batches produces exactly the same marker — array closed for `application/json`, one more line for everything else. There is nothing extra for a client to do: "check the last line" already covers it. It is worth knowing only because it means the marker is the complete account of how a streamed `GET` can go wrong after the `200`.
+**The marker covers the read machinery too, not just the data.** A streamed collection is read one batch at a time, each in its own read transaction ([How it works](#how-it-works)), and a failure of one of *those* transactions between batches produces exactly the same marker — array closed for `application/json`, one more line for everything else. There is nothing extra for a client to do: "check the last line" already covers it. It is worth knowing only because it means the marker is the complete account of how a streamed `GET` can go wrong after the `200`.
 
 *Where* the marker lands depends on the content type. **Line-delimited formats** (`application/x-ndjson`, `text/csv`, `application/vnd.ms-sqlserver.csv`, `application/sql`) get one more line appended. It is one line, printed here on several:
 

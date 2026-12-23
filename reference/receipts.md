@@ -528,7 +528,7 @@ receipt.items[].discounts[]
 GET /v1/receipts/{id}~with(items)
 ```
 
-> **Note:** Receipt item subpaths for `discounts`/`instances` are currently unsupported, and subpaths like `manualNotes` also error. Use `~with(items)` and read `items[].discounts`/`items[].instances` from the expanded items instead.
+> **Note:** A line's `discounts`, `instances` and `manualNotes` can also be read at the line's position (`/v1/receipts/{id}/items/0/discounts`); the answer is the same array the expanded read gives. One read with `~with(items)` gives every line at once.
 
 ### Calculating Total Discounts
 
@@ -680,7 +680,7 @@ To access instance data, expand items on the receipt:
 GET /v1/receipts/{id}~with(items)
 ```
 
-> **Note:** Direct item subpaths like `/v1/receipts/{id}/items/0/instances` and `/v1/receipts/{id}/items/0/discounts` are currently unsupported, and subpaths like `manualNotes` also error. Use `~with(items)` and read the `instances` array from each item in the response.
+> **Note:** A line can also be addressed by its position: `GET /v1/receipts/{id}/items/0` answers the first line, and `/items/0/instances`, `/items/0/discounts` and `/items/0/manualNotes` answer that line's array, the same as the expanded read gives it. A position the receipt does not have answers `200 null`. One read with `~with(items)` gives every line at once.
 
 ### Instance Types
 
@@ -1116,8 +1116,8 @@ For large exports, use NDJSON with `;stream=true` — lines are built as the col
 
 ```bash
 # Stream receipts as newline-delimited JSON
-curl -H "Accept: application/x-ndjson;stream=true" \
-  "https://your-tenant.api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
+curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+  "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 ```
 
 > **`~orderBy` cancels the head start.** Sorting has to see every receipt before it can emit the first one, so
@@ -1131,8 +1131,8 @@ Or use CSV for tabular export. `;stream=true` works there too — the header row
 
 ```bash
 # Export as CSV (flattened structure)
-curl -H "Accept: text/csv;stream=true" \
-  "https://your-tenant.api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
+curl -u ":banana" -H "Accept: text/csv;stream=true" \
+  "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 
 ---

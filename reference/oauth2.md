@@ -83,7 +83,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
 | `requirePKCE` | boolean | `true`: `/authorize` refuses a request with no `code_challenge`, for confidential clients too. `false` leaves the challenge to the client: a client that sends none, a public client included, gets a code and exchanges it without a verifier. Write `true` on a tenant that has a public client |
 | `actions.rotateKeyPair` | action | Written `true`, makes a new key pair of the stored algorithm and keeps the old public key for verification. See [Signing Keys](#signing-keys) |
 
-- A configuration never written reads `null`.
+- A configuration never written reads `null`, and its first write is a `PUT`: a `PATCH` of a `/v1/config` document that was never written answers `404` ([gotcha 117](common-gotchas.md#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put)). The `PATCH` examples of this page are sent to a server that is set up.
 - A change of `publicURL`, `privateKeyPem`, `algorithm` or `requirePKCE` applies to the next request.
 - A token carries the issuer of the moment it was signed. After a change of `publicURL` the API takes the tokens of the earlier issuer and of the new one.
 - An `algorithm` outside the ten names is `400`. One of the ten that the stored key does not sign under is stored with `200`, and the server is off.

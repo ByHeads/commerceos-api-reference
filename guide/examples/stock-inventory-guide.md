@@ -335,7 +335,7 @@ Response `200`, and a `GET` of the place then answers `null`:
 { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
 
-Under `geo:write` alone the same `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` of a stock place answers `404`: read the place after a `DELETE`.
+Under `geo:write` alone the same `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` of a stock place answers `404`: read the place after a `DELETE`. A stock place is also a place: `DELETE /v1/places/{id of the stock place}` under `geo:write` answers `"deletedCount": 1` and the stock place is gone. A place in use is refused on that route as on this one.
 
 | Place | Answer |
 |---|---|

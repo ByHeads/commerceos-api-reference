@@ -775,7 +775,7 @@ Three things answer `200` and still go wrong:
 - [Orders → Dining Option and Store Transfer](../../reference/working-with/orders.md#dining-option-and-store-transfer) — `storeTransfer` on a trade order
 - [Trade Orders & Fulfillment Examples → Picking Rows From an App of Your Own](orders.md#picking-rows-from-an-app-of-your-own) — a picking app on the rows of an ordinary order
 - [Stock](../../reference/working-with/stock.md#reading-stock-levels) — stocks, stock places and the three figures of a stock level
-- [Stock & Inventory Guide → Stock Transfers](stock-inventory-guide.md#54-inter-store-transfers) — moving stock between two stocks of one store
+- [Stock & Inventory Guide → Stock Transfers](stock-inventory-guide.md#part-5-stock-transfers--moving-stock-between-logical-stocks) — moving stock between two stocks of one store
 - [A Purchase Order from Draft to Goods Receipt](purchase-orders.md) — goods that come from a supplier
 - [Methods and Actions](../../reference/methods-and-actions.md) — the three ways to run an action
 - [Credentials → Scopes](../../reference/credentials.md#scope-names)

@@ -2401,6 +2401,8 @@ Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-an
 | `DELETE` of | Answer | Afterwards |
 |---|---|---|
 | a calendar, a calendar rule, a replenishment rule, an order rule, a delivery that is `New` | `deletedCount` 1 | Removed |
+| a trade restriction, an exchange rate, a discount phase that nothing names, a user role, a role assignment, a device role, a payment terminal | `deletedCount` 1 | Removed. A user role goes with every assignment of it |
+| a stock place | `deletedCount` 1, `409`, or `200` without a body | Removed when it belongs to an organization and is not in use. `409` and unchanged while it holds stock or has places below it, and when it belongs to no organization. Under `geo:write` alone, no body and unchanged at `/v1/stock-places`, and removed at `/v1/places` ([Deleting a Stock Place](working-with/stock.md#deleting-a-stock-place)) |
 | a GS1 series, a barcode scanner, an Epson ePOS printer | `deletedCount` 1 | Removed, also while in use. The products keep the GTINs the series issued, and a device or a till that named the scanner or the printer reads `null` there |
 | a stock | `deletedCount` 1 | Removed, also when it is the store's transport stock or its default stock and holds goods. The store's `transportStock` then reads `null` |
 | `transportStock` of a store, `transportPlace` of a stock | `deletedCount` 1 | The member reads `null`. The stock and the place it named stay |
@@ -2418,10 +2420,11 @@ Related: [Methods and Actions → What Does Not Run a Boolean Action](methods-an
 | a device, a POS terminal, a device permission | `deletedCount` 0 | Unchanged |
 | any record under a read scope alone, or one that is not there | `deletedCount` 0, or no body | Unchanged |
 | an order proposal, a fire permit | `400` | Unchanged |
+| a delivery that is approved, a delivery that receives a sent delivery | `409` | Unchanged |
 | a trade relationship whose supplier is not a manufacturer | `409` | Unchanged |
 | a count queue entry that reads `["Counted"]` or `["Removed"]` | `409` | Unchanged |
 
-After a `DELETE` that matters, read the record: `200` `null` says it is gone.
+The table is not complete: a resource's own page says what its `DELETE` does and which records it refuses with `409`. After a `DELETE` that matters, read the record: `200` `null` says it is gone.
 
 Related: [API Overview → What a `DELETE` Reports](overview.md#what-a-delete-reports), [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-supply-routes.md#pitfalls), [Working with Purchasing → Supplier Instructions](working-with/purchasing.md#supplier-instructions), [Replenishment → What Is Not Written](working-with/replenishment.md#what-is-not-written), [A Stock Count from Queue to Approval → The queue entry](../guide/examples/stock-counts.md#4b-the-queue-entry).
 
@@ -4219,9 +4222,10 @@ Related: [Sync Webhooks](sync-webhooks.md).
 
 ---
 
-## 204. Only the `auth` Members of a Sync Webhook Are Masked
+<a id="204-only-the-auth-members-of-a-sync-webhook-are-masked"></a>
+## 204. A Sync Webhook Read Masks by Member Name, and a Key Under Another Name Reads in Clear
 
-A read prints `********` for the secrets under `auth`. A key placed in a request's `headers`, in its `url` or in its `body` reads in clear and travels with a copy of the webhook. When a call fails, the URL is printed with its key in `error` and in `errorDetails`, and the headers that were sent are printed in `errorDetails`: `Authorization` and `X-Token` read `[redacted]` there, `X-Api-Key` read in clear. Put a key under `auth`, or name a config panel member.
+A read prints `********` for the secrets under `auth`, and for a member named `password`, `client_secret` or `authorizationHeader` wherever it stands in `in` or `out`. A key under any other name in a request's `headers` or `body`, or in its `url`, reads in clear and travels with a copy of the webhook; a `body` member of a masked name is lost in a copy. When a call fails, the URL is printed with its key in `error` and in `errorDetails`, and the headers that were sent are printed in `errorDetails.requestHeaders`, a header written from `auth.customHeader` included: a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]` there, and any other name reads in clear. `Authorization` and `X-Token` read `[redacted]`; `X-Api-Key` reads in clear, with the key a config panel reference resolved to. Every key with the `advanced` scope reads `errorDetails`. Put a key under `auth`, in `authorizationHeader` where the receiver takes it, or under a header name that is redacted.
 
 Related: [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what-a-read-shows-of-a-secret).
 
@@ -4251,9 +4255,10 @@ Related: [Sign-in and Audit](sign-in-and-audit.md), [Investigating Sign-in](../g
 
 ---
 
-## 208. A `POST` of Local Credentials With an Address That Exists Writes the Existing Record
+<a id="208-a-post-of-local-credentials-with-an-address-that-exists-writes-the-existing-record"></a>
+## 208. A `POST` of Local Credentials With an Address or a Name That Exists Writes the Existing Record
 
-`POST /v1/users/<another user>/localCredentials` with an `email` that credentials of the tenant already hold answers `200`, puts those credentials on that user too and changes their password. While two users hold them, nobody signs in with them. Read `/v1/local-credentials/email=<address>` before the `POST`. A `username` equal to another record's `email`, and a `PATCH` of an `email` to another record's, are refused with `400` `A local credentials principal must be unique.`
+`POST /v1/users/<another user>/localCredentials` with an `email` or a `username` that credentials of the tenant already hold answers `200`, puts those credentials on that user too and changes their password. The write takes `admin`. While two users hold them, nobody signs in with them. Read `/v1/local-credentials/email=<address>`, or `/v1/local-credentials/username=<name>`, before the `POST`. A `DELETE` of the credentials under the second user takes them off that user and does not put the first user's password back. Current behaviour, and it may change: do not build on it. A `username` equal to another record's `email`, and a `PATCH` of an `email` to another record's, are refused with `400` `A local credentials principal must be unique.`
 
 Related: [Credentials](credentials.md).
 
@@ -4271,7 +4276,7 @@ Related: [OAuth2](oauth2.md).
 
 A path the key reads and cannot write is not refused. The answer holds the value the path had, not the value sent. Compare each value of the answer with what was sent.
 
-Related: [Write and Read → A Refused Path](write-and-read.md#a-path-the-key-reads-and-cannot-write), [gotcha 148](#148-patch-v1-with-a-map-of-paths-answers-200-and-stores-nothing).
+Related: [Write and Read → A Path the Key Reads and Cannot Write](write-and-read.md#a-path-the-key-reads-and-cannot-write), [gotcha 148](#148-patch-v1-with-a-map-of-paths-answers-200-and-stores-nothing).
 
 ---
 
@@ -4301,7 +4306,7 @@ Related: [Replenishment and Order Proposals](working-with/replenishment.md).
 
 ## 214. A Hazard Class Needs a `code` of Its Own
 
-A hazard class is created without a `code`, or with a `code` another class has, with `200`. A dangerous good that names a class without a `code` fails with a server error. One that names a class whose `code` is shared is written, and gets no order limit when the classes of that code do not carry the same `orderLimitMode`: `Hard` beside `None` approves every order, two classes `Hard` refuse an order past the ceiling. Give the class a `code` of its own and write `hazardClass` on the dangerous good again.
+A hazard class is created without a `code`, or with a `code` another class has, with `200`. A dangerous good that names a class without a `code` fails with a server error. One that names a class whose `code` is shared is written, and gets no order limit when the classes of that code carry different modes in `orderLimitMode`: `Hard` beside `None` approves every order. Any number of classes that carry one and the same mode, `Soft` or `Hard`, give that limit, and a class with no mode set does not count: two classes `Hard`, or one `Hard` beside one without a mode, refuse an order past the ceiling. Give the class a `code` of its own and write `hazardClass` on the dangerous good again.
 
 Related: [Dangerous Goods](working-with/dangerous-goods.md).
 

@@ -47,7 +47,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 ```
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
+> `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
 
 The first two answer `200`, the order `201`. `SO-1002` (one unit) and `SO-1003` (four units) go in one request, as an array of two bodies of the same shape; it answers `200`, and both orders carry the same `timestamp`, to the millisecond. [Step 3](#step-3--page-the-window-to-its-end) comes back to that.
 
@@ -89,7 +90,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-
 
 **The mode decides which time the route compares.** Trade orders have two: written without a mode, the route goes by the time an order was last modified, and `/after(create)/<time>` goes by the time it was created. Take the route without a mode for a feed of changes, and `after(create)` when you only want the orders placed in a window. [Step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start) shows the two apart. Each collection has its own modes and its own default; the table is in [Operators → Mode parameter](../reference/operators.md#mode-parameter).
 
-**Not every write moves an order into the window.** A trade order's modify time is moved by a line added, a line's price changed and a line removed; by the status actions `tryApprove`, `tryCancel` and `tryFulfill`; by `changeDeliveryAddress` and `changeInvoiceAddress`; and by a payment (`createPayment` on a `Committed` order). A write of the order's dates, its references, its notes or `supplierConfirmed` does not move it, and neither does a date or a note written on one of its lines: the write answers `200`, the change is stored, and the order is not in the next window. The `modifiedTag` of the order finder (`POST /v1/trade-orders/find`) goes by the same time and misses the same writes. This is a limit of this release, not a rule to build on. A pull that needs those members reads the open orders in full at an interval beside the feed (`GET /v1/trade-orders~where(status=~Committed)`, paged on `identifiers/key`) and compares them with its copy.
+**Not every write moves an order into the window.** A trade order's modify time is moved by a line added, a line's price changed and a line removed; by the status actions `tryApprove`, `tryCancel` and `tryFulfill`; by `changeDeliveryAddress` and `changeInvoiceAddress`; and by a payment (`createPayment` on a `Committed` order). A write of the order's dates, its references, its notes or `supplierConfirmed` does not move it, and neither does a date or a note written on one of its lines: the write answers `200`, the change is stored, and the order is not in the next window. The `modifiedTag` of the order finder (`POST /v1/trade-orders/find`) goes by the same time and misses the same writes. This is a limit of this release, not a rule to build on. A pull that needs those members reads the open orders in full at an interval beside the feed and compares them with its copy. The open orders are those whose `status` holds `New`, `Reserved` or `Committed`: `GET /v1/trade-orders~either(status=~New,status=~Reserved,status=~Committed)`, paged on `identifiers/key`. An order that is fulfilled in part reads both `Committed` and `Fulfilled` and is among them.
 
 Three answers of this route are not a list of records, and a poller must tell them apart:
 

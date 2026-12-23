@@ -521,7 +521,7 @@ The first two labels were found and written again, the third was created. `X-Tra
 
 ## Step 9 — When an identifier stops naming one object
 
-Everything above depends on an identifier value being carried by one object. A collection body keeps it so. One write does not: a `PATCH` at an object's own address takes an identifier value that another object carries. Here a faulty mapping gives the label `batch-2` the identifier of `batch-1`:
+Everything above depends on an identifier value being carried by one object. A collection body that lists its identifiers together in one `identifiers` object keeps it so: a value another object carries is refused with `400`. Two writes do not: a collection body that writes the identifier inside `@value`, and a `PATCH` at an object's own address, both take an identifier value that another object carries. Here a faulty mapping gives the label `batch-2` the identifier of `batch-1`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=batch-2/@~just(identifiers,title)" \
@@ -585,7 +585,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/key=<key
 
 The answer is `200` with the label, `"com.example.labelId": "batch-2"`. The body of step 8 sent once more answers `200` with the three labels under the keys they had.
 
-To stay out of this, write identifiers through the collection, as every step before this one does. See [Overview → An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) and [Adding an Identifier to an Object You Can Only Find by Another One](../reference/overview.md#adding-an-identifier-to-an-object-you-can-only-find-by-another-one).
+To stay out of this, list a new identifier beside the one you find the object by, in one `identifiers` object of a collection body, as every step before this one does. See [Overview → An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) and [Adding an Identifier to an Object You Can Only Find by Another One](../reference/overview.md#adding-an-identifier-to-an-object-you-can-only-find-by-another-one).
 
 ---
 

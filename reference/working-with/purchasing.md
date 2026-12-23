@@ -1311,7 +1311,7 @@ GET /v1/trade-orders/com.example.orderId=IO-1~just(status,storeTransfer,pickingO
                                   "status": ["New"], "actions": { "@type": "picking order item actions" } }], … }] }
 ```
 
-From the approval on the ordered units are reserved at the sending store. Read with a key of the stores' organization, its level goes from 24 total / 0 reserved / 24 available to 24 / 5 / 19: `reservedQuantity` rises and `availableQuantity` falls by the ordered units, and `totalQuantity` falls when the delivery is sent ([A Store Transfer from Setup to Receipt, step 2](../../guide/examples/store-transfers.md#step-2-the-transfer-order)). A committed transfer order on which nothing was picked is cancelled with `tryCancel`, and the units are back.
+From the approval on the ordered units are reserved at the sending store. Read with a key of the stores' organization, its level goes from 19 total / 0 reserved / 19 available to 19 / 5 / 14: `reservedQuantity` rises and `availableQuantity` falls by the ordered units, and `totalQuantity` falls when the delivery is sent ([A Store Transfer from Setup to Receipt, step 2](../../guide/examples/store-transfers.md#step-2-the-transfer-order)). A committed transfer order on which nothing was picked is cancelled with `tryCancel`, and the units are back.
 
 ### Picking and Sending
 
@@ -1481,7 +1481,7 @@ Two collections give a new order values that the request does not send: **order 
 
 ### What a New Purchase Order Takes, and from Where
 
-An order takes each value from the first of three places that has it:
+An order takes each value, the currency apart, from the first of three places that has it:
 
 | From | What |
 |---|---|

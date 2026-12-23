@@ -19,6 +19,7 @@ How to carry a tenant's settings, its users and the master data they stand on fr
 | A user's password | No. No request reads it, in any form | The operator of the old installation supplies its stored form, and `passwordHash` writes it ([step 7](#step-7--users-and-their-passwords)). Without that text the user chooses a new password |
 | An API key, an OAuth2 client's secret, a PIN, a scan token | No: each reads `********` | The value itself, from where it was first written: your secret store, or the owner of the integration |
 | A secret of a `/v1/config` document, a secret of a sync webhook | No: each reads `********` | The value itself, from your secret store |
+| A sync webhook, and the mapped type and OAuth2 client it names | In part, and this guide has no step for it. A read of the webhook with its parts, written to the new installation, carries everything but its secrets: [Copying a webhook without its secrets](../reference/sync-webhooks.md#copying-a-webhook-without-its-secrets). The mapped type and the client are made there first | The secrets, from your secret store |
 
 **Scopes.**
 
@@ -673,6 +674,7 @@ null
 
 - **A stored password, by the API alone.** Without the operator's text the user chooses a new password.
 - **The secrets of `/v1/config`, of webhooks and of credentials**, unless you hold their values.
+- **Sync webhooks and their mapped types**, by the steps of this guide. Copy each as [Copying a webhook without its secrets](../reference/sync-webhooks.md#copying-a-webhook-without-its-secrets) says.
 - **Keys.** Every object has a new `identifiers.key`, and the root organization is another object. Address by your own identifiers.
 - **Numbers the installation gives**, a user's `userId` among them.
 - **Sessions, and the tokens the old installation issued.** Every user signs in again, and every client asks the new installation for a token once its OAuth2 server is set up.

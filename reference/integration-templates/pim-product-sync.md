@@ -740,7 +740,7 @@ POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 }]
 ```
 
-`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
+`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The company must exist before this request: `PUT /v1/companies/com.acme.company-id=COMPANY-STOCKHOLM` with `identifiers` and a `name` creates it, as Phase 5 describes. A `node` whose identifier no company carries is accepted with `200`, and the client is bound to a new agent with that identifier, no type and no name ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
 
 A webhook takes four things from its client:
 

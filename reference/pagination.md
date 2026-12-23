@@ -493,15 +493,18 @@ Cursor pagination is query-parameter based. When you are working with the operat
 same "no growing offsets" effect by filtering on the last value you saw:
 
 ```bash
-# First page (newest first)
-GET /v1/receipts~orderBy(timestamp:desc)~take(200)
+# First page
+GET /v1/products~orderBy(identifiers/key)~take(200)
 
-# Next page: use the last timestamp from the previous page
-GET /v1/receipts~where(timestamp<2025-02-01T10:03:00.123Z)~orderBy(timestamp:desc)~take(200)
+# Next page: use the last key from the previous page
+GET /v1/products~where(identifiers/key>8f2c41d09b7e4a6f8c3d5e1a2b4c6d7e)~orderBy(identifiers/key)~take(200)
 ```
 
-This pattern avoids growing offsets and keeps scans fast. The same approach works with other sortable fields (e.g.,
-`name`) as long as you maintain the same order.
+This pattern avoids growing offsets and keeps scans fast. Resume on a field that is unique, as `identifiers/key` is.
+A `timestamp` is not: elements written in one request share it, and `~where(timestamp<last)` skips every element
+that carries the last value and was not on the page. For a walk by time, read
+`/after/{timestamp}` ([below](#time-relative-endpoints)) and page it on `identifiers/key`, as
+[Pulling Changes Without Losing Any](../guide/pulling-changes.md) does.
 
 ## Time-relative endpoints
 

@@ -10,7 +10,8 @@ This page gets you from nothing to a working integration in one sitting. The con
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
+> `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
+> the company the key is bound to. A key bound to a store, or to no organization, reads `null` there.
 
 `banana` is the administrator key of the local seed. Most partners get a test environment of their
 own from Heads: a CommerceOS at an address such as `https://<name>.app.heads.com`, and an
@@ -318,8 +319,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integra
 # 4) Create the EPI configuration on an organization node. Both references need database keys:
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/identifiers/key"
 #   (the answer is a JSON string with its quotes: paste the 32 characters between them)
-#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/identifiers/key"
-#   (`com.heads.id=ourcompany` stands for an identifier of your own company: use the one your tenant has)
+#   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/company/identifiers/key"
+#   (your own company, read under org:read with a key bound to it; any other key reads null there)
 # The configuration object holds the members of the configuration type that your /config-schema
 # declares. The answer carries identifiers.contextConfigId (a top-level contextConfigId is null or
 # absent), a four-character id that CommerceOS generates: it is the value of

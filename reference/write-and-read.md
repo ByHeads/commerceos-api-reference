@@ -1,6 +1,6 @@
 # Write and Read: `PUT /v1/write`, `PUT /v1/read`
 
-`PUT /v1/write` writes a set of paths in one request and one transaction: where a path is refused, none is written. `PUT /v1/read` reads a set of paths in one request and answers them in one document. A path that is refused, in either, answers `400`, or a server error where a path met a fault ([below](#a-refused-path)), with a `refused paths` document that has the error of each such path. A path the caller reads and may not write is not refused: it [answers its stored value and writes nothing](#a-refused-path). Use them for a screen that needs six values, and for a set of values that must land together.
+`PUT /v1/write` writes a set of paths in one request and one transaction: where a path is refused, none is written. `PUT /v1/read` reads a set of paths in one request and answers them in one document. A path that is refused, in either, answers `400`, or a server error where a path met a fault ([below](#a-refused-path)), with a `refused paths` document that has the error of each such path. A path the caller reads and may not write is not refused: it [answers its stored value and writes nothing](#a-path-the-key-reads-and-cannot-write). Use them for a screen that needs six values, and for a set of values that must land together.
 
 ---
 
@@ -28,7 +28,7 @@ PUT /v1/write
 Content-Type: application/json
 ```
 
-- **Scope:** none of its own. The endpoint is open to every credential, as `/v1/assert` is. Each path is written under the caller's scopes, as the caller's own `PUT` to it. A path outside the caller's scopes is refused with the error that `PUT` answers. A path the caller reads and cannot write is not refused: its entry in the answer is the value the path holds, and nothing is written to it ([below](#a-refused-path)).
+- **Scope:** none of its own. The endpoint is open to every credential, as `/v1/assert` is. Each path is written under the caller's scopes, as the caller's own `PUT` to it. A path outside the caller's scopes is refused with the error that `PUT` answers. A path the caller reads and cannot write is not refused: its entry in the answer is the value the path holds, and nothing is written to it ([below](#a-path-the-key-reads-and-cannot-write)).
 - **The body** is a JSON object. A key is a path from the base, `api/v1/…` (a leading `/` is accepted). Its value is what a `PUT` to that path takes.
 - **The answer** is `200` with an object: under each path, as the request wrote it and in the order of the body, what a `PUT` of the value to the path answers.
 - **All or none.** Where a path is refused, nothing is stored and the answer is a [`refused paths`](#a-refused-path) document: `400`, or a server error where a path met a fault.
@@ -296,10 +296,13 @@ PUT /v1/read
 What you need to know about a refusal:
 
 - **A path the key's scopes do not reach is refused as its own request is.** Under a key that holds `products:read` alone, a person's path is `not found` in a read and in a write.
-- <a id="a-path-the-key-reads-and-cannot-write"></a>**A path the key reads and cannot write is not refused.** Under the same key, a write of a product's `name` answers `200` with the name the product has, and stores nothing, as the key's own `PUT` to the path does. The request is not refused and the other paths are written. Compare each value of the answer with the value sent, or write under a key that holds the write scope of every path ([gotcha 210](common-gotchas.md#210-a-v1write-under-a-read-scope-answers-200-and-stores-nothing)).
 - **A path that needs what a refused path would have made is refused too.** A panel that the first path fails to create makes the path of its value `not found`. Read `failures` from the top.
 - **A method among the paths that is refused** has its own document under its path: an `api/v1/assert` that fails holds a `failed assertion` ([below](#an-assertion-among-the-paths)), an `api/v1/read` with a refused path holds a `refused paths`.
 - **One path is refused by `/v1/write` itself.** `api/v1/order-proposal-recalculation` answers, in `failures`, a `bad request` with `details` `'/v1/order-proposal-recalculation' runs after the transaction of its request, so it cannot be written together with other paths. Send it in a request of its own.` It is refused when it is the one path of the body too.
+
+### A path the key reads and cannot write
+
+Such a path is not refused. Under a key that holds `products:read` alone, a write of a product's `name` answers `200` with the name the product has, and stores nothing, as the key's own `PUT` to the path does. The request is not refused and the other paths are written. Compare each value of the answer with the value sent, or write under a key that holds the write scope of every path ([gotcha 210](common-gotchas.md#210-a-v1write-under-a-read-scope-answers-200-and-stores-nothing)).
 
 ---
 

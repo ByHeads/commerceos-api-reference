@@ -439,7 +439,7 @@ With `"groupBy": "pos"` there is a row for each group in `rows`, and no totals:
 
 A till whose six receipts, one of them a return of 20, sum to 487.75 reads `"receiptCount": "6"` and `"averageReceiptAmount": "81.29"`.
 
-**The figures are before cash rounding.** `totalAmount` and `averageReceiptAmount` sum each receipt's `totalAmount`, so they differ from what was paid, and from a Z report's `totalSaleAmount`, by the receipts' `roundingAmount`. Two of that till's cash receipts were rounded down by 0.25 each: the customers paid 487.25, and the day's [Z report](pos-audit.md#x-and-z-reports) reads `"totalSaleAmount": "507.25"` and `"totalReturnAmount": "-20"`, 0.50 below the 487.75 of the statistics.
+**The figures are before cash rounding.** `totalAmount` and `averageReceiptAmount` sum each receipt's `totalAmount`, so they differ from what was paid, and from a Z report's `totalSaleAmount` plus `totalReturnAmount`, by the receipts' `roundingAmount`. Two of that till's cash receipts were rounded down by 0.25 each: the customers paid 487.25, and the day's [Z report](pos-audit.md#x-and-z-reports) reads `"totalSaleAmount": "507.25"` and `"totalReturnAmount": "-20"`, 0.50 below the 487.75 of the statistics.
 
 A row grouped by `pos` names the till and its store, as above. A row grouped by `user` or by `hour` holds the `id` alone, without a `name`: `"dimensions": {"user": {"id": "U00001"}}`, and `"dimensions": {"hour": {"id": "9"}}` for the receipts made from 09:00 to 10:00 in the till's local time.
 

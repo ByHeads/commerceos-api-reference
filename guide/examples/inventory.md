@@ -424,13 +424,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 
 ### Stock Adjustments — Time-relative queries
 
-Stock adjustments are immutable records, so the most useful sync pattern is a daily/hourly delta poll keyed off creation time. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics.
+A posted stock adjustment is immutable, so the most useful sync pattern is a daily/hourly delta poll keyed off creation time. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) reads `"timestamp": null` and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
 
 ```bash
-# Default mode: adjustments created at or after the given ISO timestamp
+# Default mode: adjustments created after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Adjustments created before a cutoff (exclusive end), oldest first
+# Adjustments created before a cutoff, oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 
@@ -439,8 +439,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 > **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock adjustments — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
 
 > **Stock Adjustment Fields:**
-> - `timestamp` (required): The time of the adjustment (ISO 8601)
-> - `items[]` (required): Array of adjustment items, each containing:
+> - `timestamp` (required, except on a draft): The time of the adjustment (ISO 8601)
+> - `items[]` (required, except on a [draft](./stock-inventory-guide.md#37-draft-adjustments)): Array of adjustment items, each containing:
 >   - `product` (required): Product reference
 >   - `place` (required): Stock place reference
 >   - `reason` (required): Stock adjustment reason reference — supplies the default direction
@@ -498,10 +498,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
 Stock counts (physical inventory counts — see the [Stock & Inventory Guide](./stock-inventory-guide.md#part-4-stock-counts--physical-inventory) for the full lifecycle) support `/before/` and `/after/` for picking up newly created or recently amended counts.
 
 ```bash
-# Default mode: counts modified at or after the given ISO timestamp
+# Default mode: counts modified after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Explicit creation-time filter: counts opened at or after the given timestamp
+# Explicit creation-time filter: counts opened after the given timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/after(create)/2025-02-01T00:00:00.000Z~take(100)"
 ```
 
@@ -518,10 +518,10 @@ Stock transfers (movements between logical stocks — see the [Stock & Inventory
 > **Heads up — two rules on create.** `POST /v1/stock-transfers` rejects a transfer whose `receiver` is a different agent from `sender` (`400`, `"details": "Stock transfers between different agents are not supported."`) and a transfer whose `senderStock` and `receiverStock` resolve to the same stock (`400`, `"details": "A stock transfer must be between two different stocks."`). The second also rules out omitting both stocks, since both then default to the agent's default stock — every create needs at least one of `senderStock` / `receiverStock` set to a non-default stock. See [5.1 Creating a Stock Transfer](./stock-inventory-guide.md#51-creating-a-stock-transfer).
 
 ```bash
-# Default mode: transfers created at or after the given ISO timestamp
+# Default mode: transfers created after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Transfers created before a cutoff (exclusive end), oldest first
+# Transfers created before a cutoff, oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/before/2025-03-01T00:00:00.000Z~take(100)"
 ```
 

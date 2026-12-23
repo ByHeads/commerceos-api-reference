@@ -219,7 +219,7 @@ See [Star Segments](../../reference/operators.md#star-segments).
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.heads.receipt-csv)"
 
 # To read one member of one element, use path navigation:
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/name"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/name"
 
 # To project specific fields, use ~just:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~just(name,status)"
@@ -331,7 +331,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products?nosuchpa
 
 # ~metadata - describe a collection, an element, one member
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/name~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/name~metadata"
 # → {"type":"strict string?","description":"The name of the product node","examples":["Explorer Gear"]}
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/status"
 # → {"type":"'Active', 'Inactive' or 'Pending'","description":"The status of the product, indicating whether it is active, inactive, or pending"}
@@ -344,7 +344,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~orderBy(
 # A finder with a list of filters and a path after @find answers once for each filter, in order
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/receipts/@find/results~just(identifiers)" \
   -H "Content-Type: application/json" \
-  -d '[{"seller": {"identifiers": {"com.myapp.storeId": "ST-A"}}}, {"seller": {"identifiers": {"com.myapp.storeId": "ST-B"}}}]'
+  -d '[{"seller": {"identifiers": {"com.example.storeId": "ST-A"}}}, {"seller": {"identifiers": {"com.example.storeId": "ST-B"}}}]'
 # → [[{…EXA00000000001…},{…EXA00000000002…},…],[{…EXB00000000001…}]]
 ```
 
@@ -456,13 +456,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/methods~
 # Title an external identifier before any record carries it, so the back office shows
 # the title instead of the raw key. Under Instance::, only a namespaced key (exactly three
 # dot-separated parts) can be defined this way; a key of another shape answers 404.
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.myapp.promotionCode" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.example.promotionCode" \
   -H "Content-Type: application/json" \
   -d '{"title": {"en-US": "Promotion code", "sv-SE": "Kampanjkod"}}'
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.myapp.promotionCode"
-# → {"@type": "property", "identifiers": {"elemId": "Instance::com.myapp.promotionCode"}, "name": "com.myapp.promotionCode", "title": {…}, "published": false}
-# A record posted afterwards with "identifiers": {"com.myapp.promotionCode": "6789"} carries it,
-# and /v1/<collection>/com.myapp.promotionCode=6789 resolves. GET of a key nobody has
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.example.promotionCode"
+# → {"@type": "property", "identifiers": {"elemId": "Instance::com.example.promotionCode"}, "name": "com.example.promotionCode", "title": {…}, "published": false}
+# A record posted afterwards with "identifiers": {"com.example.promotionCode": "6789"} carries it,
+# and /v1/<collection>/com.example.promotionCode=6789 resolves. GET of a key nobody has
 # defined is 200 null (not 404); PATCH on it is 404.
 ```
 
@@ -496,11 +496,11 @@ The elements endpoints return:
 
 | Resource | Identifier Pattern |
 |----------|-------------------|
-| Products | `com.myapp.sku=SKU-001` |
-| People | `com.myapp.customerId=CUST-001` |
-| Companies | `com.myapp.companyId=COMP-001` |
-| Stores | `com.myapp.storeId=STORE-001` |
-| Orders | `com.myapp.orderId=ORD-001` |
+| Products | `com.example.sku=SKU-001` |
+| People | `com.example.customerId=CUST-001` |
+| Companies | `com.example.companyId=COMP-001` |
+| Stores | `com.example.storeId=STORE-001` |
+| Orders | `com.example.orderId=ORD-001` |
 | Currencies | `currencyCode=SEK` |
 | Countries | `countryCode=SE` |
 | Languages | `languageCode=sv` |

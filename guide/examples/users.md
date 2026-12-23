@@ -90,7 +90,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users~where(inact
 
 ## Credentials
 
-Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. A new record is created under its user: posted to a root collection it is refused with `400`. All ten types and their members are in the [Credentials reference](../../reference/credentials.md).
+Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. A new record is created under its user: posted to a root collection it is refused with `400`, except an OAuth2 client, which `/v1/oauth2-clients` stores with `200` under no user, and the API takes none of its tokens. All ten types and their members are in the [Credentials reference](../../reference/credentials.md).
 
 > **Secrets are write-only.** Reads return `"********"` where a secret is set. That placeholder sent back changes nothing: a secret that is set is kept, and a credential created with the placeholder has no secret. Send the value to set a secret and `null` to clear it.
 
@@ -486,10 +486,10 @@ A `DELETE` of a client under its user takes the client off the user and does not
 Trade relationships (the long-lived supplier/customer linkage between two agents — see [Trade Orders & Fulfillment](./orders.md#trade-relationships) for create examples) support `/before/` and `/after/` for picking up newly added or recently amended relationships during a CRM sync.
 
 ```bash
-# Default mode: relationships modified at or after the given ISO timestamp
+# Default mode: relationships modified after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Relationships modified before a cutoff (exclusive end)
+# Relationships modified before a cutoff
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 

@@ -266,7 +266,7 @@ The third example expresses `(status=Inactive OR name=~Apple) AND name=~Pro`. Op
 
 #### ~orderBy(selector[:desc])
 
-> **Note:** the `/before/` and `/after/` time-relative endpoints already return results in timestamp order, so chaining `~orderBy(timestamp)` after them is redundant. For every other query — including `~where(timestamp...)` filters, plain collection listings, and any sort by a non-timestamp field — `~orderBy(...)` is still required when you want a specific order.
+> **Note:** the `/before/` and `/after/` time-relative endpoints return results in ascending `timestamp` order in mode `create`, so chaining `~orderBy(timestamp)` after them is redundant there: on the collections whose only mode is `create` (receipts, stock adjustments, the record collections), and on `/after(create)/` of the others. In mode `modify`, the default of trade orders and deliveries among others ([the mode table](operators.md#mode-parameter)), the answer is not in `timestamp` order: sort it, or page it on `identifiers/key` as [Pulling Changes Without Losing Any](../guide/pulling-changes.md) does. For every other query — including `~where(timestamp...)` filters, plain collection listings, and any sort by a non-timestamp field — `~orderBy(...)` is still required when you want a specific order.
 
 Sort a collection by a selector (ascending by default).
 

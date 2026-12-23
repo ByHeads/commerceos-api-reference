@@ -146,7 +146,7 @@ No sync webhook is created. The same rule holds for an action at its own address
 
 ## Actions
 
-The members of an element's `actions` are methods that change the element. An order, a wallet, a delivery, a return, a stock transfer, a shipment order, a stock adjustment, a POS session and others have them. `actions` never appears in a read: `GET /v1/trade-orders/{id}/actions` answers `200` `{"@type": "trade order actions"}` without members.
+The members of an element's `actions` are methods that change the element. An order, a wallet, a delivery, a return, a stock transfer, a shipment order, a stock adjustment, a POS session and others have them. The members of `actions` are never read: `GET /v1/trade-orders/{id}/actions` answers `200` `{"@type": "trade order actions"}` without members. Most elements leave `actions` out of a plain read (a trade order, a wallet, a delivery); some read it as an object with `@type` only (a discount rule, a stock adjustment, a trade restriction, local credentials).
 
 Three types cover most actions:
 

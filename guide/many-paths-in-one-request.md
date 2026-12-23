@@ -407,6 +407,7 @@ Both people read the family name `Lind` afterwards.
 - **`/v1/read` answers a collection whole**, in the one document. Take a part of a long one (`~take(100)`).
 - **`/v1/read` is not a snapshot.** Do not build on its paths being read at one moment.
 - **A value that nothing takes is not refused.** A count sent back to `/v1/write` answers `null` under its path. Compare the answer with what was sent.
+- **A path the key reads and cannot write is not refused either.** Under a key that holds a read scope of a path and not its write scope, the path answers `200` with the value it holds, stores nothing, and the other paths are written. Write under a key that holds the write scope of every path. See [Write and Read → A path the key reads and cannot write](../reference/write-and-read.md#a-path-the-key-reads-and-cannot-write).
 
 ---
 
@@ -425,14 +426,15 @@ The reads and the asserts of the guide write nothing. The two refused writes (st
 
 | Status | Message | Cause |
 |---|---|---|
-| `400` | `refused paths`, `1 of 3 paths was refused. Nothing is written.` | One or more paths of a write were refused. Nothing is stored. Read `failures`: the error of each refused path |
-| `400` | `refused paths`, `… Nothing is answered.` | One or more paths of a read could not be read. No value is answered |
+| `400`, or a server error | `refused paths`, `1 of 3 paths was refused. Nothing is written.` | One or more paths of a write were refused. Nothing is stored. Read `failures`: the error of each refused path |
+| `400`, or a server error | `refused paths`, `… Nothing is answered.` | One or more paths of a read could not be read. No value is answered |
 | `400` | In `failures`: `not found` with the `url` of the path | A mistyped member, or a path the key's scopes do not reach |
 | `400` | In `failures`, under `api/v1/assert`: `failed assertion` | The guard of a write did not hold. `was` is what the path holds |
 | `400` | `The path 'v1/…' must start at the base: 'api/…'.` | A path was written without `api/`. No path is written or read |
 | `400` | `The path 'Anna' must start at the base: 'api/…'.` | A write body was sent to `/v1/read`: the value is read as the path |
 | `409` | `failed assertion` | The answer of `PUT /v1/assert` alone when an assertion does not hold. Read `failures` |
 | `200` | The directory of the API, for a map of paths sent to `PATCH /v1` | Nothing was stored. Send the map to `PUT /v1/write` |
+| `200` | Under a path of a write, the value the path held and not the value sent | The key reads the path and cannot write it. Nothing was stored at that path; the other paths were written |
 | `200` | `null` under a path of a write | The `PUT` of that path answers no content, or nothing takes the value. Compare with what was sent |
 
 ---

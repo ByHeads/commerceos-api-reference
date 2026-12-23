@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with order-placing systems (e-commerce platforms, EDI systems, B2B portals). It covers order creation, payment attachment, shipment handling, status tracking, webhooks, idempotency patterns, and production operations.
 
-**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, `org:read` to read your own company's identifiers, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -44,7 +44,7 @@ This guide provides a production-ready integration template with copy-paste payl
 
 | Benefit | Impact | How CommerceOS Enables It |
 |---------|--------|---------------------------|
-| **Reduced overselling** | 90%+ reduction in stock conflicts | Real-time stock reservation on order creation |
+| **Reduced overselling** | 90%+ reduction in stock conflicts | Stock reserved when the order is created, by the `reservedUntil` it carries |
 | **Faster fulfillment** | 30-50% reduction in pick-pack-ship time | Unified order queue with shipment orders |
 | **Payment accuracy** | Near-zero payment reconciliation errors | Payment records linked to orders |
 | **Customer satisfaction** | 20-40% fewer "where's my order" calls | Status webhooks enable proactive updates |
@@ -239,7 +239,6 @@ External System                    CommerceOS
       │     {tryApprove: true}         │
       │ ───────────────────────────────►
       │                                │ Approve → Committed
-      │                                │ Reserve stock
       │  4. Response: approved         │
       │ ◄───────────────────────────────
       │                                │
@@ -586,7 +585,7 @@ GET /v1/trade-orders/com.acme.order-id=WEB-2024-123457~with(payments,totalAmount
 
 ### Approve Order (Commit Stock)
 
-Before shipping, approve the order to reserve stock:
+Approve the order before it is paid and fulfilled:
 
 ```bash
 PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
@@ -716,27 +715,22 @@ Content-Type: application/json
   {
     "identifiers": {"clientID": "order-status-push"},
     "scopes": ["orders.sales:write"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}}
   },
   {
     "identifiers": {"clientID": "order-created-webhook"},
     "scopes": ["orders.sales:read", "customers:read", "products:read"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}}
   },
   {
     "identifiers": {"clientID": "shipment-completed-webhook"},
     "scopes": ["logistics:write", "orders.sales:read"],
-    "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+    "node": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}}
   }
 ]
 ```
 
-> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/company~just(identifiers,name)` and use one of them. The request takes `org:read`
-> and a key whose `node` is the company: it answers that company, `null` for a key on a store or
-> without a `node`, and `404` without the scope. `GET /v1/companies` takes `supply-chains:write`.
-
-The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
+`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request. The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
 
 A webhook takes four things from its client:
 
@@ -1015,12 +1009,14 @@ PUT /v1/mapped-types/com.acme.mapped-type=shipment-completed-map
   "active": true,
   "body": {
     "shipmentId": "identifiers/key",
-    "orderId": "orders/0/identifiers/com.acme.order-id",
+    "orderId": "orders~first/identifiers/com.acme.order-id",
     "status": "status",
     "trackingUrl": "carriersTrackingUrl"
   }
 }
 ```
+
+`orderId` reaches the shipment's first order with `~first`. A position, as in `orders/0/…`, reads `null` in a mapped type.
 
 ```bash
 # Step 2: Retrieve the mapped type's database key
@@ -1143,8 +1139,8 @@ For high-traffic events (flash sales, Black Friday):
 ### Order Flow Validation
 
 - [ ] **Create order** — Basic order creation works
-- [ ] **Add payment** — Payment recording works
 - [ ] **Approve order** — Status transitions correctly
+- [ ] **Add payment** — Payment recording works
 - [ ] **Fulfil order** — `tryFulfill` fulfils eligible items; the sold units leave the seller's stock and its stock root's place
 - [ ] **Cancel order** — Cancellation works
 

@@ -164,7 +164,7 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | `/v1/about` | Which build the server runs: the release its code is based on, the kind of environment, the feature flags. Open to every credential — see [About the Server](about.md), which also says where the OpenAPI documents are served |
 | `/v1/random` | Text made at random: 32 letters and digits, or text that fits a pattern — see [Random text](#random-text-v1random) |
 | `/v1/assert` | `PUT` what a set of paths should hold and get one answer: `200` `null` when every assertion holds, `409` with an entry for each path that does not. It writes nothing — see [Assert](assert.md) |
-| `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers, `400` `refused paths` with the error of each refused path — see [Write and Read](write-and-read.md) |
+| `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers, or none where a path is refused: a `refused paths` document with the error of each refused path — see [Write and Read → A Refused Path](write-and-read.md#a-refused-path) |
 | `/v1/read` | `PUT` a list of paths, or an object of name to path, and get what a `GET` of each prints in one document. It writes nothing — see [Write and Read](write-and-read.md#read-put-v1read) |
 
 See [Query Operator Examples](../guide/examples/query-operators.md#system-resources) for runnable curl versions.
@@ -338,7 +338,7 @@ The `path` follows the body's shape: `:0/…` is the first element of an array b
 
 ### Adding an Identifier to an Object You Can Only Find by Another One
 
-Identifiers listed alongside the payload are used to *select* the object, so they cannot at the same time be written. Put the new identifier inside a `@value` envelope instead:
+Identifiers listed alongside the payload are used to *select* the object. The `@value` envelope keeps the two apart: the identifiers beside it select, the identifiers inside it are written:
 
 ```bash
 PUT /people
@@ -350,7 +350,14 @@ PUT /people
 
 The person is now reachable as both `com.myapp.userId=123` and `com.myapp.crmId=CRM-9981`; no other member changes. See [The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
 
-**The identifier you are adding has to be unowned.** Every identifier in one `identifiers` object must refer to the same object, so a `com.myapp.crmId` that already belongs to a *different* person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). That refusal is the collection's: it holds for a body that names the object in a collection, as above. A `PATCH` at the object's own address (`PATCH /people/com.myapp.userId=123` with `{"identifiers": {"com.myapp.crmId": "CRM-9981"}}`) takes an identifier that another object carries, and both objects carry it afterwards. Write identifiers through the collection, or count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
+**The identifier you are adding has to be unowned, and the envelope does not check it.** The `@value` body above is stored whoever carries `CRM-9981`: when a *different* person already has it, the answer is `200` and both people carry it afterwards. So is a `PATCH` at the object's own address (`PATCH /people/com.myapp.userId=123` with `{"identifiers": {"com.myapp.crmId": "CRM-9981"}}`). One body is checked: identifiers listed together in one `identifiers` object of a collection body must refer to the same object.
+
+```bash
+PUT /people
+[{"identifiers": {"com.myapp.userId": "123", "com.myapp.crmId": "CRM-9981"}}]
+```
+
+The person is found by the identifier it has and is given the other, when no one carries it. A `com.myapp.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
 
 ### An Identifier Value That Two Objects Carry Names Neither
 
@@ -491,7 +498,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.exampl
 
 The message names the verb: `PATCH requests require a request body.`, `POST requests require a request body.`
 
-`null`, `{}`, `true` and `false` are bodies. `{}` at an element changes nothing and answers the element, and `null` at a member clears it.
+`null`, `{}`, `true` and `false` are bodies. `{}` at an element changes nothing and answers the element, and `null` at a member clears it. `null` at an element's own address is not `{}`: it removes the element ([Setting an element to `null`](resource-patterns.md#setting-an-element-to-null)).
 
 ### Calling a Method
 
@@ -1179,10 +1186,10 @@ Without `stream=true`, all items are read from the database within a single tran
 | Format | First byte arrives |
 |--------|--------------------|
 | any collection format *without* `stream=true` | After the whole body is assembled |
-| `application/x-ndjson; stream=true` | After the first batch — each line is built as the collection advances |
-| `application/json; stream=true` | After the first batch — each array element is built as the collection advances |
-| `text/csv; stream=true` | After the first batch — header row, then one row at a time |
-| `application/sql; stream=true` | After the first batch of `batchSize` groups |
+| `application/x-ndjson; stream=true` | After the first record — each line is built as the collection advances |
+| `application/json; stream=true` | After the first record — each array element is built as the collection advances |
+| `text/csv; stream=true` | After the first record — header row, then one row at a time |
+| `application/sql; stream=true` | After the first `batchSize` group |
 | `text/plain`, `text/html` | No collection path; `stream=true` does nothing |
 
 **Key point:** the win is time-to-first-byte, and the reason it matters is connection liveness — a long-running query behind a proxy or client with a first-byte timeout stays alive because the first chunk ships early. It is *not* a way to parse a JSON array incrementally (a JSON array is only parseable once you hold all of it — use NDJSON for that), and it does *not* bound server memory.

@@ -152,7 +152,7 @@ The three auth shapes with a panel member, and the signing secret:
 }
 ```
 
-`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A `sign.secret` that is a reference reads back as written (`"secret": "com.example.vendor/signingSecret"`), and one written as the key itself reads `********`; every other credential member reads `********` either way — see [What a read shows of a secret](#what-a-read-shows-of-a-secret).
+`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A `sign.secret` that is a reference reads back as written (`"secret": "com.example.vendor/signingSecret"`), and one written as the key itself reads `********`. `basic.username`, `receive.pathToken` and `receive.verification.secret` read back as written whatever they hold. `authorizationHeader`, a `customHeader` value, `password` and `client_secret` read `********` either way — see [What a read shows of a secret](#what-a-read-shows-of-a-secret). That is the read of `in` and `out`: a `customHeader` on an `out` is printed in `errorDetails` after a failed call, in clear unless its name is one that is redacted there, and `X-API-Key` is not ([which names](#what-errordetails-shows-of-a-header)).
 
 > **Panel members are typed, and the type is checked where the value is used.** A credential must resolve to a string — a `number` member in `authorizationHeader` is a configuration error at run time, not at write. Declare credentials as `secret`, everything else by its type, and keep a `requiredOnCreate` on what the webhook cannot run without, so the administrator's form will not save a panel that would stop the webhook.
 
@@ -377,7 +377,7 @@ Set `fail` on the `out.http` request to declare which statuses skip vs. stop:
 
 ### Authentication Options
 
-Every credential value below may be written literally or as a reference to a config panel member, `<panel>/<member>` — the recommended form for anything secret, since the stored value then reads back `********` and the secret stays in the panel. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels) for the scopes the webhook's client needs.
+Every credential value below may be written literally or as a reference to a config panel member, `<panel>/<member>` — the recommended form for anything secret, since the secret then stays in the panel. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels) for the scopes the webhook's client needs.
 
 **Basic Authentication:**
 ```json
@@ -428,6 +428,8 @@ The member holds the whole header value, `Bearer …` included.
   }
 }
 ```
+
+A header named `X-API-Key` on an `out` reads in clear in `errorDetails.requestHeaders` after a failed call, with the key the reference resolved to: see [What a read shows of a secret](#what-errordetails-shows-of-a-header) for the names that read `[redacted]` there.
 
 **Request signing** (Standard Webhooks), composable with any of the above:
 ```json
@@ -500,7 +502,7 @@ Some vendors (e.g. Tripletex) issue a session token via a signin endpoint and ex
   "auth": {
     "customSignin": {
       "method": "PUT",
-      "signinUrl": "https://api.tripletex.io/v2/token/session/:create?consumerToken=...&employeeToken=...&expirationDate=...",
+      "signinUrl": "https://api.tripletex.io/v2/token/session/:create?consumerToken={com.example.vendor/consumerToken}&employeeToken={com.example.vendor/employeeToken}&expirationDate=...",
       "scheme": {
         "basic": {
           "user": "'0'",
@@ -514,6 +516,8 @@ Some vendors (e.g. Tripletex) issue a session token via a signin endpoint and ex
 ```
 
 Given a response of `{ "value": { "token": "abc123", ... } }`, the webhook resolves `user` to `"0"` (literal) and `password` to `"abc123"` (path lookup), then sends `Authorization: Basic <base64("0:abc123")>` on every subsequent request.
+
+`signinUrl` reads as written, to every key that reads the webhook: a read masks the values in `customSignin.headers` and `customSignin.body`, and not the address. Write a token the address carries as a config panel placeholder, `{<panel>/<member>}`, as above: the placeholder resolves when the signin request is sent, under the scopes of the webhook's client, and a read shows the placeholder. `scheme.basic.password` reads `********` although it holds an expression and no secret; the mask goes by the member's name.
 
 **Token caching.** The full `Authorization` header value (`Bearer ...` or `Basic ...`) is cached per `out.url` for `tokenExpirationSeconds` seconds (default 3600). The cache is invalidated on a 401 from the target — a fresh signin handshake runs and the next request is retried with the new header.
 
@@ -1464,10 +1468,10 @@ A sync webhook has no member `authorizedScopes`. A write that names it answers `
 
 - **Keep credentials in a config panel** - Name them as `<panel>/<member>` in `auth` and type the member `secret`: the webhook reads the value at run time, every API read of the webhook and of the panel outside `/v1/context` shows `********`, and an administrator rotates the key in the back office without touching the webhook. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels)
 - **Give the webhook's client the panel's own scope** - `<panel>:read` reads secrets in clear; a client that reaches the panel only through `admin:read` stops with a configuration error, and a URL placeholder under it interpolates the mask
-- **Never log credentials** - Passwords, secrets, and tokens are masked in logs (`********`)
+- **A failed call keeps the headers it sent** - `errorDetails.requestHeaders` prints `[redacted]` for a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key`, and prints any other header as it was sent, a header written from `auth.customHeader` included: `X-Api-Key` reads in clear there. See [What a read shows of a secret](#what-errordetails-shows-of-a-header)
 - **A read masks by member name** - The credential members of `auth` read `********`, and the mask written back keeps the secret. A member of the same name elsewhere in `in` or `out` reads `********` too. A key written under any other name in a request's `headers` or `body`, or in its `url`, reads in clear. See [What a read shows of a secret](#what-a-read-shows-of-a-secret)
 - **Use OAuth 2.0** when possible - Tokens are cached and refreshed automatically
-- **Keep secrets out of `url`, `headers` and `body`** - They read in clear to every key that reads the webhook, and a URL is printed in `error` and `errorDetails`. Put a credential in `auth`, and use authorized scopes for an `in` on the API itself
+- **Keep secrets out of `url`, `headers` and `body`** - They read in clear to every key that reads the webhook, and a URL is printed in `error` and `errorDetails`. Put a credential in `auth`, in `authorizationHeader` where the receiver takes it, and use authorized scopes for an `in` on the API itself
 - **Scope hygiene** - Only authorize the minimum scopes needed
 
 ### What a read shows of a secret
@@ -1500,9 +1504,21 @@ The default read of a webhook has neither `in` nor `out`, so it shows no credent
 }
 ```
 
-A key placed in `headers`, in a query string or in a `body` is read by every key that reads the webhook, and it travels with a copy of the webhook. A URL is also printed in `error` and in `errorDetails` when a run fails on it. When a call to an external `out` fails, `errorDetails.requestHeaders` holds the headers that were sent: `Authorization` and `X-Token` read `[redacted]` there, and `X-Api-Key` read in clear. Write a credential in `auth`: a header that carries a key goes in `auth.customHeader`, not in `headers`.
+A key placed in `headers`, in a query string or in a `body` under a name the mask does not go by is read by every key that reads the webhook, and it travels with a copy of the webhook. A URL is also printed in `error` and in `errorDetails` when a run fails on it. Write a credential in `auth`: a header that carries a key goes in `auth.customHeader`, not in `headers`.
 
-`sign.secret` that names a config panel member reads as written (`"secret": "com.example.vendor/signingSecret"`): the reference is not the secret. The other credential members read `********` whether they hold the key itself or a reference.
+<a id="what-errordetails-shows-of-a-header"></a>
+**`auth` keeps a key out of a read of `in` and `out`, and not out of `errorDetails`.** When a call to an external `out` fails, `errorDetails.requestHeaders` holds the headers that were sent, those written from `auth` included, with the value a `<panel>/<member>` reference resolved to. A header reads `[redacted]` there when its name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key`, in upper or lower case; a header of any other name reads as it was sent:
+
+| Reads `[redacted]` in `errorDetails.requestHeaders` | Reads in clear |
+|---|---|
+| `Authorization`, `X-Token`, `X-Auth-Token`, `X-Access-Token`, `X-Secret`, `X-Client-Secret`, `X-Password`, `Apikey`, `X-ApiKey`, `api_key` | `X-Api-Key`, `X-API-Key`, `Api-Key`, `X-Auth`, `X-Functions-Key`, `Ocp-Apim-Subscription-Key`, `Cookie` |
+
+The hyphen in `X-Api-Key` is enough for the name to read in clear: a webhook with `"customHeader": {"X-Api-Key": "com.example.vendor/apiKey"}` reads `"X-Api-Key": "********"` in `out`, and after a call the receiver answers `400` to it reads `"X-Api-Key": "vk-live-1f0c"` in `errorDetails.requestHeaders`, until the next success or the next write of `when` clears it. `errorDetails` is read with `~with(errorDetails)` by every key that reads the webhook, which is every key with the `advanced` scope. So:
+
+- Where the receiver takes the key in `Authorization`, write it in `auth.authorizationHeader`: that header reads `[redacted]`.
+- Where the receiver names the header and the name reads in clear (`X-Api-Key` is the common one), the key is in `errorDetails` after every failed call. Give `advanced` only to keys that may read that key, and ask the receiver whether it takes another spelling: `X-ApiKey` reads `[redacted]`.
+
+`basic.username`, a `sign.secret` that names a config panel member (`"secret": "com.example.vendor/signingSecret"`), `receive.pathToken` and `receive.verification.secret` read as written: a reference is not the secret, and a key written there as itself reads in clear. The other credential members (`authorizationHeader`, a `customHeader` value, `password`, `client_secret`, and a `sign.secret` written as the key itself) read `********` whether they hold the key itself or a reference.
 
 ```bash
 GET /v1/sync-webhooks/com.example.hookId=H-1/out/http/auth
@@ -1806,7 +1822,7 @@ On a webhook that has not failed, both read `null`:
 
 | `stage` | What failed | Members beside `stage` and `timestamp` | What to do |
 |---------|-------------|-----------------------------------------|------------|
-| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData`, and for an external `out` `requestHeaders` and `responseHeaders` (secrets such as `authorization` redacted) | Read `responseData` for the receiver's answer and `requestBody` for what was sent; correct the mapping or the receiver |
+| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData`, and for an external `out` `requestHeaders` and `responseHeaders` (a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]`; any other, `X-Api-Key` among them, reads as sent: [What a read shows of a secret](#what-errordetails-shows-of-a-header)) | Read `responseData` for the receiver's answer and `requestBody` for what was sent; correct the mapping or the receiver |
 | `run` | The run, before or outside a call for one item | `transient`: `true` for a conflict with another write or a stale snapshot, which is retried within seconds | Wait when `transient` is `true`; read `error` otherwise |
 | `config` | The webhook's configuration | — | Correct the webhook or the config panel it names ([Common Errors](#common-errors)) |
 | `unreachable` | A target could not be reached | `endpoint` (`in`, `out`, `signin` or `token`) and `url` | Check the address and the network; the run is repeated without consuming an attempt ([Unreachable target](#unreachable-target--webhookunreachableretryms)) |
@@ -1847,6 +1863,7 @@ The body is not posted as it reads. Before you send it to another tenant:
 | `map`, which reads the whole mapped type | Send the reference alone: `{"identifiers": {"mappedTypeName": "…"}}`. Make the mapped type on the target first | A `body` beside the reference replaces the body of that mapped type on the target; a name the target does not have creates an inactive mapped type with no body ([Transform Data](#2-transform-data-map)) |
 | `oauth2Client`, which reads the whole client | Send the reference alone: `{"identifiers": {"clientID": "…"}}`. Make the client on the target first, under a user, with its `scopes` and `node` | A `clientID` the target does not have answers `200` and creates a client no user holds, which runs nothing ([Authorized Scopes](#authorized-scopes)) |
 | `"@type"` in `auth.customHeader` and in `auth.customSignin.headers` | Take it out | It is stored as a header named `@type`, and no run can send |
+| A member of a request's `headers` or `body` named `password`, `client_secret` or `authorizationHeader`, which reads `********` | Write it again with its value | The copy is stored without the member, and the write answers `200` ([What a read shows of a secret](#what-a-read-shows-of-a-secret)) |
 | `when` | Send `"never"` | The copy is armed as soon as it is written |
 | `error`, `lastError` and the `last…` times | Leave them out | They describe the runs of the original |
 
@@ -1864,9 +1881,9 @@ POST /v1/sync-webhooks
 }]
 ```
 
-`********` where nothing is stored stores nothing, so the copy has no credentials: its `authorizationHeader` and `password` are absent, and a `customHeader` has lost the header, name and value. A `sign.secret` that names a config panel member (`<panel>/<member>`) is the one credential member that reads as written and so travels with the copy; the secret itself then lives in the target tenant's panel. Before you arm the copy, write every other credential again, as itself or as a `<panel>/<member>` reference.
+`********` where nothing is stored stores nothing, so the copy has no credentials: its `authorizationHeader` and `password` are absent, and a `customHeader` has lost the header, name and value. Four credential members read as written and so travel with the copy: `basic.username`, a `sign.secret` that names a config panel member (`<panel>/<member>`), `receive.pathToken` and `receive.verification.secret`. Where one of them is a reference, the secret itself then lives in the target tenant's panel. Before you arm the copy, write every other credential again, as itself or as a `<panel>/<member>` reference.
 
-What is not in `auth` does travel: a key written in a request's `headers`, in its `url` or in its `body` reads in clear and is in the copy.
+What is not in `auth` travels under any name the mask does not go by: a key written in a request's `url`, or in its `headers` or `body` under such a name, reads in clear and is in the copy. A member of `headers` or `body` named `password`, `client_secret` or `authorizationHeader` does not travel.
 
 ### Checking Status
 
