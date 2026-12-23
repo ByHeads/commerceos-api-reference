@@ -53,7 +53,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-
 }
 ```
 
-`<release>` stands for the release number the server answered, three numbers joined by dots. Which release brought what is on [Upgrading](upgrading-to-26-2-7.md).
+`<release>` stands for the release number the server answered: numbers joined by dots, usually three. Which release brought what is on [Upgrading](upgrading-to-26-2-7.md).
 
 ---
 
@@ -68,13 +68,14 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-
 | `cos-base-version` | string | The release the code of the build is based on: for a release build its own version, for any other build the newest release line in its code. `unknown` where the build cannot say |
 | `cos-tag-hash` | string | The commit hash read from the tag, or `unknown` |
 | `cos-version-label` | string | `v` followed by `cos-tag-version`, or `unknown` |
+| `working-directory` | string | The directory the server process runs in, on the machine of the server, such as `/srv/commerceos`. A client has no use for it |
 | `schema-version` | string | `1.1` |
 | `openapi-metadata-version` | string | `1.2` |
 | `api-versions` | string[] | `["1"]` |
 | `feature-flags` | string[] | What the build can do ([Feature Flags](#feature-flags)) |
 | `client-version` | string, optional | Never in the object. Read alone it answers `null` |
 
-**`cos-base-version` is the member to branch on.** Every build answers it, where `cos-tag-version` is `unknown` on every build whose tag carries no version. A server that lacks the member answers `404` to `GET /v1/about/cos-base-version`, as to any name the object does not have, and its object has no such key. Compare versions number by number, not as text: a third number of `10` is after a third number of `7`, and as text it sorts before.
+**`cos-base-version` is the member to branch on.** Every build answers it, where `cos-tag-version` is `unknown` on every build whose tag carries no version. A server that lacks the member answers `404` to `GET /v1/about/cos-base-version`, as to any name the object does not have, and its object has no such key. Compare versions number by number, not as text: a third number of `10` is after a third number of `7`, and as text it sorts before. Two versions need not have the same count of numbers: where one ends and the other goes on, the longer one is the later, so `1.2.3.1` is after `1.2.3`. Where the value is `unknown` there is no release to compare.
 
 No member says whether a build is a release build.
 
@@ -93,13 +94,14 @@ A build made without a tag, such as a local one, answers `unknown` for everythin
 | `GET /v1/about/cos-base-version` | `"<release>"` |
 | `GET /v1/about/cos-tag-hash` | `"unknown"` |
 | `GET /v1/about/cos-version-label` | `"unknown"` |
+| `GET /v1/about/working-directory` | `"/srv/commerceos"` |
 | `GET /v1/about/schema-version` | `"1.1"` |
 | `GET /v1/about/openapi-metadata-version` | `"1.2"` |
 | `GET /v1/about/api-versions` | `["1"]` |
 | `GET /v1/about/feature-flags` | `["response:streaming", "cos-config-api"]` |
 | `GET /v1/about/client-version` | `null` |
 
-`cos-base-version` is the one member about the release that such a build answers.
+`cos-base-version` is the one member about the release that such a build answers. The value of `working-directory` is an example: each server answers its own directory.
 
 On a build with a tag, `cos-tag` holds the tag and `cos-tag-build-date`, `cos-tag-version`, `cos-tag-hash` and `cos-version-label` hold what the tag gives for each.
 
@@ -157,7 +159,7 @@ curl -o spec.json "https://example.app.heads.com/openapi/spec.json"
 - **A generator reads `spec.json`.** The annotated document is larger and its descriptions carry markup for the page.
 - **The documents are large**: 10 MB and more.
 - **Both hold `/about`, `/write`, `/read` and `/assert`.** `PUT /write` and `PUT /read` are declared with `200` and `400`, `PUT /assert` with `200` and `409`.
-- **Not every collection is in them.** `/v1/apikey-credentials`, `/v1/oauth2-clients`, `/v1/user-roles`, `/v1/permissions`, `/v1/audit-log-entries`, `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/system-tasks`, `/v1/local-credentials-binding-grants` and `/v1/context` have no path in either. This reference is the contract for them ([Users](users.md), [Credentials](credentials.md), [Sign-in and Audit](sign-in-and-audit.md), [Operations](operations.md), [Working with the Configuration Store](working-with/configuration-store.md)).
+- **Not every collection is in them.** What only the scopes `admin` and `admin:read` reach has no path in either. `/v1/apikey-credentials`, `/v1/mobile-credentials`, `/v1/bankid-credentials`, `/v1/pin-credentials`, `/v1/scan-token-credentials`, `/v1/auth-providers`, `/v1/oauth2-clients`, `/v1/user-roles`, `/v1/user-permissions`, `/v1/user-role-assignments`, `/v1/audit-log-entries`, `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/system-tasks`, `/v1/local-credentials-binding-grants` and `/v1/context` are among them; the list is not complete. This reference is the contract for them ([Users](users.md), [Credentials](credentials.md), [Sign-in and Audit](sign-in-and-audit.md), [Operations](operations.md), [Working with the Configuration Store](working-with/configuration-store.md)).
 - **Every `$ref` resolves inside its document.** The vendor extensions are on [OpenAPI Extensions](openapi-extensions.md).
 
 ---
@@ -166,6 +168,7 @@ curl -o spec.json "https://example.app.heads.com/openapi/spec.json"
 
 - **`cos-tag-version` is `unknown` on a build whose tag carries no version.** A client that parses it fails on such a server. Read `cos-base-version`.
 - **A version compared as text orders wrongly.** Split on the dots and compare the numbers.
+- **A version is not always three numbers.** A comparison takes versions of different length.
 - **`unknown` is a value, not an error.** The status is `200`.
 - **A `204` on a `PUT` here does not mean the value was stored.** Nothing is.
 - **A missing flag does not prove a missing feature.** Try the feature.

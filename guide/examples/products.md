@@ -81,7 +81,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -d '{
     "identifiers": {"com.myapp.sku": "SKU-002"},
     "name": "Premium Headphones",
-    "gtin": ["7312345678901"],
+    "gtin": ["7312345678909"],
     "plu": ["1234"],
     "status": "Active"
   }'
@@ -437,7 +437,7 @@ A text, number or boolean attribute takes a value of that kind. An attribute tha
 
 #### Defining a property of products
 
-The attributes are properties of products, defined in the back office or through the API under the scope `elements`. The id is `Product::x<Name>`: `x`, a capital letter, then letters and digits. `objectType` is `String`, `Numeral`, `Flag` or `UserDefinedEnum`.
+The attributes are properties of products, defined in the back office or through the API under the scope `elements`. The id is `Product::x<Name>`: `x`, a capital letter, then letters and digits. `objectType` is `String`, `Numeral`, `Flag`, `UserDefinedEnum` or `UserFacet`.
 
 ```bash
 # A property whose values come from a list of its own. PUT and POST define; PATCH does not (404)
@@ -1017,7 +1017,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 ### Catalog Hierarchy
 - **Product Groups**: Assign products via `parentGroup` on the product, NOT via the group's `members`
 - **Product Families**: Use `parentGroup` to attach variants to a family
-- **Category Hierarchy**: Categories have NO `parent` setter — add child categories via parent's `childCategories` collection
+- **Category Hierarchy**: A category's `parent` takes no write — add child categories via parent's `childCategories` collection
 - **Inherited members**: `vatClass` and `maxDiscountPercentage` set on a group or family apply to the products under it
 
 ### Variant Dimensions

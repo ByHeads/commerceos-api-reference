@@ -152,9 +152,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(!p
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(prices~any)~count"
 
 # WRONG - the predicate outside the parentheses compares true or false with the code: []
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any=7312345000031)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any=7312345000038)"
 # RIGHT
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any(=7312345000031))~just(name,gtin)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(gtin~any(=7312345000038))~just(name,gtin)"
 ```
 
 > Without a `~just(…)` after it, a filter with `~any` or `~count` in its predicate adds one member to each element of
@@ -291,8 +291,8 @@ operator: `products~count()` is the count, and `products~first()~just(name)` the
 while `~distinct()` and `~typeless()` answer `200 null` over a collection and leave you
 hunting for an error that never arrives. Write them all bare.
 
-`~first`, `~count` and `~any` do take one thing between parentheses — a *predicate*, filtering before the reduce
-(`~count(=Jean)`).
+`~first`, `~last`, `~count` and `~any` do take one thing between parentheses — a *predicate*, filtering before the reduce
+(`~count(=Jean)`). `~last(1)` is a filter that matches nothing and answers `null`.
 
 For an operator that *takes* an argument the rule is different: parentheses are not what matters, the argument is. A
 bare `~where` and a `~where()` are the same request, and only four operators refuse to run without an argument —
@@ -431,16 +431,19 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/types/Ca
 
 # Every element carries a title and a description: "An explanation of the element for
 # its users; a field shows it in a tooltip beside its label"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/AboutPage::greeting~just(identifiers,title,description)"
+# (Product::xSize is the property that the PUT below defines, written with a "description" beside its title)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xSize~just(identifiers,title,description)"
+# → {"@type": "property", "identifiers": {"elemId": "Product::xSize"}, "title": {"en-US": "Size"},
+#    "description": {"en-US": "The size printed on the label"}}
 
 # The type a property is declared on and the type of its value; for a method, thisType and
 # resultType. Each is the id of an element under /v1/elements/types/. Not in the default body
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/AboutPage::greeting~with(subjectType,objectType)"
-# → {"@type": "property", "identifiers": {"elemId": "AboutPage::greeting"}, "name": "greeting", "title": {}, "published": true,
-#    "subjectType": "AboutPage", "objectType": "Presenter"}
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/methods~take(1)~with(thisType,resultType)"
-# → [{"@type": "method", "identifiers": {"elemId": "ActiveStatusType::getValues()"}, "name": "getValues", "title": {},
-#     "published": false, "thisType": "ActiveStatusType", "resultType": "Enum"}]
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xSize~with(subjectType,objectType)"
+# → {"@type": "property", "identifiers": {"elemId": "Product::xSize"}, "name": "xSize", "title": {"en-US": "Size"}, "published": true,
+#    "subjectType": "Product", "objectType": "xSizeEnum"}
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/methods~where(thisType=Product)~take(1)~with(thisType,resultType)"
+# → [{"@type": "method", "identifiers": {"elemId": "Product::getQuantityCommittable()"}, "name": "getQuantityCommittable", "title": {},
+#     "published": false, "thisType": "Product", "resultType": "Numeral"}]
 
 # Define a property of products: a PUT at Product::x<Name> with an objectType (String, Numeral,
 # Flag, or UserDefinedEnum with its "values"). Scope: elements. Another Product:: id that names

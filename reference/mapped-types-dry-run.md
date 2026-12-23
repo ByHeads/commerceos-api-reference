@@ -8,15 +8,14 @@ Read [Mapped Types](mapped-types.md) first if you haven't yet — this page assu
 
 ## When to Use It
 
-There are three ways to validate a mapped type today; pick the one that matches what you're trying to learn:
+There are two ways to validate a mapped type; pick the one that matches what you're trying to learn:
 
 | Tool | What it runs | Network / auth | Fidelity | Use it for |
 |---|---|---|---|---|
-| `mini-resolver` (`cos-integration-tools/mini-resolver.mjs`) | A dependency-free reimplementation of part of the resolver | None — offline | **Partial.** Several production operators (brace interpolation `/+={path}`, decimal arithmetic, printf `/%2503d`, `~renderTemplate`, wildcard `*` segments, deep `$prior` chains, ...) are silent no-ops. Mappings that pass mini regularly behave differently in production. | In-editor / CI loops with no network. Quick syntax checks. |
 | `POST /v1/mapped-types/dry-run` | The **production** resolver | Network + `integrations` scope, no tenant data | **Full.** Every production operator works the same way as in a real webhook send. No side effects, no DB reads. | Iterating on a new mapping; verifying an output shape; reproducing a webhook-side defect. |
 | Install + push from a sync webhook to a real target | The production resolver and the production delivery path | Network + `integrations` scope, on a real tenant | **Exact.** Includes side effects (audit log, schedule churn, downstream system writes). | Pre-flight before shipping to a production tenant. |
 
-The dry-run endpoint is the in-between option: production-fidelity, stateless, no footprint. Mini stays useful for offline / no-network iteration; the live-tenant push stays useful when you need to verify the side-effecting delivery path end-to-end.
+The dry-run endpoint is production-fidelity, stateless, no footprint. The live-tenant push stays useful when you need to verify the side-effecting delivery path end-to-end.
 
 ---
 
@@ -133,13 +132,13 @@ Resolver variables that the mapping references via `$<name>`.
 }
 ```
 
-> **Important: keys are bare names, no `$` prefix.** Write `"tenantCode": "demo"`, then reference it from the mapping as `"$tenantCode"`. The endpoint normalises bare-name keys to `$`-prefixed keys for resolver lookup.
+> **Important: keys are bare names, no `$` prefix.** Write `"tenantCode": "demo"`, then reference it from the mapping as `"$tenantCode"`. The endpoint adds the `$` itself.
 
 Values are arbitrary JSON and are wrapped the same way `input` is wrapped.
 
 ### `outputType` — optional, string
 
-A COS API type name (`agent`, `trade-order`, `product`, `discount-coupon`, ...). When supplied, the resolved output is validated against the named type with the same coercion a write of that type goes through. The response gains a `validation` object enumerating any errors and warnings.
+A COS API type name (`agent`, `trade order`, `product`, `discount coupon`, ...). The name is written as `@type` reads it, with spaces: `trade-order` answers the `400` of an unknown type. When supplied, the resolved output is validated against the named type with the same coercion a write of that type goes through. The response gains a `validation` object enumerating any errors and warnings.
 
 - A type name the schema doesn't recognise produces a 400 (`Unknown outputType ...`). The error message hints at known types.
 - A valid type name with a structurally-wrong output **does not** produce a 400. The response is still 200 with a non-empty `validation.errors[]` array. This mirrors how inbound writes surface coercion failures.
@@ -220,7 +219,7 @@ Every operator that works inside a real webhook send works the same way here. Se
 - **`~renderTemplate(<name>)`** — always returns a 400 in v1. The fix is to resolve the rendered string upstream (in the client code that builds the request) and pass it inline via `input` or `stubs`. Full template injection is reserved for v2.
 - **`api/v1/...` cross-fetches** — must be stubbed via `stubs`. The endpoint never reaches the network, even to itself. Any unstubbed `api/v1/...` reference returns a 400.
 
-All other operators — including the ones mini-resolver only partially implements (brace interpolation `/+={path}`, decimal arithmetic, printf `/%2503d`, wildcard `*` segments, `$prior/$prior` chains, ternary, null-coalescing, concatenation, variables) — behave identically to a webhook send.
+All other operators (brace interpolation `/+={path}`, decimal arithmetic, printf `/%2503d`, wildcard `*` segments, `$prior/$prior` chains, ternary, null-coalescing, concatenation, variables) behave identically to a webhook send.
 
 `$root` resolves over `input`: with `"input": [{"name": "a"}, {"name": "b"}]`, the mapping `{"first": "$root~first/name"}` resolves to `{"first": "a"}`. See [Mapped Types → `$root`](mapped-types.md#root-the-input-of-the-map).
 

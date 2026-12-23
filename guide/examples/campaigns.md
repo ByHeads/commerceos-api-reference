@@ -330,7 +330,7 @@ A window whose `end` is not after its `start` is refused with `400` and nothing 
 
 ## Step 6: The Orders That Fell in the Campaign
 
-An order and each of its rows read the periods they fall in, in `supplierPeriods`. A row falls in the campaign when the campaign lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order. This is decided when the row is made, against the windows as they were then; moving a window later changes no order. Neither member is in a plain read:
+An order and each of its rows read the periods they fall in, in `supplierPeriods`. A row falls in the campaign when the campaign lists the row's product in `products`, or a product group the product is in, belongs to the seller or to an organization above it (its `node`: a campaign of a company holds for the company's stores), and its sales window covers the time of the order. This is decided when the row is made, against the windows as they were then; moving a window later changes no order. Neither member is in a plain read:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=SALE-2~just(supplierPeriods,customerPeriods)"
@@ -491,7 +491,7 @@ The campaign itself stays. A period cannot be deleted: `DELETE /v1/campaigns/com
 | 4 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | A new order without `currency` |
 | 4 | `200` | (none) | The sale takes the ordinary price: the campaign price is less specific than it (no `sellers`, no `buyers`, or a node above the product), or the window does not cover the time of the sale |
 | 5, 8 | `400` | `The end date, if specified, must be greater than the start date.` | A window whose `end` is not after its `start` |
-| 6 | `200` | (none) | `supplierPeriods` reads `[]`: the key holds no `periods` scope, the order was made outside the window, the row's product is not in the campaign's `products`, or the campaign's `node` is not the seller |
+| 6 | `200` | (none) | `supplierPeriods` reads `[]`: the key holds no `periods` scope, the order was made outside the window, neither the row's product nor a group above it is in the campaign's `products`, or the campaign's `node` is neither the seller nor an organization above it |
 | 7 | `200` | `null` | A read of a price that left `salesPrices` or was deleted: a bound price is removed, not ended |
 
 A write under a read scope answers `200` and stores nothing, on campaigns and on prices alike: see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).

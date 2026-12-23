@@ -456,10 +456,11 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 |-------|-------------|
 | `parametersType` | The type of the body the method is called with; `dynamic` for a method that takes any value |
 | `returnType` | The type of the result; `void` for a method that answers nothing |
+| `defaultParameters` | The parameters the method starts from, where it has such a default: `{}` on every finder. Left out on a method without one, as on a boolean action |
 | `writes` | `true` on a method that stores something. A method without it is called in a read-only transaction |
 
 **Notes:**
-- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"` and `"returnType": "agent finder results?"`
+- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"`, `"returnType": "agent finder results?"` and `"defaultParameters": {}`
 - The document has no path for `…/actions/<name>`. An action is called at that address all the same
 - How a method is called, and what does not call it: [Methods and Actions](methods-and-actions.md)
 

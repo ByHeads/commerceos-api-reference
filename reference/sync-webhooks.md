@@ -85,7 +85,6 @@ These are the only per-webhook retry controls; `backoff` paces an idle webhook a
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `authorizedScopes` | string[] | Reads `null`. A value sent in a write is not kept, and a webhook runs without it: what the webhook may read and write is set by the scopes of its `oauth2Client` |
 | `oauth2Client` | object | The OAuth2 client this webhook authenticates as for internal API calls. Its `node` (tenant) and `scopes` define the identity and authorization used when resolving `in` URLs and `then.set` mutations. Required for every webhook, one whose `in` and `out` are both addresses outside the API included: without it the webhook is not scheduled and a run started by hand sends nothing. See [Authorized Scopes](#authorized-scopes) |
 | `verboseLogging` | boolean | Enable detailed logging for debugging |
 
@@ -153,7 +152,7 @@ The three auth shapes with a panel member, and the signing secret:
 }
 ```
 
-`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A reference reads back as written (`"secret": "com.example.vendor/signingSecret"`); a secret written as itself reads `********` — see [What a read shows of a secret](#what-a-read-shows-of-a-secret).
+`sign.secret`'s own description: "The signing key. Name a config panel member (`com.partner.configuration/signingSecret`) so the key stays vault-encrypted and masked; the webhook's client must hold the panel's scope. Any other value is used as the key itself, and reads back as `********`." The same holds for every credential member: a value that is not a `<panel>/<member>` reference is used literally. A `sign.secret` that is a reference reads back as written (`"secret": "com.example.vendor/signingSecret"`), and one written as the key itself reads `********`; every other credential member reads `********` either way — see [What a read shows of a secret](#what-a-read-shows-of-a-secret).
 
 > **Panel members are typed, and the type is checked where the value is used.** A credential must resolve to a string — a `number` member in `authorizationHeader` is a configuration error at run time, not at write. Declare credentials as `secret`, everything else by its type, and keep a `requiredOnCreate` on what the webhook cannot run without, so the administrator's form will not save a panel that would stop the webhook.
 
@@ -1011,9 +1010,11 @@ api/v1/now/+=24:0:0
 # Run at next midnight (cron expression: use underscores for spaces)
 api/v1/now/0_0_*_*_*
 
-# Run at a specific time each day (stored in config)
-api/v1/config/com.example.sync-time/value
+# Run at the time a config panel member holds
+api/v1/context/com.example.sync-time/value
 ```
+
+A panel's value is read at `/v1/context/<panel>/<member>`, and the webhook's client needs the panel's scope, here `com.example.sync-time:read`. Without the scope, or on a path that is no route (`api/v1/config/com.example.sync-time/value`), the schedule does not resolve: `when` becomes `"never"` and `error` reads `Error while getting date for 'when' using '<path>': The response for '<path>' was not a date. Result was: undefined. Could be a permissions issue.`
 
 **Supported date-time syntax:**
 - **Relative**: `+=HH:MM:SS` or `-=HH:MM:SS` (add/subtract time)
@@ -1103,7 +1104,7 @@ A webhook whose `when` is an expression needs an `oauth2Client` to resolve it. W
 
 The answer of the write itself reads `when` as it was sent and no `error`; a read a moment later shows the three. A client with an empty `scopes` list stops the schedule in the same way, with `"reason": "no scopes"` and the `error` `"Cannot schedule 'WebHook '<name>'' — its oauth2Client has no usable scopes. Add scopes to the OAuth2 client, then unpause the webhook. Webhook paused."`
 
-Set `oauth2Client` and write `when` again. `authorizedScopes` plays no part: it reads `null` on a webhook that runs.
+Set `oauth2Client` and write `when` again.
 
 ### Schedule Resolution (`when`)
 
@@ -1451,27 +1452,27 @@ A webhook asks the token endpoint for nothing and holds no token. Each run reads
 | `node` | The company or store the webhook acts within | A run stops with `Webhook's oauth2Client has no node (tenant) set.` |
 | The user that holds the client | A run needs one. The client is made under a user, with `POST /v1/users/{id}/oauth2Clients` | A run stops with `Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user.` That is a client written at `/v1/oauth2-clients` with no user, or one deleted under its user |
 
-A run that stops with one of these texts parks the webhook: `when` reads `"never"`, `lastFailed` is set, `attempts` stays as it was and `errorDetails.stage` is `config`. A scope added to the client or cut from it applies to the next run.
+A run that stops with one of these texts parks the webhook: `when` reads `"never"`, `lastFailed` is set, `attempts` stays as it was and `errorDetails.stage` is `config`. A scope added to the client or cut from it applies to the next run. A parked webhook has no next run: mending the client (its scopes, its `node`) does not start it again. Write `when` again, or call `reactivate`, which takes the schedule back from `lastWhen`.
 
 The client's `secret`, `grants`, `isConfidential` and token lifetimes play no part in a webhook: a client made with `identifiers.clientID`, `scopes` and `node` alone runs one. They matter when the same client also asks the token endpoint for tokens: see [OAuth2](oauth2.md), which says how a client is made.
 
 The webhook itself is written under a key that holds `admin` or `admin:read` beside `advanced`. Under a key with neither, the write answers `200` and the webhook is stored without its client: read `oauth2Client` back after the write.
 
-The member `authorizedScopes` does not set this: it reads `null`, a value sent in a write is not kept, and a webhook without an `oauth2Client` is not scheduled (see [Authorization Check](#authorization-check)).
+A sync webhook has no member `authorizedScopes`. A write that names it answers `200` and stores nothing, as for any member a webhook does not have, and `~just(authorizedScopes)` reads `null` as it does for any unknown name. A webhook without an `oauth2Client` is not scheduled (see [Authorization Check](#authorization-check)).
 
 ### Credential Security
 
 - **Keep credentials in a config panel** - Name them as `<panel>/<member>` in `auth` and type the member `secret`: the webhook reads the value at run time, every API read of the webhook and of the panel outside `/v1/context` shows `********`, and an administrator rotates the key in the back office without touching the webhook. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels)
 - **Give the webhook's client the panel's own scope** - `<panel>:read` reads secrets in clear; a client that reaches the panel only through `admin:read` stops with a configuration error, and a URL placeholder under it interpolates the mask
 - **Never log credentials** - Passwords, secrets, and tokens are masked in logs (`********`)
-- **A read never shows a secret** - Every secret of a webhook reads `********`, and the mask written back keeps the secret. See [What a read shows of a secret](#what-a-read-shows-of-a-secret)
+- **A read masks the members of `auth`, and nothing else** - The credential members of `auth` read `********`, and the mask written back keeps the secret. A key written in a request's `headers`, in its `url` or in its `body` reads in clear. See [What a read shows of a secret](#what-a-read-shows-of-a-secret)
 - **Use OAuth 2.0** when possible - Tokens are cached and refreshed automatically
-- **Avoid secrets in `in` URLs** - Use authorized scopes instead of embedded credentials
+- **Keep secrets out of `url`, `headers` and `body`** - They read in clear to every key that reads the webhook, and a URL is printed in `error` and `errorDetails`. Put a credential in `auth`, and use authorized scopes for an `in` on the API itself
 - **Scope hygiene** - Only authorize the minimum scopes needed
 
 ### What a read shows of a secret
 
-Every secret of a webhook reads `********`, in the default read and under `~withAll` alike:
+The default read of a webhook has neither `in` nor `out`, so it shows no credential at all. Where `in` and `out` are read, at their own paths, under `~with(in,out)` or under `~withAll`, these members read `********`:
 
 | Where | What reads `********` |
 |-------|-----------------------|
@@ -1479,11 +1480,27 @@ Every secret of a webhook reads `********`, in the default read and under `~with
 | `auth.clientCredentials` | `client_secret` |
 | `auth` | `authorizationHeader` |
 | `auth.customHeader` | Every value |
-| `auth.customSignin` | Every value in `headers`, and `body` (a body that is one text reads `********` whole) |
+| `auth.customSignin` | Every value in `headers`, and every value in `body` (a body that is one text reads `********` whole) |
+| `auth.clientCertificate` | `privateKey`. `certificate` and `caCert` read in clear |
 | `auth.sign` | `secret`, when it holds the key itself |
 | `out.tds` | `password` |
 
-A member that names a config panel member reads as written (`"secret": "com.example.vendor/signingSecret"`): the reference is not the secret.
+**Nothing else is masked.** A request's own `headers`, its `url` and its `body` read as they were written:
+
+```json
+{
+  "@type": "request",
+  "method": "POST",
+  "url": "https://api.vendor.example.com/items?api_key=vk-live-1f0c",
+  "auth": { "@type": "authorization", "authorizationHeader": "********" },
+  "headers": { "@type": "headers", "X-Api-Key": "vk-live-1f0c" },
+  "body": { "token": "vk-live-1f0c", "data": "$this" }
+}
+```
+
+A key placed in `headers`, in a query string or in a `body` is read by every key that reads the webhook, and it travels with a copy of the webhook. A URL is also printed in `error` and in `errorDetails` when a run fails on it. Write a credential in `auth`: a header that carries a key goes in `auth.customHeader`, not in `headers`.
+
+`sign.secret` that names a config panel member reads as written (`"secret": "com.example.vendor/signingSecret"`): the reference is not the secret. The other credential members read `********` whether they hold the key itself or a reference.
 
 ```bash
 GET /v1/sync-webhooks/com.example.hookId=H-1/out/http/auth
@@ -1508,7 +1525,9 @@ GET /v1/sync-webhooks/com.example.hookId=H-1/out/http/auth
 
 `~metadata` says which members are secrets: `.../in/auth/basic/password~metadata` answers `"type": "secret?"`, and so do `client_secret`, `authorizationHeader`, a custom header value and the `tds` password. `sign.secret` answers `"type": "string"`, because it may hold a reference.
 
-**A webhook can be written back as it was read.** `********` where a secret is stored keeps the secret, in a `PATCH` of the webhook and in a `PUT` of `in` or `out`. A new text beside masks replaces that one secret. `********` where nothing is stored stores nothing.
+**The mask written back keeps the secret.** `********` where a secret is stored keeps the secret, in a `PATCH` of the webhook and in a `PUT` of `in` or `out`. A new text beside masks replaces that one secret. `********` where nothing is stored stores nothing.
+
+**Take `@type` out of `customHeader` and of `customSignin.headers` before you write a read back.** Every name in these two is a header, `@type` included: a `customHeader` written as it reads, `{"@type": "custom header", "X-Api-Key": "********"}`, answers `200` and then reads `{"@type": "********", "X-Api-Key": "********"}`. The next run cannot send, and `error` reads `Unreachable: Failed to reach webhook 'out' endpoint '<url>': @type is not a legal HTTP header name`; an armed webhook repeats that run every minute without consuming an attempt. Write the member again without `@type` to mend it. A request's own `headers` take their `@type` back without storing it.
 
 `"customHeader": null` and `"customSignin": null` are stored and read back as `null`, and a `customSignin.body` may be one text.
 
@@ -1802,27 +1821,50 @@ A run that passed over one item's failure and then ended on another error descri
 
 | Log line | When |
 |----------|------|
-| `response body (<status>)` followed by the body as compact JSON, on one line | A successful `out` call |
+| `response body (<status>)` followed by the body as compact JSON, on one line | A successful `out` call, when the webhook has `"verboseLogging": true` |
 | `<name> 'in' is unreachable; tried '<url>'; retrying in 1 min without consuming an attempt.` | Once for each run that could not reach a target |
 | `selected 0` | A run that found nothing |
-| `then.set pending — retrying then.set only` | A run that applies a `then.set` left over from an earlier send |
+| `then.set pending — retrying then.set only` | A run that applies a `then.set` left over from an earlier send, when the webhook has `"verboseLogging": true` |
 
 A run that resumes a paginated selection logs `Resuming pagination from page N` once.
 
 ### Copying a webhook without its secrets
 
-The secrets of a webhook read `********` ([What a read shows of a secret](#what-a-read-shows-of-a-secret)), so the body of a `GET` can be posted to another tenant without carrying them:
+The credential members of `auth` read `********` ([What a read shows of a secret](#what-a-read-shows-of-a-secret)), so a copy made from a read does not carry them. The default read is not enough to copy from: it has no `in`, `out`, `map`, `then`, `oauth2Client` or `backoff`. Ask for them:
 
 ```bash
 # Read it where it works
-GET /v1/sync-webhooks/com.example.id=my-webhook
-
-# Create it elsewhere from that body, paused
-POST /v1/sync-webhooks
-[{ ...the body as read, with "when": "never"... }]
+GET /v1/sync-webhooks/com.example.id=my-webhook~with(in,out,map,then,oauth2Client,backoff)
 ```
 
-`********` where nothing is stored stores nothing, so the copy has no secrets: its `authorizationHeader` is absent and its `sign` has no `secret`. Before you arm the copy, write each secret once, or better name a config panel member (`<panel>/<member>`) in the original, which reads back as written and so travels with the copy; the secret itself then lives in the target tenant's panel.
+The body is not posted as it reads. Before you send it to another tenant:
+
+| In the body as read | Do this | Otherwise |
+|---------------------|---------|-----------|
+| `identifiers.key`, on the webhook, on `map` and on `oauth2Client` | Take every one out | A key the target does not have is `400` `failed indexing`, `Found no matching 'sync webhook' using this index. Check identifiers.` (or `'mapped type'`), and nothing is made |
+| `map`, which reads the whole mapped type | Send the reference alone: `{"identifiers": {"mappedTypeName": "…"}}`. Make the mapped type on the target first | A `body` beside the reference replaces the body of that mapped type on the target; a name the target does not have creates an inactive mapped type with no body ([Transform Data](#2-transform-data-map)) |
+| `oauth2Client`, which reads the whole client | Send the reference alone: `{"identifiers": {"clientID": "…"}}`. Make the client on the target first, under a user, with its `scopes` and `node` | A `clientID` the target does not have answers `200` and creates a client no user holds, which runs nothing ([Authorized Scopes](#authorized-scopes)) |
+| `"@type"` in `auth.customHeader` and in `auth.customSignin.headers` | Take it out | It is stored as a header named `@type`, and no run can send |
+| `when` | Send `"never"` | The copy is armed as soon as it is written |
+| `error`, `lastError` and the `last…` times | Leave them out | They describe the runs of the original |
+
+```bash
+# Create it elsewhere, paused
+POST /v1/sync-webhooks
+[{
+  "identifiers": {"com.example.id": "my-webhook"},
+  "name": "…",
+  "when": "never",
+  "in": { … },
+  "out": { … },
+  "map": {"identifiers": {"mappedTypeName": "com.example.product-export"}},
+  "oauth2Client": {"identifiers": {"clientID": "order-feed"}}
+}]
+```
+
+`********` where nothing is stored stores nothing, so the copy has no credentials: its `authorizationHeader` and `password` are absent, and a `customHeader` has lost the header, name and value. A `sign.secret` that names a config panel member (`<panel>/<member>`) is the one credential member that reads as written and so travels with the copy; the secret itself then lives in the target tenant's panel. Before you arm the copy, write every other credential again, as itself or as a `<panel>/<member>` reference.
+
+What is not in `auth` does travel: a key written in a request's `headers`, in its `url` or in its `body` reads in clear and is in the copy.
 
 ### Checking Status
 

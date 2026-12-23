@@ -36,6 +36,8 @@ Two steps look at the organization of the key: fixing the exchange rate (step 6)
 
 No price list is involved: each order line carries its purchase price.
 
+**No supplier owner reaches the store.** The guide rests on it: `supplierOwner` on `/v1/config/root-trade-relationship` is not set, or the company reads `"parent": null`. The supplier instruction of 1a is then issued by the store, and the orders are placed under the store's own relationship with the supplier, the one of 1b. Where a supplier owner reaches the store, the instruction a store's key creates is issued by the owner, and a store's order is placed under the relationship between the supplier and the owner and takes nothing from a relationship between the supplier and the store: make the relationship of 1b with the owner as `customerAgent`. See [What a New Purchase Order Takes, and from Where](../../reference/working-with/purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+
 ---
 
 ## Step 1: What the Supplier's Orders Will Take
@@ -55,7 +57,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supplier-instruc
   }]'
 ```
 
-Response `200`. The `issuer` is the node of the key, here the store:
+Response `200`. No `issuer` was sent, so it is the supplier owner of the key's organization. No supplier owner reaches this store, and the `issuer` is the node of the key, the store. A store's key under a company that is the supplier owner reads that company here:
 
 ```json
 [{
@@ -588,7 +590,7 @@ Two refusals belong to this step:
   }
   ```
 
-- **A second delivery for the same rows.** An order row sits on one open delivery at a time. While `GR-1` is `New`, a `POST /v1/deliveries` with `"order"` naming `PO-1` fails and creates nothing. A delivery made by mistake is deleted while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `"deletedCount": 1`.
+- **A second delivery for the same rows.** An order row sits on one open delivery at a time. While `GR-1` is `New`, a `POST /v1/deliveries` with `"order"` naming `PO-1` fails with a server error whose `details` reads `Order row Widget is already on open delivery <delivery>.`, and creates nothing. Do not retry it: it fails the same way while `GR-1` is open. A delivery made by mistake is deleted while it is `New`: `DELETE /v1/deliveries/{id}` answers `200` with `"deletedCount": 1`.
 
 The other refusals of `addItemsFromOrder`, an order of another supplier, receiver or currency among them, are in [One Delivery for Several Orders](../../reference/working-with/purchasing.md#one-delivery-for-several-orders).
 

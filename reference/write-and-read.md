@@ -262,6 +262,8 @@ The person's `givenName` reads as before.
 
 The `Error-Info` response header carries the document without `failures`.
 
+**The status is `400` where every refused path was refused for the request.** Where a path met a fault of the server instead, the answer is a server error and not `400`. The document is still `refused paths`, the entry of that path in `failures` is an `internal error`, and nothing is stored or answered then either. Read the entries of `failures`, not the status alone, to tell a path to correct from a fault to report.
+
 Three paths, the first a value outside the type of a panel member and the last a member the panel lacks, answer `2 of 3 paths were refused. Nothing is written.` with both errors in `failures`, in body order:
 
 ```

@@ -1,6 +1,6 @@
 # Calendars and Supply Route Schedules
 
-Give a store and its supplier their time zones, describe when the store receives goods and when the supplier takes orders, sends and drives, and put the four calendars on a supply route. At the end the route answers two questions for every order of the next 60 days: when it must be placed, and when the goods are in the store.
+Give a store and its supplier their time zones, describe when the store receives goods and when the supplier takes orders, sends and drives, and put the four calendars on a supply route. At the end the route answers two questions for every delivery of the next 60 days: when the route accepts its order, and when the goods are in the store.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
@@ -182,7 +182,7 @@ The pattern types and their members are in [Calendars and Supply Routes → Date
 
 ## Step 3: Preview the Calendar
 
-A calendar's `intervals` are what its rules add up to over the 60 days from today. Read them before you put the calendar to use: the write accepts rules that say something other than you meant.
+A calendar's `intervals` are what its rules add up to over the 60 days from today, where today is the date in UTC, whatever the zone of the calendar's owner. Read them before you put the calendar to use: the write accepts rules that say something other than you meant.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/calendars/com.example.calendarId=goods-reception~just(intervals,intervalsUnavailable)"
@@ -295,7 +295,7 @@ Response `200`:
 
 ## Step 6: Read the Cycles
 
-A cycle is one delivery: the moment the order must be placed, and the moment the store has the goods.
+A cycle is one delivery: the moment the route accepts its order, and the moment the store has the goods. `orderingAt` is not a deadline. It is the opening of the last ordering window that makes the receipt, and the window takes the order until it closes.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-routes/com.example.routeId=supplier-store-1~just(cycles,cyclesUnavailable)"

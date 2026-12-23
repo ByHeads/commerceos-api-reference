@@ -1,6 +1,6 @@
 # The Audit File of a Till
 
-One till, from its journal to the file you hand to the tax authority. At the end you have read what the till wrote in its journal, made an X report of the day so far, made a POS audit report for a period and saved its export file, and you know which events the file holds.
+One till, from its journal to the export file in the format of SKVFS 2021:16. At the end you have read what the till wrote in its journal, made an X report of the day so far, made a POS audit report for a period and saved its export file, and you know which events the file holds.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)
@@ -87,7 +87,7 @@ The filter on the till needs a key that reads POS terminals. `~where(kind=XRepor
 
 ## Step 3: An X Report on Request
 
-An X report sums the till's report day up to the moment of the request and closes nothing. Make one when the auditor asks what the till has taken so far today. `actions.makeXReport` on the POS terminal, set to `true`:
+An X report sums the till's report day up to the moment of the request and closes nothing. The report day runs from 01:00 to 01:00 on the server's clock. Make one when the auditor asks what the till has taken so far today. `actions.makeXReport` on the POS terminal, set to `true`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Market%20Square%201" \
@@ -140,7 +140,7 @@ Response `200`:
 ]
 ```
 
-The second report is yours: `intervalStart` is the start of the report day and `intervalEnd` the moment of the request. One report is read at `GET /v1/x-reports/reportId=MSAPXR0000000002`, with every figure the till stored: see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports).
+The second report is yours: `intervalStart` is the start of the report day, 01:00 on a server in Stockholm, and `intervalEnd` the moment of the request. One report is read at `GET /v1/x-reports/reportId=MSAPXR0000000002`, with every figure the till stored: see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports).
 
 Making the report wrote an event in the journal, `MSA-XReport-2`. Its `key` is the key of the X report.
 
@@ -265,7 +265,7 @@ The file of this report begins with who exported, from which register and for wh
 
 Three things to look at:
 
-- **The company named is the node the report was made for**: the node of the key, Greenfield Hardware AB.
+- **The company named is the customer owner of the node the report was made for**: here the node of the key, Greenfield Hardware AB, on a tenant that configures no owner. On a tenant whose `/v1/config/root-trade-relationship` names a `customerOwner`, the file names that company, whichever store or company the report was made for. See [`customerOwner`](../../reference/resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
 - **The users are the user of the key that exported** (`U00002`) and, on each event, the user at the till. The X report of step 3 is an event of `U00002`: it was made with this key.
 - **The times in the file are local times of the till**, without an offset: `04:19:31` is `03:19:31Z` of the request.
 
@@ -275,7 +275,7 @@ The request stores nothing and reads under `retail:read` too. Send it again when
 
 ## Step 6: The Events the File Holds
 
-`…/events` lists the audit events of the report's period, oldest first. Use it to show what is in a file without reading the XML:
+`…/events` lists the audit events the report took when it was made, oldest first: those of the period that the journal held at that moment. An event written afterwards is not added. Use it to show what is in a file without reading the XML:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports/reportId=MSASPR0000000001/events~just(identifiers,timestamp,kind,description)"
@@ -350,7 +350,7 @@ Response `200`:
 ]
 ```
 
-`seqNo` is the number of the report among the audit reports of the till, and the ten digits of `reportId` are the same number. The file of an earlier report is fetched as in step 5.
+`seqNo` is the number of the report among the Swedish audit reports of the till. The ten digits of `reportId` come from a counter of their own: read both, and do not build one from the other. The file of an earlier report is fetched as in step 5.
 
 ---
 
@@ -383,6 +383,7 @@ Steps 1, 2, 5, 6 and 7 store nothing. Steps 3 and 4 do:
 | 4 | `200` | `null` | `create` under `retail:read`: no report is made |
 | 5 | `200` | `null` | A `GET` of `…/file`. The file is answered to a `PUT` or a `POST` of `true` |
 | 5 | `404` | | `…/actions/file`: the file is a member of the report, at `…/file` |
+| 5 | `409` | `The report has no stored file.` | A report that was stored without its file |
 | 6 | `404` | | An event addressed as `/v1/pos-audit-events/eventId=…`. Use the key or `~where(identifiers/eventId=…)` |
 | 4, 7 | `200` | `{"deletedCount": 0, "info": "Nothing happened"}` | A `DELETE` of an audit report: the report stays |
 

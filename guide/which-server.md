@@ -60,7 +60,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-base-version"
 "<release>"
 ```
 
-The member answers the release the code of the build is based on, three numbers joined by dots. Every build that has the member answers it, a build made without a tag too. [Upgrading](../reference/upgrading-to-26-2-7.md) says which release brought what.
+The member answers the release the code of the build is based on: numbers joined by dots, usually three. Every build that has the member answers it, a build made without a tag too. [Upgrading](../reference/upgrading-to-26-2-7.md) says which release brought what.
 
 **Where the member is missing.** A name `/v1/about` does not have answers `404`:
 
@@ -84,7 +84,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
 "unknown"
 ```
 
-**Compare number by number.** Split the version on its dots and compare the numbers from the left. As text a third number of `10` sorts before a third number of `7`, and it is the later release.
+**Compare number by number.** Split the version on its dots and compare the numbers from the left. As text a third number of `10` sorts before a third number of `7`, and it is the later release. The comparison must take versions of different length: where one ends and the other goes on, the longer one is the later, so `1.2.3.1` is after `1.2.3`.
 
 ---
 

@@ -42,7 +42,7 @@ One day of cash at one till, from the float in the morning to the approved cash 
 | The store | `com.example.storeId=STORE-1`, Harbour Street | Its company's `parent` is the root organization, or the transfer of step 3 refuses it: see [Cash Transfers](../../reference/cash.md#cash-transfers) |
 | The till | `posTerminalName=Till 1`, prefix `KAS`, with a device | A device that a cashier has associated with a browser |
 | A POS profile with cash | `posProfileId=cash` | `countables` holds the currency, here `["SEK"]`. A profile whose `countables` is `[]` opens no report |
-| Denominations | `com.example.denomId=SEK-100`, `SEK-50`, `SEK-10` | See [Currency Denominations](pricing.md#currency-denominations) |
+| Denominations | `com.example.denomId=SEK-100`, `SEK-20` | See [Currency Denominations](pricing.md#currency-denominations) |
 | A template | `templateId=com.example.cash-report` | Its `domainType` is `CashRegisterReport` |
 
 ---
@@ -215,7 +215,7 @@ The open report lists the transfer in `outgoingCashTransfers` at once. Its `coun
 
 ## Step 4: Sales and End of Day (in the Till)
 
-**Done in the till.** The cashier sells: here three cash sales of 20 each. At closing time the cashier presses the till's end-of-day function and confirms. That closes the report, and it reads `pending`. A report that nobody closes is closed by the server in the first minute of the next day.
+**Done in the till.** The cashier sells: here three cash sales of 20 each, each paid with a note of 20. At closing time the cashier presses the till's end-of-day function and confirms. That closes the report, and it reads `pending`. A report that nobody closes is closed by the server in the first minute of the next day.
 
 ---
 
@@ -246,15 +246,14 @@ curl -X GET -u ":rita-key" "https://example.app.heads.com/api/v1/cash-register-r
 
 ## Step 6: Count the Drawer
 
-The drawer holds one note of 100, one of 50 and one coin of 10. The 100 stays for tomorrow and the rest goes to the bank. Counting by denomination sets the pieces, and the server sums the two amounts:
+The drawer holds one note of 100 and three notes of 20: two of the three notes of the float went to the safe, and each sale brought a 20. The 100 stays for tomorrow and the three 20s go to the bank. Counting by denomination sets the pieces, and the server sums the two amounts:
 
 ```bash
 curl -X PATCH -u ":rita-key" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000002~just(counting)" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"countDenominations": [
     {"denomination": {"identifiers": {"com.example.denomId": "SEK-100"}}, "leaveForTomorrow": 1},
-    {"denomination": {"identifiers": {"com.example.denomId": "SEK-50"}}, "toBank": 1},
-    {"denomination": {"identifiers": {"com.example.denomId": "SEK-10"}}, "toBank": 1}
+    {"denomination": {"identifiers": {"com.example.denomId": "SEK-20"}}, "toBank": 3}
   ]}}'
 ```
 
@@ -306,7 +305,7 @@ The report is closed for writing. A next report of the till that waited as `lock
 
 ## Step 8: Revise, Count Again, Report Again
 
-Arne finds that one note of 20 never went into the bag. A reported report is not changed: it is revised, and the revision is counted. `revise` needs the permission, so Rita's key is refused with `409` `The user lacks the permission cos.pos.cashRegisterReport.revise.` Arne's key:
+Arne finds that one of the three notes of 20 never went into the bag: the bag holds 40, and the drawer the 100 and a 20. A reported report is not changed: it is revised, and the revision is counted. `revise` needs the permission, so Rita's key is refused with `409` `The user lacks the permission cos.pos.cashRegisterReport.revise.` Arne's key:
 
 ```bash
 curl -X PATCH -u ":arne-key" "https://example.app.heads.com/api/v1/cash-register-reports/reportId=KASCRR0000000002~just(identifiers,status,revision)" \
@@ -360,6 +359,8 @@ curl -X GET -u ":rita-key" "https://example.app.heads.com/api/v1/cash-register-r
   "denominationCounts": []
 }
 ```
+
+A revision reads `"netSales": "0"` and keeps the `expected` of the original: on a revision `expected` is not the sum of the figures beside it. The 60 of cash sales are read from the original report.
 
 Rita sets the right amounts, names the bag again and reports, in one request:
 

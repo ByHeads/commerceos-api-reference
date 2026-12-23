@@ -35,7 +35,17 @@ The attempts and the audit log each have a finder, called as [every finder](reso
 
 ## Sign-in Attempts
 
-`/v1/authn-attempts` holds one element for each sign-in at a CommerceOS sign-in page, successful or failed. A request made with an API key is not a sign-in and leaves no attempt.
+`/v1/authn-attempts` holds the sign-ins at a CommerceOS sign-in page: one element for each sign-in that succeeded, and one for each that failed for a wrong password, for credentials that are not valid or for a name no account has. A request made with an API key is not a sign-in and leaves no attempt.
+
+**Not every sign-in leaves an attempt.** These leave none:
+
+- The right password of a [deactivated user](users.md#deactivating-a-user). The sign-in page says the user is not active, and the collection stays as it was. A wrong password of the same user leaves a failed attempt.
+- A sign-in refused while a [lockout](#sign-in-lockouts) is active, with the right password or a wrong one.
+- The right password of credentials with `passwordResetRequired`: the page asks for a new password and no attempt is written until the user signs in with it.
+- A sign-in that fails at the authentication provider for any other reason.
+- A sign-in at the sign-in page of the [OAuth2 server](oauth2.md#the-authorization-code-flow), between `/authorize` and the redirect back: a right password and a wrong one both leave nothing.
+
+An empty answer under a name does not say that nobody tried.
 
 | Member | Type | What it is |
 |---|---|---|
@@ -112,12 +122,12 @@ To read everything one person did, send the key of the user or of the person as 
 
 ## Sign-in Lockouts
 
-`/v1/authn-lockouts` holds one element for each block the system imposed after repeated failed sign-ins: a block on signing in with one login identifier from one network address through one authentication provider, or on every login from one network address. [The lockout policy](#the-lockout-policy) decides when a lockout is imposed and how long it lasts. A lockout is not a sign-in attempt, and its key answers `200` `null` at `/v1/authn-attempts`.
+`/v1/authn-lockouts` holds one element for each block the system imposed after repeated failed sign-ins: a block on signing in with one login identifier from one network address through one authentication provider, or on every login from one network address through one authentication provider. [The lockout policy](#the-lockout-policy) decides when a lockout is imposed and how long it lasts. A lockout is not a sign-in attempt, and its key answers `200` `null` at `/v1/authn-attempts`.
 
 | Member | Type | What it is |
 |---|---|---|
 | `identifiers` | `common identifiers` | The identifiers used to identify this lockout |
-| `principal` | `string?` | The login identifier that is locked out, such as an e-mail address. `null` when every login from the source is locked out |
+| `principal` | `string?` | The login identifier that is locked out, such as an e-mail address. `null` when every login from the source through the provider is locked out |
 | `source` | `string?` | The network address the lockout applies to |
 | `provider` | `auth provider?` | The authentication provider the lockout applies to |
 | `from` | `date-time?` | When the lockout starts |
@@ -386,7 +396,7 @@ A rule names a type whose changes are audited. There are two kinds, each in a co
 |---|---|
 | `/v1/config/lifecycle-audit-log-rules` | The rules that audit the creation and the deletion of objects of a type. A rule is made with `POST` and removed with `DELETE` |
 | `/v1/config/mutation-audit-log-rules` | The rules that audit the changes of one property of a type. A rule is made with `POST` and removed with `DELETE` |
-| `/v1/config/audit-log-rules` | A list of the rules of both kinds. No rule is made at it |
+| `/v1/config/audit-log-rules` | A list of the rules of both kinds. Make no rule at it |
 
 The two bodies. Each `POST` answers `201` with the rule:
 
@@ -436,7 +446,7 @@ Send `path` with every mutation rule. A rule that names something the type does 
 | A `path` the type does not have | `Invalid audit log rule: Property not found: 'noSuchMember' in path: 'noSuchMember'.` |
 | A `context` path the type does not have | `Invalid audit log rule: Property not found: 'noSuch' in path: 'noSuch'.` |
 
-**A write at `/v1/config/audit-log-rules` makes no rule.** A `POST` there answers `201` with the rule's members under `"@type": "audit log rule"`, and a `PUT` answers `200`. No list shows the rule afterwards: not `/v1/config/audit-log-rules`, and neither of the two collections. Nothing is audited by it, its key reads `200` `null` at all three paths, and a `DELETE` of it answers `{"deletedCount": 0, "info": "Nothing happened"}`. Write a rule at the collection of its kind.
+**A write at `/v1/config/audit-log-rules` makes no rule, unless the body names the kind.** A `POST` there with no `@type` answers `201` with the rule's members under `"@type": "audit log rule"`, and a `PUT` answers `200`. No list shows the rule afterwards: not `/v1/config/audit-log-rules`, and neither of the two collections. Nothing is audited by it, its key reads `200` `null` at all three paths, and a `DELETE` of it answers `{"deletedCount": 0, "info": "Nothing happened"}`. A body there with `"@type": "lifecycle audit log rule"` does make a rule of that kind: it reads at the list and at `/v1/config/lifecycle-audit-log-rules`, and is removed at either. Write a rule at the collection of its kind.
 
 ### Finding entries
 
@@ -477,9 +487,10 @@ Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing
 
 ## Pitfalls
 
+- **No attempt under a name does not say nobody tried.** A deactivated user with the right password, a sign-in refused by a lockout, credentials that must be reset first and every sign-in at the OAuth2 server's sign-in page leave no attempt ([Sign-in Attempts](#sign-in-attempts)).
 - **The audit log does not show what an integration did.** A change made through the API writes no entry. Keep your own record of the requests you send.
 - **An object without a rule has no history.** No entry is written for a type that no audit log rule covers.
-- **A rule written at `/v1/config/audit-log-rules` is a `201` or a `200` and no rule.** No rule is made at the list: make a rule at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules` ([Audit log rules](#audit-log-rules)).
+- **A rule written at `/v1/config/audit-log-rules` is a `201` or a `200` and no rule**, unless its body carries the `@type` of a kind. Make a rule at `/v1/config/lifecycle-audit-log-rules` or `/v1/config/mutation-audit-log-rules` ([Audit log rules](#audit-log-rules)).
 - **A lockout can outlive its cause.** With `permanentAtCap` a lockout has no `until`: it ends when someone lifts it.
 - **`lift` under `admin:read` answers `200` and lifts nothing.** Read `active` afterwards, or use a key that holds `admin`.
 - **A filter sent as `null` is not "no filter".** A finder body whose filters are all `null` answers nothing. Leave a member out when it has no value.

@@ -171,7 +171,7 @@ Response `200`. The count is `New`, and the line reads what the stock holds at t
 
 Name the place of a line. A line without `place` lands at the place suggested for the product, which can be the store's root place, and then expects `"0"` while the goods lie on a shelf below it.
 
-A product is on one open count of an owner at a time: a line for a product that is on another open count answers `409` `The product is already on another open stock count.` The other refusals of a create are in [What a create or a line refuses](stock-inventory-guide.md#what-a-create-or-a-line-refuses).
+A product is on one open count at a time, whoever owns the count: a line for a product that is on another open count, of this store or of another, answers `409` `The product is already on another open stock count.` The other refusals of a create are in [What a create or a line refuses](stock-inventory-guide.md#what-a-create-or-a-line-refuses).
 
 ---
 
@@ -181,7 +181,7 @@ Lines are added while the count is `New` or `Ongoing`. This count gets its lines
 
 ### 4a. Everything that lies at a place
 
-The action `addProducts` adds a line for each product in a scope that is on no other open count of the owner. With the scope `Place` it takes the products that lie at the place, each where it lies:
+The action `addProducts` adds a line for each product in a scope that is on no other open count. With the scope `Place` it takes the products that lie at the place, each where it lies:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.countId=DOWNTOWN-W51/actions/addProducts" \
@@ -201,7 +201,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-count-req
   -d '{ "actions": { "createStockCount": { "stockCount": { "identifiers": { "com.example.countId": "DOWNTOWN-W51" } } } } }'
 ```
 
-Response `200`. The entry is `OnCount` and reads its line:
+Response `200`. The entry is `OnCount` and reads its line (the answer is cut: the entry's `owner`, `product`, `place`, `createdBy` and `actions` are left out):
 
 ```json
 {
@@ -666,9 +666,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-reque
 | 2 | `400` | `A stock count request needs a product and a place.` | One of the two is left out |
 | 2, 3 | `400` | `Found no matching 'stock count request' using this index. Check identifiers.` (or `'stock count'`) | A `POST` from a key with `stock:read` and not `stock:write`. Nothing is made |
 | 3 | `400` | `The place of a stock count row must be one of its owner's stock places.` | A line at a place of another store. Nothing is made, the count neither |
-| 3, 4 | `409` | `The product is already on another open stock count.` | A line, or a queue entry put on a count, for a product that is on another open count of the owner |
+| 3, 4 | `409` | `The product is already on another open stock count.` | A line, or a queue entry put on a count, for a product that is on another open count, whoever owns that count |
 | 4 | `400` | `No products matched the scope.` | `addProducts` found nothing: the products at the place are not in the store's assortment, or the scope is empty |
-| 4 | `409` | `Every product in scope is already on another open stock count.` | `addProducts` when another open count of the owner holds them all |
+| 4 | `409` | `Every product in scope is already on another open stock count.` | `addProducts` when other open counts, of any owner, hold them all |
 | 4 | `409` | `Only a queued stock count request can be put on a stock count.` | `createStockCount` on an entry that is not `Queued` |
 | 4 | `200` | (none) | `DELETE` of a queue entry that is `OnCount`: the entry reads `Counted` and its line stays on the count |
 | 5 | `400` | `A stock count observation must have a quantity or instances specified.` | An observation with neither |

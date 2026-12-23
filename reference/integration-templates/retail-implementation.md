@@ -175,7 +175,7 @@ PUT /v1/stores
 ]
 ```
 
-The two writes answer `200`. The company's answer has its `parent`, the agent named `System`; `/v1/root-organization` is read under `admin`. A company without `parent` is outside the organization: see [The Root Organization](../../guide/examples/organization.md#the-root-organization). A store is placed under its company with `owner`; `owner` and `addresses` are not in a plain read of a store, so read them with `~with(owner,addresses)`. The `countryCode` of the address is what gives the store's sales their VAT area.
+The two writes answer `200`. The company's answer has its `parent`, the root organization, which `GET /v1/root-organization` answers under `admin`. A company without `parent` is outside the organization: see [The Root Organization](../../guide/examples/organization.md#the-root-organization). A store is placed under its company with `owner`; `owner` and `addresses` are not in a plain read of a store, so read them with `~with(owner,addresses)`. The `countryCode` of the address is what gives the store's sales their VAT area.
 
 ---
 

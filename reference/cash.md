@@ -216,7 +216,7 @@ A cash register report is opened by the till and covers the cash of one POS term
 |---|---|---|---|
 | `open` | The till's start of day, when the terminal's report before it is reported or the terminal has none | Nothing | No `intervalEnd`. `empty` is `true`, `cashSummation` has no currency, and `counting` holds `incoming` and `declaredInItStart` with every other figure `0`, whatever was sold |
 | `locked` | The till's start of day, when the terminal's report before it is not reported yet. The report stays `locked` through its day and after the till's end of day, until the report before it is reported. The reports of one terminal are reported in order | Nothing | As `open`; `intervalEnd` is set once the day has ended. `incoming` is `0` |
-| `pending` | The till's end of day, or the first minute of the next day; for a `locked` report whose day has ended, the `report` of the report before it; for a revision, `revise` | `notes`, `diffExplanation`, `bankBagId`, `count`, `countDenominations`, `report` | `intervalEnd`, `empty` `false`, and `counting` with the transfers, the sales and `expected`. `incoming` is the `leaveForTomorrow` of the report before it |
+| `pending` | The till's end of day, or the first minute of the next day; for a `locked` report whose day has ended, the `report` of the report before it; for a revision, `revise` | `notes`, `diffExplanation`, `bankBagId`, `count`, `countDenominations`, `report` | `intervalEnd`, and `counting` with the transfers, the sales and `expected`. `incoming` is the `leaveForTomorrow` of the report before it. `empty` is `false` when `expected` is not `0`; a pending report whose `expected` is `0` reads `empty` `true` and a `cashSummation` without a currency, whatever is counted, until it is reported with an amount |
 | `reported` | `actions.report` | `approve`, `revise` | `savedAt`, `reportedBy`, and `cashSummation` with the counted amounts |
 | `inspected` | `actions.approve` | Nothing | `inspectedBy` |
 | `revised` | `actions.revise` on this report: its revision is a new `pending` report | Nothing | `revision` |
@@ -244,8 +244,8 @@ The plain GET answers `identifiers`, `intervalStart`, `posTerminal`, `status`, `
 | `reportedBy` | `report` | "The agent that reported the cash register report": the person of the key's user |
 | `inspectedBy` | `approve` | "The agent that inspected the cash register report": the person of the user who approved it. A report that is not approved has none |
 | `lastReceipt` | The till's end of day, when the day had a receipt | "The last receipt in the report" |
-| `bankBags` | `report` with a `bankBagId` | One element with the bag's `bagId`; `[]` before |
-| `cashSummation`, `cashSummationEntries` | `pending` and after | For each currency `bank`, `leave`, `declared`, `expected` and `difference`. `bank`, `leave` and `declared` read `0` until the report is reported, whatever `counting` holds |
+| `bankBags` | A write of `bankBagId`, while the report is pending | One element with the bag's `bagId`; `[]` before. The bag is there from the write on, before `report` |
+| `cashSummation`, `cashSummationEntries` | `pending` and after | `bank`, `leave`, `declared`, `expected` and `difference` for SEK, NOK, EUR and USD, and for no other currency. Of the four, a currency with nothing counted and no difference is left out. `bank`, `leave` and `declared` read `0` until the report is reported, whatever `counting` holds. For a report that counts another currency read `counting`, which has an entry for every currency of the profile |
 
 The members below are read with `~with(…)`, `~just(…)` or `~withAll`:
 
@@ -325,7 +325,7 @@ The currencies a report counts are the countables of the terminal's POS profile.
 
 Every figure is a decimal string and read-only. The two counted figures are set through the actions.
 
-**What the figures read, state by state.** While the report is `open` or `locked`, `incomingTransfer`, `outgoingTransfer`, `netSales` and `expected` read `0`. From `pending` on they are filled in, the two transfer figures with the completed transfers of the period. `expected` is `incoming` plus `incomingTransfer` less `outgoingTransfer` plus `netSales`. `declaredInItStart` is not part of it: a till that declares a float of 500 on its first report, where `incoming` is `0`, reads an `expected` that is 500 below the cash in its drawer.
+**What the figures read, state by state.** While the report is `open` or `locked`, `incomingTransfer`, `outgoingTransfer`, `netSales` and `expected` read `0`. From `pending` on they are filled in, the two transfer figures with the transfers that were completed when the report turned `pending`. A transfer completed after that and before `report` is listed in `outgoingCashTransfers` or `incomingCashTransfers` and is in neither figure, nor in `expected`: see [Pitfalls](#pitfalls). `expected` is `incoming` plus `incomingTransfer` less `outgoingTransfer` plus `netSales`. `declaredInItStart` is not part of it: a till that declares a float of 500 on its first report, where `incoming` is `0`, reads an `expected` that is 500 below the cash in its drawer. The sum holds on an original report. A revision reads `"netSales": "0"` beside the `expected` of the report it revises.
 
 **`actions.count`** takes one object or a list, one for each currency: `type` (the currency code), `sendToBank` and `leaveForTomorrow`. "An absent amount is left as it is."
 
@@ -460,6 +460,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/cash-register-r
 | Of the original | In the copy |
 |---|---|
 | The interval, the terminal, `incoming`, `declaredInItStart`, the transfers, `expected` | The same |
+| `netSales` | `0`. The copy keeps the original's `expected`, so on a revision `expected` is not the sum of the figures beside it: read `netSales` from the original |
 | `sendToBank`, `leaveForTomorrow` | The same amounts |
 | `denominationCounts` | `[]`. A `countDenominations` on the copy sums the copy's own pieces: count every denomination again, or set the amounts with `count` |
 | `notes` | The same |
@@ -555,6 +556,7 @@ The delivery's `regarding` holds the key of the report. The `recipient` is an ag
 - **Naming a till or a store in a cash transfer needs a scope that reads it**, beside `retail:write`. Without it the end is "not found": `400` `Invalid sourcePosTerminal — must match exactly one existing POS terminal.`, which reads as a wrong identifier.
 - **A transfer made without `actions.complete` stays `New`**, and no cash register report counts it. A new transfer into a till is listed in `incomingCashTransfers` of the till's report all the same, with `"status": "New"`; `incomingTransfer` of `counting` leaves it out.
 - **A completed transfer cannot be changed, and no transfer can be deleted.** Correct a wrong one by a transfer in the other direction.
+- **A transfer completed between the end of day and `report` is listed and not counted.** The pending report shows it in `outgoingCashTransfers` (or `incomingCashTransfers`), and its `outgoingTransfer` and `expected` stay as they were when the day ended, after `report` too. No action sums the report again, and the terminal's next report does not count the transfer either. Complete the transfers of a day before the till's end of day, or explain the difference in `diffExplanation`.
 - **Counting by denomination needs a scope that reads denominations.** `retail:write` alone does not find them.
 - **`approve` and `revise` need a user with the permission.** An API key without a user gets `409`, whatever its scopes. So does a key without a `node`, and a user whose role assignment has no `node`: see [Report, Approve, Revise](#report-approve-revise).
 - **A report that follows an unreported one is `locked`**, from the start of its day. Report a terminal's reports in order.

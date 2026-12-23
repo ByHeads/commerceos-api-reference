@@ -315,9 +315,9 @@ Response `200`: the family with its variants. The keys are those of step 5: no p
 
 From here every variant is addressed as any product: `GET /v1/products/com.example.sku=TEE-OFFWHITE-M` answers `Tee Off-white M`.
 
-A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. An entry with a `name` keeps that name instead of the made one.
+A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
 
-A second identifier in the same namespace for a variant that has one is refused. Sending `com.example.sku` `TEE-NAVY-SMALL` for navy and `S` answers `400`:
+Another identifier for a variant that has an external identifier is refused, in the same namespace or in a new one. Sending `com.example.sku` `TEE-NAVY-SMALL` for navy and `S` answers `400`, and so does `com.example.ean` for it. A second identifier is added by addressing the variant as a product: `PATCH /v1/products/com.example.sku=TEE-NAVY-S` with `{"identifiers": {"com.example.ean": "…"}}`.
 
 ```json
 { "@type": "bad request",
@@ -522,7 +522,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 
 | `400` | `The family has no variant dimensions.` | `ensureVariants` on a family without `variantDimensions` (step 5) |
 | `200`, `"variants": []` | none | `ensureVariants` with `{}` when every combination has its variant. Name the combinations to get the variants (step 8) |
 | `200` `null`, nothing made or issued | none | `ensureVariants` or `issueTo` under `products:read`: the calls need `products:write` |
-| `400` | `The family already has a variant with these values: 'Tee Navy S'.` | A `variants` entry with a new identifier for a variant that has one in that namespace (step 6) |
+| `400` | `The family already has a variant with these values: 'Tee Navy S'.` | A `variants` entry with a new identifier for a variant that has an external identifier, in that namespace or another (step 6) |
 | `400` | `issueTo requires at least one product.` | An empty `products` (step 7) |
 | `400` | `Each product must reference exactly one existing product node.` | An entry of `products` that names no product (step 7) |
 | `400` | `A GTIN is issued to a product, a product family or a package: 'Tops' is none of these.` | A group or a category among `products` (step 7) |

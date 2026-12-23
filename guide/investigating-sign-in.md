@@ -98,7 +98,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/authn-attempts/@f
 - `user` is the account the name matched, and `holder` the person behind it. Keep the user's `key`: the finders of steps 3 and 7 take keys.
 - The attempt has no `provider` here. That member needs a key that also reads auth providers; under `admin:read` alone it is absent.
 
-An answer of `[]` means nobody has tried to sign in under that name at this sign-in page: the user types another name (step 3 finds it by address and time), or signs in somewhere else.
+An answer of `[]` does not say that nobody tried. The user may type another name (step 3 finds it by address and time) or sign in somewhere else, and some sign-ins leave no attempt: the right password of a deactivated user, a sign-in refused by a lockout (step 4), the right password of credentials that must be reset first (step 1), and every sign-in at the sign-in page of the OAuth2 server, where an app that signs people in sends them. [Sign-in Attempts](../reference/sign-in-and-audit.md#sign-in-attempts) lists them. For the same reason the last attempt of a list can be older than the user's last try.
 
 Read the account before you read on. `inactive` is not in a plain read of a user, so ask for it. The answer is `200`:
 
@@ -115,7 +115,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/users/key=49c533af…~ju
 }
 ```
 
-`inactive` `null` is an active account. `true` is a [deactivated user](../reference/users.md#deactivating-a-user): the sign-in page refuses it whatever the password, and the remedy is to reactivate the account, which needs `admin`.
+`inactive` `null` is an active account. `true` is a [deactivated user](../reference/users.md#deactivating-a-user): the sign-in page refuses it whatever the password, and the remedy is to reactivate the account, which needs `admin`. A deactivated user who types the right password leaves no attempt, so the list above can end at a successful sign-in from before the deactivation while the user is turned away today; a wrong password still leaves a failed attempt.
 
 ---
 
@@ -216,7 +216,7 @@ A period that ends before it starts is refused with `400`:
 
 ## Step 4 — Is a lockout in the way?
 
-A lockout is a block the system imposes after repeated failed sign-ins, on one sign-in name from one network address or on a whole address. While one is active, the right password does not help. `/v1/authn-lockouts` has no finder: filter it with `~where`. The lockouts under Jane's name, then every lockout in effect. Both answers are `200`:
+A lockout is a block the system imposes after repeated failed sign-ins, on one sign-in name from one network address or on a whole address, in both cases through one authentication provider. While one is active, the right password does not help. `/v1/authn-lockouts` has no finder: filter it with `~where`. The lockouts under Jane's name, then every lockout in effect. Both answers are `200`:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(principal=jane.smith@example.com)"

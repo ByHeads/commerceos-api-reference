@@ -74,7 +74,7 @@ PUT /agents/@find/results
 
 `nationalId` finds a person by its `personalNumber` and a company by its `organizationNumber`. The whole text is compared as it is stored: a person whose `personalNumber` reads `198506151239` is not found by `19850615-1239`.
 
-`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email` or `phone` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. A filter with `name` finds nobody, beside `email` too: `{"email": "john@example.com", "name": "John Doe"}` answers `[]`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
+`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email` or `phone` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. `name` narrows a company by the sound of the name it stores; a person is not found with it: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
 
 ---
 
@@ -92,7 +92,7 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 | `deliveries` | `deliveries:read` | The deliveries modified after it. `registerArrival` and a counted line bring the delivery back; a write of `sendersId` alone does not | `sender`, `receiver`, `order` |
 | `payment-orders` | `orders.payments:read` | The payment orders whose payment was made after it. A payment order posted to the collection with no payment has no `timestamp`: `{}` answers it, a call with a tag does not | none: `payer`, `payee` and `method` are refused |
 | `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A call after a change to a shipment order was not run: no write on the API changes one. A shipment order posted to the collection has no modify time: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
-| `receipts` | `retail:read` | It has none. `timestampFrom` answers the receipts whose `timestamp` is later | `timestampFrom`, `seller`, `prefix`, `ordinal` |
+| `receipts` | `retail:read` | It has none. `timestampFrom` answers the receipts whose `timestamp` is later | `timestampFrom`, `seller`, `prefix`, `ordinal`, and some other members of the receipt ([below](#the-receipt-finders-other-filters)) |
 | `authn-attempts` | `admin:read` | It has none. `timestampFrom` answers the attempts made at that time or later, `timestampTo` those made before it | `participant`, `principal`, `source`, `successful`, `timestampFrom`, `timestampTo` |
 | `audit-log-entries` | `admin:read` | It has none. `timestampFrom` and `timestampTo` bound the period | `participant`, `subject`, `timestampFrom`, `timestampTo` |
 
@@ -192,7 +192,7 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | | `phone` | text | The phone number of the agent to search for |
 | | `nationalId` | text | The national identification number of the agent to search for: the `personalNumber` of a person, the `organizationNumber` of a company. It is compared as the whole text, as stored |
 | | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email` or `phone` found; alone it finds nobody |
-| | `name` | text | A filter with `name` finds nobody, alone or beside `email` |
+| | `name` | text | A name, matched by sound against the name a company stores. It narrows what `email` or `phone` found; alone it finds nobody, and a person is not found with it |
 | | `modifiedTag` | modified tag | Beside another member it filters nothing; alone it answers no agent |
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
 | | `keywords` | text | Words to search the orders for. It finds an order by the value of an identifier of the order, by the name of an agent on it (supplier, customer, buyer) and by the name of a product on its lines. It does not find by `customersReference`, by an identifier of a line or by an identifier of a product |
@@ -212,6 +212,8 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | | `seller` | agent | The agent that sold the goods or services |
 | | `prefix` | text | The receipt's own `prefix` |
 | | `ordinal` | number | The receipt's own `ordinal`, written as a number |
+
+<a id="the-receipt-finders-other-filters"></a>**The receipt finder takes more than its four members.** Some other members of the receipt are filters too, where the finder knows them by that name: `{"roundingAmount": 0}` answers the receipts whose rounding is zero. Not every member of a receipt is known: `totalAmount`, `timestamp` and `receiptID` are passed over, as a name no receipt has is, and the call answers every receipt. Two refusals are its own, both `400` `bad request`: `The filter '<name>' cannot be used with this value.` for a value of the wrong kind (`{"ordinal": "1"}`, `{"roundingAmount": "0"}`) and for a member that points at something else (`buyer`, `currency`), and `The filter 'seller' must be one agent.` for `{"seller": []}`. Count the answer of a filter before building on it.
 
 Two finders refuse members their type declares. A payment order finder with `payer`, `payee` or `method` answers `400` `Querying by payer, payee or method not implemented.`, and a shipment order finder with `sender`, `receiver` or `carrier` answers `400` `Querying by sender, receiver or carrier not implemented.`
 
@@ -1907,7 +1909,7 @@ A trade order and each of its rows read the periods they fall in, in two read-on
 | `supplierPeriods` | "The seller's periods that the rows fall in: for each row the period that holds its product and whose sales window covers the time of the order." |
 | `customerPeriods` | "The buyer's periods that the rows fall in: for each row the period that holds its product and whose purchase window covers the time of the order." |
 
-A row falls in a period when the period lists the row's product in `products`, belongs to the seller (its `node`), and its sales window covers the time of the order. This is decided when the row is made, against the windows as they were then: moving a window later changes no order.
+A row falls in a period when the period lists the row's product in `products`, or a product group the product is in, belongs to the seller or to an organization above it (its `node`), and its sales window covers the time of the order. This is decided when the row is made, against the windows as they were then: moving a window later changes no order.
 
 ```bash
 GET /v1/trade-orders/com.example.orderId=ORD-001~just(supplierPeriods,customerPeriods)

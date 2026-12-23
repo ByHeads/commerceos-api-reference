@@ -486,7 +486,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
   -d '[{"amount": "500", "currency": {"identifiers": {"currencyCode": "SEK"}}}]'
 ```
 
-The answer is `200` with the price. A product without a fixed price is a card of any amount: every issue from it names an `amount`.
+The answer is `200` with the price. A product with an open price (`"open": true` on the price; see [Working with Prices → Open Prices](../../reference/working-with/prices.md#open-prices)), or with no price, is a card of any amount: every issue from it names an `amount`.
 
 ### Issue a card from the product
 
@@ -560,7 +560,8 @@ Each of these is a `400`:
 |---|---|
 | `walletProduct` names no product, or the credential reads no products | `Invalid walletProduct — must match exactly one existing product.` |
 | The product is not a wallet product, or is one of another card type | `The product is not a wallet product of this provider.` |
-| The product has no fixed price and the request no `amount` | `This product requires a price rule with a fixed amount to be set up before issuing wallets.` |
+| The product has an open price and the request no `amount` | `amount is required for wallet issuance` |
+| The product has no price, neither open nor fixed, and the request no `amount` | `This product requires a price rule with a fixed amount to be set up before issuing wallets.` |
 | `walletProduct` with `"activate": true` | `A wallet linked to a product is always unactivated.` |
 
 The card `GFT-UZ8Q-JGN4-GDBE` exists and holds nothing until a till sells it.
@@ -951,7 +952,7 @@ curl -X PATCH -u ":banana" \
   -d '{"supportsAddFunds": true}'
 ```
 
-The answer is `200` with `"supportsAddFunds": true`. Until then a top-up is not taken: the request fails, and the card keeps its balance and its history.
+The answer is `200` with `"supportsAddFunds": true`. Until then a top-up is not taken: the request fails with a server error, in a `PATCH` of the wallet and at the action's own address, and the card keeps its balance and its history. Do not send it again; set the member first.
 
 The card of [The history of a card](#the-history-of-a-card), right after its issue with 500:
 
@@ -1101,11 +1102,11 @@ Inside a `PATCH` of the wallet the action answers the whole wallet, and a `GET` 
 
 ### An action at its own address
 
-Every action has an address, `/v1/wallets/<key>/actions/<action>`, that takes the action's value in a `PUT` or a `POST`:
+Every action has an address, `/v1/wallets/<key>/actions/<action>`, that takes the action's value in a `PUT` or a `POST`. Here for a card of another card type, so that the books of the next section stay as they are:
 
 ```bash
 curl -X POST -u ":banana" \
-  "https://example.app.heads.com/api/v1/wallets/fe58b38bd4333faed12c6dbbd2b187b1/actions/addFunds" \
+  "https://example.app.heads.com/api/v1/wallets/4b1d0c7e9a3f52e86d7c1a0b9e8f2d35/actions/addFunds" \
   -H "Content-Type: application/json" \
   -d '{"amount": "25"}'
 ```
@@ -1122,6 +1123,8 @@ Each of these is a `400` with the text in `details`, and the card is unchanged:
 | `addFunds` without an `amount` | `Amount is required for addFunds` |
 | `addFunds`, `cancel` or `repurchase` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status: `unactivated`, `closed` or `cancelled` |
 | `addFunds` or `repurchase` on an active card past its `validThru` | `Wallet has expired` |
+
+`cancel` on an active card past its `validThru` is not taken either: the request fails with a server error, and the card stays `active` with its balance and its history. Do not send it again.
 
 You can top a card up, end it, and buy it back.
 
@@ -1553,12 +1556,12 @@ Each of these is a `400` with the text below in `details`.
 
 | Request | `details` |
 |---|---|
-| `wallets/issue` with neither `amount` nor `walletProduct` | `amount is required for wallet issuance` |
+| `wallets/issue` with neither `amount` nor `walletProduct`, or with a `walletProduct` that has an open price and no `amount` | `amount is required for wallet issuance` |
 | `wallets/issue` with an `amount` of `0` or below, with or without a `walletProduct` | `Invalid amount. Must be a positive number.` |
 | `wallets/issue` with a `walletProduct` that names no product, or under a credential that reads no products | `Invalid walletProduct — must match exactly one existing product.` |
 | `wallets/issue` with a product that is not a wallet product of the card type | `The product is not a wallet product of this provider.` |
 | `wallets/issue` with a `walletProduct` and `"activate": true` | `A wallet linked to a product is always unactivated.` |
-| `wallets/issue` with a `walletProduct` that has no fixed price, and no `amount` | `This product requires a price rule with a fixed amount to be set up before issuing wallets.` |
+| `wallets/issue` with a `walletProduct` that has no price, neither open nor fixed, and no `amount` | `This product requires a price rule with a fixed amount to be set up before issuing wallets.` |
 | `wallets/issue` without `provider`, or with the provider named by anything but `providerId` | `A valid provider is required for wallet issuance` |
 | `wallets/issue` with a `providerId` no provider has | `No wallet provider found with id 'com.example.nothing'` |
 | `wallets/issue` with a `code` the card type's `barcodePattern` does not accept, or for a card type without a pattern | `The provider's barcodePattern does not accept the code` |
@@ -1574,6 +1577,8 @@ Each of these is a `400` with the text below in `details`.
 | `addFunds` without an `amount` | `Amount is required for addFunds` |
 | `addFunds`, `cancel` or `repurchase` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status |
 | `addFunds` or `repurchase` on an active card past its `validThru` | `Wallet has expired` |
+
+Two requests fail with a server error and not with a `400`: `cancel` on an active card past its `validThru`, and `addFunds` on a card whose provider takes no top-ups. The card is unchanged after both. Do not send them again.
 
 ```json
 {

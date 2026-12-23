@@ -120,7 +120,7 @@ curl -u ":banana" "https://old.example.app.heads.com/api/v1/config-panels/com.ex
 }
 ```
 
-`GET /v1/config-panels~withAll` answers every panel in this form. Keep `configurationHash`: it is a hash of the values, the secret included, and [step 9](#step-9--assert-the-result) uses it.
+`GET /v1/config-panels~withAll` answers every panel in this form. Keep `configurationHash`: it is a hash of the panel's name, its schema and type, and its values, the secret included, and [step 9](#step-9--assert-the-result) uses it.
 
 **The key-value stores.** A store reads without its keys. `~with(keys)` lists them, and each key is read at its own address:
 
@@ -291,7 +291,7 @@ From here every request goes to the new installation. What a body refers to exis
 }
 ```
 
-Other members the installation gives are left out too: a user's `userId` (the new installation gave Ada `U00003`), and every member that reads `********`.
+Other members the installation gives are left out too: a user's `userId` (the new installation gave Ada `U00003`), and every member that reads `********`. The answer of the write that makes a user does not show the `userId`; a `GET` of the user does. A `userId` sent in the `PUT` at a user's address, as [step 7](#step-7--users-and-their-passwords) writes it, answers `200` and is not stored: the installation gives the next number of its own. A `PUT` or `POST` of an array at `/v1/users` that makes a user stores the `userId` it names. On a user that exists a `userId` in the body changes nothing.
 
 ### A `/v1/config` document
 
@@ -469,10 +469,13 @@ The store is made with its keys in one request:
 curl -X POST -u ":banana" "https://new.example.app.heads.com/api/v1/key-value-stores" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"name": "com.example.freight-state"},
+        "@if": "!$this",
         "@value": {"cursor": {"since": "2026-12-01T00:00:00Z"}, "rollout": "all"}}]'
 ```
 
 The answer is `200` with the store, and `GET …/key-value-stores/com.example.freight-state/keys` answers `["cursor", "rollout"]`.
+
+`"@if": "!$this"` holds only while the new installation has no such store, and it is what makes the request safe to send again. Without it every key in the body is written on every run: a `cursor` the integration has moved on since is set back to the value of the file, with `200`. Keys the body does not name are left alone either way.
 
 ---
 
@@ -621,7 +624,7 @@ The answer is `200` with the mask:
 A secret is asserted in the way it reads:
 
 - **By its value where it reads in clear.** The two paths under `api/v1/context/` are read under `admin`, which the new key holds, so the panel's `apiKey` and the EPI configuration's are compared with `k-123` and `pk-456`.
-- **By its panel's hash**, for a pipeline that must not hold the value. `configurationHash` reads under `config`, changes with every value of the panel, the secret included, and read the same on both installations.
+- **By its panel's hash**, for a pipeline that must not hold the value. `configurationHash` reads under `config`, changes with every value of the panel, the secret included, and read the same on both installations. It also covers the panel's name and its schema: two panels with the same values and another name read two hashes, and a schema that differs in one description reads another hash. The hashes are equal only when the panel was written to the new installation with the name and the schema it had, as step 6 does. Where the schema was changed on the way, compare the values in clear.
 - **With `"is not": null` where it reads masked.** It says that a value is stored, not which. That is all the API says of a `/v1/config` secret, an API key, a client's secret and a password. A password reads `********` where one is stored and `null` where none is.
 
 This file holds two secrets. Keep it where the answers of step 3 are kept, or assert the panel by its hash alone.

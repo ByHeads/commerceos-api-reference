@@ -594,7 +594,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=customer-transactions
 Each receipt is sent as its own `POST`, with its `buyer` in the body. Two things decide whether the webhook sends anything; see [Sync Webhooks](../sync-webhooks.md):
 
 - **`out` is written as `{"http": {…}}`.** A request written flat, `"out": {"method": …, "url": …}`, is answered `200` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target.
-- **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write: `retail:read` and `customers:read` for this selection. Without one the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`. `authorizedScopes` is not kept. [Before the Webhooks](#before-the-webhooks) creates the client.
+- **The webhook needs an `oauth2Client`**, whose scopes are what it may read and write: `retail:read` and `customers:read` for this selection. Without one the webhook is saved and paused, with `when` `"never"` and an `error` that starts `Cannot schedule`. [Before the Webhooks](#before-the-webhooks) creates the client.
 
 This selection carries no marker, so every run sends the latest 100 receipts again. Keep the receiver idempotent on `identifiers.receiptID`, or select by time as [Pulling Changes Without Losing Any](../../guide/pulling-changes.md) does.
 

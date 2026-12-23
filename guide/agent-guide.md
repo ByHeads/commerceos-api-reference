@@ -834,7 +834,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/agents/@find/resu
 
 **Agent Finder Behavior:**
 - Uses heuristic lookup by email, phone, or nationalId
-- Name filtering uses metaphone (phonetic) matching, and only narrows what email, phone or nationalId found: a name alone finds nobody
+- Name filtering uses metaphone (phonetic) matching, and only narrows what email, phone or nationalId found: a name alone finds nobody. `search`, a full-text term, does find by name
 - Returns results array; navigate to specific result with `/@find/results/0`
 
 ### 6.3 Navigating Finder Results

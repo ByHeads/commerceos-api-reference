@@ -968,6 +968,8 @@ GET /v1/receipts/after/2025-02-13T00:00:00.000Z~take(100)
 | `prefix` | text | The receipt's own `prefix` |
 | `ordinal` | number | The receipt's own `ordinal`, written as a number: `{"ordinal": 2}` |
 
+Some other members of the receipt are filters too, where the finder knows them by that name: `{"roundingAmount": 0}` answers the receipts whose rounding is zero. Not every member is: `totalAmount`, `timestamp` and `receiptID` are passed over, as a name no receipt has is, and the call answers every receipt. Count the answer of a filter outside the four before building on it.
+
 Members given together all apply. Store `ST-A` has a receipt of 10 January and one of 10 February:
 
 ```bash
@@ -991,7 +993,7 @@ The `seller` filter looks the agent up, so the caller needs a scope that reaches
 
 | Request body | Response |
 |--------------|----------|
-| `{"ordinal": "1"}`, `{"prefix": {"a": 1}}`, or a relation other than the seller, such as `{"buyer": {…}}` | `400` `The filter '<name>' cannot be used with this value.` |
+| `{"ordinal": "1"}`, `{"roundingAmount": "0"}`, `{"prefix": {"a": 1}}`, or a relation other than the seller, such as `{"buyer": {…}}` or `{"currency": "SEK"}` | `400` `The filter '<name>' cannot be used with this value.` |
 | `{"seller": []}` | `400` `The filter 'seller' must be one agent.` |
 | `{"seller": "<a text>"}` | `400 failed coercion`: `path` `find/seller`, `targetType` `agent`, `The input value was not a valid agent` |
 | `{"timestampFrom": "not-a-date"}` | `400 failed coercion`: `path` `find/timestampFrom`, `targetType` `date-time` |

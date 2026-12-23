@@ -99,8 +99,8 @@ The other keys of an assertion:
 | Key | Value | What it is |
 |---|---|---|
 | `description` | Any JSON | Handed back as sent in the failure of its assertion. A tool puts there what it shows a person |
-| `suggest` | Any JSON value | A value to write instead ([Suggestions](#suggestions)). `null` is as if not given |
-| `resolveSuggest` | A selector or an array of selectors | Resolved only when the assertion fails; what they answer is suggested |
+| `suggest` | Any JSON value, or an array of candidates | A value to write instead. An array is a list of candidates, not one value ([Suggestions](#suggestions)). `null` is as if not given |
+| `resolveSuggest` | A selector or an array of selectors | Resolved only when the assertion fails and has no `suggest`; what they answer is suggested |
 | `default` | Any JSON value | One value for the client to write to the path when the assertion fails ([A Default](#a-default)). Beside `is not` or `is not in` only. `null` is as if not given |
 
 A key the assertion does not know is ignored, unless it begins with `@`: such a key makes the request invalid (`400`). `default` is a key the assertion knows: a client that sends a `default` of its own has it read, and refused beside `is`, `is in`, `same as` or `not same as`.
@@ -165,7 +165,7 @@ An entry of `failures`:
 | `expected` | object, or the string `truthy` | The expectations that did not hold, under the keys of the request. A selector is as written; a directive shows as the value it resolved to. For an assertion that was not compared: every expectation it has. For [a path written alone](#a-path-written-alone): the string `truthy` |
 | `default` | any JSON | The `default` of the assertion, with its directives resolved, when the assertion has one and the path is one a write changes ([A Default](#a-default)) |
 | `suggestion` | any JSON | A value that makes the assertion hold if written to the path, when one is known ([Suggestions](#suggestions)) |
-| `suggestions` | array | Every suggestion, in the order written, when `resolveSuggest` answers two or more. The first is `suggestion` |
+| `suggestions` | array | Every suggestion, in the order written, when a `suggest` array holds two or more different candidates or `resolveSuggest` answers two or more. The first is `suggestion` |
 | `type` | string | The type of the path, as `GET <path>~metadata` names it: `strict string?`, `secret?`, `number`, `person`, `dynamic` for a document. Left out when the path could not be read |
 | `members` | object | For an expected object, the type of each member it names, by member name: `{"givenName": {"type": "strict string?"}}`. Left out when the path could not be read |
 | `message` | string | Why the assertion was not compared ([What Is Not Compared](#what-is-not-compared)). It stands in for `was` |
@@ -185,11 +185,22 @@ An entry of `failures`:
 
 It is left out when there is none of the three (a failed `is not` alone) and for a path no write changes (a length). With two or more values from `resolveSuggest`, all of them are in `suggestions` too. A `resolveSuggest` selector whose identifier no element has answers nothing, and the next source is used.
 
+- **A `suggest` that is an array is a list of candidates.** The first is `suggestion`. Two or more different ones are all in `suggestions` too; one candidate, or the same one twice, gives `suggestion` alone. An empty array is as if `suggest` was not given.
+- **A value that is itself a list is written inside a list of candidates.** For a path that holds a list, `"suggest": ["a", "b"]` suggests `"a"`, with `"b"` as the second candidate. `"suggest": [["a", "b"]]` suggests the list.
+- **`resolveSuggest` is not read beside a `suggest`.** Its selectors are not resolved then, and one that addresses nothing is not refused.
+- **A `null` is never suggested.** A `null` among the candidates is passed over, and a failed `{"is": null}` has no `suggestion`. Write the `null` yourself to make such an assertion hold.
+
 Assertions of `…/com.example.personId=anna/familyName`, which holds `Lind`:
 
 ```
 { "is": "Berg", "suggest": "Berg-Lind" }
   → { "was": "Lind", "expected": { "is": "Berg" }, "suggestion": "Berg-Lind", "type": "strict string?" }
+
+{ "is": "Berg", "suggest": ["Bo", "Berg"] }
+  → { "was": "Lind", "expected": { "is": "Berg" }, "suggestion": "Bo", "suggestions": ["Bo", "Berg"], "type": "strict string?" }
+
+{ "is": null }
+  → { "was": "Lind", "expected": { "is": null }, "type": "strict string?" }
 
 { "is not": "Lind", "resolveSuggest": ["api/v1/people/com.example.personId=bo/givenName", "'Berg'"] }
   → { "was": "Lind", "expected": { "is not": "Lind" }, "suggestion": "Bo", "suggestions": ["Bo", "Berg"], "type": "strict string?" }
@@ -433,6 +444,8 @@ The answer is `409`:
 }
 ```
 
+An element of an array body is not read as an envelope. Where the body itself can be `{"@if": …}` or `{"@value": …}` ([Directives in an Expectation](#directives-in-an-expectation)), an element with a key that begins with `@` is refused with `400`.
+
 A body of `Content-Type: application/x-ndjson` is read as an array with one element for each line, a path written alone among them.
 
 ---
@@ -502,6 +515,7 @@ An invalid request is `400`, and nothing is evaluated. The first two are `no req
 | A body of `null`; `DELETE /v1/assert` | `Assert requests require a request body.` |
 | A body that is no object, no path and no array (`5`, `true`) | `The body of an assert request must be a JSON object of path to assertion, a path, or an array of these, not a number.` Also `not a boolean.` |
 | An element of an array body that is no object and no path (`[5]`) | `The element at index 0 of the body of an assert request must be a JSON object of path to assertion or a path, not a number.` Also `not a boolean.`, `not null.`, `not an array.` |
+| An element of an array body with a key that begins with `@` (`[{"@if": "false", …}]`) | `'@if' is no path: a key at the top of an assert body must not start with '@'.` Also `'@value'` |
 | A path that does not start at the base (`v1/…`, `/v1/…`), as a key or written alone | `The path 'v1/people/com.example.personId=anna/givenName' must start at the base: 'api/…'.` For the body `"x"`: `The path 'x' must start at the base: 'api/…'.` |
 | An assertion that is no object (`{"<path>": "truthy"}`) | `The assertion of '<path>' must be a JSON object, not a string.` |
 | An assertion without an expectation, a `default` alone among them | `The assertion of '<path>' has none of 'is', 'is not', 'is in', 'is not in', 'same as', 'not same as'.` |

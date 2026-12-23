@@ -30,7 +30,7 @@ This page covers the schedule side of purchasing: the **time zone** an agent kee
 
 - A calendar says nothing about what it is for. "Their use determines what inclusion means, such as opening hours or days on which ordering is possible."
 - Three reads are computed on each request over the 60 days ahead: a calendar's `intervals`, a route's `cycles` and a route's four window lists. Each has a member beside it that says why nothing could be computed.
-- The three reads use three clocks. A calendar's `intervals` are civil time without a zone, from today at 00:00. A route's `cycles` and windows are instants in UTC, from the moment of the read. The days of an [order proposal](replenishment.md#order-proposals) are dates at the store.
+- The three reads use three clocks. A calendar's `intervals` are civil time without a zone, from 00:00 of today's date in UTC. A route's `cycles` and windows are instants in UTC, from the moment of the read. The days of an [order proposal](replenishment.md#order-proposals) are dates at the store.
 - A reference outside the key's scopes reads `null`, and a write that names one answers `200` and stores nothing. See [Scopes](#scopes).
 
 ---
@@ -274,7 +274,7 @@ Response `200`, read on Tuesday 22 December 2026. The list holds 87 intervals; t
 
 - An interval is civil time without a zone, `YYYY-MM-DDTHH:MM`, and `end` is exclusive.
 - The lunch hour splits each weekday in two. On 24 December the `Replace` rule removes the whole day and puts back 09:00 to 13:00, with no lunch break: a later rule overrides an earlier one.
-- The span starts at today's date at 00:00 and is not cut at the moment of the read: a read at 10:00 still lists that day's 08:00 interval. A calendar whose one rule has no constraint reads a single interval of 60 days.
+- The span starts at today's date at 00:00 and is not cut at the moment of the read: a read at 10:00 still lists that day's 08:00 interval. Today is the date in UTC, whatever the zone of the calendar's owner: read at 23:00 UTC on 22 December, which is 00:00 on the 23rd in Stockholm, the calendar of a store in `Europe/Stockholm` still starts at `2026-12-22T00:00`. A calendar whose one rule has no constraint reads a single interval of 60 days.
 - `GET <calendar>/intervals~count` answers the number of intervals.
 - A calendar without rules includes nothing: `intervals` is `[]` and `intervalsUnavailable` is `null`.
 
@@ -439,7 +439,7 @@ Each window is `{ "@type": "supply route window", "start": …, "end": … }`, a
 - **A route's calendars, `sender`, `receiver` and `carrier` read `null` unless the key reaches them**, and a write that names one under `logistics:write` alone answers `200` and stores nothing. Hold `calendars:write` and a scope that reaches agents beside it.
 - **An agent's `timeZone` reads `null` without `geo:write`**, and a write of a zone without `geo:write` is a silent `200`.
 - **A time zone is addressed as `tzId=<id>` with the slash encoded, or as `key=<key>`.**
-- **Three clocks.** A calendar's `intervals` are civil time without a zone, from today at 00:00. A route's `cycles` and windows are UTC instants from the moment of the read, the first window cut at it. An order proposal's `orderDay` is a date at the store.
+- **Three clocks.** A calendar's `intervals` are civil time without a zone, from 00:00 of today's date in UTC. A route's `cycles` and windows are UTC instants from the moment of the read, the first window cut at it. An order proposal's `orderDay` is a date at the store.
 - **A route without `transitTime` has no cycles**, and `P1M` or `P1Y` is stored and cannot be scheduled. Read `cyclesUnavailable`.
 - **`DELETE` does not mean the same everywhere.** A calendar and a calendar rule are removed. A supply route and a time zone stay, and the answer says `deletedCount: 0`.
 - **Two rules at one position are accepted**, and the calendar then reads no intervals. Read `intervalsUnavailable` after you change positions.

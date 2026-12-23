@@ -275,7 +275,7 @@ POST /v1/products
 {
   "identifiers": {"com.example.sku": "PROD-002"},
   "name": "Premium Headphones",
-  "gtin": ["7312345678901", "7312345678902"],
+  "gtin": ["7312345678909", "7312345678902"],
   "plu": ["1234"],
   "status": "Active",
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
@@ -337,13 +337,13 @@ POST /v1/products
 {
   "identifiers": {"com.example.sku": "PROD-004"},
   "name": "Product Bundle",
-  "gtin": ["7312345678901", "7312345678902", "7312345678903"]
+  "gtin": ["7312345678909", "7312345678902", "7312345678903"]
 }
 
 # Add GTIN to existing product
 PATCH /v1/products/com.example.sku=PROD-004
 {
-  "gtin": ["7312345678901", "7312345678902", "7312345678903", "7312345678904"]
+  "gtin": ["7312345678909", "7312345678902", "7312345678903", "7312345678904"]
 }
 ```
 
@@ -351,7 +351,7 @@ PATCH /v1/products/com.example.sku=PROD-004
 
 ```bash
 # Find product by GTIN (use ~where, NOT direct indexer)
-GET /v1/products~where(gtin~any(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678909))~first
 
 # Access first GTIN of a product
 GET /v1/products/com.example.sku=PROD-004/gtin/0
@@ -363,12 +363,12 @@ GET /v1/products/com.example.sku=PROD-004/gtin/-1
 GET /v1/products/com.example.sku=PROD-004/gtin/count
 ```
 
-`gtin` is a list. `gtin=7312345678901`, in a `~where` or as a query parameter, compares the whole list: it matches only a product whose one GTIN is that code, and a product with a unit code and a pack code is found by neither. `gtin~any(=7312345678901)` asks whether one element of the list is the code ([`~any`](../operators.md#any-whether-there-is-an-element)), and the product matches however many GTINs it has. The lookup answers `200` `null` when no product has the code. Write the code without quotes, and inside the parentheses: `~where(gtin~any=7312345678901)` answers `[]`. `plu` is a list too and is looked up the same way, with `plu~any(=4011)`.
+`gtin` is a list. `gtin=7312345678909`, in a `~where` or as a query parameter, compares the whole list: it matches only a product whose one GTIN is that code, and a product with a unit code and a pack code is found by neither. `gtin~any(=7312345678909)` asks whether one element of the list is the code ([`~any`](../operators.md#any-whether-there-is-an-element)), and the product matches however many GTINs it has. The lookup answers `200` `null` when no product has the code. Write the code without quotes, and inside the parentheses: `~where(gtin~any=7312345678909)` answers `[]`. `plu` is a list too and is looked up the same way, with `plu~any(=4011)`.
 
-Without a projection after it, the product in the answer carries one member more, named after the predicate. For a product `com.example.sku=PHONE` with the GTINs `7312345000024` and `7312345000031`:
+Without a projection after it, the product in the answer carries one member more, named after the predicate. For a product `com.example.sku=PHONE` with the GTINs `7312345000021` and `7312345000038`:
 
 ```bash
-GET /v1/products~where(gtin~any(=7312345000031))~first
+GET /v1/products~where(gtin~any(=7312345000038))~first
 ```
 
 ```json
@@ -376,25 +376,25 @@ GET /v1/products~where(gtin~any(=7312345000031))~first
   "@type": "product",
   "identifiers": {"@type": "common identifiers", "key": "…", "com.example.sku": "PHONE"},
   "name": "Phone",
-  "gtin": ["7312345000024", "7312345000031"],
+  "gtin": ["7312345000021", "7312345000038"],
   "status": "Active",
-  "gtin~any(=7312345000031)": true
+  "gtin~any(=7312345000038)": true
 }
 ```
 
 `~just(…)` after the lookup leaves the extra member out:
 
 ```bash
-GET /v1/products~where(gtin~any(=7312345000031))~first~just(name,gtin)
+GET /v1/products~where(gtin~any(=7312345000038))~first~just(name,gtin)
 ```
 
 ```json
-{"@type": "product", "name": "Phone", "gtin": ["7312345000024", "7312345000031"]}
+{"@type": "product", "name": "Phone", "gtin": ["7312345000021", "7312345000038"]}
 ```
 
 The PLU lookup carries `"plu~any(=4011)": true` the same way, and prints `plu` only when a `~just(…)` or `~with(plu)` asks for it.
 
-Do not write the lookup as `~where(gtin~where(=7312345000031))~first`: it finds the same product, but its answer prints the product's `gtin` cut down to the matching code (`"gtin": ["7312345000031"]`), which is not the list the product has.
+Do not write the lookup as `~where(gtin~where(=7312345000038))~first`: it finds the same product, but its answer prints the product's `gtin` cut down to the matching code (`"gtin": ["7312345000038"]`), which is not the list the product has.
 
 ### PLU (Price Look-Up Codes)
 
@@ -498,17 +498,17 @@ PATCH /v1/gs1-series/com.example.seriesId=main-gtin13
   {"identifiers": {"com.example.sku": "NIB"}}
 ]}}}
 # -> 200, the series
-# {"@type": "gs1 series", …, "offset": 4, "remaining": 2, "exhausted": false, "nextCode": "7350014000057", "actions": {}}
+# {"@type": "gs1 series", …, "offset": 4, "remaining": 2, "exhausted": false, "nextCode": "7350014000057", "actions": {"@type": "gs1 series actions"}}
 
 GET /v1/products/com.example.sku=PEN~just(gtin)     # -> {"@type": "product", "gtin": ["7350014000033"]}
 GET /v1/products/com.example.sku=INK~just(gtin)     # -> {"@type": "product", "gtin": ["7350014000040"]}
-GET /v1/products/com.example.sku=NIB~just(gtin)     # -> {"@type": "product", "gtin": ["7350099000015"]}   (kept the one it had)
+GET /v1/products/com.example.sku=NIB~just(gtin)     # -> {"@type": "product", "gtin": ["7350099000010"]}   (kept the one it had)
 
 # The same call at the action's own address; skipExisting false gives NIB a second GTIN
 POST /v1/gs1-series/com.example.seriesId=main-gtin13/actions/issueTo
 {"products": [{"identifiers": {"com.example.sku": "NIB"}}], "skipExisting": false}
 # -> 200 null
-GET /v1/products/com.example.sku=NIB~just(gtin)     # -> {"@type": "product", "gtin": ["7350014000057", "7350099000015"]}
+GET /v1/products/com.example.sku=NIB~just(gtin)     # -> {"@type": "product", "gtin": ["7350014000057", "7350099000010"]}
 ```
 
 - A node that has a GTIN is skipped unless `skipExisting` is `false`; a node named twice gets one code; a repeated call issues nothing
@@ -577,6 +577,7 @@ Refusals, all `400`:
 | Request | `details` |
 |---|---|
 | A name no type has | `Type '<name>' not found.` |
+| A type that is no instance type, such as `String` | `Type '<name>' is not an instance type.` |
 | A `null` or empty entry in the list | `An instance type is named by its type name.` |
 | `[]` or `null` on a product | `A product has at least one instance type.` |
 | `instanceProperties` with a name no property has, or a name without its type prefix | `Property '<name>' not found.` |
@@ -645,11 +646,11 @@ A variant that the family makes:
 - is named after the family and each of its values: the value's title, or the value's key when it has no title (`Tee White S`)
 - is in every assortment the family is in, with the family's article number followed by each value's code, or the value's key when it has no code (`TEE-1-WH-S`: the value `White` has the code `WH`, the value `S` has none). Codes and titles of a list's values are set on the list: see [Defining a property](#defining-a-property)
 - starts with the family's `attributes`, and has its value for each dimension in `attributes` too
-- gets a GTIN at once from the GTIN-13 series of the key's organization when `autoGtin` is in effect for it and the key is bound to an organization. A key without an organization makes the variant without a GTIN
+- gets a GTIN at once from the GTIN-13 series of the key's organization when `ensureVariants` makes it, `autoGtin` is in effect for it and the key is bound to an organization. A key without an organization makes the variant without a GTIN, and so does an entry of the family's `variants` list (below)
 
 A value that the dimension's list does not have yet is added to the list. The family's `variantValues` do not change by it: `Black` and `L` above are not among them afterwards. A second `{}` call answers `{"variants": []}`: send the combinations to get each one's variant.
 
-**Variants by their values in the family's `variants` list.** In a `PATCH` of the family, or in the `POST` that creates it, an entry of `variants` that names a value for every dimension in `attributes` is the variant with those values. When the family has one, the entry writes that variant, which also takes the entry's identifiers. Otherwise a new variant is made as above; a `name` in the entry wins over the made name. An entry that does not name every dimension is an ordinary product placed in the family, with no article number.
+**Variants by their values in the family's `variants` list.** In a `PATCH` of the family, or in the `POST` that creates it, an entry of `variants` that names a value for every dimension in `attributes` is the variant with those values. When the family has one and it has no external identifier yet, the entry writes that variant, which also takes the entry's identifiers. When that variant has an external identifier, in whatever namespace, an entry with another identifier is refused; an entry with the variant's own identifier writes it, and a second identifier is added by addressing the variant as a product (`PATCH /v1/products/{id}` with `identifiers`). Otherwise a new variant is made as above, except for the GTIN: a variant made through `variants` gets none, whatever `autoGtin` says. Give it one with `actions.issueTo` on the series, or make the variant with `ensureVariants` first. A `name` in the entry wins over the made name. An entry that does not name every dimension is an ordinary product placed in the family, with no article number.
 
 ```bash
 PATCH /v1/product-families/com.example.familyId=TEE
@@ -671,7 +672,7 @@ Refusals of `ensureVariants` and of the `variants` list, `400` unless said:
 | A combination that lacks a dimension, or names one without its type prefix | `Each combination needs a value for '<dimension>', '<dimension>'.` |
 | An empty value | `A value of property '<name>' must be a non-empty string.` |
 | The GTIN series cannot cover the variants to make | `Could not make the variants. The GS1 series cannot issue that many codes.` Nothing is made |
-| A `variants` entry with a new identifier for a combination whose variant already has one in that namespace | `The family already has a variant with these values: '<name>'.` |
+| A `variants` entry with a new identifier for a combination whose variant already has an external identifier, in that namespace or another | `The family already has a variant with these values: '<name>'.` |
 | A family that does not exist | `404` |
 
 **A variant can also be posted as a product.** A product posted to `/v1/products` with `parentGroup` naming the family is a variant of it, named and numbered by the caller. Nothing checks its combination of values there: a second product with a combination the family already has is made.
@@ -721,7 +722,7 @@ A property of products is defined with a `PUT` at `/v1/elements/properties/Produ
 
 | Member | Description |
 |---|---|
-| `objectType` | The type of the property's value: `String`, `Numeral`, `Flag` or `UserDefinedEnum` (a list of values of its own). Written when the property is made; a later write of it is ignored |
+| `objectType` | The type of the property's value: `String`, `Numeral`, `Flag`, `UserDefinedEnum` (a list of values of its own) or `UserFacet`. Another value, or none, answers `400` `A new property needs an objectType: String, Numeral, Flag, UserDefinedEnum or UserFacet.` Written when the property is made; a later write of it is ignored |
 | `values` | With `UserDefinedEnum`: the values of the list, at least one. Written when the property is made; reads `null` |
 | `title`, `description` | Localized texts, optional |
 
@@ -1037,7 +1038,7 @@ PATCH /v1/product-families/com.example.familyId=TEE/ensureVariants
 
 - A variant that the family makes starts with them
 - A change is passed on to each variant that still has the family's former value, or none. A variant that has been given a value of its own keeps it
-- `null` clears the family's value, and the value of the variants that still had it
+- `null` clears the family's value. A variant that still had it reads the default of its group for the property where a group binds one, and no value otherwise
 
 ```bash
 # The family holds Cotton; "Green tee, small" has been given Linen of its own
@@ -1147,9 +1148,12 @@ Refusals, all `400` unless said:
 | Request | `details` |
 |---|---|
 | A property bound twice in one list | `A property can be bound only once per product group.` |
-| A name that is no property, a property of another type, a built-in property of products | `Property '<name>' not found.` A binding without `property` answers `Property 'undefined' not found.` |
+| A name that is no property, such as a name without its type prefix or `Product::name` | `Property '<name>' not found.` A binding without `property` answers `Property 'undefined' not found.` |
+| A property that is not published (`Product::receiptText`), or one of another type (`SecurityTagged::armed`) | `Property '<name>' is not a published property of products.` |
 | Another `property` sent to a binding at its number | `A property binding keeps its property.` |
 | A default of the wrong kind | `Value for the default of property '<name>' must be a string.`, and the like for a number or a boolean |
+| An empty text as the default of a property that takes its values from a list | `A value of property '<name>' must be a non-empty string.` |
+| A default for a property whose value is neither a text, a number, a boolean nor a value of a list (`UserFacet`) | `Property '<name>' takes no default value through the API.` The property is bound without a default |
 | An `optionality` that is neither value | The coercion text, `Invalid data format. A value could not be coerced to the expected target type.` |
 | A number that names no binding | `404` |
 
@@ -1573,7 +1577,8 @@ Refusals, all `400` with the text under `details`. Several findings come in one 
 | Request | `details` |
 |---|---|
 | Two groups of one name | `Option group names must be unique.` |
-| `min` below 0, `max` below `min` or below 1 | `<name>: min must be 0 or more and max at least min and at least 1.` |
+| `min` below 0, `max` below `min` or below 1, a `min` or `max` that is no whole number | `<name>: min must be 0 or more and max at least min and at least 1.` |
+| One product as two options of a group | `<name>: an option is listed twice.` |
 | `max` above the number of options | `<name>: allows <max> choices but has <n> options.` |
 | The number of options with `default: true` is outside `min` to `max`, so a group with `min` 1 needs a default | `<name>: preselect between <min> and <max> options.` |
 | An option without `product` | `Missing or invalid member 'undefined' of the input object. Expected object of type product` |
@@ -1964,7 +1969,7 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 3. **GTIN format:**
    ```bash
    # GTINs are strings, typically 8-14 digits
-   {"gtin": ["7312345678901"]}
+   {"gtin": ["7312345678909"]}
    ```
 
 4. **VAT class reference:**
@@ -1993,7 +1998,7 @@ This section provides a phased approach to building a catalog integration.
 # 1. Install the VAT area (one request, idempotent)
 POST /v1/vat-areas
 [{"identifiers": {"com.heads.cid": "vat-area-se"}}]
-# the twelve pack classes come with it; assign them with vatClass on groups or products
+# the thirteen pack classes come with it; assign them with vatClass on groups or products
 
 # 2. Create category structure
 POST /v1/product-categories
@@ -2017,7 +2022,7 @@ PUT /v1/products/com.example.sku=PROD-001
 {
   "name": "Product Name",
   "status": "Active",
-  "gtin": ["7312345678901"],
+  "gtin": ["7312345678909"],
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 
@@ -2209,10 +2214,10 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 1. **GTIN lookup uses `~where`, not direct indexer:**
    ```bash
    # WRONG - treats GTIN as identifier
-   GET /v1/products/gtin=7312345678901
+   GET /v1/products/gtin=7312345678909
 
    # RIGHT - filters products by GTIN
-   GET /v1/products~where(gtin~any(=7312345678901))~first
+   GET /v1/products~where(gtin~any(=7312345678909))~first
    ```
 
 2. **Namespaced identifiers are required:**

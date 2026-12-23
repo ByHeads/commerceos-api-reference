@@ -67,11 +67,11 @@ Three API members carry all of this:
 The owner is resolved through the organization tree, so the tree has to be right before anything else.
 
 - A store's `owner` and a company's `parent` build the tree
-- The top company's `parent` is the root organization, an agent named `System`
+- The top company's `parent` is the root organization, read at `/v1/root-organization` under the scope `admin`
 - Both members accept a reference by external identifier or by database key
 
 ```bash
-GET /v1/agents~where(name=System)                  # the root organization, with its key
+GET /v1/root-organization                          # the root organization, with its key
 
 POST /v1/companies                                 # a top company, under the root organization
 [{"identifiers": {"com.example.companyId": "GROUP"}, "name": "Group",

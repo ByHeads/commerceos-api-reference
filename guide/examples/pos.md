@@ -522,6 +522,7 @@ The settings a back-office editor shows on a function are members of its subtype
 | `dining option function` | `option` | `EatIn` or `TakeAway` |
 | `order function` | `fulfillmentMode`, `paymentMode`, the labels and the stores | See [The order function](#the-order-function-collect-in-store-and-ship-to-customer) |
 | `enhanced order function` | `fulfillmentMode`, `paymentMode`, `defaultLabels`, `pickableLabels`, `allowAllApplicableLabels`, `allowCustomerCreation` | As on the order function |
+| `create customer function` | `defaultLabels`, `pickableLabels`, `allowAllApplicableLabels` | `defaultLabels` are applied to every customer the function creates; `pickableLabels` are offered to the cashier beside them; `allowAllApplicableLabels` offers every label applicable to a customer relationship instead. A function created without them reads `[]`, `[]` and `false` |
 | `open external link function` | `url` | An absolute `http` or `https` address |
 | `launch local app function` | `macosPath`, `windowsPath`, `webFallback` | The program's path on each system; `webFallback` is an absolute `http` or `https` address, opened when no program is configured |
 | `send sms function` | `message`, `link` | The text, with `%link%` replaced by `link` |
@@ -1220,7 +1221,7 @@ Z reports are point-in-time POS audit events emitted at end-of-day (or end-of-sh
 # Default mode: z-reports issued at or after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/z-reports/after/2025-02-01T00:00:00.000Z~take(100)"
 
-# Z reports issued before a cutoff (exclusive end), newest first
+# Z reports issued before a cutoff (exclusive end), oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/z-reports/before/2025-03-01T00:00:00.000Z~take(100)"
 ```
 
@@ -1383,7 +1384,7 @@ Barcode scanners live in collections of their own, and a key holding only `pos:r
 
 | Collection | `@type` | Members and defaults |
 |---|---|---|
-| `/v1/serial-barcode-scanners` | `serial barcode scanner` | A scanner on a serial port: `port`, `baudRate`, `dataBits`, `stopBits`, `parity`, `hostProtocol`. Created without them it gets `baudRate` 9600, `dataBits` 8, `stopBits` 1, `parity` `None` and `hostProtocol` `Generic`; a value in the body wins. |
+| `/v1/serial-barcode-scanners` | `serial barcode scanner` | A scanner on a serial port: `port`, `baudRate`, `dataBits`, `stopBits`, `parity`, `hostProtocol`. Created without them it gets `baudRate` 9600, `dataBits` 8, `stopBits` 1, `parity` `None` and `hostProtocol` `Generic`; a value in the body wins. `usbVendorId` and `usbProductId`: the USB ids of the scanner model as hexadecimal strings, e.g. `05f9` and `1900`, by which the client picks the port; `productName`: the product name of the scanner's USB descriptor, a further thing to match on. The three are left out of the body until set. |
 | `/v1/usb-hid-pos-barcode-scanners` | `USB HID POS barcode scanner` | A scanner in USB HID POS mode (usage page 0x8C), such as a Honeywell Genesis XP set to TRMUSB131. It sends no keystrokes; only the desktop client reads it. `usbVendorId` and `usbProductId`: the scanner's USB ids as hexadecimal strings, e.g. `0c2e` and `1007`; the client then reads only a HID POS scanner with these ids. Without USB ids the client reads the first such scanner it finds. |
 | `/v1/hid-barcode-scanners` | `HID barcode scanner` | A scanner connected as a USB or Bluetooth HID keyboard (a "keyboard wedge"); the till tells a scan from typing by the control characters the scanner wraps each code in. `prefix`: the ASCII code sent before each code, e.g. 2 (STX); created without one it gets 2; `null` means no prefix. `suffix`: likewise, 3 (ETX). |
 | `/v1/camera-barcode-scanners` | `camera barcode scanner` | A software scanner that decodes codes from the device's camera; scanning opens the camera as a modal, so it suits tablets and phones. `decoder` (`Auto` picks the browser's BarcodeDetector where it exists and Zbar elsewhere; `Native` forces BarcodeDetector; `Zxing` and `Zbar` force a WASM decoder), `cameraResolution`, `continuousAutofocus` (default `true`), `showInfoPanel`. A decoder or resolution outside the vocabulary is a `400` naming the values. |

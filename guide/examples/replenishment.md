@@ -15,7 +15,9 @@ Run a store's purchasing from your own system: say who supplies a product and by
 |---|---|
 | Put a product into an assortment and name its supplier; write a supply relation (steps 1 and 2) | `products:write`, with a scope that reaches agents beside it, such as `supply-chains:write` |
 | Create the route (step 3) | `logistics:write`, with a scope that reaches agents beside it |
-| Write rules, recalculate, read proposals, decide, place orders; write a supplier instruction and a trade relationship (steps 4 to 12) | `supply-chains:write` |
+| Write the rules (steps 4 and 5) | `supply-chains:write` and `products:read`. Under `supply-chains:write` alone the rule of step 4 answers `200` without its `product` condition and covers every product, and the exception of step 5 is refused with `400` `An override names exactly one product and one site and excludes none.` |
+| Read what resolved (step 6) | `products:read`, with `supply-chains:read` or `supply-chains:write` beside it for `sources`, `matchedRules` and `override` |
+| Recalculate, read proposals, decide, place orders; write a supplier instruction and a trade relationship (steps 7 to 12) | `supply-chains:write` |
 | Recalculate one holding (step 7) | `products:read` beside `supply-chains:write`: under `supply-chains:write` alone the product is not found |
 | Read a proposal's `product` and `package`, and its `route` | `products:read`, `logistics:read`. Without them the members read `null` |
 | Read the orders in the answer of `placeOrders`, and the order afterwards (steps 11 and 12) | a scope that reaches orders, such as `orders.sales:read`. Without one the orders are placed and the list reads `[]` |
@@ -31,6 +33,16 @@ An integration that only works with proposals (steps 7 to 9, 11 and 12) needs `s
 | The trade relationship between the supplier and the store, with a `defaultCurrency` | `com.example.relationshipId=SUPPLIER-STORE-1`, in SEK. The order of step 11 takes its currency from here |
 | The products, in a category, each with a package | Milk 1 l (`com.example.sku=MILK-1L`, carton of 6), Butter 500 g (`BUTTER`, carton of 10) and Cheese 1 kg (`CHEESE`, carton of 4), all in the category Dairy (`com.example.catId=DAIRY`). Packages are in [Product Packages](./product-packages.md) |
 | Stock | 4 milk, 3 butter and 2 cheese on Store 1's default stock |
+
+**Whose relationship the store orders under.** In this guide no supplier owner reaches Store 1: the store is its own customer towards suppliers, and everything below goes by the trade relationship between the supplier and the store. Read `GET /v1/config/root-trade-relationship~just(supplierOwner)` first. Where it names a company and the store's parents end at the root organization, the store orders under that company's relationship with the supplier, and three things move with it:
+
+| What | Where it is then |
+|---|---|
+| The supply relation of step 2 | Under the company's relationship. With the package on the store's relationship alone, the three proposals of step 8 read 44, 27 and 28 with `"package": null` instead of 42, 20 and 28 |
+| The currency and the supplier instruction of step 10 | The `defaultCurrency` and `defaultSupplierInstruction` of the company's relationship |
+| The order of steps 11 and 12 | `"customer"` is the company, the store reads in `buyers`, and `relationship` is the company's. `invoiceAddresses` still holds the store's main address |
+
+See [A store's order under the company's relationship](./suppliers.md#a-stores-order-under-the-companys-relationship).
 
 The answers below were read on Tuesday 22 December 2026, at about 02:50 UTC.
 
@@ -185,6 +197,7 @@ Response `200`:
 - `organisation` is the organisation of the key. A key without one names it in the body.
 - `priority` was left out and reads 10: the organisation's highest plus 10, and this is its first rule. A number that another rule of the organisation holds is refused: `400` `Priority 10 is already used by Dairy, min/max.`
 - `site` has no `include`: the rule holds at every store. A rule without a `product` condition holds for every product in the same way: do not leave the condition out by accident.
+- **Read `product` in the answer.** If `include` reads `[]` although you sent the category, the key does not reach products: the request answered `200`, the condition was not stored, and the rule gives its policy to every product at every store. Delete the rule and send it again with a key that holds `products:read` beside `supply-chains:write`.
 
 The policies, the forecast methods and every other member are in [Replenishment Rules](../../reference/working-with/replenishment.md#replenishment-rules).
 
@@ -275,7 +288,7 @@ Before these requests `GET /v1/order-proposals` held no proposal for Store 1. Af
 | A `product` that does not exist | `400` `The product was not found; pass a reference to an existing one.` |
 | `product` without `site` | `400` `Name both "product" and "site", or neither.` |
 
-`POST /v1/order-proposal-recalculation` with `{}` is the daily run itself. It recalculates every holding of the tenant, makes the proposal of each product in a store's assortment that the rules give a policy, and removes the proposals of products whose rules give none any more. Leave it to the job unless you mean all of that.
+`POST /v1/order-proposal-recalculation` with `{}` is the daily run itself. It recalculates every holding of the tenant, makes the proposal of each product in a store's assortment that the rules give a policy, and removes the proposals of products whose rules give none any more. It also removes the proposal of a product that is not in the assortment the store uses, or is discontinued there: a run of one holding makes such a proposal, and it lasts until the next whole run. Leave the whole run to the job unless you mean all of that. A second one sent while one runs starts nothing and answers `200` `[]` at once.
 
 ---
 
@@ -536,7 +549,7 @@ Response `200`:
   "earlierDecision": 0, "withoutOccasion": 0, "withoutSupplier": 0, "withoutArrival": 0 }
 ```
 
-**Read the counters, not the status.** Every named proposal is counted once: two were ordered, and the cheese is under `withoutDecision`. A request that orders nothing answers `200` as well. The other counters are explained in [Placing the Orders](../../reference/working-with/replenishment.md#placing-the-orders).
+**Read the counters, not the status.** Two proposals were ordered, and the cheese is under `withoutDecision`. A request that orders nothing answers `200` as well. The counters need not add up to the number of proposals named: a decision that an order limit cut to less counts under `ordered` and under `capped`. The other counters are explained in [Placing the Orders](../../reference/working-with/replenishment.md#placing-the-orders).
 
 The request is safe to send twice. The same body again answers:
 
@@ -581,7 +594,7 @@ Response `200`:
   ] }
 ```
 
-- The store is the `customer`, and the currency and the instruction are those of step 10.
+- The store is the `customer` here, and the currency and the instruction are those of step 10. On a tenant whose supplier owner reaches the store, the `customer` is that company and the store reads in `buyers`: see [Before You Start](#before-you-start).
 - Each row has the decided quantity, the package of its proposal, and the `arriveTime` of the proposal's occasion as its `expectedArrivalTime`.
 - The amounts read `"0"`. The example has no purchase prices.
 
@@ -662,6 +675,8 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | `404` | `The requested resource was not found.` | A `PATCH` of an assortment context for an owner that does not have the product. Add the owner to `assortmentOwners` first (step 1) |
 | `400` | `Priority 10 is already used by Dairy, min/max.` | A rule sent with a `priority` that another rule of the organisation holds. Leave `priority` out, or pick a free one |
 | `400` | `The product already has an override at the site.` | A second exception for one product at one store |
+| `400` | `An override names exactly one product and one site and excludes none.` | The exception names more or less than one product and one site, or the key does not reach products and its one product was dropped. Hold `products:read` beside `supply-chains:write` (step 5) |
+| `200`, the rule reads `"product": {"include": [], …}` | none | The key does not reach products. The rule covers every product: delete it and send it with `products:read` (step 4) |
 | `200`, no proposal after the recalculation | none | The rules give the product no policy at the store. Read `<product>/replenishment/<site>` (step 6) |
 | `400` | `The product was not found; pass a reference to an existing one.` | The recalculation names a product that does not exist, or the key lacks a scope that reaches products |
 | `400` | `Name both "product" and "site", or neither.` | A recalculation with one of the two |

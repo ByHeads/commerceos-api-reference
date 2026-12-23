@@ -44,7 +44,7 @@ Package classes are classifications for packages. They are intentionally minimal
 
 ### Predefined package classes
 
-The system ships with 7 predefined classes:
+The system ships with 8 predefined classes:
 
 | Identifier | Name | Description |
 |------------|------|-------------|
@@ -55,6 +55,7 @@ The system ships with 7 predefined classes:
 | `package-class-quarter-pallet` | ¼ Pall | Quarter pallet |
 | `package-class-sleeve` | Stock | Sleeve / stock unit |
 | `package-class-tray` | Lav | Tray / display tray |
+| `package-class-pack` | Pack | Pack |
 
 ### Create a package class
 
@@ -351,14 +352,14 @@ Packages participate in the supply chain (supply relations); sets participate in
 
 Supply relations specify the terms under which a product is traded between parties. The `package` field specifies which physical packaging unit is used.
 
-A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}`. There is no `/v1/supply-relations` collection: that address answers `404`.
+A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}` for a product, `/v1/product-families/{id}/supplyRelations/{trade relationship id}` for a family. A family is addressed under `/v1/product-families`: a `PUT` at `/v1/products/{family's identifier}/supplyRelations/…` answers `200` too, and creates a product named `Unnamed product` with that identifier to hold the relation, while the family's own `supplyRelations` stays as it was. There is no `/v1/supply-relations` collection: that address answers `404`.
 
 ### Create a supply relation with carton packaging
 
 A `PUT` at the relation's address creates it, or replaces its terms:
 
 ```bash
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations/com.example.id=supplier-acme" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations/com.example.id=supplier-acme" \
   -H "Content-Type: application/json" \
   -d '{
     "moq": "100",
@@ -393,7 +394,7 @@ This means: "Levis 501 products are traded with ACME supplier in cartons of 10, 
 ### Create a pallet-level supply relation
 
 ```bash
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=sparkling-water-family/supplyRelations/com.example.id=supplier-nordic-beverages" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=sparkling-water-family/supplyRelations/com.example.id=supplier-nordic-beverages" \
   -H "Content-Type: application/json" \
   -d '{
     "moq": "576",
@@ -406,16 +407,16 @@ This means: "Sparkling water is supplied by Nordic Beverages on full pallets, mi
 ### List a product's supply relations
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations"
 ```
 
 ### Query supply relations with specific fields
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations~just(moq,orderInterval,package)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations~just(moq,orderInterval,package)"
 
 # One relation
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations/com.example.id=supplier-acme~just(moq,orderInterval)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations/com.example.id=supplier-acme~just(moq,orderInterval)"
 # → { "@type": "supply relation", "moq": "100", "orderInterval": "50" }
 ```
 
@@ -645,10 +646,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-sets/com.
 
 ```bash
 # List the supply relations of a product or a product family
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations"
 
 # Read specific fields
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=levis-501-family/supplyRelations~just(relationship,package,moq,orderInterval)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations~just(relationship,package,moq,orderInterval)"
 ```
 
 ---
@@ -695,7 +696,7 @@ The `name` sticks, as it does on any create. Leave it out and the package lists 
 Link the package to the supplier agreement, with a `PUT` at the family's relation for that trade relationship:
 
 ```bash
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.id=tropical-juice-family/supplyRelations/com.example.id=supplier-tropicana" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=tropical-juice-family/supplyRelations/com.example.id=supplier-tropicana" \
   -H "Content-Type: application/json" \
   -d '{
     "moq": "576",

@@ -430,13 +430,16 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks"
 # Get sync webhook by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync"
 
-# Create a sync webhook
+# Create a sync webhook. It runs as an OAuth2 client that exists, is held by a
+# user, and has scopes and a node: without "oauth2Client" the answer is 201 and
+# the webhook parks itself at once ("when" reads "never", "error" says why)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.webhookId": "product-sync"},
     "name": "Product Sync to ERP",
     "description": "Syncs new products to external ERP system",
+    "oauth2Client": {"identifiers": {"clientID": "product-sync"}},
     "when": "api/v1/now/0_0_*_*_*",
     "repeat": true,
     "in": {

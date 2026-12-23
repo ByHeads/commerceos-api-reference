@@ -49,9 +49,9 @@ Eighteen of the documents under `/v1/config` are in the whitelist:
 
 `GET /v1/config` lists every document an installation has. The ones not named above are not exported: `/v1/config/order`, `/v1/config/click-and-collect`, `/v1/config/local-credentials`, `/v1/config/email`, `/v1/config/ms-graph-email`, `/v1/config/retail`, `/v1/config/kivra` and the audit log rules among them.
 
-Three of the eighteen do not read as an object on every installation:
+Thirteen of the eighteen do not read as an object on every installation:
 
-- `/v1/config/booking` and `/v1/config/customer-validation` read `null` until their first write. The export file of such a document holds `null`.
+- Twelve read `null` until their first write: `/v1/config/api`, `/v1/config/bankID`, `/v1/config/booking`, `/v1/config/consumer-signin`, `/v1/config/customer-validation`, `/v1/config/file-signing`, `/v1/config/gateway-api`, `/v1/config/infrasec`, `/v1/config/oauth2`, `/v1/config/smtp`, `/v1/config/spar` and `/v1/config/webshop`. The export file of such a document holds `null`. [Configuration examples](../guide/examples/configuration.md#config-api-system-settings) has the rules of the first write.
 - `/v1/config/validation-rules` reads a list of validation rules.
 
 Also in config scope:
@@ -296,7 +296,7 @@ When importing resources:
 
 - Imported to an installation that lacks the user, the `PUT` answers `200` and makes the user, its agent and all three kinds of credentials. Each is made without a secret: `GET /v1/local-credentials/username=<name>/password`, `GET /v1/oauth2-clients/clientID=<id>/secret` and `GET /v1/apikey-credentials/<identifier>/apiKey` each answer `200` `null`. The secrets are written afterwards.
 - Imported over the user it was exported from, nothing of the credentials changes: the three secrets still read `"********"` and the API key still authenticates.
-- `userId` is in the export and is written as it reads.
+- `userId` is in the export and is written as it reads: a `PUT` of an array at `/v1/users` that makes a user stores the `userId` the element names, where the installation would otherwise give the next number of its own. The answer of that `PUT` does not show it; a `GET` of the user does. On a user that exists, a `userId` in the body changes nothing. (A `PUT` at one user's address, `/v1/users/<identifier>`, does not take a `userId` for a new user: it answers `200` and the installation gives its own.)
 
 ### User Implications
 
@@ -328,7 +328,7 @@ The import flow follows this ordering:
    - `/v1/epi-configurations` (last)
 
 2. **Post-Import Actions**: After PUT succeeds:
-   - **Integrations**: For each item in the collection, call `PUT /{path}/{key}/install` with `{"install": true}`. `{key}` is the item's `identifiers.key` and, where the file has none, its `identifiers.name`.
+   - **Integrations**: For each item in the collection, call `PUT /{path}/{key}/install` with `{"install": true}`. `{key}` is the item's `identifiers.key` and, where the file has none, its `identifiers.name`. With a name the request answers `404` (see below)
    - **Configurations**: For each item, call `PUT /v1/epi-configurations/{key}/configure` with `{"configure": true}`. `{key}` is the item's `identifiers.key` and, where the file has none, its `identifiers.contextConfigId`.
 
 3. **Action Logging**: Install and configure actions are logged separately with success/failure counts
@@ -336,7 +336,7 @@ The import flow follows this ordering:
 What the API answers to these two requests:
 
 - `PUT /v1/payment-integrations/<key>/install` with `{"install": true}` answers `204`, and the integration reads `"status": "Active"`. This was run on a native wallet integration, which needs no OAuth2 client.
-- An integration is not addressed by its bare name: `PUT /v1/payment-integrations/<name>/install` answers `404` `The requested resource was not found.`, and the integration stays as it was. By name the address is `/v1/payment-integrations/name=<name>`. An export file holds no `identifiers.key`, so for an integration from an export the name is what `{key}` holds.
+- An integration is not addressed by its bare name: `PUT /v1/payment-integrations/<name>/install` answers `404` `The requested resource was not found.`, and the integration stays as it was. By name the address is `/v1/payment-integrations/name=<name>`. An export file holds no `identifiers.key`, so for an integration from an export the name is what `{key}` holds: **the install step of an import fails for every integration that comes from an export file**, the log shows one `install:` error for each, and the integrations stay `Inactive`. After such an import, send `PUT /v1/payment-integrations/name=<name>/install` with `{"install": true}` yourself for each integration, once its OAuth2 client has a secret ([OAuth2 Client Prerequisite](#oauth2-client-prerequisite)).
 - `PUT /v1/epi-configurations/<contextConfigId>/configure` with `{"configure": true}` answers `204`: a configuration is addressed by its bare `contextConfigId`. On a native wallet integration the request made the wallet provider and its payment method.
 - A configuration written with a `contextConfigId` in its identifiers keeps it: `PUT /v1/epi-configurations` with an array whose element names `"contextConfigId": "Ab_9"`, an integration and a node the target holds answers `200`, and the configuration reads that `contextConfigId`.
 

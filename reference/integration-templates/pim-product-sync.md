@@ -137,7 +137,7 @@ Store PIM ID, GTIN, and any other business identifiers:
   "identifiers": {
     "com.acme.pim-id": "PIM-PROD-00012345",
     "com.acme.sku": "SKU-WIDGET-BLU-M",
-    "com.acme.gtin": "7312345678901"
+    "com.acme.gtin": "7312345678909"
   }
 }
 ```
@@ -175,7 +175,7 @@ GET /v1/products/com.acme.pim-id=PIM-PROD-00012345
 GET /v1/products/com.acme.sku=SKU-WIDGET-BLU-M
 
 # Find by GTIN (use ~where, not direct indexer)
-GET /v1/products~where(gtin~any(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678909))~first
 ```
 
 ### Adding an Identifier to Products Already in the Catalog
@@ -259,7 +259,7 @@ Before syncing products, establish the foundational data.
 A **VAT area** is a territory with one set of VAT rules (Sweden, Norway). Installing the reference pack's area for a country is one request, and it is idempotent: run it on every deploy if you like.
 
 ```bash
-# Sweden: creates the area "Sverige" with the twelve VAT classes, the Swedish rules and the rate defaults
+# Sweden: creates the area "Sverige" with the thirteen VAT classes, the Swedish rules and the rate defaults
 POST /v1/vat-areas
 [{"identifiers": {"com.heads.cid": "vat-area-se"}}]
 ```
@@ -466,7 +466,7 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00001
   },
   "name": "Premium Widget",
   "status": "Active",
-  "gtin": ["7312345678901"],
+  "gtin": ["7312345678909"],
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }
 ```
@@ -694,7 +694,7 @@ PUT /v1/products/com.acme.pim-id=PIM-PROD-00001
   "identifiers": {"com.acme.pim-id": "PIM-PROD-00001"},
   "name": "Premium Widget - Updated Name",
   "status": "Active",
-  "gtin": ["7312345678901"],
+  "gtin": ["7312345678909"],
   "promotionTitle": {"en-US": "Now with 20% more features!"},
   "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
 }

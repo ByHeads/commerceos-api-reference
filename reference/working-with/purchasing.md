@@ -536,6 +536,7 @@ Extra `items` are for lines the shape did **not** bring in: unreferenced product
 | `order` with no committed lines (new, cancelled or fully received) | `The order has no committed items to deliver.` (`info.invalidItem` names the order) |
 | `order` that matches nothing | `Invalid trade order match. Must match exactly one existing trade order.` |
 | `orderItems` naming a line that is not committed | `Could not create delivery from order items: The source item has no product instance in an eligible status.` |
+| `orderItems` naming lines of orders in two currencies | `Could not create delivery from order items: The document's currency does not match the item's currency.` |
 | `orderItems: []` | `orderItems must contain at least one trade order item.` |
 | Bare, no `items` | `A delivery must have at least one item, or be created from an order.` |
 | Bare, no `receiver` (same pattern for `sender`) | `A receiver is required.` |
@@ -543,7 +544,7 @@ Extra `items` are for lines the shape did **not** bring in: unreferenced product
 | A negative `quantity` | rejected |
 | Bare, a party with several stock roots | `Could not add delivery item: <name> has several stock roots; a trade needs exactly one.` — the goods need one place to land on |
 
-**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take an order row that already sits on another delivery that is not yet approved (a second row on the same delivery is a split: see [Several Rows for One Order Row](#several-rows-for-one-order-row)). The request fails and nothing is stored: no delivery is made, and no row is added.
+**One open delivery per order row.** `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take an order row that already sits on another delivery that is not yet approved (a second row on the same delivery is a split: see [Several Rows for One Order Row](#several-rows-for-one-order-row)). The request fails with a server error and nothing is stored: no delivery is made, and no row is added. `details` names the row and the delivery that holds it: `Order row Widget is already on open delivery <delivery>.` Do not retry the request: it fails the same way while the first delivery is open.
 
 With `order`, the whole request fails if **any** committed row of the order is on an open delivery — pick the free rows with `orderItems` instead: with WIDGET on open `GR-1`, `{ "order": PO-1 }` fails and `{ "orderItems": [the GADGET line] }` is `200`. Once the first delivery is approved, the remainder of a partly received row goes on a new delivery, expecting ordered − delivered. Rows cannot be added to a delivery once any of its rows is approved — `409` `Items can only be added while the delivery is New.`
 
@@ -966,7 +967,7 @@ The surplus is received into stock at no value; the order's quantities and total
 
 `orderItems` may name lines of different orders: one line of `PO-1` and one of `PO-2` (same supplier, same store) → one delivery, two lines, `orders` lists both. After counting and `approve` both orders read `["Fulfilled"]`, each order's `deliveries` lists the delivery, and `POST /v1/deliveries/find { "order": {…PO-2…} }` finds it.
 
-The delivery takes its `sender`, `receiver` and `currency` from the **first** line's order and does not check the others. Combine only orders with the same supplier, receiving store and currency — or use `addItemsFromOrder`, which checks.
+The delivery takes its `receiver` and `currency` from the **first** line's order. The currency of the other lines is checked: a line of an order in another currency refuses the request with `400` `Could not create delivery from order items: The document's currency does not match the item's currency.`, and no delivery is made. The supplier and the receiving store of the other lines are not checked: lines of orders to two suppliers make one delivery, whose `sender` reads an agent named for both suppliers and is neither of them. Combine only orders with the same supplier and receiving store — or use `addItemsFromOrder`, which checks all three.
 
 **`addItemsFromOrder` puts whole orders on one delivery and checks them.** "Adds every committed row of the named order that is not on this delivery yet, each expecting its committed quantity with nothing received, as the back office's "Add from order" does. The order must have the delivery's receiver, and its sender and currency once the delivery has them. A delivery without a sender or a destination address takes the order's. A row that another open delivery holds refuses the call with 409 unless `skipRowsOnOpenDeliveries` is true. In a POST that names `receiver` and no `order`, `orderItems` or `items`, the delivery is created from the listed orders."
 
@@ -995,7 +996,7 @@ PATCH /v1/deliveries/com.example.deliveryId=GR-7/actions
 
 The delivery then holds the rows of all three orders, and `orders` lists them. Counted and approved, it moves each order on as a delivery of its own would.
 
-Refusals. `<order>` is the order's own number, or its key when it has none; an open delivery is named the same way:
+Refusals. `<order>` is the order's own number, or its key when it has none. `<delivery>` is an open delivery's number as `#<number>`, or its key, without the `#`, when it has none:
 
 | Request | Answer |
 |---|---|
@@ -1485,7 +1486,7 @@ An order takes each value from the first of three places that has it:
 | From | What |
 |---|---|
 | The request | Whatever the body of `POST /v1/trade-orders` gives. "Values the request gives itself replace what the rules set" |
-| The order rules that match its seller and buyer | The payment term, the delivery term, the delivery address, the contacts and the supplier instruction. "Each value comes from the highest-priority rule that sets it" |
+| The order rules that match its seller and buyer | The currency, the payment term, the delivery term, the delivery address, the contacts and the supplier instruction. "Each value comes from the highest-priority rule that sets it" |
 | The trade relationship between the order's supplier and its customer | What no rule sets, among them the relationship's `defaultSupplierInstruction` |
 
 "Every order consults the rules when it is created, when its supplier or customer changes and when an item is added or its product changes, an order created through the API included". A tenant with no order rule and no supplier instruction gets none of this.
@@ -1521,7 +1522,7 @@ What the table shows:
 - **A rule's instruction replaces the relationship's.**
 - **The rules are combined value by value.** The order took the payment term of the rule at priority 30 and the address and the instruction of the rule at priority 20.
 - **The rows read the same.** Each order row reads `supplierInstruction` and `paymentTerm` as the order does.
-- **Send `currency` in the request.** An order without `currency` is refused with `400`: nothing supplies it to a `POST`, neither a rule nor the relationship. An order placed from proposals takes the relationship's `defaultCurrency`.
+- **Send `currency` in the request.** An order without `currency` is refused with `400`, also when a rule that matches it carries a `currency`, or its relationship a `defaultCurrency`: the body of a `POST` must name one. A rule's `currency` is the one value of a rule that the request does not replace: an order that matches an active rule with a `currency` reads the rule's currency, whatever the body named, and a `PATCH` of `currency` on the order answers `200` and leaves it. An order placed from proposals takes the relationship's `defaultCurrency`.
 
 ### Order Rules
 
@@ -1539,7 +1540,7 @@ A plain `GET` holds `identifiers`, `name`, `status`, `priority`, `seller`, `buye
 | `product` | product condition | `include` and `exclude`. "The products whose items the rule applies to; empty for the order itself" |
 | `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, in the buyer's time zone; empty for no start" |
 | `validTo` | string | "The last day the rule applies, inclusive, YYYY-MM-DD; empty for no end" |
-| `organisation` | agent, read-only | The organisation that owns the rule: that of the caller's key |
+| `organisation` | agent, read-only | The organisation that owns the rule: the supplier owner of the organization of the key that created it. Where no supplier owner reaches that organization it is the key's own node, a store for a store's key; a rule created by a key without an organization reads `null` |
 | `currency` | currency | "The currency of the order" |
 | `paymentTerm` | payment term | "The payment term of the order, or of the items of the rule's products" |
 | `deliveryTerm` | delivery term | "The delivery term of the order, or of the items of the rule's products" |
@@ -1588,9 +1589,9 @@ Refusals, each a `400` with the text in `details` unless said:
 |---|---|---|
 | `name` | string | "The name of the supplier instruction" |
 | `instructions` | string | "The instructions to the supplier, as free text" |
-| `link` | text | "A link to a document with more detailed instructions" |
+| `link` | url | "A link to a document with more detailed instructions" |
 | `active` | boolean | "Whether the instruction is in use. Defaults to true on creation; set it to false to retire the instruction without deleting it. An inactive instruction is not offered on supplier cards and cannot be the default for new suppliers." |
-| `issuer` | agent | "The organization that issues the instruction." For a key bound to a company it defaults to the company; a key without an organization names the issuer in the body |
+| `issuer` | agent | "The organization that issues the instruction." Left out on create, it is the supplier owner of the key's organization: the company that `supplierOwner` on `/v1/config/root-trade-relationship` names, for a key on that company or on a store under it. Where no supplier owner reaches the key's organization it is the key's own node: the company for a company's key, the store for a store's key. A key without an organization names the issuer in the body |
 | `isDefaultForNewSuppliers` | boolean | "Whether this instruction is pre-selected on supplier relationships created in the back office. At most one instruction carries it: setting it on one clears it on the others. Only an active instruction can carry it." |
 
 ```json
@@ -1660,7 +1661,7 @@ Read-only: `deliveryDiscrepancy` (`string[]`, the same values as a delivery's `d
 
 **Manufacturers.** The trade relationship does carry `supplierIsManufacturer` (`boolean`, non-essential — `~with(supplierIsManufacturer)`): "Indicates if the supplier manufactures for the customer, e.g. a factory that a supplier uses. Such a supplier is listed among the customer's manufacturers (Fabriker), and changes to the link are logged in the activity history of both." `PATCH /v1/trade-relationships/{key} { "supplierIsManufacturer": true }` → `200`, and the flag reads `true`. Which factory a supplier makes a given product at is `primarySupplier` on the product's assortment context owned by that supplier: there it is the supplier the owner buys the product from, and when the owner is one of your suppliers it is the factory, proposed as the manufacturer on new purchase order rows to that supplier. Writing it on a supplier-owned context is how an integration sets a supplier's factory for a product; the factory must be a supplier of that supplier (`supplierIsManufacturer`) and among your manufacturer relationships. It is not in the context's default projection — `~with(assortmentContexts~with(primarySupplier))`. The order row's manufacturer is `manufacturer` on the row: "The manufacturer that the supplier is to use for the row. A new row takes the primary supplier of its product in the seller's assortment, if it has one." See [Assortments](assortments.md).
 
-A trade relationship whose supplier is a manufacturer is the one trade relationship a `DELETE` ends: `DELETE /v1/trade-relationships/{id}` answers `{"deletedCount": 1, "info": "Deleted 1 items"}` for it, and `409` `Only a trade relationship with a manufacturer can be deleted.` for any other. See [Working with Customers → Deleting a Trade Relationship](customers.md#deleting-a-trade-relationship). The record of a manufacturer that your organization monitors is a manufacturer relationship (`/v1/manufacturer-relationships`), with `monitorsDescription` and `labels` of its own; a supplier's or a manufacturer's certifications and site audits are at `/v1/certifications` and `/v1/site-audits`. All three are in [Supplier Compliance](supplier-compliance.md).
+A `DELETE` ends a trade relationship whose supplier is a manufacturer: one that carries `supplierIsManufacturer: true`, or one whose supplier is the `manufacturer` of a manufacturer relationship. `DELETE /v1/trade-relationships/{id}` answers `{"deletedCount": 1, "info": "Deleted 1 items"}` for it, and `409` `Only a trade relationship with a manufacturer can be deleted.` for any other. See [Working with Customers → Deleting a Trade Relationship](customers.md#deleting-a-trade-relationship). The record of a manufacturer that your organization monitors is a manufacturer relationship (`/v1/manufacturer-relationships`), with `monitorsDescription` and `labels` of its own; a supplier's or a manufacturer's certifications and site audits are at `/v1/certifications` and `/v1/site-audits`. All three are in [Supplier Compliance](supplier-compliance.md).
 
 The full order field reference is in [Working with Orders → Field Reference](orders.md#field-reference).
 

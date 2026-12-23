@@ -814,7 +814,7 @@ There is one trade relationship for a supplier and a customer. Send one `POST` f
 
 ### Deleting a Trade Relationship
 
-"A DELETE ends a relationship whose supplier is a manufacturer; any other answers 409." A manufacturer here is a supplier with `supplierIsManufacturer: true` on the relationship: a factory that the customer uses. The request needs `supply-chains:write`.
+"A DELETE ends a relationship whose supplier is a manufacturer; any other answers 409." The supplier is a manufacturer here in either of two ways: the relationship carries `supplierIsManufacturer: true`, as that of a factory that the customer uses does, or the supplier is the `manufacturer` of a [manufacturer relationship](supplier-compliance.md#manufacturer-relationships), whatever the flag reads. The request needs `supply-chains:write`.
 
 For any other relationship `DELETE /v1/trade-relationships/com.example.relId=REL-001` answers `409` and the relationship stays:
 
@@ -830,7 +830,7 @@ For a relationship with a manufacturer it answers `200`:
 
 After it, a `GET` at the relationship's identifier answers `200` `null`, a `PATCH` there is `404`, and neither the customer's `supplierRelations` nor the supplier's `customerRelations` lists it. The two agents stay, and the identifier is free again.
 
-No request removes a relationship whose supplier is no manufacturer. To mark such a relationship as ended, set the statuses.
+A `DELETE` does not remove a relationship whose supplier is a manufacturer in neither way. To mark such a relationship as ended, set the statuses.
 
 ### Querying Relationships
 
@@ -1177,7 +1177,7 @@ PUT /v1/agents/@find
 {"email": "john@example.com", "givenName": "John"}
 ```
 
-`givenName` and `familyName` are matched by sound (metaphone): `"givenName": "Jon"` finds John Doe as well, and `"givenName": "Mary"` finds nobody. A filter with `name` finds nobody, beside `email` too: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. To list people by name without an email, phone number or national ID, filter the collection instead: `GET /v1/people~where(familyName=Doe)`.
+`givenName` and `familyName` are matched by sound (metaphone): `"givenName": "Jon"` finds John Doe as well, and `"givenName": "Mary"` finds nobody. `name` narrows a company in the same way, by the sound of the name it stores: beside the email address of Acme Corporation, `"name": "Acme Corporation"` and `"name": "Acme Corporashun"` find the company, and `"name": "Nordic Industries"` finds nobody. A person is not found with `name`, with its full name either: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. Narrow a person with `givenName` and `familyName`. To list people by name without an email, phone number or national ID, filter the collection instead: `GET /v1/people~where(familyName=Doe)`.
 
 ### What Finds Nobody, and What Finds Everybody
 

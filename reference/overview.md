@@ -12,7 +12,7 @@ This reference explains how to integrate with CommerceOS at a practical level. I
 
 **Scope:** This reference covers HTTP usage, authentication, query operators, content negotiation, and common patterns. For endpoint schemas and model definitions specific to your deployment, use your tenant's `/api-docs`.
 
-**Version:** This reference describes one release of the API, the one that [Upgrading to 26.2.7](upgrading-to-26-2-7.md) names in its title. If your tenant runs an older release, that page lists what changed.
+**Version:** This reference describes one release of the API, the one that [Upgrading](upgrading-to-26-2-7.md) names in its title. If your tenant runs an older release, that page lists what changed.
 
 **Navigation ladder:**
 1. **Start here** - This overview for API basics and authentication
@@ -201,7 +201,7 @@ A pattern holds text that stands for itself, classes such as `[0-9A-F]` that sta
 
 | Part of a pattern | Rule |
 |---|---|
-| Text | Letters, digits, `-`, a space, `,`, `:` and `/` stand for themselves: `AP-[1-9]{6}`, `SE[0-9]{3}/[A-Z]{2}`. Outside a class, `\ ^ . \| * + (` are refused. In a URL a `?` starts the query string, so a pattern cannot hold one |
+| Text | Letters, digits, `-`, a space, `,`, `:` and `/` stand for themselves: `AP-[1-9]{6}`, `SE[0-9]{3}/[A-Z]{2}`. Outside a class, `\ ^ $ . \| ? * + ( ) ] }` are refused, and so are `[` and `{` where they open no class and no count. In a URL a `?` starts the query string, so a pattern cannot hold one |
 | Class | `[0-9A-F]` stands for one of its characters. Inside a class a character stands for itself (`[-_.]{3}`). A class is not negated |
 | Count | `{n}` or `{n,m}`, after text or a class. `{0}` makes an empty text. The braces can be sent as they are or as `%7B`, `%7D` |
 
@@ -213,7 +213,7 @@ A pattern that is not taken is `400` `bad request`, with `details` `Invalid patt
 
 | `<why>` | For |
 |---|---|
-| `'\' at position 0 is not supported` | One of `\ ^ . \| * + (` outside a class, with its position |
+| `'\' at position 0 is not supported` | One of `\ ^ $ . \| ? * + ( ) ] }` outside a class, with its position. A parenthesis or a `?` reaches the pattern only percent-encoded (`%28`, `%29`, `%3F`) |
 | `the class at position 0 is negated, which is not supported` | `[^a]` |
 | `the class opened at position 0 is not closed` | `[abc` |
 | `the class at position 0 is empty` | `[]` |
@@ -589,11 +589,11 @@ The entity-level cousin of this is [gotcha 41](common-gotchas.md#41-a-write-unde
 
 | Response body | Meaning |
 |---|---|
-| `{"deletedCount": 1, "info": "Deleted 1 items"}` | a setter ran — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
+| `{"deletedCount": 1, "info": "Deleted 1 items"}` | a removal was carried out — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
 | `{"deletedCount": 0, "info": "Nothing happened"}` | nothing was removed |
 | *no body at all* | nothing was removed |
 
-The count is the number of removals that reached a setter. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, no body where the address finds nothing, such as a key that no record has. A `DELETE` of a member that is already empty has nothing to write and reports `0`.
+The count is the number of removals that were carried out. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, no body where the address finds nothing, such as a key that no record has. A `DELETE` of a member that is already empty has nothing to write and reports `0`.
 
 **A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, a resource that does not implement removal at all, and a clear that turned out to have nothing to write each report zero rather than claiming a deletion.
 
@@ -616,14 +616,14 @@ DELETE /v1/products/com.example.sku=SKU-1/name   # 0 — the same request again
 
 So a `0` on a request you expected to work means *either* it was refused *or* it had already been done, and only the record says which. Read the record back when that distinction matters. (Deleting a whole record twice is the same story with a different shape: the second call answers `200` with no body at all.)
 
-**A count of `1` is weaker: it means a setter ran, not that a value changed.** A resource is free to interpret a removal as something other than a purge, and one that declines the value still counts:
+**A count of `1` is weaker: it means a removal was carried out, not that a value changed.** A resource is free to interpret a removal as something other than a purge, and one that declines the value still counts:
 
 ```bash
 DELETE /v1/users/com.example.userId=U-1          # 1 — and the user is deactivated, not purged
 DELETE /v1/products/com.example.sku=SKU-1/instanceType   # 1 — and the value is unchanged
 ```
 
-Nor does it prove there was anything there in the first place, so do not read the repeat rule backwards: a setter that runs whatever the member holds counts every time, and both requests above report `1` however often they are repeated.
+Nor does it prove there was anything there in the first place, so do not read the repeat rule backwards: a removal that is carried out whatever the member holds counts every time, and both requests above report `1` however often they are repeated.
 
 So read the count as *nothing happened* or *something ran*, and read the record back when the question is what this particular resource does with a removal. Which resources purge, which reinterpret and which ignore is documented per resource — see [Users → Deactivating a user](users.md#deactivating-a-user) and [Credentials → Removing a credential](credentials.md#removing-a-credential) for the two that sit on opposite sides of it.
 
@@ -634,7 +634,7 @@ DELETE /v1/agents/find                                              # 1 — and 
 DELETE /v1/trade-orders/com.example.orderId=O-1/actions/tryApprove  # 1 — and the order is not approved
 ```
 
-Here a `1` is not even "a setter ran". Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
+Here a `1` is not even "a removal was carried out". Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
 
 **`DELETE` addresses one target.** A collection path removes nothing at all — `DELETE /v1/labels`, `DELETE /v1/labels~where(...)` and `DELETE /v1/products/{key}/labels` are each a `0`, not a bulk delete. To clear an array member use `PUT []` or `PATCH {"replace": []}`, and to detach a subset use `PATCH {"remove": [...]}` — see [gotcha 22](common-gotchas.md#22-clearing-array-properties) and [Array Write Operations](resource-patterns.md#array-write-operations).
 
@@ -776,11 +776,11 @@ Accept: text/csv;stream=true
 | `quoteChar` | string | `"` | Wraps a quoted field. An empty value disables quoting |
 | `stream` | boolean | `false` | Serialize and send the collection incrementally instead of building the whole body first — see [Streaming](../features/streaming.md) |
 
-A record that renders as `{"@type": "product", "name": "Shirt, Blue", "gtin": ["7312345678901", "7312345678902"], "unit": null}` comes back like this at the defaults:
+A record that renders as `{"@type": "product", "name": "Shirt, Blue", "gtin": ["7312345678909", "7312345678902"], "unit": null}` comes back like this at the defaults:
 
 ```
 @type,name,gtin,unit
-product,"Shirt, Blue","7312345678901[+]7312345678902",
+product,"Shirt, Blue","7312345678909[+]7312345678902",
 ```
 
 **The same four parameters serve a CSV *upload*.** `Content-Type: text/csv;delimiter=|` is read by the same parser out of the same settings, so a request body is split on the delimiter, array delimiter and quote character you name — and the three delimiters that need quoting below need it there too.
@@ -797,7 +797,7 @@ A field holds the member's value as the JSON of the same request prints it, laid
 | A decimal (`"12.5"` in JSON) | `12.5` |
 | An object | `"@type=wallet balance,available=500,currency=SEK,validThru=2028-12-21T19:52:08.670Z,status=active"`: `key=value` pairs joined by the delimiter, in one quoted field |
 | An object inside an object | a quoted field inside the field, its quotes doubled: `"@type=wallet provider,identifiers=""@type=wallet provider identifiers,key=56961453415866638a0db6a10392b15e,providerId=com.heads.gift-card"",providerId=com.heads.gift-card"` |
-| A list of scalars | `"7312345678901[+]7312345678902"`: joined by `arrayDelimiter`, always quoted |
+| A list of scalars | `"7312345678909[+]7312345678902"`: joined by `arrayDelimiter`, always quoted |
 | A list of objects | `"@type=label,title=Sale,appliedToCount=1[+]@type=label,title=""New, in"",appliedToCount=1"`: each object as its pairs, inside the list's one pair of quotes |
 | An empty list | `""` |
 | `null` | an empty field |
@@ -810,7 +810,7 @@ wallet,10000001,500,2028-12-21T19:52:08.670Z
 wallet,10000002,125.5,2028-12-21T19:52:08.704Z
 ```
 
-The pairs of an object are joined by the `delimiter` of the request, and the elements of a list by its `arrayDelimiter`. With `Accept: text/csv;delimiter=|;arrayDelimiter=/` the fields above read `"@type=label|title=Sale|appliedToCount=1/@type=label|title=New, in|appliedToCount=1"` and `"7312345678901/7312345678902"`.
+The pairs of an object are joined by the `delimiter` of the request, and the elements of a list by its `arrayDelimiter`. With `Accept: text/csv;delimiter=|;arrayDelimiter=/` the fields above read `"@type=label|title=Sale|appliedToCount=1/@type=label|title=New, in|appliedToCount=1"` and `"7312345678909/7312345678902"`.
 
 An object is not printed as JSON here. A loader that needs JSON in the field asks for `application/vnd.ms-sqlserver.csv`, which prints an object or a list as its JSON text, or narrows the request to scalar members with `~just(...)`.
 
@@ -820,8 +820,8 @@ Quoting is decided per field, and it is not a fixed "a comma is quoted" rule —
 
 | Member value | Field, at the defaults |
 |---|---|
-| `["7312345678901", "7312345678902"]` | `"7312345678901[+]7312345678902"` — joined, then quoted |
-| `["7312345678901"]` | `"7312345678901"` — one element, still quoted |
+| `["7312345678909", "7312345678902"]` | `"7312345678909[+]7312345678902"` — joined, then quoted |
+| `["7312345678909"]` | `"7312345678909"` — one element, still quoted |
 | `Shirt, Blue` | `"Shirt, Blue"` — it contains the delimiter |
 | `Widget` | `Widget` — nothing to escape |
 | `a;b` | `a;b` — a semicolon is not the delimiter |
@@ -833,7 +833,7 @@ Quoting is decided per field, and it is not a fixed "a comma is quoted" rule —
 
 ```
 @type|name|gtin|unit
-product|Shirt, Blue|"7312345678901[+]7312345678902"|
+product|Shirt, Blue|"7312345678909[+]7312345678902"|
 ```
 
 A loader that assumes a field containing a comma is always quoted will misread that row.
@@ -843,8 +843,8 @@ A loader that assumes a field containing a comma is always quoted will misread t
 Nothing limits it to a single character, and nothing checks it against the delimiter:
 
 ```
-Accept: text/csv;quoteChar='    →  product,'Shirt, Blue','7312345678901[+]7312345678902',
-Accept: text/csv;quoteChar=~~   →  product,~~Shirt, Blue~~,~~7312345678901[+]7312345678902~~,
+Accept: text/csv;quoteChar='    →  product,'Shirt, Blue','7312345678909[+]7312345678902',
+Accept: text/csv;quoteChar=~~   →  product,~~Shirt, Blue~~,~~7312345678909[+]7312345678902~~,
 ```
 
 **An empty `quoteChar` disables quoting altogether**, as the parameter's description promises, and it is the only way to get an unquoted field. It is also the only way to get a row that does not line up:
@@ -852,7 +852,7 @@ Accept: text/csv;quoteChar=~~   →  product,~~Shirt, Blue~~,~~7312345678901[+]7
 ```
 Accept: text/csv;quoteChar=
 @type,name,gtin,unit
-product,Shirt, Blue,7312345678901[+]7312345678902,
+product,Shirt, Blue,7312345678909[+]7312345678902,
 ```
 
 The header declares four columns and the data row now has five, because nothing protects the comma inside `Shirt, Blue`. Reach for this only when you know no value can contain the delimiter.
@@ -889,14 +889,14 @@ That is the RFC 2045 quoted-string form, and it is not specific to `delimiter` o
 ```
 Accept: text/csv;delimiter=,
 "@type""name""gtin""unit"
-"product""Shirt, Blue""7312345678901[+]7312345678902"
+"product""Shirt, Blue""7312345678909[+]7312345678902"
 ```
 
 That parses cleanly, as one column named `@type"name"gtin"unit`. Nothing in the status code or the body says the delimiter was dropped.
 
 **Unquoted, the two are lost at different stages, and that is why a comma takes the rest of the header with it.** A semicolon reaches the parameters and ends one assignment; a comma never reaches them at all, because the header is a comma-separated *list of media types* and is cut there first. So `;delimiter=;arrayDelimiter=/` loses the delimiter and keeps the array delimiter, while `;delimiter=,;arrayDelimiter=/` loses both — everything past the comma has become a second media type that matches nothing. The same is true of any parameter, not just the array delimiter: `;delimiter=,;quoteChar=~~` returns a body byte-identical to `;delimiter=,` on its own. Quoted, neither cut happens: `;delimiter=",";quoteChar=~~` keeps both, and `text/csv;delimiter=",", application/json` is still a two-entry list whose first entry matches.
 
-**`arrayDelimiter` has the same three holes and the same fix**, and unquoted its failure is quieter still — `;arrayDelimiter=,` joins an array's elements with nothing at all, so `["7312345678901", "7312345678902"]` comes back as `"73123456789017312345678902"` and there is no boundary left to find. A value is also read only as far as its first comma, so `;arrayDelimiter=x,y` sets it to `x`. Quote it and both go away: `;arrayDelimiter=","` joins on a comma and `;arrayDelimiter="x,y"` on the three characters you wrote.
+**`arrayDelimiter` has the same three holes and the same fix**, and unquoted its failure is quieter still — `;arrayDelimiter=,` joins an array's elements with nothing at all, so `["7312345678909", "7312345678902"]` comes back as `"73123456789097312345678902"` and there is no boundary left to find. A value is also read only as far as its first comma, so `;arrayDelimiter=x,y` sets it to `x`. Quote it and both go away: `;arrayDelimiter=","` joins on a comma and `;arrayDelimiter="x,y"` on the three characters you wrote.
 
 **Anything else needs no quoting, at any length** — `|`, `::`, `[+]`, even `a b`. Unquoted, **leading whitespace is kept and trailing whitespace is trimmed**, so `;delimiter= |` is a two-character delimiter (space, then pipe) while `;delimiter=| ` is just `|`. That asymmetry is also why an all-whitespace value ends up empty, and quoting is how you keep whitespace at either end.
 

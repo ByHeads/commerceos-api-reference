@@ -1,6 +1,6 @@
 # POS Audit: Events, Audit Reports, X and Z Reports
 
-The tills keep a journal of what happens at them. `/v1/pos-audit-events` is that journal, event by event. `/v1/pos-audit-reports` holds the exports of one till's journal over a period, in the format its legal jurisdiction prescribes, with the file to hand to the tax authority. `/v1/x-reports` and `/v1/z-reports` hold the sums a till makes of a report day.
+The tills keep a journal of what happens at them. `/v1/pos-audit-events` is that journal, event by event. `/v1/pos-audit-reports` holds the exports of one till's journal over a period, in the format its legal jurisdiction prescribes, with the export file in the format of SKVFS 2021:16 or of SAF-T Cash Register. `/v1/x-reports` and `/v1/z-reports` hold the sums of a till's report day. A report day runs from 01:00 to 01:00 on the server's clock.
 
 ---
 
@@ -143,7 +143,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-repor
 }
 ```
 
-Every report made takes the next number of its terminal: this one is the third, and `~just(identifiers,seqNo)` answers `"seqNo": 3`. A report is not deleted: a `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`. Make a report when the file is wanted, not to try the request.
+Every report made takes the next number of its terminal: this one is the third, and `~just(identifiers,seqNo)` answers `"seqNo": 3`. `seqNo` and the ten digits of `reportId` are issued by two counters: read each where it is wanted, and do not build one from the other. A Norwegian report has no `seqNo`. A report is not deleted: a `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`. Make a report when the file is wanted, not to try the request.
 
 ### The file
 
@@ -171,11 +171,13 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 | `mediaType` | "The media type of the content" |
 | `content` | "The content of the file": the XML as one string |
 
-A `GET` of `…/file` answers `200` `null`: the file is answered to a `PUT` or a `POST` only.
+A `GET` of `…/file` answers `200` `null`: the file is answered to a `PUT` or a `POST` only. The file is the one stored when the report was made. A report that has no stored file answers `409` `The report has no stored file.`
+
+The company the file names is the customer owner of the node the report was made for. On a tenant whose `/v1/config/root-trade-relationship` names a `customerOwner`, that is the company named, whichever store or company the report was made for; where none is configured it is the node itself. See [`customerOwner`](resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
 
 ### The events of a report
 
-`…/events` lists the audit events of the report's period, oldest first:
+`…/events` lists the audit events the report took when it was made, oldest first: the events of the terminal in the report's period that existed at that moment. An event written later is not added, also when its time is inside the period. The file holds the same events.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports/reportId=KASSPR0000000003/events~just(identifiers,timestamp,kind,description)"
@@ -195,7 +197,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 ]
 ```
 
-`~with(events)` on the report answers the same list inside it. A period without events answers `[]`.
+`~with(events)` on the report answers the same list inside it. A period without events answers `[]`. A report whose period ends later than the moment it was made is closed at that moment all the same: an X report made a second after the audit report, inside its period, is in the journal and not in the report.
 
 ### Rendering a report
 
@@ -219,7 +221,7 @@ Under `retail:read`, `create` answers `200` `null` and makes nothing.
 
 ## An X Report on Request
 
-`actions.makeXReport` of a POS terminal, set to `true`, makes an X report of the terminal from the start of its report day until the moment of the request, as made by the terminal's assigned device and the caller. The report reads at `/v1/x-reports`. It needs `pos:write`. Under `retail:write` alone the terminal is not found: `404`.
+`actions.makeXReport` of a POS terminal, set to `true`, makes an X report of the terminal from the start of its report day until the moment of the request, as made by the terminal's assigned device and the caller. The report day starts at 01:00 on the server's clock, so a request sent between midnight and 01:00 answers a report that starts at 01:00 the day before. The report reads at `/v1/x-reports`. It needs `pos:write`. Under `retail:write` alone the terminal is not found: `404`.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Till%201" \
@@ -255,6 +257,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/x-reports/after/2
 ## X and Z Reports
 
 `/v1/x-reports` lists X reports only, and `/v1/z-reports` Z reports. Both are read-only: a `POST` answers `200` `[null]` and makes nothing. Both have `/after/{timestamp}` and `/before/{timestamp}`, in the mode `create` only; see [Z Reports — Time-relative queries](../guide/examples/pos.md#z-reports--time-relative-queries).
+
+**The server makes the Z reports, at night.** A report day runs from 01:00 to 01:00 on the server's clock. Between 01:00 and 04:00 the server makes each terminal's Z report for the day that just ended, and for at most three earlier days that have none. No request makes a Z report, and the Z report of today does not exist until the next night: read an X report for the day so far. From 00:30 on, the open and the parked carts of the terminal are discarded, so that they fall in the day that ends.
 
 A report's `reportId` is the terminal's prefix, `PXR` or `PZR`, and ten digits. A Z report also answers `serialNumber`: "The sequence number of the z report among the z reports of its POS terminal".
 
@@ -293,6 +297,8 @@ A CSV export of the reports (`Accept: text/csv`) has a column for each figure.
 - **The file is answered to a `PUT` or a `POST` of `true`**, not to a `GET`, which answers `null`.
 - **`create` under `retail:read` answers `200` `null`.** The status does not tell that no report was made: look for the `reportId` in the answer.
 - **`makeXReport` is under `pos:write`, the report under `retail:read`.** A key that makes the report and reads it holds both.
+- **An audit report holds the events that existed when it was made.** An event written later is not added, also when its time is inside the report's period. Make the report after the period has ended.
+- **The Z report of today does not exist yet.** The server makes it in the night that follows, after 01:00 on its clock. For the day so far, make an X report.
 - **A `POST` to `/v1/pos-audit-events`, `/v1/x-reports` or `/v1/z-reports` answers `200` `[null]`** and makes nothing.
 
 ---

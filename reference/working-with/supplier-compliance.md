@@ -54,10 +54,10 @@ A manufacturer relationship's `labels` reads `[]` unless the key holds `labels:r
 |---|---|---|
 | `identifiers` | object | "The identifiers used to identify this manufacturer relationship" |
 | `manufacturerId` | string | "The ID assigned to this manufacturer from the monitor's perspective" |
-| `monitor` | agent reference | "The agent that monitors the manufacturer" |
-| `manufacturer` | agent reference | "The manufacturer in the relation" |
-| `manufacturerStatus` | string | "The status of the manufacturer relationship, from the monitor's perspective". A new relationship reads `Active` |
-| `intervalStart`, `intervalEnd` | datetime | The start and the end of the relationship. A new one starts at the time of the request and has an open end, which reads `+275760-09-13T00:00:00.000Z` |
+| `monitor` | agent reference | "The agent that monitors the manufacturer". Set on create and read-only after it |
+| `manufacturer` | agent reference | "The manufacturer in the relation". Set on create and read-only after it |
+| `manufacturerStatus` | `Active` \| `Inactive` \| `Pending` | "The status of the manufacturer relationship, from the monitor's perspective". A new relationship reads `Active`. Another value answers `400` `failed coercion` |
+| `intervalStart`, `intervalEnd` | datetime, read-only | The start and the end of the relationship. A new one starts at the time of the request and has an open end, which reads `+275760-09-13T00:00:00.000Z` |
 | `monitorsDescription` | string | "A description of the manufacturer from the monitor's perspective". `null` clears it |
 | `labels` | array | "The labels assigned to this manufacturer relationship" |
 
@@ -104,9 +104,10 @@ The answer is `200` with the relationship, and its `labels` holds the label:
 
 - A `PATCH` with `"labels": []` removes no label. `PUT /v1/manufacturer-relationships/{id}/labels` with `[]` removes them all and answers `[]`.
 - `~where(monitorsDescription=…)` filters the collection.
+- A `PATCH` of `monitor`, `manufacturer`, `intervalStart` or `intervalEnd` answers `200` and changes nothing: read the relationship back.
 - A `DELETE` of a manufacturer relationship answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the relationship stays.
 
-The trade relationship with a manufacturer is another object: the relationship under which your organization buys from the factory, marked with `supplierIsManufacturer`. It is the one trade relationship a `DELETE` removes: see [Working with Customers → Deleting a Trade Relationship](customers.md#deleting-a-trade-relationship).
+The trade relationship with a manufacturer is another object: the relationship in which the factory is the supplier and the party it manufactures for, a supplier of yours that uses the factory, is the customer, marked with `supplierIsManufacturer`. A `DELETE` removes a trade relationship that carries the mark, or whose supplier is the `manufacturer` of a manufacturer relationship, and no other: see [Working with Customers → Deleting a Trade Relationship](customers.md#deleting-a-trade-relationship).
 
 ---
 
@@ -196,7 +197,7 @@ GET /v1/certifications~where(certificationStandard/identifiers/com.example.stand
 | A create without `certifiedEntity` | `400` `Missing or invalid member 'certifiedEntity' of the input object. Expected object of type agent` |
 | A `PATCH` with another `certifiedEntity`, or `null` | `400` `The certified entity of a certification cannot be changed.` |
 | `"certificationStandard": null` | `400` `The standard of a certification cannot be cleared.` |
-| A `validTo` that is not later than the `validFrom` | `400` `The end date, if specified, must be greater than the start date.` |
+| A `validTo` earlier than the `validFrom` | `400` `The end date, if specified, must be greater than the start date.` Equal dates are accepted: the certification is made, and its `validTo` reads one millisecond after its `validFrom` |
 | A text that is no date | `400` `failed coercion` at `/validFrom`, `The input value was not a valid date-time` |
 
 ---

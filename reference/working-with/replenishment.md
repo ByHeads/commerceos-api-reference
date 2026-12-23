@@ -62,12 +62,14 @@ This page covers the purchasing plan: **replenishment rules** that say how a pro
 | A proposal's `route`, an occasion's `route` | a scope that reaches supply routes, such as `logistics:read` |
 | An occasion's `orderItem` | a scope that reaches order rows, such as `orders.sales:read` |
 | `orders` in the answer of `placeOrders` | a scope that reaches orders, such as `orders.sales:read`. Without one the list is `[]`, though the orders are placed and `ordered` counts them |
-| The product nodes of a rule's `product` condition | a scope that reaches products. Under `supply-chains:write` alone `include` reads empty |
+| The product nodes of a rule's `product` condition | a scope that reaches products, such as `products:read`. Under `supply-chains:write` alone `include` reads empty, and a write of it is dropped: see below |
 | `sources`, `matchedRules`, `override` and `site` of a product's replenishment | scopes that reach rules and agents, such as `supply-chains:read` beside `products:read`. Under `products:read` alone the values read, `sources` is empty, `matchedRules` is `[]` and `site` is absent |
 
 Under `supply-chains:read` alone a proposal reads `site`, `supplier` and the numbers. Under `read:api` it reads the product too, and not the route.
 
-**The scope set for an integration that runs purchasing from proposals** is `supply-chains:write`, `products:read`, `logistics:read` and `orders.sales:read`. A recalculation of one holding needs scopes that reach the product and the store it names: under `supply-chains:write` alone the product is not found.
+**A rule's `product` condition is written with `products:read` beside `supply-chains:write`.** Under `supply-chains:write` alone a `POST` or `PATCH` that names products in `product.include` or `product.exclude` answers `200` and stores none of them. The answer reads `"product": {"include": [], "exclude": []}`, and a rule without an included product covers every product: a rule meant for one category then gives its policy to the whole catalogue, at every site it covers. A product that does not exist is not refused either. An exception sent under that key is refused, because its one product is dropped: `400` `An override names exactly one product and one site and excludes none.` Read `product` in the answer of every write of a rule.
+
+**The scope set for an integration that runs purchasing from proposals** is `supply-chains:write`, `products:read`, `logistics:read` and `orders.sales:read`. One that writes the rules needs `supply-chains:write` and `products:read`. A recalculation of one holding needs scopes that reach the product and the store it names: under `supply-chains:write` alone the product is not found.
 
 ---
 
@@ -342,7 +344,7 @@ Response `200`, for a product that was counted into the store's stock at 4 units
 |---|---|
 | `asOf` | "The moment the inventory read model is current to; a row or point after it is a forecast" |
 | `unavailable` | "Why nothing is answered: the site has no single default stock, or the inventory projection cannot be read. demand and levels are then empty" |
-| `demand` | "One row per bucket with a movement, earliest first". A row has `start`, `end`, `sales` ("The units sold, or on a forecast row the units forecast to sell"), `returns` ("The units returned or cancelled; 0 on a forecast row") and `forecast` ("Whether the bucket starts after asOf") |
+| `demand` | "One row per bucket with a movement, earliest first". A row has `start`, `end`, `sales` ("The units sold, or on a forecast row the units forecast to sell"), `returns` ("The units returned or cancelled; 0 on a forecast row") and `forecast` ("Whether the bucket starts after asOf"). A forecast row can carry three more members, each left out when the forecast states none: `variance`, a number ("The variance of a forecast row's sales, where the forecast states one; variances of products add"), `quantiles`, an object ("On a forecast row with sales and a stated spread, the 10th, 50th and 90th percentile of its sales", under the keys `"10"`, `"50"` and `"90"`), and `contributions` ("On a forecast row whose holding stores the layers of its forecast, the share of each layer: a list of layerKey, origin and value") |
 | `levels` | "The stock level after each movement, earliest first; the open occasions of the product's order proposal at the site are laid over the forecast". A point has `time`, `level` and `forecast` |
 
 The quantities of open purchase orders to the store count in the forecast levels too. The progression reads a projection that lags a write by some seconds: read again before you take an empty answer for the answer.
@@ -413,6 +415,8 @@ An occasion (an element of `entries`):
 | `qty` | decimal | "The planned quantity, in units" |
 | `orderItem` | trade order item | "The purchase order row the occasion became; null while it is open." |
 
+`orderingAt` is the moment the route accepts the order, whatever its description says: the opening of the ordering window the plan orders in. It is not a deadline. On a route whose `orderingCalendar` is open on Thursday from 08:00 to 12:00, an occasion reads `"orderingAt": "2026-12-24T08:00:00.000Z"`, and the window stays open until 12:00. The same holds for the `orderingAt` of a [route's cycle](calendars-and-supply-routes.md#supply-routes).
+
 ### Reading
 
 A proposal with an order due:
@@ -467,7 +471,7 @@ A rule with a policy makes the proposal. Whether it proposes an order depends on
 
 | What | Without it, the proposal reads |
 |---|---|
-| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above |
+| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above. A product that is in the assortment without a `primarySupplier` keeps this proposal through every run. A product that is not in the assortment, or is discontinued there, has a proposal only when a run of one holding made it, and the next whole run removes it: see [The Recalculation](#the-recalculation) |
 | A [supply route](calendars-and-supply-routes.md#supply-routes) from that supplier to the store that is valid today and can be scheduled | `NothingDue` with the `supplier` and `"entries": []`. A route past its `untilDate` or without a `transitTime` gives no occasion |
 | The route's first open occasion is ordered today | `NothingDue` with the occasion ahead |
 
@@ -605,11 +609,13 @@ Response `200`, for three proposals of one store and supplier: the milk decided 
   "earlierDecision": 0, "withoutOccasion": 0, "withoutSupplier": 0, "withoutArrival": 0 }
 ```
 
-The currency is the `defaultCurrency` of the trade relationship between the supplier and the store, and `invoiceAddresses` holds the store's main address. An order placed for a relationship without a currency has none.
+**The order's `customer` is the agent that is the customer towards suppliers for the store.** The store is always in `buyers`. In the example no supplier owner reaches Store 1, so the store is the `customer` and the order is placed under the trade relationship between the supplier and the store. Where the tenant's supplier owner reaches the store, the `customer` is that company: an order placed for a store of such a company reads `"customer": {"@type": "company", …}`, `"buyers": [{"@type": "store", …}]`, and in `relationship` the company's trade relationship with the supplier. See [A store's order under the company's relationship](../../guide/examples/suppliers.md#a-stores-order-under-the-companys-relationship).
+
+The currency is the `defaultCurrency` of the trade relationship the order is placed under: the one between the supplier and the `customer`. `invoiceAddresses` holds the store's main address in both cases. An order placed for a relationship without a currency has none. The package of a proposal comes from the same relationship: a [supply relation](../../guide/examples/product-packages.md#section-4-supply-relations--linking-packages-to-trade-terms) written under the relationship between the supplier and the store is not read while the store orders under its company's.
 
 The same request again answers `"orders": []`, `"ordered": 0`, `"alreadyOrdered": 2`, `"withoutDecision": 1`.
 
-The answer counts every named proposal once:
+The answer counts every named proposal, and the counters need not add up to the number of proposals named. A proposal whose decision was cut to less, and not to nothing, counts under `ordered` and under `capped`:
 
 | Member | Counts |
 |---|---|
@@ -623,8 +629,9 @@ The answer counts every named proposal once:
 | `withoutSupplier` | "The proposals whose first open occasion names no supplier" |
 | `withoutArrival` | "The proposals whose first open occasion has no arrival time" |
 
+- **`capped` overlaps `ordered`.** A decision of 18 under a hard limit of 20, made with 2 units on hand, is ordered as 10 when 10 units are on hand at the time of `placeOrders`: the proposal counts under both, and it then reads `"status": "Ordered"`, `"decidedQty": "18"`, `"supplierOrderQty": "10"`. That request named five proposals and answered `"ordered": 4, "capped": 1, "withoutDecision": 1`. Read the quantity of each row of the order.
 - **`200` is not "ordered".** A request that orders nothing answers `200` too: read the counters. A proposal with nothing due and no decision answers `"orders": [], "ordered": 0, "withoutDecision": 1`.
-- **The order is an ordinary purchase order** in status `["New"]`: the supplier, the store as `customer`, a row for each proposal with the decided quantity, and the occasion's `arriveTime` as the row's `expectedArrivalTime`. It takes its values as any new order does; see [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+- **The order is an ordinary purchase order** in status `["New"]`: the supplier, the `customer` (see below), the store in `buyers`, a row for each proposal with the decided quantity, and the occasion's `arriveTime` as the row's `expectedArrivalTime`. It takes its values as any new order does; see [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
 - Afterwards the proposal reads `"status": "Ordered"`, `supplierOrderQty` holds the quantity, `needsAttention` is `false`, and the occasion's `orderItem` is the order row.
 - A proposal with a warning that requires acknowledgement holds back every named proposal of its store and supplier: they count under `blocked`.
 
@@ -651,7 +658,7 @@ POST /v1/order-proposal-recalculation
   "site": { "identifiers": { "com.example.storeId": "STORE-1" } } }
 ```
 
-Response `200` `[]`. The proposal is there afterwards, and its `policyRule` names the rule. A holding whose rules give no policy gets no proposal.
+Response `200` `[]`. The proposal is there afterwards, and its `policyRule` names the rule. A holding whose rules give no policy gets no proposal. A run of one holding does not ask whether the product is in the store's assortment: it makes the proposal of a product outside it too, and that proposal lasts until the next whole run.
 
 The `POST` answers `[]` for a whole run as well. The counts are read with the `GET`. Before any whole run:
 
@@ -672,7 +679,17 @@ Three of the four proposals were there before the run, made by runs of one holdi
 
 The counts can read `0` while proposals exist. They are those of the last whole run: proposals made by a run of one holding are not in them, and a restart of the server empties them. Count the proposals with `GET /v1/order-proposals~count`.
 
-A whole run removes the proposals that no rule covers any more, the ordered ones included: after the rules are deleted, the next whole run reads `"proposals": 0, "computed": 0` and the collection is empty.
+A whole run removes the proposals that no rule covers any more, the ordered ones included: after the rules are deleted, the next whole run reads `"proposals": 0, "computed": 0` and the collection is empty. It also removes the proposal of a product that is not in the assortment the store uses, and of one whose assortment context there reads `"discontinued": true`, whatever the rules say. And it makes the proposal of every product in a store's assortment that the rules give a policy, also where no run of one holding was sent.
+
+**One run at a time.** A `POST` with `{}` while a whole run is in flight, the daily one included, starts nothing. It answers `200` `[]` at once, and the counts then read zeros with the reason:
+
+```json
+{ "@type": "order proposal recalculation", "holdings": 0, "forecasted": 0, "skipped": 0, "failed": 0,
+  "proposals": 0, "computed": 0, "withoutPolicy": 0,
+  "unavailable": "a recalculation is already running" }
+```
+
+When the run in flight ends, the counts are its own.
 
 Two requests can be answered by two server processes, and each process keeps the counts of the whole runs it ran itself. The counts of one answer need not cover a run that another request started: two `GET`s sent one after the other can answer the counts of two different runs, or `no recalculation has run on this server` after a run has ended. Read the counts as a rough sign that a run ended, and the collection for what it made.
 
@@ -685,7 +702,7 @@ Two requests can be answered by two server processes, and each process keeps the
 | `proposals` | "The proposals considered" |
 | `computed` | "The proposals given a number, a deliberate zero included" |
 | `withoutPolicy` | "The proposals whose rules state no policy the planner runs" |
-| `unavailable` | "Why the run stopped short; absent when it ran through" |
+| `unavailable` | "Why the run stopped short; absent when it ran through". `no recalculation has run on this server` before any whole run, `a recalculation is already running` after a `POST` that met a run in flight |
 
 The counts are those of the last whole run of the server process that answers the `GET`. A run of one holding leaves them as they were.
 
@@ -708,7 +725,10 @@ The counts are those of the last whole run of the server process that answers th
 - **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
 - **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
 - **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.
-- **A purchase order for a store takes from the trade relationship between the supplier and that store.** See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
+- **A rule's products are written with `products:read` beside `supply-chains:write`.** Without it the write answers `200`, the `product` condition is dropped, and the rule covers every product. See [Scopes](#scopes).
+- **`capped` overlaps `ordered`** in the answer of `placeOrders`: the counters need not add up to the proposals named.
+- **A second whole recalculation while one runs starts nothing** and answers `200` `[]` at once.
+- **A purchase order for a store takes from the trade relationship it is placed under**: the one between the supplier and the store, or the one between the supplier and the store's company where the tenant's supplier owner reaches the store. See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
 
 ---
 

@@ -56,8 +56,9 @@ When a provider is enabled (active=true), its configuration **must** be valid or
 Which provider sends is decided by `provider` of `/v1/config/email` together with each provider's `active`:
 
 1. **A provider is chosen:** mail goes through the provider that `provider` names (`"smtp"` or `"msgraph"`), and only if that provider's `active` is true.
-2. **No provider was ever chosen:** mail goes through the first provider whose `active` is true.
-3. If no provider is active, email sending fails.
+2. **No provider was ever chosen** (`/v1/config/email` was never written): mail goes through the first provider whose `active` is true.
+3. **A provider was chosen once and the choice was cleared** (`provider` reads nothing): the choice counts as `"smtp"`. An SMTP provider whose `active` is true still sends, and `"active": true` on `/v1/config/ms-graph-email` alone sends nothing.
+4. If the provider these rules arrive at is not active, email sending fails.
 
 The settings page handles this transparently: enabling a provider sets its `active` and chooses it in `/v1/config/email`, while disabling clears both.
 
@@ -113,7 +114,7 @@ After the last request `/v1/config/smtp` reads `"active": true` and `/v1/config/
 - Choosing a provider whose settings were never written creates them with `"active": true`, and leaves the other provider's settings unwritten.
 - Choosing the other provider switches the first one off.
 - `PUT /v1/config/email/provider` with the body `"msgraph"` chooses it as well.
-- `{"provider": null}` switches off the provider that was chosen and leaves the other as it is; `provider` then reads nothing. `DELETE /v1/config/email/provider` does the same.
+- `{"provider": null}` switches off the provider that was chosen and leaves the other as it is; `provider` then reads nothing. `DELETE /v1/config/email/provider` does the same. The tenant is then not back where it was before a provider was ever chosen: an empty `provider` counts as `"smtp"` (rule 3 of [Provider Selection Rules](#provider-selection-rules)), so switching Microsoft Graph on by its own `active` sends nothing until `provider` is written as `"msgraph"`.
 - A write of `active` on a provider's own document switches that provider on or off and leaves `provider` and the other provider's `active` as they are, so both can read `"active": true` at once. To move a tenant from one provider to the other, write `provider`.
 - Any other value for `provider` is `400` `Invalid data format. A value could not be coerced to the expected target type.`
 

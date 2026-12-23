@@ -433,7 +433,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons~
 # For pattern coupons, the engine itself does the regex matching at activation time.
 # To find candidate pattern coupons (issuer-scoped) for inspection, fetch by issuer:
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/discount-coupons~where(pattern=true,issuer.identifiers.com.heads.id=ourcompany)"
+  "https://example.app.heads.com/api/v1/discount-coupons~where(pattern=true,issuer/identifiers/com.heads.id=ourcompany)"
 ```
 
 A customer-supplied code is matched against **every** coupon issued in the seller's organizational scope: the engine returns each literal coupon whose `code` equals the input string and each pattern coupon whose `code` regex matches it. If a single input matches more than one coupon (for example, a literal `EMP-1234` and a pattern `EMP-\d{4}` both issued by the same company), every matching coupon is considered, and any rule whose `coupon.include` lists any of them can fire. To avoid surprises, do not issue overlapping literal-and-pattern coupons in the same issuer scope unless you intend them to fire together.

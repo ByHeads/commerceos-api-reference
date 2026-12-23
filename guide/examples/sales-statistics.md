@@ -107,7 +107,7 @@ Response `200`:
 }
 ```
 
-The id of a store is `store:` and its name, not an identifier of the store. With `{"dimension": "pos"}` the same request answers the tills, `pos:` and the name of the terminal:
+The id of a store is `store:` and its name, not an identifier of the store. Stores that share a name share the id, and their figures are one row. With `{"dimension": "pos"}` the same request answers the tills, `pos:` and the name of the terminal:
 
 ```json
 {
@@ -350,7 +350,7 @@ A fourth dimension, or none, answers `400` `Give one to three dimensions.` A nam
 
 ## Step 6: The Card Takings per Store
 
-A payment dimension reads the payments, not the sales: its rows hold the movement figures `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount`. It can be grouped together with sales dimensions. The id of the card method in these figures is `Card`: read the ids of `payment_method` with `dimensionValues`, as in step 2. What each store took by card:
+A payment dimension reads the payments, not the sales: its rows hold the movement figures `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount`. It can be grouped together with `store`, `pos`, `region` and `country`, and with the other payment dimension; with another sales dimension, such as `product` or `hour`, the read fails with a server error. The id of the card method in these figures is `Card`: read the ids of `payment_method` with `dimensionValues`, as in step 2. What each store took by card:
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/sales" \
@@ -464,6 +464,8 @@ Response `200`, each row cut to `bucketStart`, `count` and `totalAmount`:
   ]
 }
 ```
+
+**A day is a UTC day.** A sale made in Stockholm at 00:30 on 13 November, `2026-11-12T23:30:00Z`, is in the row of 12 November. Weeks, months and quarters are cut at UTC midnight too. The `hour` dimension of `sales` reads the UTC hour of that sale as well, `23`; `receipts` grouped by `hour` (step 9) reads the local hour, `0`.
 
 A bucket starts on its calendar boundary. With `"bucket": "week"` and the filter on `store:Station Road` the month answers one row, `"bucketStart": "2026-11-09"`, the Monday of the week, with the store's 9 units for 1 510.
 
@@ -668,7 +670,7 @@ Response `200`:
 ]
 ```
 
-Compare with the store's row of step 3. `salesAmount` is without VAT, the row's `netPrice`: 1 744. `salesVat` is its `vatAmount`, `salesUnits` its `count`, and `salesReceipts` the seven receipts of the store. The end day of `salesSpan` is included whole.
+Compare with the store's row of step 3. `salesAmount` is without VAT, the row's `netPrice`: 1 744. `salesVat` is its `vatAmount`, `salesUnits` its `count`, and `salesReceipts` the seven receipts of the store. The end day of `salesSpan` is included whole, to the end of that day on the server's clock. The start is an instant: `"2026-11-12"` is `2026-11-12T00:00:00Z`, which in Stockholm is 01:00, so a receipt of the first hour of that local day is left out. Send `"start": "2026-11-12T00:00:00+01:00"` to sum whole local days.
 
 A row of `userSales` names its `user` to a key that reads users; this key does not, so the row holds the figures only.
 
@@ -703,7 +705,7 @@ Steps 1 to 9 store nothing. Step 10 does:
 | Step | Status | `details` or body | Cause |
 |---|---|---|---|
 | 1 to 10 | `404` | | The key has neither `retail:read` nor `retail:write`: under `pos:read` alone the sales statistics and the period reports are not found |
-| 1 to 9 | `409` | `Sales statistics are not available: the sales read model has not been built on this server.` | A server without the sales read model: every method answers it |
+| 1 to 9 | `409` | `Sales statistics are not available: the sales read model has not been built on this server.` | A server without the sales read model, or one whose read model cannot be read: every well-formed call answers it. A faulty body answers its `400` first |
 | 1 to 9 | `200` | `null` | A `GET` of a method. Call it with `PUT` |
 | 1 to 9 | `400` | `PUT requests require a request body.` | A `PUT` without a body |
 | 3 to 9 | `200` | `"rows": []` | No sales in the period, or the receipts are not in the figures yet: read again after some seconds |
@@ -722,7 +724,7 @@ Steps 1 to 9 store nothing. Step 10 does:
 
 Two more things to know:
 
-- **A store or a till is named by its name in the figures.** `store:Market Square` is the store's name, not its identifier. Read the ids with `dimensionValues` (step 2) and do not build them.
+- **A store or a till is named by its name in the figures.** `store:Market Square` is the store's name, not its identifier. Read the ids with `dimensionValues` (step 2) and do not build them. Two stores with the same name have one id and one row that sums both: give every store of the tenant a name of its own.
 - **A `PATCH` of a period report under `retail:read` answers `200`** with the report unchanged. See [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
 
 ---

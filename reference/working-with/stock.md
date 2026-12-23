@@ -202,7 +202,7 @@ Company Stock Roots
 >
 > **Preferred approach:** Create the stock place without `owner`, then add it to the agent's `stockRoots` via `POST /v1/companies/{id}/stockRoots` or `POST /v1/stores/{id}/stockRoots`.
 >
-> **Stock adjustments:** Adjustments can omit `owner` if it can be inferred from the place's stock root. Adjustments against an unowned place (or a place without a stock-root path) fail with "Cannot update stock for an unowned stock place".
+> **Stock adjustments:** Adjustments can omit `owner` if it can be inferred from the place's stock root. An adjustment without `owner` against a place that belongs to no organization fails with `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.`
 
 ### Stock Place Fields (Expandable)
 
@@ -398,7 +398,7 @@ POST /v1/stock-places
 
 ### The Type of a Stock Place
 
-A stock place of an organization takes a `placeType`: `Aisle`, `Bin`, `Rack`, `Shelf`, `StorageZone` or `Building` for the parts of a warehouse. The member is written with `stock:write`, as any member of a stock place; `/v1/stock-places` is a `404` under `geo:write` alone.
+A stock place of an organization takes a `placeType`: `Aisle`, `Bin`, `Rack`, `Shelf`, `StorageZone` or `Building` for the parts of a warehouse. The member is written with `stock:write`, as any member of a stock place; a `GET`, `PUT` or `PATCH` of `/v1/stock-places` answers `404` under `geo:write` alone.
 
 ```bash
 PATCH /v1/stock-places/com.example.stockPlaceId=WH-001-A1
@@ -420,7 +420,7 @@ PATCH /v1/stock-places/com.example.stockPlaceId=WH-001-A1
 
 ### Deleting a Stock Place
 
-`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `stock:write`.
+`DELETE /v1/stock-places/{id}` removes a stock place of an organization that is not in use. It takes `stock:write`. Under `geo:write` alone the `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` answers `404`: read the place after a `DELETE`.
 
 ```bash
 DELETE /v1/stock-places/com.example.stockPlaceId=WH-001-A3
@@ -568,7 +568,7 @@ GET /v1/products/com.example.sku=PHONE-001/stockAccounts/com.example.stockId=MAI
 | `reservedQuantity` | decimal | "The quantity reserved or committed to customer orders from the stock" |
 | `availableQuantity` | decimal | "The quantity available in the stock. 0 for the owner's transport stock" |
 | `supplierOrderQuantity` | decimal | "The quantity committed on supplier orders and not yet received into the stock" |
-| `lastCountedAt` | datetime | "When the product was last counted in the stock: the time of the approved stock count." Left out until the product has been counted |
+| `lastCountedAt` | datetime | "When the product was last counted in the stock: the time of the approved stock count." Left out of a plain `GET` until the product has been counted; named in `~with` or `~just` it reads `null` until then |
 | `totalStockValue` | decimal | `~with`. "What the stock carries the product at, net of VAT, in the functional currency of the stock's owner. Null when the owner has no functional currency." |
 | `unitStockValue` | decimal | `~with`. "What the stock carries one unit of the product at, as totalStockValue values it; 0 when the balance is zero." |
 | `productInstances` | Instance[] | `~with`. "The individually tracked units of the product in the stock" |
@@ -596,7 +596,7 @@ GET /v1/products/com.example.sku=PHONE-001/stockPlaceAccounts~with(stockCountReq
 | `place` | PlaceRef | The place |
 | `owner` | AgentRef | "The owner of the nearest stock root above the place" |
 | `physicalQuantity` | decimal | "The physical quantity of the product at the place" |
-| `lastCountedAt` | datetime | "When the product was last counted at the place: the time of the approved stock count." Left out until the product has been counted there |
+| `lastCountedAt` | datetime | "When the product was last counted at the place: the time of the approved stock count." Left out of a plain `GET` until the product has been counted there; named in `~with` or `~just` it reads `null` until then |
 | `stockCountRequests` | StockCountRequest[] | `~with`. "The open stock count requests for the product at the place: those queued and those on a stock count" |
 
 **Scopes.** The rows read under `products:read`. `totalStockValue` and `unitStockValue` need `stock:read` or `stock:write` beside it and read `null` without; `stock` is left out for a key without `stock:read` or `stock:write`, `owner` for a key without a scope that reads agents (`suppliers:read`, `customers:read`), and `place` for a key without `geo:read`.
@@ -874,7 +874,7 @@ POST /v1/stock-adjustments
 
 ### Draft Adjustments
 
-An adjustment is posted when it is created, unless the body says `"posted": false`. That body makes a **draft**: it books nothing, needs neither `timestamp` nor `items`, and is edited row by row until `actions.post` posts it. `owner` defaults to the organization the key is bound to, `stock` to the owner's default stock.
+An adjustment is posted when it is created, unless the body says `"posted": false`. That body makes a **draft**: it books nothing, needs neither `timestamp` nor `items`, and is edited row by row until `actions.post` posts it. `stock` defaults to the owner's default stock. `owner` defaults to the owner of the place of the first row; a draft that names neither belongs to the organization the key is bound to. An adjustment that is posted at once does not fall back on the key: without `owner`, and with a first row at a place that belongs to no organization, it answers `400`.
 
 ```bash
 POST /v1/stock-adjustments
@@ -939,6 +939,7 @@ PATCH /v1/stock-adjustments/com.example.adjustmentId=ADJ-7
 | A draft, or a `PATCH` of one, with a `stock` of another owner | `400` `The stock of a stock adjustment must be one of the stocks of its owner.` |
 | `PATCH {"stock": null}` on a draft | `400` `A stock adjustment needs a stock.` |
 | A draft without `owner`, from a key bound to no organization | `400` `A stock adjustment needs an owner: name one in "owner", or call with a credential bound to an organization.` |
+| An adjustment posted at once without `owner`, its first row at a place that belongs to no organization | `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.` |
 | A row at a place of another owner | `400` `All items in a stock adjustment must be owned by the same owner. Expected 'Store North', found 'Store South' on item.` |
 | A list of rows without identifiers written to a draft | `400` `A row without identifiers would be added again each time this body is sent: give the row an identifier, or add it once with POST /v1/stock-adjustments/{id}/items.` |
 | A new row with `"quantity": 0` | `400` `A stock adjustment row needs a quantity other than zero.` |
@@ -983,18 +984,20 @@ POST /v1/stock-revaluations
              "manualNotes": "Season end"}]}]
 
 # 200
-[{"@type": "stock revaluation", "timestamp": "2026-03-31T16:51:10.067Z", "posted": true,
+[{"@type": "stock revaluation", "timestamp": "2026-03-31T16:51:10.067Z",
+  "identifiers": {"key": "<key>"}, "posted": true,
   "owner": {"@type": "store", "identifiers": {"key": "<key>", "com.example.storeId": "STORE-NORTH"}, "name": "Store North"},
   "stock": {"@type": "stock", "identifiers": {"key": "<key>", "com.example.stockId": "MAIN"}, "name": "Main"},
   "currency": {"@type": "currency", "identifiers": {"key": "<key>", "currencyCode": "SEK"}},
-  "items": [{"@type": "stock revaluation item", "product": {...}, "quantity": "10", "reason": {...},
+  "items": [{"@type": "stock revaluation item", "identifiers": {"key": "<key>"},
+             "product": {...}, "quantity": "10", "productInstances": [...], "reason": {...},
              "totalBeforeValue": "200", "unitBeforeValue": "20",
              "totalDeltaValue": "-50", "unitDeltaValue": "-5",
              "totalAfterValue": "150", "unitAfterValue": "15",
              "manualNotes": "Season end"}]}]
 ```
 
-The product's row for the stock then reads `"totalStockValue": "150"`, `"unitStockValue": "15"` (see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place)).
+The answer to the `POST` holds the `key` alone in `identifiers`; a `GET` of the revaluation reads the identifier of the body beside it. The product's row for the stock then reads `"totalStockValue": "150"`, `"unitStockValue": "15"` (see [A Product's Stock per Stock and per Place](#a-products-stock-per-stock-and-per-place)).
 
 ### Stock Revaluation Fields
 

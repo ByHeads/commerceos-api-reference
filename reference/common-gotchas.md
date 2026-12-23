@@ -10,16 +10,16 @@ Products cannot be indexed by GTIN or PLU directly.
 
 ```bash
 # WRONG - No GTIN indexer exists
-GET /products/gtin=7312345678901
+GET /products/gtin=7312345678909
 
 # RIGHT - Use ~where() to filter by GTIN
-GET /products~where(gtin~any(=7312345678901))~first
+GET /products~where(gtin~any(=7312345678909))~first
 
 # The same for a PLU
 GET /products~where(plu~any(=4011))~first
 ```
 
-`gtin` and `plu` are lists, and `~any(=<code>)` asks whether one element is the code. Without a `~just(…)` after the lookup, the product in the answer carries one member more, named after the predicate (`"gtin~any(=7312345678901)": true`). `~where(gtin=7312345678901)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
+`gtin` and `plu` are lists, and `~any(=<code>)` asks whether one element is the code. Without a `~just(…)` after the lookup, the product in the answer carries one member more, named after the predicate (`"gtin~any(=7312345678909)": true`). `~where(gtin=7312345678909)` compares the whole list and finds a product only while it has one GTIN: see [gotcha 144](#144-on-a-list--matches-a-whole-element-and-gtin-finds-only-a-product-with-one-gtin).
 
 ---
 
@@ -122,14 +122,19 @@ POST /stores '{"owner": {"@type": "company", "identifiers": {"com.myapp.id": "12
 
 ---
 
-## 9. Parentheses Are Forbidden on Parameterless Operators, and a Missing Argument Is Not Always an Error
+<a id="9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error"></a>
+
+## 9. Empty Parentheses Do Not Belong on a Parameterless Operator, and a Missing Argument Is Not Always an Error
 
 Two mistakes, pointing in opposite directions, and neither reliably announces itself. Adding empty parentheses to an
 operator that takes no arguments can change what it answers. Leaving the argument off an operator that takes one
 usually does *not* break it — it quietly runs the operator with nothing to work on.
 
 **Empty parentheses on a parameterless operator do not mean one thing.** What they do depends on the operator and on
-what you applied it to. `~flat()` fails loudly whatever you applied it to; `~first()`, `~last()`, `~count()` and
+what you applied it to. `~flat()` fails loudly whatever you applied it to.
+
+`~first`, `~last`, `~count` and `~any` are not parameterless: each takes an optional list of predicates
+(`~count(status=Active)`). Their empty parentheses are an empty list, so `~first()`, `~last()`, `~count()` and
 `~any()` answer as the bare operator, on a collection, on one object and on a text:
 
 ```bash
@@ -882,11 +887,11 @@ GET /v1/users/com.example.userId=U-1~with(roleAssignments)
 GET /v1/users/com.example.userId=U-1~withAll
 ```
 
-Eight members are absent from the default view: `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `hidden`, `labels`, `config`, `posMode`. The three credential collections are the other half of the trap — an audit that lists "every credential on this account" from a plain `GET` misses PINs, QR cards and generic OIDC credentials entirely.
+Nine members are absent from the default view: `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config`, `posMode`. The three credential collections are the other half of the trap — an audit that lists "every credential on this account" from a plain `GET` misses PINs, QR cards and generic OIDC credentials entirely.
 
 Two related points about reading users:
 
-- **`inactive` is absent, not `false`, on an active user.** Filter with the falsy check — `~where(!inactive)` — because `~where(inactive=false)` compares against a member that is not there.
+- **`inactive` is not in a plain `GET`, on a deactivated user either.** Ask for it: `~with(inactive)` or `~withAll` reads `"inactive": true` on a deactivated user. On an active user `~with(inactive)` reads `null` and `~withAll` leaves the member out: it is never `false`. Filter with the falsy check — `~where(!inactive)` — because `~where(inactive=false)` compares against a member that is not there.
 - **A deactivated user is still in the collection.** `DELETE` on a user deactivates rather than purges, and the record keeps appearing in `/v1/users` and counting in `~count`.
 
 Full rules: [Users → Members](users.md#members).
@@ -1098,14 +1103,14 @@ GET /v1/trade-records/{key}~with(com.example.synced)
 → {"@type": "trade record", …}          # the marker is not there
 ```
 
-The endpoint is in the read scope's graph, so the request routes normally; it just arrives at members that have no setter, and a write with nowhere to go is discarded rather than refused.
+The endpoint is in the read scope's graph, so the request routes normally; it just arrives at members that take no write there, and a write with nowhere to go is discarded rather than refused.
 
 **A scope problem on a collection answers `200` or `404`.** No collection raises a `forbidden` error, and there is nowhere for it to: scopes decide which resources are in a token's graph at all, so a request the scopes do not cover never reaches a permission check that could refuse it. Four situations, and no permission error among them:
 
 | The token's scopes… | Result |
 |---|---|
 | cover the resource, writable | `200`, and the change persists |
-| cover it read-only | `200`, and **nothing persists** — the request routes onto members that have no setter |
+| cover it read-only | `200`, and **nothing persists** — the request routes onto members that take no write |
 | cover it read-only, and the write is a `POST` whose identifiers name no existing record | `400`, reported as a lookup failure against your own identifiers |
 | do not cover it at all | `404` — in every path spelling, on every method but `DELETE` |
 
@@ -1129,7 +1134,7 @@ The identifiers are correct. A `POST` is an upsert, so it looks the record up fi
 DELETE /v1/no-such-collection/anything    → 200, empty body
 ```
 
-But where it does route, the body **is** evidence, and this is the one place a scope gap reports itself. `DELETE` counts the removals that reached a setter, so a target the token cannot write reports zero rather than claiming a deletion. The sharpest case is a token that reaches the parent but not the member hanging off it — nothing in the status distinguishes these three:
+But where it does route, the body **is** evidence, and this is the one place a scope gap reports itself. `DELETE` counts the removals that were carried out, so a target the token cannot write reports zero rather than claiming a deletion. The sharpest case is a token that reaches the parent but not the member hanging off it — nothing in the status distinguishes these three:
 
 ```bash
 DELETE /v1/products/{sku}/prices/{key}
@@ -1286,7 +1291,7 @@ Accept: text/csv;delimiter=|
 
 ```
 "@type""name""gtin""unit"
-"product""Shirt, Blue""7312345678901[+]7312345678902"
+"product""Shirt, Blue""7312345678909[+]7312345678902"
 ```
 
 That parses cleanly as one column named `@type"name"gtin"unit`. There is no error to catch and nothing in the body says the delimiter was dropped — **count the columns of the first row you load.**
@@ -1300,7 +1305,7 @@ Accept: text/csv;delimiter=;      → 400  Invalid content type parameter '=', w
 Four related points:
 
 - **Unquoted, a comma also swallows every parameter after it**, because the two are lost at different stages: a semicolon reaches the parameters and ends one assignment, while a comma never reaches them at all — the header is a comma-separated list of media types and is cut there first. So `;delimiter=;arrayDelimiter=/` loses the delimiter and keeps the array delimiter, and `;delimiter=,;quoteChar=~~` loses both. Quoted, neither cut happens and `;delimiter=",";quoteChar=~~` keeps both.
-- **`arrayDelimiter` has the same three holes and the same fix**, and unquoted it fails more quietly. `;arrayDelimiter=,` joins an array's elements with nothing at all — `["7312345678901", "7312345678902"]` comes back as `"73123456789017312345678902"`, with no boundary left to recover. `;arrayDelimiter=","` joins them on a comma.
+- **`arrayDelimiter` has the same three holes and the same fix**, and unquoted it fails more quietly. `;arrayDelimiter=,` joins an array's elements with nothing at all — `["7312345678909", "7312345678902"]` comes back as `"73123456789097312345678902"`, with no boundary left to recover. `;arrayDelimiter=","` joins them on a comma.
 - **Quoting has to close to count.** An unbalanced or early-closing quote is ordinary text, so `;delimiter="` is the one character `"`, and `;delimiter=a"b` is the three characters `a"b`. If a quoted delimiter appears not to have applied, check that the closing quote is there before suspecting anything else.
 - **This is not the same thing as a misspelled parameter name.** A name the format does not recognize is ignored and the default applies, so `delimiter` silently stays a comma — see [gotcha 35](#35-a-misspelled-accept-parameter-name-is-silent-a-bad-value-is-not). Here the name is right and the *value* is the problem, and in the quiet cases the delimiter does not stay a comma: it becomes nothing at all. The two produce different bodies, so the column count tells you which one you hit. Note that a space *before* the `=` makes it a name problem rather than a value one — `;delimiter = ";"` names a parameter called `delimiter ` and is ignored in silence.
 
@@ -1338,7 +1343,7 @@ Three related points:
 
 - **This is not a scope problem, so `/v1/scopes` will not find it.** The member is inert for every token, including one holding `write:api`. Gotcha 41's symptom, a different cause.
 - **A member the type does not declare has the same shape, and `~just()` cannot tell you.** A write naming a member the schema does not have is a `200` that stores nothing, and `~just(member)` answers `{"@type": "POS profile", "member": null}` — the same body a declared-but-unset member gives, so a read-back check that looks only at the member you named passes. The one read that tells the two apart is `~withAll`: a declared member is a key in that body, an undeclared one is absent. The settings a back-office POS profile editor shows are on the API, with two exceptions by design: `benchTiles`, the tile editor's pool of unassigned tiles (never rendered, so never on the wire), and a device permission as a tile's `requiredPermission` (the API takes user permissions only). Before concluding a setting is missing, check the OpenAPI document's `POS profile` schema or the `~withAll` body rather than a `~just()` of the name. See [The profile's settings](../guide/examples/pos.md#the-profiles-settings).
-- **A `DELETE` on the inert member does report the truth.** `DELETE /v1/pos-profiles/{id}/functions` answers `{"deletedCount": 0}`, because the count reports removals that reached a setter rather than removals that were attempted — see [What a `DELETE` reports](overview.md#what-a-delete-reports). It is the one response on this member that is not a flat `200`.
+- **A `DELETE` on the inert member does report the truth.** `DELETE /v1/pos-profiles/{id}/functions` answers `{"deletedCount": 0}`, because the count reports removals that were carried out rather than removals that were attempted — see [What a `DELETE` reports](overview.md#what-a-delete-reports). It is the one response on this member that is not a flat `200`.
 
 Related: [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 47](#47-a-declared-type-key-is-not-always-one-you-can-write) — the same "the schema says it exists" trap one level up, on a type rather than a member, [POS profiles](../guide/examples/pos.md#the-profiles-settings), [POS tile sets](../guide/examples/pos.md#pos-tile-sets), [The deprecated `manifest`](../guide/examples/product-packages.md#the-deprecated-manifest).
 
@@ -1539,7 +1544,7 @@ Retired: described a difference of an older release.
 
 ## 52. A Second Open Delivery on an Order Row Is Refused
 
-An order row sits on at most one delivery that is not yet approved. `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take a committed row that is already on an open delivery. The request fails and nothing is stored:
+An order row sits on at most one delivery that is not yet approved. `POST /v1/deliveries` with `order` or `orderItems`, and `POST /v1/deliveries/{key}/items` with `orderItem`, do not take a committed row that is already on an open delivery. The request fails with a server error and nothing is stored; sent again it fails again, so do not retry it:
 
 ```bash
 # PO-1: 10 WIDGET ordered and approved
@@ -1622,7 +1627,7 @@ Related: [Orders → Status Behavior](working-with/orders.md#status-behavior), [
 
 Filtering through a **single** reference goes through `identifiers/`: `~where(currency/identifiers/currencyCode=SEK)`, `~where(customer/identifiers/com.example.customerId=CUST-001)`. Filtering through an **array** relation — `buyers`, `sellers`, `products` on a price, `sellers` on a trade order, `categories` on a product — does not: the identifier sits directly under the relation name, and the `identifiers/` form is a `200 []` that matches nothing, with no complaint. The rule holds on every collection.
 
-The separator is `/`. A dotted path such as `customer.identifiers.com.example.customerId` is read as one member name that does not exist, and the filter answers `200 []`.
+The separator is `/`. A dotted path such as `customer.identifiers.com.example.customerId` is read as one member name that does not exist, and the filter answers `400` `Invalid where key 'customer.identifiers.com.example.customerId': field not found`.
 
 ```bash
 # RIGHT - array relation: identifier directly under the relation name
@@ -1634,7 +1639,9 @@ GET /v1/trade-orders~where(sellers/com.example.storeId=STORE-001)~take(50)
 
 # WRONG - 200 [] with nothing matched
 GET /v1/prices~where(buyers/identifiers/com.example.groupId=wholesale-customers)~take(100)
-GET /v1/trade-orders~where(customer.identifiers.com.example.customerId=CUST-001)~take(50)   # dotted path
+
+# WRONG - 400, the dotted path is no member
+GET /v1/trade-orders~where(customer.identifiers.com.example.customerId=CUST-001)~take(50)
 
 # Single reference: the identifiers/ segment is the form that works
 GET /v1/prices~where(currency/identifiers/currencyCode=SEK)~take(100)     # matches
@@ -2697,7 +2704,7 @@ There is no one rule for a list sent as a plain JSON array in the body of its el
 | A plain list replaces the whole list: what is left out is gone | A plain list adds and updates: what is left out stays | A plain list changes nothing |
 |---|---|---|
 | `applicableProductGroups` of a discount reason and of a return reason | `tileSetPlacements` in a POS profile's `PATCH` | `items` in the body of an order ([gotcha 112](#112-an-orders-own-body-adds-no-line-and-a-lines-quantity-and-product-are-not-written)) |
-| `prefixes` of a barcode scanner | `salesChannelRelations` in a product node's body | `contactPersons` and `subRelationships` of a trade relationship: read-only, and `[]` removes nothing |
+| `prefixes` of a barcode scanner | `salesChannelRelations` in a product node's body | `contactPersons` of a company or a store, and `subRelationships` of a trade relationship: read-only, and `[]` removes nothing |
 | `optionGroups` of a product node, `propertyBindings` of a product group | `imageRelations` (updates the relations it names; `[]` changes nothing) | |
 | `emailAddresses`, `phoneNumbers`, `postalAddresses` of an agent | `assortmentOwners` in a product's `PATCH` or `PUT` | |
 | `timeOfDay` of a discount rule | | |
@@ -2784,7 +2791,7 @@ A time without an offset is not always UTC, and a UTC instant is not always what
 
 | Member | Its clock |
 |---|---|
-| `intervals` of a calendar | civil time without a zone, from today at 00:00. The calendar does not know where its owner is; the route that uses it does |
+| `intervals` of a calendar | civil time without a zone, from 00:00 of today's date in UTC. The calendar does not know where its owner is; the route that uses it does |
 | `cycles` and the windows of a supply route | UTC instants, from the moment of the read |
 | `orderDay` of an order proposal | a date at the store |
 | `timeOfDay` of a discount rule | wall-clock time in the server's time zone: not the store's zone and not UTC |
@@ -2977,7 +2984,7 @@ GET /v1/order-proposal-recalculation
 → 200  {"@type": "order proposal recalculation", "holdings": 26, "forecasted": 3, "skipped": 23, "failed": 0, "proposals": 0, "computed": 0, "withoutPolicy": 0}
 ```
 
-Two requests can be answered by two server processes, and each keeps the counts of the whole runs it ran itself, so the counts of one answer need not cover a run that another request started. A `GET` after a run has ended can also answer the counts of the run before it, or all `0` with `"unavailable": "no recalculation has run on this server"`. A client that waits for the counts to change after its `POST`, or reads `unavailable` as "never ran", is misled. Read `/v1/order-proposals` for what a run made.
+Two requests can be answered by two server processes, and each keeps the counts of the whole runs it ran itself, so the counts of one answer need not cover a run that another request started. A `GET` after a run has ended can also answer the counts of the run before it, or all `0` with `"unavailable": "no recalculation has run on this server"`. `unavailable` has one more value, `a recalculation is already running`: it is read after a `POST {}` that met a run in flight. That `POST` answered `200` `[]` at once and started nothing, and the `GET` reads the counts of the run in flight when it ends. A client that waits for the counts to change after its `POST`, or reads `unavailable` as "never ran", is misled. Read `/v1/order-proposals` for what a run made.
 
 Related: [Replenishment → The Recalculation](working-with/replenishment.md#the-recalculation).
 
@@ -3156,32 +3163,32 @@ GET /v1/people~where(identifiers/com.example.personId=P-1,languages=~s)~just(ful
 GET /v1/people~where(identifiers/com.example.personId=P-1,languages=sv)~just(fullName,languages)
 → 200  []
 
-# PHONE has gtin ["7312345000024"]
-GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000024)~just(name,gtin)
-→ 200  [{"@type": "product", "name": "Phone", "gtin": ["7312345000024"]}]
-GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000024)~just(name,gtin)
+# PHONE has gtin ["7312345000021"]
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000021)~just(name,gtin)
+→ 200  [{"@type": "product", "name": "Phone", "gtin": ["7312345000021"]}]
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000021)~just(name,gtin)
 → 200  []
 
-# PHONE has gtin ["7312345000024", "7312345000031"]
-GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000024)~just(name,gtin)
+# PHONE has gtin ["7312345000021", "7312345000038"]
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000021)~just(name,gtin)
 → 200  []
-GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000031)~just(name,gtin)
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=7312345000038)~just(name,gtin)
 → 200  []
-GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000031)~just(name,gtin)
+GET /v1/products~where(identifiers/com.example.sku=PHONE,gtin=~7312345000038)~just(name,gtin)
 → 200  []
 ```
 
 `~where(gtin=<code>)` finds a product only while it has one GTIN. A product with several, a unit code and a pack code, is found by none of them, and the filter answers as for a code nobody has. Ask the list with `~any` inside the predicate instead, which is the lookup of [gotcha 1](#1-no-gtinplu-indexer-on-products) and matches a product that has the code among its GTINs:
 
 ```bash
-# PHONE has gtin ["7312345000024", "7312345000031"]
-GET /v1/products~where(gtin~any(=7312345000031))~first~just(name,gtin)
-→ 200  {"@type": "product", "name": "Phone", "gtin": ["7312345000024", "7312345000031"]}
-GET /v1/products~where(gtin~any(=7312345000031))~first
-→ 200  {"@type": "product", "identifiers": {…}, "name": "Phone", "gtin": ["7312345000024", "7312345000031"], "status": "Active", "gtin~any(=7312345000031)": true}
+# PHONE has gtin ["7312345000021", "7312345000038"]
+GET /v1/products~where(gtin~any(=7312345000038))~first~just(name,gtin)
+→ 200  {"@type": "product", "name": "Phone", "gtin": ["7312345000021", "7312345000038"]}
+GET /v1/products~where(gtin~any(=7312345000038))~first
+→ 200  {"@type": "product", "identifiers": {…}, "name": "Phone", "gtin": ["7312345000021", "7312345000038"], "status": "Active", "gtin~any(=7312345000038)": true}
 ```
 
-Without a projection the answer carries one member more, named after the predicate; `~just(…)` after the lookup leaves it out. `~where(gtin~any=7312345000031)`, with the predicate outside the parentheses, answers `[]`. `~where(gtin~where(=7312345000031))~first` finds the same product, but prints its `gtin` cut down to the matching code (`"gtin": ["7312345000031"]`): do not use it for the lookup.
+Without a projection the answer carries one member more, named after the predicate; `~just(…)` after the lookup leaves it out. `~where(gtin~any=7312345000038)`, with the predicate outside the parentheses, answers `[]`. `~where(gtin~where(=7312345000038))~first` finds the same product, but prints its `gtin` cut down to the matching code (`"gtin": ["7312345000038"]`): do not use it for the lookup.
 
 See [Products → GTIN Lookup Patterns](working-with/products.md#gtin-lookup-patterns).
 
@@ -3267,7 +3274,7 @@ GET /v1/people/com.example.personId=anna/givenName
 → 200  "Anna"
 ```
 
-`PATCH /v1` takes an object keyed by the names of root collections (`people`, `config-panels`). A key that is no such name is passed over, as a mistyped root name is, and the answer is the directory with `200`. A map of paths goes to `PUT /v1/write`, which refuses a path it cannot write, by name.
+`PATCH /v1` takes an object keyed by the names of root collections (`people`, `config-panels`). A key that is no such name is passed over, as a mistyped root name is, and the answer is the directory with `200`. A map of paths goes to `PUT /v1/write`, which refuses, by name, each path that a `PUT` of its own would refuse: a member the type does not have, a value outside the type. A path whose `PUT` alone is accepted and stores nothing is not refused there either ([gotcha 149](#149-in-v1write-a-value-that-nothing-takes-is-not-refused)).
 
 Related: [Write and Read → Beside `PATCH /v1` and `/v1/new`](write-and-read.md#beside-patch-v1-and-v1new), [Resource Patterns → Several roots in one body](resource-patterns.md#several-roots-in-one-body-patch-v1).
 
@@ -3792,7 +3799,7 @@ Related: [OAuth2 → Revocation](oauth2.md#revocation).
 
 ---
 
-## 177. `/revoke` Answers `200` Whether or Not a Token Was Revoked
+## 177. A `200` From `/revoke` Does Not Say a Token Was Revoked
 
 ```bash
 POST /oauth2/v1/revoke          -u "erp-integration:<secret>"   token=not-a-token
@@ -3800,6 +3807,18 @@ POST /oauth2/v1/revoke          -u "erp-integration:<secret>"   token=not-a-toke
 ```
 
 The answer is `200` with an empty body for a value that is no token, for a token already revoked and for a token that the request did revoke. A `200` does not say a token was revoked. Introspect the token afterwards, or call the API with it.
+
+Two answers of the standard form are not `200`, and neither revokes anything:
+
+```bash
+POST /oauth2/v1/revoke          -u "erp-integration:<secret>"   token=<a token of another client>
+→ 400  { "error": "invalid_grant", …, "error_details": "Token is not linked to client" }
+
+POST /oauth2/v1/revoke          -u "erp-integration:<wrong secret>"   token=<its own token>
+→ 401  { "error": "invalid_client", "error_description": "Client authentication failed" }
+```
+
+The token of another client still works after the `400`, and the `400` is the answer for such a token that is already revoked too. An unknown client is the same `401`. A request with no client at all is `400` `invalid_request`, and one with no token `401` `unauthorized`.
 
 Related: [OAuth2 → Revocation](oauth2.md#revocation).
 
@@ -3852,7 +3871,7 @@ GET /v1/oauth2-clients/clientID=erp-integration~just(node)
 → 200  {"@type": "oauth2 client", "node": null}
 ```
 
-`admin` writes the client and does not read the agent, so the reference is dropped with a `200`. A sync webhook that names a client without a `node` stops with `Webhook's oauth2Client has no node (tenant) set.` Write `node` under a key that reads the company or store, such as `supply-chains:read` beside `admin`, and read `node` in the answer.
+`admin` writes the client and does not read the agent, so the reference is dropped with a `200`. A sync webhook that names a client without a `node` stops with `Webhook's oauth2Client has no node (tenant) set.`, and its `when` is set to `"never"`: once the client has its `node`, write the webhook's `when` again, since the `node` alone does not start it. Write `node` under a key that reads the company or store, such as `supply-chains:read` beside `admin`, and read `node` in the answer.
 
 Related: [OAuth2 → The Client Record](oauth2.md#the-client-record), [gotcha 111](#111-a-reference-outside-the-keys-scopes-is-dropped-with-a-200-and-a-list-is-stored-empty).
 
@@ -3894,7 +3913,7 @@ Related: [OAuth2 → Introspection](oauth2.md#introspection).
 
 ## 183. A Webhook Does Not Use Its Client's Secret
 
-A sync webhook runs with the `scopes`, the user and the `node` of its `oauth2Client`, read from the client record at each run. It asks the token endpoint for nothing: a client with no `secret`, no `grants` and `isConfidential` `false` runs a webhook. So changing or removing the secret of a client does not stop the webhooks that name it. Cutting a scope does, at the next run: a webhook whose client cannot read its `in.url` finds nothing ([gotcha 138](#138-a-webhook-whose-client-cannot-read-inurl-reports-success-and-sends-nothing)), and a client with no scope pauses its webhooks. To stop a webhook, write its `when` as `"never"`.
+A sync webhook runs with the `scopes`, the user and the `node` of its `oauth2Client`, read from the client record at each run. It asks the token endpoint for nothing: a client with no `secret`, no `grants` and `isConfidential` `false` runs a webhook. So changing or removing the secret of a client does not stop the webhooks that name it. Cutting a scope does, at the next run: a webhook whose client cannot read its `in.url` finds nothing ([gotcha 138](#138-a-webhook-whose-client-cannot-read-inurl-reports-success-and-sends-nothing)), and a client with no scope, or with no `node`, pauses its webhooks. The pause is the webhook's own `when` set to `"never"`, with the reason in `error` and the schedule it had in `lastWhen`. Putting the scope or the `node` back on the client does not start the webhook again: write its `when` again, or call `reactivate`. To stop a webhook, write its `when` as `"never"`.
 
 Related: [OAuth2 → Sync Webhooks and OAuth2 Clients](oauth2.md#sync-webhooks-and-oauth2-clients), [Sync Webhooks → Authorized Scopes](sync-webhooks.md#authorized-scopes).
 
@@ -4042,7 +4061,7 @@ GET /v1/about/cos-base-version
 → 200  "<release>"
 ```
 
-`unknown` is a value with `200`, not an error, and a client that parses `cos-tag-version` as a version fails on such a server. Every build answers `cos-base-version`: branch on that, and compare it number by number.
+`unknown` is a value with `200`, not an error, and a client that parses `cos-tag-version` as a version fails on such a server. Every build answers `cos-base-version`: branch on that, and compare it number by number. It can read `"unknown"` too, where the build cannot say which release its code is based on: take that as no release known, not as a version.
 
 Related: [About → The Members](about.md#the-members), [Which Server Am I Talking To](../guide/which-server.md).
 
@@ -4103,7 +4122,7 @@ Related: [Configuration Examples → Config Panels](../guide/examples/configurat
 
 ## 198. `addFunds` Is Not Taken on a Card Whose Provider Takes No Top-Ups
 
-A wallet provider says whether its cards can be topped up, in `supportsAddFunds`. On a card of a provider where the member is `false`, `addFunds` is not taken, in a `PATCH` of the wallet and at the action's own address: the card keeps its balance and no transaction is recorded. Read `supportsAddFunds` of the card's provider before offering a top-up. With `true` on the provider the same request tops the card up.
+A wallet provider says whether its cards can be topped up, in `supportsAddFunds`. On a card of a provider where the member is `false`, `addFunds` is not taken, in a `PATCH` of the wallet and at the action's own address: the request fails with a server error and not with a `400`, the card keeps its balance and no transaction is recorded. Do not send it again. Read `supportsAddFunds` of the card's provider before offering a top-up. With `true` on the provider the same request tops the card up.
 
 Related: [Wallets → Top up](../guide/examples/wallets.md#top-up).
 
@@ -4122,7 +4141,7 @@ GET /v1/epi-configurations/EPI1
 → 200
 ```
 
-An integration is addressed by its key or as `name=<name>`. An EPI configuration is addressed by its key, and by its `contextConfigId` written bare. A script that builds both addresses the same way gets a `404` on one of them, and the integration stays as it was.
+An integration is addressed by its key or as `name=<name>`. An EPI configuration is addressed by its `contextConfigId` written bare, and by its key as `key=<key>`: its key written bare is read as a `contextConfigId`, and `GET /v1/epi-configurations/<key>` answers `200` `null`, as for any `contextConfigId` no configuration has. A script that builds both addresses the same way gets a `404` on one of them, and the integration stays as it was.
 
 Related: [Config Import/Export → Implementation Details](../features/config-import-export.md#implementation-details).
 
@@ -4183,6 +4202,190 @@ POST /v1/prices
 `currencyCode` is the identifier of a currency, not a member of a price. Sent beside `amount` it is not refused and not stored, and a price created without a `currency` is in `USD`. Read `currency` back after the first write of a new integration. A cash transfer is the other way round: its currency is the top-level `currencyCode`.
 
 Related: [Prices → Field Defaults](working-with/prices.md#field-defaults).
+
+---
+
+## 203. A Custom Header Read and Written Back Gains a Header Named `@type`
+
+`auth.customHeader` and `auth.customSignin.headers` of a sync webhook take every name as a header. Written as they read, `{"@type": "custom header", "X-Api-Key": "********"}`, the answer is `200` and the member then holds a header named `@type`. No run can send (`@type is not a legal HTTP header name`), and an armed webhook fails every minute. Take `@type` out of both members before a write. A request's own `headers` are not affected.
+
+Related: [Sync Webhooks](sync-webhooks.md).
+
+---
+
+## 204. Only the `auth` Members of a Sync Webhook Are Masked
+
+A read prints `********` for the secrets under `auth`. A key placed in a request's `headers`, in its `url` or in its `body` reads in clear, is printed in `error` and `errorDetails`, and travels with a copy of the webhook. Put a key under `auth`, or name a config panel member.
+
+Related: [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what-a-read-shows-of-a-secret).
+
+---
+
+## 205. An ID Token Passes a Signature Check
+
+An ID token is signed with the key of the access tokens and carries the same `kid` and `iss`, and an `exp`. Its `aud` is the client id, and it has no `jti`, no `cid` and no `scope`. A service that verifies tokens itself refuses a token without `jti` or `cid`. The API answers `401` to an ID token, and introspection `{"active": false}`.
+
+Related: [OAuth2](oauth2.md), [Connect With OAuth2](../guide/oauth2.md).
+
+---
+
+## 206. PKCE Is Enforced Only Where `requirePKCE` Is `true`
+
+Where `requirePKCE` of `/v1/config/oauth2` is `false`, a public client that sends no `code_challenge` gets a code, and the code is exchanged with the `client_id` alone. A client that does send a challenge must send its verifier. Write `"requirePKCE": true` on a tenant that has a public client.
+
+Related: [OAuth2](oauth2.md).
+
+---
+
+## 207. Not Every Failed Sign-in Is in `/v1/authn-attempts`
+
+A deactivated user with the right password, a sign-in refused by a lockout, credentials that must be reset first, and a sign-in at the OAuth2 server's sign-in page leave no attempt. `[]` under a name does not say nobody tried.
+
+Related: [Sign-in and Audit](sign-in-and-audit.md), [Investigating Sign-in](../guide/investigating-sign-in.md).
+
+---
+
+## 208. A `POST` of Local Credentials With an Address That Exists Writes the Existing Record
+
+`POST /v1/users/<another user>/localCredentials` with an `email` that credentials of the tenant already hold answers `200`, puts those credentials on that user too and changes their password. While two users hold them, nobody signs in with them. Read `/v1/local-credentials/email=<address>` before the `POST`. A `username` equal to another record's `email`, and a `PATCH` of an `email` to another record's, are refused with `400` `A local credentials principal must be unique.`
+
+Related: [Credentials](credentials.md).
+
+---
+
+## 209. `aud` of an Access Token Is the Caller's Word
+
+`aud` or `audience` in a token request is copied into the access token unchecked, and introspection answers it. A service that verifies tokens does not decide anything by `aud`: it goes by `cid`, `scope` and `iss`.
+
+Related: [OAuth2](oauth2.md).
+
+---
+
+## 210. A `/v1/write` Under a Read Scope Answers `200` and Stores Nothing
+
+A path the key reads and cannot write is not refused. The answer holds the value the path had, not the value sent. Compare each value of the answer with what was sent.
+
+Related: [Write and Read](write-and-read.md), [gotcha 148](#148-patch-v1-with-a-map-of-paths-answers-200-and-stores-nothing).
+
+---
+
+## 211. A Receipt Finder Filter It Does Not Know Answers Every Receipt
+
+`{"totalAmount": 250}` answers all receipts, as `{}` does: `totalAmount`, `timestamp` and `receiptID` are passed over. `prefix`, `ordinal`, `seller`, `timestampFrom` and `roundingAmount` filter. Count the answer before building on a filter, or filter with `~where`.
+
+Related: [Receipts → Receipt Finder](receipts.md#receipt-finder).
+
+---
+
+## 212. An Order Rule's `currency` Replaces the Request's
+
+An order that matches an active order rule with a `currency` reads the rule's currency, whatever `currency` the body of `POST /v1/trade-orders` named, and a `PATCH` of `currency` answers `200` and leaves it. The body names a `currency` all the same: without one the `POST` is `400`. Read `currency` in the answer.
+
+Related: [Working with Purchasing → Order Rules and Supplier Instructions](working-with/purchasing.md#order-rules-and-supplier-instructions).
+
+---
+
+## 213. A Replenishment Rule Written Without `products:read` Covers Every Product
+
+Under `supply-chains:write` alone a write of `product.include` answers `200` and stores nothing: the rule reads `"product": {"include": [], "exclude": []}` and gives its policy to every product at every site it covers. An exception is refused with `400` `An override names exactly one product and one site and excludes none.` Hold `products:read` beside the scope, and read `product` in the answer.
+
+Related: [Replenishment and Order Proposals](working-with/replenishment.md).
+
+---
+
+## 214. A Hazard Class Needs a `code` of Its Own
+
+A hazard class is created without a `code`, or with a `code` another class has, with `200`. A dangerous good that names a class without a `code` fails with a server error. One that names a class whose `code` is shared is written and gets no order limit, under `orderLimitMode` `Hard` too. Give the class a `code` of its own and write `hazardClass` on the dangerous good again.
+
+Related: [Dangerous Goods](working-with/dangerous-goods.md).
+
+---
+
+## 215. The Counters of `placeOrders` Overlap
+
+A decision cut to less by a hard limit, and not to nothing, counts under `ordered` and under `capped`. The counters need not sum to the number of proposals named.
+
+Related: [Replenishment and Order Proposals](working-with/replenishment.md).
+
+---
+
+## 216. A Family's Supply Relations Are Under `/v1/product-families`
+
+`PUT /v1/products/{a family's identifier}/supplyRelations/{trade relationship}` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it. The family's `supplyRelations` stays as it was. Address a family at `/v1/product-families/{id}/supplyRelations/{trade relationship}`.
+
+Related: [Product Packages](../guide/examples/product-packages.md).
+
+---
+
+## 217. A Variant Made Through a Family's `variants` Gets No GTIN
+
+Whatever `autoGtin` says, a variant created by an entry of `variants` reads `"gtin": []`. `ensureVariants` gives a new variant its GTIN at once. For a variant made through `variants`, issue one with `actions.issueTo` on the GS1 series.
+
+Related: [Working with Products](working-with/products.md), [From a Family to Its Variants](../guide/examples/product-variants.md).
+
+---
+
+## 218. `cancel` Is Not Taken on an Active Card Past Its `validThru`
+
+`addFunds` and `repurchase` on such a card are refused with `400` `Wallet has expired`. `cancel` is not refused that way: the request fails with a server error, in a `PATCH` of the wallet and at the action's own address, and the card stays `active` with its balance. Do not send it again.
+
+Related: [Wallets](../guide/examples/wallets.md).
+
+---
+
+## 219. A Cash Transfer Completed After the Till's End of Day Is in No Report's Figures
+
+The pending cash register report lists the transfer in `outgoingCashTransfers`. `outgoingTransfer` and `expected` stay as they were, after `report` too, and the next report does not count it. Complete the day's transfers before the end of day.
+
+Related: [Cash](cash.md), [Closing the Till](../guide/examples/closing-the-till.md).
+
+---
+
+## 220. A Period Report's `start` Is an Instant
+
+`"2026-12-23"` is `2026-12-23T00:00:00Z`. On a server east of UTC the receipts of the first local hours of a day are in no report of whole dates. Send the start with the local offset.
+
+Related: [Sales Reports](sales-reports.md).
+
+---
+
+## 221. The Buckets of `timeSeries` and the `hour` of `sales` Are UTC
+
+A receipt at 23:30 UTC is in that UTC day, whatever the till's local date. Grouped by `hour`, `sales` answers the UTC hour and `receipts` the till's local hour: a sale at 00:03 in Stockholm in winter reads `23` in `sales` and `0` in `receipts`.
+
+Related: [Sales Reports](sales-reports.md), [Sales Statistics](../guide/examples/sales-statistics.md).
+
+---
+
+## 222. Stores With the Same Name Are One Row in the Sales Statistics
+
+Grouped by `store`, two stores named alike answer one row that sums both. Give each store a name of its own.
+
+Related: [Sales Reports](sales-reports.md).
+
+---
+
+## 223. An Audit Report Holds the Events That Existed When It Was Made
+
+An event written later, inside the report's period, is in the journal and not in the report's `events` or in its file. Make the report after the period has ended.
+
+Related: [POS Audit](pos-audit.md).
+
+---
+
+## 224. A Product Is on One Open Stock Count in the Whole Tenant
+
+A line for a product that another store has on a `New` or `Ongoing` count answers `409` `The product is already on another open stock count.` The product is free again when that count is completed, approved or cancelled.
+
+Related: [A Stock Count from Queue to Approval](../guide/examples/stock-counts.md).
+
+---
+
+## 225. A Posted Stock Adjustment Without `owner` Belongs to the Owner of Its First Row's Place
+
+Only a draft falls back on the key's organization. A posted adjustment takes its owner from the place of its first row, and where that place has no owner the request answers `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.` Name `owner` in the body.
+
+Related: [Working with Stock](working-with/stock.md).
 
 ---
 

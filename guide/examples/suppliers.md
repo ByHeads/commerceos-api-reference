@@ -424,7 +424,7 @@ Response `200`. `status` is computed from the period at the time of the read:
 }]
 ```
 
-A `validTo` that is not later than the `validFrom` is refused with `400`, and no certification is made:
+A `validTo` earlier than the `validFrom` is refused with `400`, and no certification is made; equal dates are accepted:
 
 ```json
 {
@@ -621,7 +621,7 @@ A `revoke` at a restriction that is not there answers `404`. The revoked restric
 
 ## Step 9: The First Purchase Order
 
-A purchase order is a trade order with the supplier as `supplier` and sole seller and your company as `customer`. Send `currency`: an order without it is refused with `400` `Missing or invalid member 'currency' of the input object. Expected object of type currency`.
+A purchase order is a trade order with the supplier as `supplier` and sole seller and your company as `customer`. This order shows what an order takes from the register and is not received. An order whose goods are to land in a store's stock names that store as `customer`: a delivery to a company completes and raises no store's stock level (see [The Receiving Store Is the `customer`](../../reference/working-with/purchasing.md#the-receiving-store-is-the-customer)). Send `currency`: an order without it is refused with `400` `Missing or invalid member 'currency' of the input object. Expected object of type currency`.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
@@ -754,7 +754,7 @@ From here the new supplier is completed as Acme Supplies was in steps 1 to 3.
 
 ## Step 11: The Supplier Stops Using the Factory
 
-One trade relationship is removed by `DELETE`: the one whose supplier is a manufacturer.
+A `DELETE` removes a trade relationship whose supplier is a manufacturer: one that carries `supplierIsManufacturer: true`, or one whose supplier is the `manufacturer` of a manufacturer relationship. The relationship of step 4a is both.
 
 ```bash
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=MAKER-ACME"
@@ -1094,14 +1094,14 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | `400` | `A contact person relationship needs an organization: name an existing company or store in "organization".` | No `organization`, one that is not stored, or a person (step 2) |
 | `400` | `failed coercion` at `/supplierStatus`, `The input value was not a valid 'Active'` | A status outside `Active`, `Inactive`, `Pending`, or in another case (step 3) |
 | `200`, nothing stored | | `defaultCurrency` written by a key without `geo:read` (step 3); any `PATCH` under `supply-chains:read` |
-| `400` | `The end date, if specified, must be greater than the start date.` | A certification whose `validTo` is not later than its `validFrom` (step 5) |
+| `400` | `The end date, if specified, must be greater than the start date.` | A certification whose `validTo` is earlier than its `validFrom` (step 5) |
 | `400` | `Missing or invalid member 'audited' of the input object. Expected object of type agent` | A site audit without `audited` (step 7) |
 | `400` | `Found no matching 'site audit' using this index. Check identifiers.` (the type named is the one posted) | A `POST` of a new contact, certification standard, certification or site audit under `supply-chains:read`: the write scope is missing |
 | `404` | `The requested resource was not found.` | A `revoke` at a trade restriction that is not there (step 8) |
 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | An order without `currency` (step 9) |
 | `400` | `Could not establish an identity of type currency from the data included in the "currency" member of the input object` | An order sent with a key without `geo:read` (step 9) |
 | `400` | `Invalid supplier match. All suppliers must match exactly one existing agent` | An order whose `supplier` matches no agent and carries no `name` (step 10) |
-| `409` | `Only a trade relationship with a manufacturer can be deleted.` | `DELETE` of a trade relationship whose supplier is no manufacturer (step 11) |
+| `409` | `Only a trade relationship with a manufacturer can be deleted.` | `DELETE` of a trade relationship that does not carry `supplierIsManufacturer: true` and whose supplier is the `manufacturer` of no manufacturer relationship (step 11) |
 | `400` | `A buyer sub trade relationship needs a parent: name an existing trade relationship in "parent".` | No `parent`, or one that is not stored (step 12) |
 | `400` | `A buyer sub trade relationship needs a customer: name an existing agent in "customerAgent".` | No `customerAgent`, or one that is not stored (step 12) |
 | `409` | `The customer already has a trade relationship of its own with this supplier.` | A sub relationship for a buyer that has a trade relationship of its own with the supplier, or for the customer of the parent (step 12) |

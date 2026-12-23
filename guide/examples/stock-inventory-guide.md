@@ -323,7 +323,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places~wher
 
 #### Deleting a stock place
 
-`DELETE` removes a stock place of an organization that is not in use, under `stock:write`. Under `geo:write` the `DELETE` answers `200` with an empty body and the place stays:
+`DELETE` removes a stock place of an organization that is not in use, under `stock:write`. Under `geo:write` alone the `DELETE` answers `200` with an empty body and the place stays, where a `GET`, `PUT` or `PATCH` of a stock place answers `404`:
 
 ```bash
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.id=stockholm-shelf-a3"
@@ -746,7 +746,7 @@ Response `200` to the second request:
 | `reservedQuantity` | decimal | "The quantity reserved or committed to customer orders from the stock" |
 | `availableQuantity` | decimal | "The quantity available in the stock. 0 for the owner's transport stock" |
 | `supplierOrderQuantity` | decimal | "The quantity committed on supplier orders and not yet received into the stock" |
-| `lastCountedAt` | date-time, read-only | "When the product was last counted in the stock: the time of the approved stock count." Left out until the product has been counted |
+| `lastCountedAt` | date-time, read-only | "When the product was last counted in the stock: the time of the approved stock count." Left out of a plain `GET` until the product has been counted; named in `~with` or `~just` it reads `null` until then |
 | `totalStockValue` | decimal, read-only, `~with` | "What the stock carries the product at, net of VAT, in the functional currency of the stock's owner. Null when the owner has no functional currency." |
 | `unitStockValue` | decimal, read-only, `~with` | "What the stock carries one unit of the product at, as totalStockValue values it; 0 when the balance is zero. Null when the owner has no functional currency." |
 | `productInstances` | product instances, `~with` | "The individually tracked units of the product in the stock" |
@@ -780,7 +780,7 @@ Response `200`:
 | `place` | place | "The place" |
 | `owner` | agent | "The owner of the nearest stock root above the place" |
 | `physicalQuantity` | decimal | "The physical quantity of the product at the place" |
-| `lastCountedAt` | date-time, read-only | "When the product was last counted at the place: the time of the approved stock count." Left out until the product has been counted there |
+| `lastCountedAt` | date-time, read-only | "When the product was last counted at the place: the time of the approved stock count." Left out of a plain `GET` until the product has been counted there; named in `~with` or `~just` it reads `null` until then |
 | `stockCountRequests` | stock count request[], `~with` | "The open stock count requests for the product at the place: those queued and those on a stock count" (see [The Count Queue](#the-count-queue)) |
 
 After a supplier's delivery the rows include the seller's side as well: a supplier that delivered 10 units reads a row of `-10`. Each row names its `owner`.
@@ -837,7 +837,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-
 
 ### 3.7 Draft Adjustments
 
-An adjustment made as in 3.1 is posted at once: it needs a `timestamp` and `items`, and it reads `"posted": true`. A body with `"posted": false` makes a **draft** instead. A draft books nothing, needs neither `timestamp` nor `items`, and is edited row by row until `actions.post` posts it. Owner and stock default as always: the owner is `owner`, or else the organization the key is bound to, and the stock is the owner's default stock.
+An adjustment made as in 3.1 is posted at once: it needs a `timestamp` and `items`, and it reads `"posted": true`. A body with `"posted": false` makes a **draft** instead. A draft books nothing, needs neither `timestamp` nor `items`, and is edited row by row until `actions.post` posts it. The stock defaults to the owner's default stock. The owner is `owner`, or else the owner of the place of the first row. A draft that names neither belongs to the organization the key is bound to. An adjustment that is posted at once does not fall back on the key: without `owner`, and with a first row at a place that belongs to no organization, it answers `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.`
 
 ```bash
 # 1. Make the draft
@@ -936,6 +936,7 @@ What to know about drafts:
 | a draft, or a `PATCH` of one, with a `stock` of another owner | `400` `The stock of a stock adjustment must be one of the stocks of its owner.` |
 | `PATCH { "stock": null }` on a draft | `400` `A stock adjustment needs a stock.` |
 | a draft without `owner`, from a key bound to no organization | `400` `A stock adjustment needs an owner: name one in "owner", or call with a credential bound to an organization.` |
+| an adjustment posted at once without `owner`, its first row at a place that belongs to no organization | `400` `Could not determine owner for stock adjustment, please specify an owner manually or use a root place.` |
 | a row at a place of another owner | `400` `All items in a stock adjustment must be owned by the same owner. Expected 'Stockholm Store', found 'Gothenburg Store' on item.` |
 | a list of rows without identifiers written to a draft | `400` `A row without identifiers would be added again each time this body is sent: give the row an identifier, or add it once with POST /v1/stock-adjustments/{id}/items.` |
 | a new row with `"quantity": 0` | `400` `A stock adjustment row needs a quantity other than zero.` |
@@ -1024,7 +1025,7 @@ Response `200`. The count is saved in `New`, with a line for each element of `it
 - **The owner** is `owner`, or else the organization the key is bound to.
 - **The stock** is `stock`, or else the owner's default stock. It can be changed while the count is `New`, to another stock of the owner. `stock` is not in a plain `GET` of a count: ask with `~with(stock)`.
 - **A line** names `product` and may name `place`, one of the owner's stock places. A line without a place lands at the place suggested for the product, which can be the store's root place: a product that lies on a shelf under the root then reads `expectedQuantity "0"` on its line. Name the place.
-- **A product is on one open count of an owner at a time.** A line for a product that is on another open count is refused.
+- **A product is on one open count at a time, whoever owns the count.** A line for a product that is on another open count is refused, also when that count belongs to another store.
 - **`description`** can be changed until the count is `Approved` or `Cancelled`.
 
 #### Adding lines
@@ -1043,7 +1044,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com
 
 Response `200`, the new line with `"expectedQuantity": "7"`.
 
-Or by a scope, with the action `addProducts`. It adds a line for each product in the scope that is on no other open count of the owner, and leaves the products already on the count alone:
+Or by a scope, with the action `addProducts`. It adds a line for each product in the scope that is on no other open count, and leaves the products already on the count alone:
 
 ```bash
 # Every product that lies on the shop floor, each at the place where it lies
@@ -1175,8 +1176,8 @@ A line's `countedInstances` can be written in place of posting observations: `PA
 |---|---|
 | an observation with neither `quantity` nor `instances` | `400` `A stock count observation must have a quantity or instances specified.` |
 | an observation on an excluded line | `400` `Observations cannot be added to an excluded stock count item.` |
-| an observation once the count is `Approved` or `Cancelled` | `409` `Observations cannot be added in this state.` The line and its observations stay as they were |
-| a `replace` of `countedInstances` once the count is `Approved` or `Cancelled` | `409` `Observations cannot be removed in this state.` The line stays as it was |
+| an observation once the count is not `New` or `Ongoing` | `409` `Observations cannot be added in this state.` The line and its observations stay as they were |
+| a `replace` of `countedInstances` once the count is not `New` or `Ongoing` | `409` `Observations cannot be removed in this state.` The line stays as it was |
 | `POST /v1/stock-count-observations` without a parent | `400` `A stock count observation must be created under a stock count item (POST /v1/stock-count-items/{id}/observations) or reference its parent.` |
 | `DELETE` of an observation once the count is not `New` or `Ongoing` | `409` `Observations cannot be removed in this state.` |
 | `reset` once the count is not `New` or `Ongoing` | `409` `A row can only be reset while the stock count is New or Ongoing.` |
@@ -1574,7 +1575,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-count-req
   -d '{ "actions": { "createStockCount": { "stockCount": { "identifiers": { "com.example.id": "count-2026-q2" } } } } }'
 ```
 
-Response `200` to the first, the entry with its line:
+Response `200` to the first, the entry with its line (the answer is cut: the entry's `owner`, `product`, `place`, `createdBy` and `actions` are left out):
 
 ```json
 {
@@ -1685,6 +1686,7 @@ Response `200`. The row reads every value before, as the change and after, for t
   {
     "@type": "stock revaluation",
     "timestamp": "2026-03-31T16:51:10.067Z",
+    "identifiers": { "key": "<key>" },
     "posted": true,
     "owner": { "@type": "store", "identifiers": { "key": "<key>", "com.example.storeId": "stockholm" }, "name": "Stockholm Store" },
     "stock": { "@type": "stock", "identifiers": { "key": "<key>", "com.example.id": "default-stock" }, "name": "Default Stock" },
@@ -1692,6 +1694,7 @@ Response `200`. The row reads every value before, as the change and after, for t
     "items": [
       {
         "@type": "stock revaluation item",
+        "identifiers": { "key": "<key>" },
         "product": { "@type": "product", "identifiers": { "key": "<key>", "com.example.sku": "TSHIRT-RED-M" }, "name": "T-Shirt Red M" },
         "quantity": "10",
         "reason": { "@type": "stock revaluation reason", "identifiers": { "key": "<key>", "com.example.id": "nrv" }, "name": "Net realisable value", "active": true },
@@ -1707,6 +1710,8 @@ Response `200`. The row reads every value before, as the change and after, for t
   }
 ]
 ```
+
+(The answer is cut: each row also reads its `productInstances`.) The answer to the `POST` holds the `key` alone in `identifiers`. A `GET` of the revaluation reads the identifier of the body beside it, and the revaluation is reached by it: `GET /v1/stock-revaluations/com.example.id=reval-2026-03`.
 
 The product's stock row then reads the new value:
 
@@ -2790,9 +2795,9 @@ An entry of the [count queue](#the-count-queue), `/v1/stock-count-requests`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `tryCommit` | boolean (setter only) | Reserves stock for the transfer |
-| `tryFulfill` | boolean (setter only) | Completes the movement (commits first if needed) |
-| `tryCancel` | boolean (setter only) | Releases reserved stock |
+| `tryCommit` | boolean (write-only) | Reserves stock for the transfer |
+| `tryFulfill` | boolean (write-only) | Completes the movement (commits first if needed) |
+| `tryCancel` | boolean (write-only) | Releases reserved stock |
 
 ### Stock Transfer Record
 

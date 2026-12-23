@@ -430,7 +430,7 @@ Stock adjustments are immutable records, so the most useful sync pattern is a da
 # Default mode: adjustments created at or after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Adjustments created before a cutoff (exclusive end), newest first
+# Adjustments created before a cutoff (exclusive end), oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 

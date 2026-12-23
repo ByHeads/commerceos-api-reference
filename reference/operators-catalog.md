@@ -808,14 +808,14 @@ Reducers collapse a collection to a single value.
 
 Return the first item from a collection.
 
-**Signature:** `~first` (no parameters)
+**Signature:** `~first` or `~first(predicate)`
 
 **Example:**
 ```
 GET /v1/products~orderBy(name)~first
 
 # Filter first, then reduce — stops at the first match
-GET /v1/products~where(gtin~any(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678909))~first
 ```
 
 **Notes:**
@@ -830,7 +830,7 @@ GET /v1/products~where(gtin~any(=7312345678901))~first
 
 Return the last item from a collection.
 
-**Signature:** `~last` (no parameters)
+**Signature:** `~last` or `~last(predicate)`: with a predicate, the last item that matches it
 
 **Example:**
 ```
@@ -888,9 +888,9 @@ GET /v1/products~where(!prices~any)
 
 **Notes:**
 - Answers a boolean: `true` where `~count` answers a number above zero, `false` where it answers `0`. A collection that is not there is a `404`, as with `~count`
-- **Takes the predicates `~count` takes**, with the same syntax as [`~where`](#wherepredicates), the no-path form included (`gtin~any(=7312345000031)`). Several predicates must all hold. `~any()` answers as `~any`
+- **Takes the predicates `~count` takes**, with the same syntax as [`~where`](#wherepredicates), the no-path form included (`gtin~any(=7312345000038)`). Several predicates must all hold. `~any()` answers as `~any`
 - **Inside `~where` it filters on a list member**: `~where(prices~any)` is `~where(prices~count>0)`, `~where(!prices~any)` is `~where(prices~count=0)`, and `~where(labels~any(identifiers/com.example.labelId=sale))` selects the elements that carry the label. Without a projection after the filter each element carries one member more, named after the predicate, with the value `true`
-- **The predicate goes inside the parentheses.** `~where(gtin~any=7312345000031)` compares the boolean with the value and answers `[]`
+- **The predicate goes inside the parentheses.** `~where(gtin~any=7312345000038)` compares the boolean with the value and answers `[]`
 - **On one value it is `true`**, a `null` included: `products/com.example.sku=NOPE~any` is `true` for a product nobody has. Ask the collection: `products~any(identifiers/com.example.sku=NOPE)` is `false`
 - After [`~entries`](#entries) it tells whether an object holds a key
 - The answer goes on as a boolean: `~any/str` is `"true"`

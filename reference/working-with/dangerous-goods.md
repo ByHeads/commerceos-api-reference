@@ -69,7 +69,7 @@ GET /v1/hazard-classes~where(orderLimitMode=Hard)~just(name,code)
 |---|---|---|
 | `identifiers` | object | `key`, `unNumber` ("The four-digit UN number identifying this dangerous good (e.g., '1090', '1203')") and external identifiers |
 | `properShippingName` | string | "The proper shipping name for this dangerous good" |
-| `hazardClass` | reference | "The hazard class for this dangerous good". Written as a reference to a class by its `key` or by an identifier you gave it. The class is stored and its order limit applies, but the member reads `null`: see [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class) |
+| `hazardClass` | reference | "The hazard class for this dangerous good". Written as a reference to a class by its `key` or by an identifier you gave it. The class needs a `code` that no other class has. The class is stored and its order limit applies, but the member reads `null`: see [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class) |
 | `packingGroup` | `I`, `II` or `III` | "The packing group for this dangerous good (I, II, or III)" |
 | `limitedQuantityThreshold` | decimal | "Maximum quantity per inner packaging for limited quantity exemptions" |
 | `limitedQuantityUnit` | `Liter`, `Milliliter`, `Kilogram` or `Gram` | "Unit for the limited quantity threshold" |
@@ -155,7 +155,7 @@ GET /v1/products/com.example.sku=PAINT-WHITE-1L~just(massUnit,netMass)
 | Mode | Through the API |
 |---|---|
 | `None` | No limit |
-| `Soft` | A decision on an order proposal that takes the product past its ceiling needs a reason. Without one, by `decidedQty` or by `actions/decide`, it is refused with `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` and `"info": {"ceilingQty": …, "headroom": …}`. `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` answers `200`, and the proposal reads the reason in `limitOverrideReason`. See [Replenishment → Order Limits](replenishment.md#order-limits). The journal of confirmations is [below](#the-journal-of-confirmed-limit-overrides) |
+| `Soft` | A decision on an order proposal that takes the product past its ceiling needs a reason. Without one, by `decidedQty` or by `actions/decide`, it is refused with `400` `The decision exceeds the allowed maximum order point; confirm it with a reason through actions/decide.` and `"info": {"ceilingQty": …, "headroom": …}`. `POST <proposal>/actions/decide` with `{"quantity": …, "reason": …}` answers `200`, and the proposal reads the reason in `limitOverrideReason`. See [Replenishment → Order Limits](replenishment.md#order-limits). The journal of confirmations is [below](#the-journal-of-confirmed-limit-overrides). The approval of a purchase order is not held to a soft limit: `tryApprove` on an order past the ceiling answers `200`, the order reads `["Committed"]`, no reason is asked and nothing is written to the journal |
 | `Hard` | The commit of a purchase order whose lines take a product past its ceiling is refused with `400` `Exceeding the allowed maximum order point is not possible: <product names>`. A decision on an order proposal above the ceiling is refused too, with or without a `reason`: `400` `Exceeding the allowed maximum order point is not possible.` ([Replenishment → Refusals](replenishment.md#refusals)) |
 
 The chain is built with four writes: the class, the dangerous good with its class, the product with its dangerous good, and a replenishment rule with a `ceilingQty` for the product at the store.
@@ -187,6 +187,7 @@ PATCH /v1/trade-orders/com.example.orderId=PO-7/actions
 - An order that reaches the ceiling is approved: with a ceiling of 20, orders of 16 and 4 are both committed, and an order of 1 after them is refused.
 - **A refused order keeps counting while it is `New`.** With 16 units on committed orders and a refused order of 10 left `New`, an order of 4 is refused too.
 - **The class is written by `key` or by an identifier of yours**, when the dangerous good is created or by `PATCH`. A reference by `{"identifiers": {"code": "…"}}` answers `400` `failed indexing`, and nothing is stored.
+- **Give every class a `code` of its own before a dangerous good names it.** A class is created without a `code`, and with a `code` another class has, with `200` both times. A dangerous good that names a class without a `code` fails with a server error and is not written; do not send it again. A dangerous good that names a class whose `code` another class shares is written with `200` and gets no order limit: with the class `Hard` and a ceiling of 20, orders of 50 and of 1 are both approved. Give the class a `code` of its own, write `hazardClass` on the dangerous good again, and the next order past the ceiling is refused. A class is not deleted through the API: `DELETE /v1/hazard-classes/{id}` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`.
 - **`hazardClass` reads `null` whatever was written**, in a plain read, with `~just(hazardClass)` and at `/v1/dangerous-goods/{id}/hazardClass`, and a filter on it matches nothing. The order limit is the one way to see that the class is in place.
 - A product whose dangerous good has no class, and a product with no dangerous good, are approved past the ceiling.
 
@@ -277,6 +278,18 @@ DELETE /v1/fire-permits/com.example.permitId=permit-stockholm
 GET /v1/dangerous-good-limit-overrides
 # -> []        (nothing confirmed yet)
 ```
+
+Through the API one request writes the journal: `POST /v1/order-proposals/placeOrders`, for each proposal it orders past a soft limit. The row has `"source": "Proposal"`, the reason given with `actions/decide`, and the placed order in `order`. With a ceiling of 20, 2 units on hand and a decision of 28:
+
+```bash
+GET /v1/dangerous-good-limit-overrides~just(timestamp,confirmedBy~just(fullName),site~just(name),product~just(name),quantity,ceilingQty,position,reason,source)
+# -> [{"@type": "dangerous good limit override", "timestamp": "2026-12-22T23:01:13.470Z",
+#      "confirmedBy": {"@type": "person", "fullName": "Anna Berg"}, "site": {"@type": "store", "name": "Store Stockholm"},
+#      "product": {"@type": "product", "name": "Wall paint white 1 l"},
+#      "quantity": "28", "ceilingQty": "20", "position": "2", "reason": "Campaign week 53", "source": "Proposal"}]
+```
+
+A purchase order approved through the API past a soft ceiling writes no row: after `tryApprove` on such an order, `GET /v1/dangerous-good-limit-overrides~where(source=Order)~count` answers `0`. The approval through the API asks for no confirmation and records none.
 
 ---
 

@@ -80,7 +80,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
 | `privateKeyPem` | secret, PEM | The key that signs. Reads `********` |
 | `publicKeyPem` | string, PEM | Its public half. Reads in clear |
 | `algorithm` | string | One of `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `EdDSA`, `PS256`, `PS384`, `PS512` |
-| `requirePKCE` | boolean | `true`: `/authorize` refuses a request with no `code_challenge`, for confidential clients too. `false` leaves the challenge to the client |
+| `requirePKCE` | boolean | `true`: `/authorize` refuses a request with no `code_challenge`, for confidential clients too. `false` leaves the challenge to the client: a client that sends none, a public client included, gets a code and exchanges it without a verifier. Write `true` on a tenant that has a public client |
 | `actions.rotateKeyPair` | action | Written `true`, makes a new key pair of the stored algorithm and keeps the old public key for verification. See [Signing Keys](#signing-keys) |
 
 - A configuration never written reads `null`.
@@ -143,7 +143,7 @@ curl -X POST -u ":banana" \
 | `grants` | string[] | The grant types the client may use: `client_credentials`, `authorization_code`, `refresh_token`. A name the server does not have is stored and never usable |
 | `scopes` | string[] | The scopes a token of the client can carry. Same names as [an API key's](credentials.md#scope-names), plus `openid`, `profile`, `email`, `phone`, `address` and `identity` for a login. The list reads back sorted |
 | `redirectURIs` | string[] | The addresses `/authorize` may send a browser back to. The list reads back sorted, and the first as it reads is the default |
-| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s |
+| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. A written `0` or `null` is the same as none: the member reads `0` and the token lives 3600 s |
 | `refreshTokenLifetimeSeconds` | number | The life of a refresh token. Reads `0` until set, and the token then lives 2592000 s (30 days) |
 | `node` | agent | The company or store a token of the client acts within, whoever its user is |
 
@@ -269,7 +269,9 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 
 ## The Authorization Code Flow
 
-The grant of an app that signs a person in. The client holds `authorization_code` (and `refresh_token`, to refresh), one or more `redirectURIs`, and the scopes it will ask for. A server-side app is confidential; a browser or desktop app is public and uses PKCE.
+The grant of an app that signs a person in. The client holds `authorization_code` (and `refresh_token`, to refresh), one or more `redirectURIs`, and the scopes it will ask for. A server-side app is confidential; a browser or desktop app is public and must use PKCE.
+
+**PKCE is enforced only where `requirePKCE` is `true`.** Where it is `false`, the server checks a verifier when the authorization request had a `code_challenge` and asks for none when it had not: a public client that sends no challenge gets a code, and the code is exchanged with the `client_id` alone, by anyone who holds it. A public client has no secret, so the challenge is all that ties the exchange to the app that started the sign-in. Write `"requirePKCE": true` to [the configuration](#setting-the-server-up) of a tenant that has a public client.
 
 ### Step 1: `/authorize`
 
@@ -300,6 +302,7 @@ GET https://example.app.heads.com/oauth2/v1/authorize?response_type=code&client_
 | `reg` | `true` sends the browser to the registration page, `/auth/r/…`, in place of the sign-in page |
 
 - **A valid request answers `302`** to the sign-in page of the same server, `/auth/s/…`. The server keeps no session: every authorization request goes through the sign-in.
+- **Send it by `GET`.** The route answers a `POST` too. A `POST` with the parameters in the query answers as the `GET` does. A `POST` with the parameters in a form body is checked and then sent to a sign-in page that carries no request (`Location: /auth/s/`), and no code comes of it.
 - **No consent screen follows.** A person who has signed in is sent back at once, to the redirect address with `code` and `state` added to the query the address already has: a registered `https://app.example.com/q?x=1` comes back as `https://app.example.com/q?x=1&code=…&state=…`.
 - **A scope the client does not hold is dropped without an error**; the token says what was granted. A scope outside the catalogue is an error.
 - **A user who is `inactive` cannot sign in** and gets no code.
@@ -331,7 +334,8 @@ GET …/authorize?response_type=code&client_id=web-shop&redirect_uri=https%3A%2F
 | `invalid_scope` | A scope outside the catalogue | Redirect | `400` JSON |
 | `unsupported_response_type` | `response_type` `token`, `code id_token`, any other, or none | Redirect | `400` JSON |
 | `login_required` | `prompt` with a value other than `login`, such as `none` | Redirect | `400` JSON |
-| `invalid_request` | A `code_challenge` with `code_challenge_method` `plain` or none (``Must be `S256` ``) | Redirect | |
+| `invalid_request` | A `code_challenge` with `code_challenge_method` `plain` or none (``Must be `S256` ``) | Redirect | `400` JSON |
+| `invalid_request` | No `code_challenge` where `requirePKCE` is `true`, from a public or a confidential client (`The authorization server requires public clients to use PKCE RFC-7636`) | Redirect | `400` JSON |
 | `not_found` | The server is off | | `404` JSON |
 
 ### Step 2: the code and its exchange
@@ -359,7 +363,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 - **The request**: `grant_type=authorization_code`, `code`, `redirect_uri`, the client's authentication (a confidential client its secret, a public client its `client_id` alone), and `code_verifier` when the authorization request had a `code_challenge`.
 - **`redirect_uri` is the text sent to `/authorize`**, character for character, not the registered one: a host sent in another case, or a loopback address sent with a port, is sent the same way here. When the authorization request had none, send the client's first registered address.
 - **`code_verifier`** is 43 to 128 characters of `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`; the challenge is its SHA-256 in base64url.
-- **The answer** has `token_type`, `access_token`, `refresh_token`, `expires_in`, `scope`, and `id_token` when the granted scopes hold `openid` ([The ID token](#the-id-token)). A client that does not hold the grant `refresh_token` gets a `refresh_token` all the same, and cannot use it.
+- **The answer** has `token_type`, `access_token`, `refresh_token`, `expires_in`, `scope`, and `id_token` when the granted scopes hold `openid` and the agent of the user who signed in is a person ([The ID token](#the-id-token)). A client that does not hold the grant `refresh_token` gets a `refresh_token` all the same, and cannot use it.
 - **The scopes** are those of the authorization request that the client holds, in the catalogue's order.
 - **The tokens are for the user who signed in.** A user deactivated between the sign-in and the exchange gets none.
 - **A refused exchange does not use the code up.** The same code, sent again correctly within its 60 seconds, is exchanged.
@@ -450,6 +454,9 @@ An access token is a JWT signed with the server's key. The header and the claims
 | `scope` | Space-separated |
 | `sub` | The key of the user, for a token of the code flow. A client-credentials token has none |
 | `exp`, `nbf`, `iat`, `jti` | Expiry, not-before, issued-at, the token's id |
+| `aud` | Only when the token request named one. The value of `aud` or `audience` in the request is copied into the token as it was sent, and nothing checks it |
+
+**`aud` is the caller's word.** A client-credentials request with `aud=https://other.example.com` answers a token with `"aud": "https://other.example.com"`. The API takes that token as any other, and introspection answers the same `aud`. A service that receives tokens does not go by `aud` to decide whether a token was meant for it: it goes by `cid` and `scope`.
 
 **The API does not go by the signature alone.** It reads the server's record of the token at each request, and takes the token only when all of these hold:
 
@@ -496,7 +503,7 @@ The API answers `401` to: a token that is expired, revoked or rotated out by a r
 
 ### The ID token
 
-The answer of a code exchange carries `id_token` when the granted scopes hold `openid`. Client credentials and a refresh never give one.
+The answer of a code exchange carries `id_token` when the granted scopes hold `openid` and the agent of the user who signed in is a person. Client credentials and a refresh never give one.
 
 ```json
 { "alg": "EdDSA", "kid": "kQ2x8Jw0…" }
@@ -509,6 +516,7 @@ The answer of a code exchange carries `id_token` when the granted scopes hold `o
 - With `profile`: `name`, `given_name`, `family_name`. With `email`: `email`.
 - `exp` is one hour after `iat`, whatever the client's lifetimes.
 - It is not an access token: the API and `/userinfo` answer `401` to it, and introspection `{"active": false}`.
+- It is signed with the key of the access tokens and carries the same `kid` and `iss`, and an `exp`. Its header has nothing that sets it apart. It has no `jti`, no `cid`, no `scope` and no `nbf`: a service that verifies tokens itself tells the two apart by those ([What a client must do](#signing-keys)).
 
 ---
 
@@ -616,6 +624,7 @@ curl -H "Authorization: Bearer eyJ…" "https://example.app.heads.com/oauth2/v1/
   "address": {
     "street_address": "Kungsgatan 1",
     "locality": "Stockholm",
+    "region": "Stockholms län",
     "postal_code": "11143",
     "country": "SE"
   },
@@ -625,7 +634,7 @@ curl -H "Authorization: Bearer eyJ…" "https://example.app.heads.com/oauth2/v1/
 
 - **The token** is that of a `Bearer` header, else `access_token` of a form body (by `POST`). Nothing else is read: not a JSON body, not a query.
 - **A token is taken as the API takes it** ([Access Tokens](#access-tokens)), except that it needs no API scope: a token of `openid` alone answers `iss`, `sub` and `aud`.
-- **The claims follow the scopes of the token that its client still holds.** `iss`, `sub` (the user's key) and `aud` (the client's id) always; `profile` gives `name`, `given_name`, `family_name`; `email` gives `email`, `email_verified`; `phone` gives `phone_number`, `phone_number_verified`; `address` gives `address` when the person has a main address; `identity` gives `identity_verified`. The national id itself is never answered.
+- **The claims follow the scopes of the token that its client still holds.** `iss`, `sub` (the user's key) and `aud` (the client's id) always; `profile` gives `name`, `given_name`, `family_name`; `email` gives `email`, `email_verified`; `phone` gives `phone_number`, `phone_number_verified`; `address` gives `address` (`street_address`, `locality`, `region`, `postal_code`, `country`) when the person has a main address; `identity` gives `identity_verified`. The national id itself is never answered.
 - A claim whose value the person does not have is left out: with `email` and no e-mail address, the answer has `email_verified` alone.
 - **A client-credentials token** answers the claims of the client's user, when that user's agent is a person.
 
@@ -703,9 +712,6 @@ GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 - The old public key stays in the key list, after the current one, and still verifies: a token from before the rotation works on the API and at `/userinfo`, introspects active and refreshes, and a code from before is exchanged. A refresh, and the exchange of such a code, give tokens signed with the new key.
 - Several rotations stack: the key list holds the current key first, then the retired keys, the oldest first. A token signed two rotations back works as one signed one rotation back.
 - At the action's path the answer is `200` `null`; in a `PATCH` of the configuration (`{"actions": {"rotateKeyPair": true}}`) it is the configuration with the new `publicKeyPem`. `false` answers the same and does nothing. A body at the action's path that is no boolean is `400` `failed coercion`.
-
-How long a retired key stays was not run: it takes 30 days on a tenant with default lifetimes.
-
 - A retired key verifies until the time of the rotation plus the longest life any token can have: the longest access or refresh lifetime of any client, never less than an hour. With default lifetimes that is 30 days. After that it leaves the key list.
 
 **Replacement** is a key pair written in any other way: `privateKeyPem` and `publicKeyPem` by `PUT` or `PATCH`, or a change of `algorithm` alone.
@@ -727,9 +733,10 @@ PATCH /v1/config/oauth2
 
 - A client that only sends its token to the API does nothing at a rotation.
 - A client that verifies tokens itself picks the key by the token's `kid`. When the `kid` is not among the cached keys, it reads the key list again. It does not pin one key.
+- A client that verifies tokens itself takes access tokens only. An ID token verifies under the same key, with the same `iss` and an `exp` that has not passed. An access token carries `jti`, `cid` and `scope`; an ID token carries none of them, and its `aud` is a client's id. Refuse a token that has no `jti` or no `cid`.
 - Verifying a signature does not replace the API's answer: a revoked token still verifies.
 
-Once a day expired tokens, expired codes and retired keys past their time are removed. No request answers differently for it. This was not run: the clean-up cannot be called.
+Once a day expired tokens, expired codes and retired keys past their time are removed. No request answers differently for it.
 
 ---
 
@@ -778,11 +785,14 @@ A [sync webhook](sync-webhooks.md#authorized-scopes) names an OAuth2 client as i
 - **A client that is not marked confidential is public**, whatever secret it holds, and a public client that sends a secret is refused.
 - **A scope the client lacks is dropped without an error**, at the token endpoint and at `/authorize`. The token's `scope` says what was granted.
 - **The login scopes open nothing on the API.** Ask for `me` or another API scope beside `openid`.
+- **A public client is held to PKCE only where `requirePKCE` is `true`.** Where it is `false`, a code asked for without a challenge is exchanged with the `client_id` alone.
+- **An ID token passes a check of signature, `iss` and `exp`.** A service that verifies tokens itself refuses a token with no `jti` or no `cid`.
+- **`aud` of an access token is what the token request sent.** Do not go by it.
 - **A code lives 60 seconds.**
 - **The `redirect_uri` of the exchange is the text of the authorization request**, and a login with no `redirect_uri` still needs one at the exchange: the client's first address as its `redirectURIs` read, which is sorted and may not be the one written first.
 - **A refresh ends the old access token at once.**
 - **A refresh token introspects inactive without `token_type_hint=refresh_token`.**
-- **Revocation with a `Bearer` header ignores the body**, and `/revoke` answers `200` whether or not a token was revoked.
+- **Revocation with a `Bearer` header ignores the body**, and a `200` from `/revoke` does not say a token was revoked. A token of another client is `400` there.
 - **Introspection is active for a token with no API scope left**, and the API refuses that token.
 - **Writing a key pair is not rotating.** A `PATCH` of `privateKeyPem` ends every token. Use `rotateKeyPair`.
 - **`/v1/config/oauth2` is `404` under `admin`.** It needs `config`.

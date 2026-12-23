@@ -78,7 +78,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com
   -d @config/panels/com.example.carrier.json
 ```
 
-The answer is `200` with the panel. Its values are empty, and `configurationHash` is a hash of the values:
+The answer is `200` with the panel. Its values are empty, and `configurationHash` is a hash of the panel's name, its schema and type, and its values, so it reads a value for a panel with none:
 
 ```json
 {
@@ -238,7 +238,7 @@ The answer is `200`:
 }
 ```
 
-The secret is still `k-1`: the integration reads that value at `/v1/context/com.example.carrier/apiKey`. A `config` key cannot read it, but it can see that nothing moved. `configurationHash` changes with the values, a secret included, and reads the same before and after the request:
+The secret is still `k-1`: the integration reads that value at `/v1/context/com.example.carrier/apiKey`. A `config` key cannot read it, but it can see that nothing moved. `configurationHash` changes with the values, a secret included (and with the schema, which this request does not touch), and reads the same before and after the request:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier~just(configurationHash)"

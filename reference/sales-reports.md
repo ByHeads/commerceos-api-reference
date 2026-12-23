@@ -55,6 +55,10 @@ Two ways to read what was sold without summing receipts yourself. A **period rep
 
 All of them are in the plain GET.
 
+**The start of the span is an instant, and its days are the server's.** A `start` sent as a date, `"2026-10-06"`, is read as `2026-10-06T00:00:00Z`, and receipts are summed from that instant: on a server two hours east of UTC a receipt made at 01:30 local time that day, `2026-10-05T23:30:00Z`, is left out. The end day runs to the end of that day on the server's clock, 23:59:59 local time. For whole local days send `start` with the offset, `"2026-10-06T00:00:00+02:00"`: the same report then holds that receipt.
+
+**A receipt counts whole on one side.** A receipt that holds a return is a return receipt, whatever else it holds: an exchange, one item back and one item sold on the same receipt, adds the receipt's whole amount to `returnAmount`, its VAT to `returnVat`, its units to `returnUnits` and 1 to `returnReceipts`, each with its sign turned, and nothing to the sales figures. A receipt of returns alone so reads above zero in the return figures; an exchange where more was sold than came back lowers them.
+
 `salesSummary`, and each row of its `userSales`, holds:
 
 | Figure | What it is |
@@ -189,7 +193,7 @@ Figures are decimal strings. Purchase prices and margins are not answered.
 
 **The figures lag the receipts.** A receipt is in the figures some seconds after it is made: an empty answer right after a sale is not yet the answer. Read again. Receipts imported with `POST /v1/receipts` were not in the figures four seconds after the import and were all there two seconds later.
 
-**On a server where the read model has not been built, every method answers `409`** `Sales statistics are not available: the sales read model has not been built on this server.`
+**On a server where the read model has not been built, a well-formed call of any method answers `409`** `Sales statistics are not available: the sales read model has not been built on this server.` A faulty body answers its `400` first. The same `409` answers when the read model exists and cannot be read.
 
 The examples below read one store with three receipts in December: 3 kettles and 3 mugs, 1 800 with VAT.
 
@@ -278,7 +282,9 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 | `countIn`, `countOut` | "The payments or discounts in", "The payments or discounts out" |
 | `amountIn`, `amountOut`, `amount` | "The amount in", "The amount out", "The amount in less the amount out" |
 
-"Sales dimensions answer the sales figures, payment and discount dimensions the movement figures": a read grouped by `payment_method` answers `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` for each row, and none of the sales figures. A payment dimension can be grouped together with sales dimensions (`payment_method` and `store`).
+"Sales dimensions answer the sales figures, payment and discount dimensions the movement figures": a read grouped by `payment_method` answers `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` for each row, and none of the sales figures. A payment dimension can be grouped together with `store`, `pos`, `region` and `country`, and with the other payment dimension (`payment_method` and `store`). Together with `user`, `vat`, `product`, `hour` or `currency` the read fails with a server error: do not send it, and do not send it again.
+
+**What a return does to the figures.** The amounts are net of returns: `originalAmount`, `discount`, `totalAmount`, `vatAmount` and `netPrice` hold the sales less the returns. `count` is not: it holds the units sold, and the units returned are in `returnCount` alone. `returnAmount` is the amount returned, above zero, VAT included; it is already taken off `totalAmount`, so do not subtract it again. A till that sold three bottles at 20 and took one back reads, for that product, `"count": "3"`, `"totalAmount": "40"`, `"returnCount": "1"` and `"returnAmount": "20"`.
 
 | Request | Status | `details` |
 |---|---|---|
@@ -294,7 +300,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 
 | Member | Type | What it is |
 |---|---|---|
-| `bucket` | `day`, `week`, `month` or `quarter` | "The length of a bucket; a bucket starts on its calendar boundary" |
+| `bucket` | `day`, `week`, `month` or `quarter` | "The length of a bucket; a bucket starts on its calendar boundary". The boundary is cut in UTC |
 | `filters` | list of `{dimension, values}`, optional | "Sales dimensions narrowed to some of their ids" |
 
 ```bash
@@ -316,6 +322,10 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 ```
 
 "The buckets that hold sales, in time order": a day without sales has no row. `bucketStart` is "the first day of the bucket, as YYYY-MM-DD". With `"bucket": "month"` and `"filters": [{"dimension": "product", "values": ["b1ad0809…"]}]` the same period answers one row, `"bucketStart": "2026-12-01"`, with the 3 mugs.
+
+**A bucket is a UTC day**, and a week, a month and a quarter are cut at UTC midnight too. A sale made at 01:30 on 6 October in Stockholm, `2026-10-05T23:30:00Z`, is in the bucket `2026-10-05`. For a store east or west of UTC the sales of the hours around local midnight are in the neighbouring bucket.
+
+**The `hour` of `sales` is a UTC hour too.** A sale made at a till in Stockholm at 00:03 local time, `23:03Z`, reads `"hour": {"id": "23", "name": "23:00"}` in a `sales` read grouped by `hour`, at a store with a `timeZone` and at one without. [`receipts`](#receipts) grouped by `hour` reads the same receipt in the local hour, `"0"`.
 
 | Request | Status | `details` |
 |---|---|---|
@@ -421,11 +431,13 @@ With `"groupBy": "pos"` there is a row for each group in `rows`, and no totals:
 
 | Figure | What it is |
 |---|---|
-| `receiptCount` | "The number of receipts" |
-| `averageReceiptAmount` | "The average amount of a receipt" |
+| `receiptCount` | "The number of receipts". A return receipt is a receipt and is counted |
+| `averageReceiptAmount` | "The average amount of a receipt", VAT included. A return receipt has an amount below zero and lowers the average |
 | `averageLinesPerReceipt` | "The average number of lines of a receipt" |
 
-A row grouped by `pos` names the till and its store, as above. A row grouped by `hour` names the hour by its `id` alone, without a `name`: `"dimensions": {"hour": {"id": "9"}}` for the receipts made from 09:00 to 10:00 in the till's local time.
+A till whose six receipts, one of them a return of 20, sum to 487.75 reads `"receiptCount": "6"` and `"averageReceiptAmount": "81.29"`.
+
+A row grouped by `pos` names the till and its store, as above. A row grouped by `user` or by `hour` holds the `id` alone, without a `name`: `"dimensions": {"user": {"id": "U00001"}}`, and `"dimensions": {"hour": {"id": "9"}}` for the receipts made from 09:00 to 10:00 in the till's local time.
 
 A `groupBy` outside the four answers `400` `groupBy is one of store, pos, user and hour.`
 
@@ -456,6 +468,8 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 
 The ids are what `values` of a `groupBy` or a filter, and `store` of `productNodes` and `receipts`, take. The id of a till is `pos:` followed by its name (`pos:Till 1`), of a user the user's number (`U00001`), of a currency its code, of a payment method the method's name (`Cash`), of an hour its number, `0` to `23`. A dimension without values answers `"values": []`.
 
+An id built from a name is as unique as the name. Two stores with the same name have one id, `store:<name>`, and one row that sums both.
+
 ---
 
 ## Comparison Report Configurations
@@ -474,7 +488,9 @@ The ids are what `values` of a `groupBy` or a filter, and `store` of `productNod
 | `comparisonTimelineBucket` | `string?` | "The timeline's bucket: 'day', 'week', 'month' or 'quarter'." |
 | `comparisonTimelineChartType` | `string?` | "The timeline chart: 'line' or 'bar'." |
 
-**A plain GET shows only `identifiers`.** Read the members with `~withAll` or `~just(…)`.
+A comparison report configuration also has the four members every report configuration has, `periodFrom`, `periodTo`, `periodPreset` and `selectedCurrency`: see [the table below](#free-report-and-sales-summary-report-configurations).
+
+**A plain GET shows `identifiers`, and `periodPreset` when it is set.** Read the other members with `~withAll` or `~just(…)`.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/comparison-report-configurations" \
@@ -614,11 +630,12 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-con
 - **The methods of the sales statistics are called with `PUT`, not `GET`.** A `GET` of a method answers `200` `null`.
 - **An entry of `groupBy` in `sales` is an object** (`{"dimension": "store"}`); `groupBy` in `receipts` is one string.
 - **The figures lag the receipts by seconds.** Wait and read again before an empty answer is taken as the answer.
-- **A server without the sales read model answers `409`** on every method.
+- **A server without the sales read model answers `409`** to every well-formed call. A faulty body answers its `400` first.
 - **A period report is not summed again by a write to one member's own address.** Send `actions.recalculate`.
 - **A period report cannot be deleted.** Give each a name and an identifier that say what it is for.
 - **Dimension ids are the read model's own.** A store is `store:<name>`, not the store's identifier: read the ids with `dimensionValues`.
-- **A comparison report configuration reads as `identifiers` only** in a plain GET.
+- **Two stores with the same name are one store in the figures.** The id is built from the name, so their sales are summed in one row, `store:<name>`, and nothing in the answer tells them apart. Give every store of the tenant a name of its own. A till is `pos:<name>` in the same way, by its `posTerminalName`.
+- **A comparison report configuration reads as `identifiers`, and `periodPreset` when it is set,** in a plain GET.
 
 ---
 

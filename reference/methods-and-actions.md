@@ -343,6 +343,7 @@ A member that is a method is published as what is written to it, with the extens
 |---|---|
 | `parametersType` | The type of the body the method is called with |
 | `returnType` | The type of the result; `void` for a method that answers nothing |
+| `defaultParameters` | The parameters the method starts from, where it has such a default: `{}` on every finder. Left out on a method without one, as on a boolean action |
 | `writes` | `true` on a method that stores something. A method without it is called in a read-only transaction |
 
 - A method that takes any value (a sync webhook's `runOnce`, an integration's `install`) refers to the schema `action`, whose `parametersType` is `dynamic`.

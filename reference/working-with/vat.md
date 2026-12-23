@@ -2,7 +2,7 @@
 
 This guide is the playbook for VAT (Value Added Tax) in CommerceOS: the VAT classes, areas and rules that decide what a line is taxed by, prices that include VAT, how products get their class, and how VAT is reported on receipts and Z reports.
 
-> **Coming from an older release?** [Upgrading to 26.2.7](../upgrading-to-26-2-7.md) lists what changed in VAT and what to write instead.
+> **Coming from an older release?** [Upgrading](../upgrading-to-26-2-7.md) lists what changed in VAT and what to write instead.
 
 ---
 
@@ -93,7 +93,7 @@ Treatments a client can **read** on receipts and reports: `Standard`, `ZeroRated
 
 ## Field Reference
 
-All five VAT collections are under `products:read` / `products:write`, with read-only twins for `products:read`. They are indexed by database key or any common identifier (`/v1/vat-classes/com.heads.cid=vat-class-food`, `/v1/vat-areas/{key}`). POST an array to create, PUT to upsert by identifier, PATCH to change, DELETE to remove.
+The five VAT collections of this page (`/v1/vat-classes`, `/v1/vat-areas`, `/v1/vat-rules`, `/v1/vat-rate-defaults`, `/v1/vat-registrations`) are under `products:read` / `products:write`, with read-only twins for `products:read`. They are indexed by database key or any common identifier (`/v1/vat-classes/com.heads.cid=vat-class-food`, `/v1/vat-areas/{key}`). POST an array to create, PUT to upsert by identifier, PATCH to change, DELETE to remove.
 
 ### VAT Class (`/v1/vat-classes`)
 
@@ -1011,7 +1011,7 @@ The loaf and the novel share one group: same area, treatment and rate. When the 
 
 ## Related Guides
 
-- [Upgrading to 26.2.7](../upgrading-to-26-2-7.md) - What changed for integrations written against an older release
+- [Upgrading](../upgrading-to-26-2-7.md) - What changed for integrations written against an older release
 - [Products](products.md) - `vatClass` on products, families and groups
 - [Prices](prices.md) - `includesTax`, net and gross prices, price selection
 - [Surcharge Rules](../../guide/examples/surcharge-rules.md) - Deposits and fees, with `includesTax` on a fixed amount

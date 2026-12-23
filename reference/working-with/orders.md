@@ -1014,8 +1014,8 @@ Refusals:
 | A line without a `product` | `400`: a line needs a `product` |
 | `POST` or `PATCH` of `/v1/trade-order-items` | `400` `An order line is created under its order: POST /v1/trade-orders/{id}/items.` |
 | A line of another order named in a `PATCH` of the list, in the order's own body, or in the order sent again | `400` `Item does not belong to the order.` A `DELETE` of another order's line under this order's list answers `200` and removes nothing |
-| A write of a line that a till cart holds | `400` `A cart's lines are written through its terminal: /v1/pos-terminals/{id}/cart/items.` |
-| Removing a line that a till cart holds | `409` `state conflict`, `Cannot remove a line that is in an active POS checkout (open or parked on a terminal). Complete or clear the sale first.` |
+| A write of a line of the order that a till cart makes | `400` `A cart's lines are written through its terminal: /v1/pos-terminals/{id}/cart/items.` |
+| Removing a line of an order that is open or parked in a POS checkout: an order made elsewhere and taken into a sale on a till | `409` `state conflict`, `Cannot remove a line that is in an active POS checkout (open or parked on a terminal). Complete or clear the sale first.` |
 
 ```json
 DELETE /v1/trade-orders/com.example.orderId=ORD-002/items/com.example.itemId=ORD-002-2

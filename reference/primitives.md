@@ -533,7 +533,7 @@ A strict string is a validated string that cannot be:
 
 Strict strings ensure that meaningful values are provided. If you pass `"0"` or `"   "` where a strict string is expected, it will be treated as undefined.
 
-**The text `null` is read as `null`.** A title written as `"null"` or `" NULL "` is not stored: the member is cleared, and `PATCH /v1/labels/com.example.labelId=L2` with `{"title": "null"}` answers `200` with `"title": null`. A text that only contains the word is kept: `"Nullable"` is stored as written. As the value of an identifier the text names nothing: `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "x"}]` answers `200` `[null]` and creates nothing, and `GET` and `PUT` at `/v1/labels/com.example.labelId=null` answer `404`.
+**The text `null` is read as `null`.** A title written as `"null"` or `" NULL "` is not stored: the member is cleared, and `PATCH /v1/labels/com.example.labelId=L2` with `{"title": "null"}` answers `200` with the label without its `title`, and `GET /v1/labels/com.example.labelId=L2~just(title)` then reads `"title": null`. A text that only contains the word is kept: `"Nullable"` is stored as written. As the value of an identifier the text names nothing: `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "x"}]` answers `200` `[null]` and creates nothing, and `GET` and `PUT` at `/v1/labels/com.example.labelId=null` answer `404`.
 
 **Used for:** Fields where empty or placeholder values are not acceptable, such as `sku`, `barcode`, `externalId`.
 

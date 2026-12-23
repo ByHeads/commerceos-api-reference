@@ -87,7 +87,7 @@ Content-Type: application/json
 { "email": "john@example.com", "familyName": "Smith" }
 ```
 
-The agent finder looks up by `email`, `phone` or `nationalId`; a name only narrows what those found, and alone it finds nobody.
+The agent finder looks up by `email`, `phone` or `nationalId`, or by `search`, a full-text term, which does find by name (`{"search": "Smith"}`); a name member only narrows what `email`, `phone` or `nationalId` found, and alone it finds nobody.
 
 Resources with find endpoints:
 - `/v1/agents/find`

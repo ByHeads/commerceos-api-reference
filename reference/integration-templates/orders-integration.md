@@ -732,7 +732,8 @@ Content-Type: application/json
 ```
 
 > `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
-> `GET /v1/companies~just(identifiers,name)` and use one of them.
+> `GET /v1/companies~just(identifiers,name)` and use one of them. The request takes
+> `supply-chains:write`, which is not among the scopes of this guide: under them it answers `404`.
 
 The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
 

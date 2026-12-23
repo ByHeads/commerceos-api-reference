@@ -271,7 +271,7 @@ The answer is `200` with the client. Its `scopes` read back sorted: `["email", "
 - **`grants`**: `authorization_code` for the sign-in and `refresh_token` to refresh.
 - **`redirectURIs`**: the addresses the server may send the browser back to.
 - **`scopes`**: `openid` for an ID token, `profile` and `email` for the claims wanted, and one API scope. The login scopes open nothing on the API: without `me` or another API scope the access token is a `401` on `/api/v1`.
-- **Confidential or public.** A server-side app keeps a secret and is confidential, as here. A browser or desktop app cannot keep one: make its client without `isConfidential` and without a `secret`. It sends its `client_id` alone and relies on PKCE ([The Authorization Code Flow](../reference/oauth2.md#the-authorization-code-flow)).
+- **Confidential or public.** A server-side app keeps a secret and is confidential, as here. A browser or desktop app cannot keep one: make its client without `isConfidential` and without a `secret`. It sends its `client_id` alone and relies on PKCE ([The Authorization Code Flow](../reference/oauth2.md#the-authorization-code-flow)). The server holds a client to PKCE only where `requirePKCE` of the server's configuration is `true` ([Setting the Server Up](../reference/oauth2.md#setting-the-server-up)): where it is `false`, an authorization request with no `code_challenge` gets a code, and the code is exchanged with the `client_id` alone. Have `requirePKCE` set to `true` before you make a public client.
 - The tokens of this flow act as the person who signs in, not as the client's user.
 
 **Before the redirect**, the app makes three values and keeps them with the browser session:
@@ -493,7 +493,10 @@ A service can check a token's signature without a request per token.
 2. Pick the key whose `kid` is the `kid` of the token's header. The `kid` of a token just issued is that of the first key.
 3. Verify the signature under `alg`, over the token's first two parts.
 4. Check `iss` against the issuer of discovery, and `exp` and `nbf` against the clock.
-5. When a token's `kid` is not among the keys you hold, fetch the list again. Do not pin one key.
+5. Check that it is an access token: it carries `jti`, `cid` (the client's id) and `scope`. Refuse a token with no `jti` or no `cid`. The ID token of step 7 passes steps 2 to 4: it has the same `kid` and `iss`, an `exp` an hour ahead and no `nbf`. It has no `jti`, no `cid` and no `scope`, and its `aud` is the client's id.
+6. When a token's `kid` is not among the keys you hold, fetch the list again. Do not pin one key.
+
+Do not go by `aud` in an access token. It is there only when the token request sent `aud` or `audience`, and it is whatever the request sent ([Access Tokens](../reference/oauth2.md#access-tokens)).
 
 **The API's answer is still the authority.** The signature says who signed the token and when it ends. It does not say the token is still good: the access token that the refresh of step 8 rotated out, and the one that step 9 revoked, both verified under the key of the list while the API answered `401` to them. Verify locally to turn away what is forged or expired, and introspect where a revoked token must not pass.
 
@@ -517,7 +520,7 @@ GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 
 - A client that sends its tokens to the API does nothing. The tokens from before the rotation work, introspect active and refresh. The refresh answers tokens signed with the new key.
 - A client that verifies tokens itself meets a `kid` it does not hold on the next new token, and reads the key list again (step 11). The token's key is the first of the list.
-- The old key stays in the list, after the current one. It stays for the longest life a token can have; that was not run: it takes 30 days on a tenant with default lifetimes.
+- The old key stays in the list, after the current one. It stays for the longest life a token can have: 30 days on a tenant with default lifetimes.
 
 **A replacement** is a key pair written to the configuration in any other way. It ends every token.
 

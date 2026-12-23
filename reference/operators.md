@@ -260,7 +260,7 @@ GET /v1/products/com.example.sku=PHONE/prices~any(amount>500)
 GET /v1/products/com.example.sku=PHONE/gtin~any   # false on a product without a GTIN
 
 # A predicate without a member name compares the element itself
-GET /v1/products/com.example.sku=PHONE/gtin~any(=7312345000031)
+GET /v1/products/com.example.sku=PHONE/gtin~any(=7312345000038)
 ```
 
 **Inside `~where` it filters on a list member, on the server.** It stands where a count compared with zero stands:
@@ -284,7 +284,7 @@ The same filter works on every list member: `~where(groups~any(…))` on trade r
 
 Under an alias in `~just` it prints the boolean: `~just(fullName,hasLabel:labels~any)` answers `"hasLabel": true` or `false` for each person. The answer goes on as a boolean: `~any/str` is `"true"`.
 
-**The predicate goes inside the parentheses.** `~where(gtin~any=7312345000031)` compares the boolean with the value and selects nothing (`[]`). Write `~where(gtin~any(=7312345000031))`.
+**The predicate goes inside the parentheses.** `~where(gtin~any=7312345000038)` compares the boolean with the value and selects nothing (`[]`). Write `~where(gtin~any(=7312345000038))`.
 
 **On one element `~any` is `true`, also for an element nobody has.** `GET /v1/products/com.example.sku=NOPE` answers `200` `null`, and one `null` is one thing: `…sku=NOPE~any` is `true` as `…sku=NOPE~count` is `1`. To ask whether an element is there, ask the collection: `GET /v1/products~any(identifiers/com.example.sku=NOPE)` answers `false`. With a predicate on one element it tells whether the element meets it: `<product>~any(status=Inactive)` is `false` for an active product.
 
@@ -495,9 +495,10 @@ What empty parentheses do depends on the operator and on what it is applied to:
 
 An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metadata` indexes the answer: `name~toUpper(1)` answers `"N"` for "Anchor bolt", and `~metadata(type)` answers what `~metadata/type` answers. `<one object>~typeless(1)`, `~withAll(1)` and `~distinct(1)` are a `404`.
 
-> **`~first`, `~count` and `~any` do take one thing in parentheses: a predicate.** `~count(=Jean)` counts only the items
-> matching it ([predicate syntax](#a-predicate-may-open-with-its-operator)). `~first(1)` is therefore a filter that
-> matches nothing, and answers `null`; `~any(1)` answers `false`.
+> **`~first`, `~last`, `~count` and `~any` do take one thing in parentheses: a predicate.** `~count(=Jean)` counts only the items
+> matching it ([predicate syntax](#a-predicate-may-open-with-its-operator)), and `~last(name=Widget)` answers the last
+> item with that name. `~first(1)` and `~last(1)` are therefore filters that match nothing, and answer `null`;
+> `~any(1)` answers `false`.
 
 > **The parentheses are not what decides anything in the first list — the argument is.** A bare operator and one with
 > empty parentheses mean the same request, so `~where` and `~where()` are identical. Four of them refuse to run
@@ -605,7 +606,7 @@ A chain is evaluated lazily: items are pulled through it one at a time, and a **
 GET /v1/products~where(status=Active)~take(10)
 
 # Stops at the first match
-GET /v1/products~where(gtin~any(=7312345678901))~first
+GET /v1/products~where(gtin~any(=7312345678909))~first
 
 # Stops after N + M items
 GET /v1/products~skip(100)~take(50)
