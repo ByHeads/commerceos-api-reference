@@ -67,7 +67,7 @@ A plain `GET /v1/discount-coupons` shows `status`, `time` and `reversible` besid
 # List all discount coupons
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons"
 
-# Get a coupon by seed identifier
+# Get a coupon by its identifier
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=summer-single"
 
 # Look up a coupon by literal code (no dedicated code indexer — use ~where)
@@ -172,7 +172,7 @@ The issuer scope matters at code lookup time: when a cart at store **B** resolve
 - A store-issued coupon works at that store only.
 - Sibling stores cannot use each other's store-specific coupons.
 
-Set `issuer` to the company seed (e.g., `ourcompany`) for company-wide coupons; set it to a specific store seed for store-only coupons.
+Set `issuer` to the company (e.g., `ourcompany`) for company-wide coupons; set it to one store for store-only coupons.
 
 ---
 
