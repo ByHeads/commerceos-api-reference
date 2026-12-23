@@ -1075,15 +1075,6 @@ The selection takes every shipment order that does not carry the marker, whateve
 
 ## SLA and Throughput Guidance
 
-### Expected Performance
-
-| Operation | Typical Latency | Throughput |
-|-----------|-----------------|------------|
-| Order creation | 100-300ms | 100+ orders/second |
-| Payment recording | 50-100ms | 200+ payments/second |
-| Status query | 20-50ms | 500+ queries/second |
-| Bulk operations | 1-5s per batch | 1000+ items/batch |
-
 ### Batch Size Recommendations
 
 | Operation | Recommended Batch Size |
@@ -1091,13 +1082,6 @@ The selection takes every shipment order that does not carry the marker, whateve
 | Order queries | 50-100 per page |
 | Bulk status updates | 100-500 per batch |
 | NDJSON streaming | 1000+ items |
-
-### Rate Limiting
-
-CommerceOS applies rate limiting to protect system stability:
-
-- Standard tier: 100 requests/second
-- High-volume: Contact support for increased limits
 
 ### Peak Traffic Handling
 
