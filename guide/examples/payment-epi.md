@@ -9,7 +9,7 @@ This page gets you from nothing to a working integration in one sitting. The con
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
-> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `com.heads.seedID=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
 > the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
 > and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from

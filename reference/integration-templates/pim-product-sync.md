@@ -1128,7 +1128,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 }
 ```
 
-> **Note:** Fields like `altText` and `sortOrder` are not persisted. The list does not read back in the order the images were added: the position of an image is the `rank` of its relation in the product's `imageRelations`, see [Images: Rank and Sales Channels](../working-with/products.md#images-rank-and-sales-channels). Sending `data` again replaces the content; it is never returned. A single-object `POST` of an image the product already has answers `409`.
+> **Note:** Fields like `altText` and `sortOrder` are not persisted. The list reads back in the order the images were added. The API does not sort by `rank`: sort the product's `imageRelations` by `rank` yourself, see [Images: Rank and Sales Channels](../working-with/products.md#images-rank-and-sales-channels). Sending `data` again replaces the content; it is never returned. A single-object `POST` of an image the product already has answers `409`.
 
 ### Datasheets and Other Documents
 

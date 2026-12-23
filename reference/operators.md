@@ -119,7 +119,7 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
 
 #### Projections on a write
 
-A projection on the address of a `PATCH` or `PUT` shapes the answer. On a `PATCH` or `PUT`, do not project into the list the body writes (`~just(list~just(…))`, `~with(list~…)`). The write then answers `200` and stores nothing for `add`, `remove` and `replace`, and a bare array answers `400` `Found no matching '<type>' using this index.` for an element that exists. Project the list whole (`~just(list)`), project other members, or read the list in a second request. See [gotcha NEW-J-N04](common-gotchas.md#227-a-patch-whose-address-projects-into-the-list-it-writes-does-not-write-the-list).
+A projection on the address of a `PATCH` or `PUT` shapes the answer. On a `PATCH` or `PUT`, do not project into the list the body writes (`~just(list~just(…))`, `~with(list~…)`). The write then answers `200` and stores nothing for `add`, `remove` and `replace`, and a bare array answers `400` `Found no matching '<type>' using this index.` for an element that exists. Project the list whole (`~just(list)`), project other members, or read the list in a second request. See [gotcha 227](common-gotchas.md#227-a-patch-whose-address-projects-into-the-list-it-writes-does-not-write-the-list).
 
 ### Filtering
 - `~where(predicates)` - Filter by predicates (AND).

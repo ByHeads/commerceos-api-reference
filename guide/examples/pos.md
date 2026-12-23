@@ -1474,7 +1474,7 @@ A write under `pos:read` is a silent `200`, as for every read-only twin — see 
 An **enrollment token** is the credential a machine presents on first boot to claim its pre-registered POS terminal and receive a device identity. Its `secret` is write-only: at least 64 characters, stored hashed, never returned by any read. A token names the organization node it can claim terminals under (`orgNode`, the node itself or any descendant), must carry an `expiresAt` at most 30 days ahead, and can be capped with `maxUses` and stopped with `revoked`.
 
 ```bash
-# Create a token for a rollout wave (enrollment:write)
+# Create a token for a rollout wave (enrollment:write, and a scope that reads the node: see below)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens" \
   -H "Content-Type: application/json" \
   -d '[{

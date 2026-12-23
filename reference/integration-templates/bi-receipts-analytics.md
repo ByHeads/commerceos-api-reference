@@ -714,7 +714,7 @@ GROUP BY product_sku
 ORDER BY return_value DESC
 ```
 
-> **Note:** A return line of a receipt carries `returnReasonName` (read-only: the reason's name), `returnReason` (the return reason itself) and `returnNotes`; also `returnInternalNotes` and `manualReturn`. None is in the item's default read: ask with `~with(items~with(returnReason,returnReasonName,returnNotes))`. Fill `return_reason_key` of `fact_receipt_line` from `returnReason`.
+> **Note:** A return line of a receipt carries `returnReasonName` (read-only: the reason's name), `returnReason` (the return reason itself) and `returnNotes`; also `returnInternalNotes` and `manualReturn`. None is in the item's default read: ask with `~with(items~with(returnReason,returnReasonName,returnNotes))`. Fill `return_reason_key` of `fact_receipt_item` from `returnReason`.
 
 **Stock reconciliation from receipts: skip the lines that were not restocked**
 

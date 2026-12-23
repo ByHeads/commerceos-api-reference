@@ -447,7 +447,7 @@ Key patterns:
 - `[{...}, "~first"]`: An array body whose template reads `$prior` and whose last step is `"~first"` answers one object for the whole collection
 - A leading `@`: makes the rest a literal string rather than a selector (e.g. `@dbo.HeadsReceipt` is the text `dbo.HeadsReceipt`). This is the mapping language's string literal, not the `@value` write directive — see [Resource Patterns → Write Envelopes](../../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value)
 - `$prior~map(...)`: References the parent collection and maps each item
-- `$prior~just(field)/*field`: Collects all values of a field into an array
+- `$prior/*identifiers/*key`: Collects a member of every item into an array (`$prior~just(identifiers)/*identifiers/*key` answers the same list). With `Accept: application/sql` the DELETE template answers `DELETE FROM [dbo].[HeadsReceipt] WHERE [ReceiptObjectID] IN (N'…', N'…')`
 - `$prior` is the collection before a `~where` or a `~take` in the path: `/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)` emits a row for every receipt, not for ten. For the receipts that reached the `~map`, write `$root` where the templates above say `$prior`: `"VALUES": "$root~map(com.myapp.receipt-sql-row)"`, `"$root/*identifiers/*key"`
 - Over no receipts at all the request answers `404` `not found`: there is no first entry for `"~first"`
 

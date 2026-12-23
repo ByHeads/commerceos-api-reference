@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://heads.com/schemas/payment-epi/dto.schema.json",
   "title": "Payment EPI contract",
-  "description": "Every DTO and every SSE step of the CommerceOS payment EPI, and the CommerceOS API types that a payment integration calls back, copied from CommerceOS at the contract commit named in run.mjs. tools/epi-check/openapi.mjs renders this file into two OpenAPI 3.1 documents.",
+  "description": "Every DTO and every SSE step of the CommerceOS payment EPI, and the CommerceOS API types that a payment integration calls back, copied from CommerceOS at the contract version named in run.mjs. tools/epi-check/openapi.mjs renders this file into two OpenAPI 3.1 documents.",
   "$defs": {
     "DecimalDto": {
       "type": "string",

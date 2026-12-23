@@ -483,7 +483,7 @@ Response `200`. The row reads the four notes and the manufacturer, the other row
 | `unitAmountInclVat` | decimal | Unit price including VAT |
 | `discountAmountInclVat` | decimal | Discount amount including VAT |
 | `vatPercentage` | decimal | VAT percentage applied |
-| `classification` | string | `Goods`, `Services`, or `Shipping` |
+| `classification` | string | `Goods` or `Shipping`. The schema also lists `Services`; no line reads it |
 | `statusDetails` | array | One row per phase the line is split across — `quantity` and `status` (see [Per-Line Status Breakdown](#per-line-status-breakdown-statusdetails)) |
 | `seller` | agent reference | The store that sells and hands over this line. On an order placed at the till it is the store the cashier picked. The order-level `sellers` is the set of the lines' sellers |
 | `buyer` | agent reference | The customer, per line |
@@ -1060,7 +1060,7 @@ Items are automatically classified based on the product:
 | `Goods` | Physical products and services | Phones, accessories, plans, subscriptions |
 | `Shipping` | Delivery charges | Freight, express delivery |
 
-> **Note:** The API currently returns only `Goods` or `Shipping`. The schema allows `Services` as a value, but the classification getter does not currently produce it—service products (like mobile plans) are classified as `Goods`.
+> **Note:** The API returns only `Goods` or `Shipping`. The schema allows `Services` as a value, but no line reads it: service products (like mobile plans) read `Goods`.
 
 ```bash
 # View item classifications
@@ -1488,7 +1488,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 **Preconditions:**
 - Order must have status `New` **or** `Reserved` (only these statuses allow approval)
-- All items must have valid prices
+- A line without a price is approved at `0`: read `totalAmount` before approving
 - Product instances must be available in stock
 
 > **Warning:** If stock is insufficient for the requested items, the approval will fail with an error. Check stock availability before attempting to approve.
@@ -2128,7 +2128,7 @@ Both read `false` on a method never given them. They are the till's rules and ar
 
 ### Split Payments
 
-An order can have several payments. Name the lines each payment is for in `items`, and pay the last line first. The order here has two lines, `ORD-001-1` (125) and then `ORD-001-2` (375):
+An order can have several payments. Pay the last line first, named in `items`, and then what is still owed with a bare payment. The order here has two lines, `ORD-001-1` (125) and then `ORD-001-2` (375):
 
 ```bash
 # First payment: the last line, 375
@@ -2182,8 +2182,8 @@ GET /v1/trade-orders/com.example.orderId=ORD-001~just(totalAmount,balanceAmount,
   "totalAmount": "500",
   "balanceAmount": "0",
   "payments": [
-    {"@type": "payment order", "limitAmount": "375", "status": ["Debited"]},
-    {"@type": "payment order", "limitAmount": "125", "status": ["Debited"]}
+    {"@type": "payment order", "limitAmount": "375", "debitedAmount": "375", "creditedAmount": "0", "status": ["Debited"]},
+    {"@type": "payment order", "limitAmount": "125", "debitedAmount": "125", "creditedAmount": "0", "status": ["Debited"]}
   ]
 }
 ```
@@ -2202,7 +2202,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/shipments
 
 ### Where Shipment Orders Come From
 
-No write on the API creates a shipment order. **`tryFulfill` fulfils the order directly and raises no shipment order** — the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and `GET …/shipments` stays `[]` (see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers)) — and `POST /v1/shipment-orders` does not create a usable shipment: the collection has no `create`, so a body carrying `shipper`, `recipient`, `items` and the rest is **dropped** and all you get back is an identifier shell with none of the fields you sent.
+**`tryFulfill` fulfils the order directly and raises no shipment order** — the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and `GET …/shipments` stays `[]` (see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers)) — and `POST /v1/shipment-orders` does not create a usable shipment: the collection has no `create`, so a body carrying `shipper`, `recipient`, `items` and the rest is **dropped** and all you get back is an identifier shell with none of the fields you sent.
 
 `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`. What you can do with a shipment order is read it and release it.
 
@@ -3105,8 +3105,8 @@ PUT /v1/people/com.example.customerId=CUST-MOBILE-001
     }
   },
   "contactMethods": {
-    "email": {"emailAddress": "erik.svensson@example.com"},
-    "mobilePhone": {"phoneNumber": "+46701234567"}
+    "email": "erik.svensson@example.com",
+    "mobilePhone": "+46701234567"
   }
 }
 ```
@@ -3154,32 +3154,32 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
 {
   "identifiers": {"com.example.orderId": "ORD-MOBILE-2024-001"},
   "status": ["New"],
-  "totalAmount": "15988",
+  "totalAmount": "19985",
   "balanceAmount": "0",
   "items": [
     {
       "product": {"name": "iPhone 15 Pro 256GB"},
-      "unitAmountInclVat": "14990",
-      "totalAmount": "14990",
+      "unitAmountInclVat": "18737.5",
+      "totalAmount": "18737.5",
       "classification": "Goods"
     },
     {
       "product": {"name": "Unlimited 24-Month Plan"},
-      "unitAmountInclVat": "599",
-      "totalAmount": "599",
+      "unitAmountInclVat": "748.75",
+      "totalAmount": "748.75",
       "classification": "Goods"
     },
     {
       "product": {"name": "iPhone 15 Protective Case"},
-      "unitAmountInclVat": "399",
-      "totalAmount": "399",
+      "unitAmountInclVat": "498.75",
+      "totalAmount": "498.75",
       "classification": "Goods"
     }
   ]
 }
 ```
 
-The body is trimmed to the members discussed here. Decimals read as strings. `balanceAmount` is `"0"` on a `New` order and turns negative at approval. A line's `classification` is `Goods` or `Shipping`.
+The body is trimmed to the members discussed here. Decimals read as strings. The prices of step 2 are written without `includesTax`, so they exclude VAT: at the 25 % of the VAT class each line reads its price × 1.25. `balanceAmount` is `"0"` on a `New` order and turns negative at approval. A line's `classification` is `Goods` or `Shipping`.
 
 ### Step 5: Approve the Order
 
@@ -3193,7 +3193,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
 {"@type": "trade order actions"}
 ```
 
-The answer says nothing of the outcome. Read the order: `"status": ["Committed"]`, `"balanceAmount": "-15988"`.
+The answer says nothing of the outcome. Read the order: `"status": ["Committed"]`, `"balanceAmount": "-19985"`.
 
 ### Step 6: Process Payment
 
@@ -3205,7 +3205,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
     "timestamp": "2024-12-15T14:33:00Z",
     "method": {"identifiers": {"methodId": "com.heads.cash"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
-    "amount": 15988.00
+    "amount": 19985.00
   }
 }
 ```
@@ -3238,12 +3238,12 @@ GET /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001~withAll
 {
   "identifiers": {"com.example.orderId": "ORD-MOBILE-2024-001"},
   "status": ["Fulfilled"],
-  "totalAmount": "15988",
+  "totalAmount": "19985",
   "balanceAmount": "0",
   "payments": [
     {
       "@type": "payment order",
-      "limitAmount": "15988",
+      "limitAmount": "19985",
       "method": {"identifiers": {"methodId": "com.heads.cash"}},
       "status": ["Debited"]
     }

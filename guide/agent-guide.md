@@ -126,7 +126,7 @@ Unknown 500 errors return a simpler body without `@type`:
 | 401 | Unauthorized | Missing or invalid authentication |
 | 403 | Forbidden | A request your key's scopes reach but do not allow, on the configuration store under `/v1/context`, a config panel, a key-value store or an EPI configuration; the personal data export under a key that lacks a scope it needs. The body carries `"@type": "forbidden"` and `authorizedScopes` |
 | 404 | Not Found | Wrong endpoint path, resource doesn't exist, or your key's scopes do not reach it |
-| 409 | Conflict | A `POST` of one object whose identifier exists ([one object or a list](../reference/overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)), concurrent modification, or an identifier value that two objects carry (`failed indexing`) |
+| 409 | Conflict | A `POST` of one object whose identifier exists ([one object or a list](../reference/overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)), or an identifier value that two objects carry (`failed indexing`) |
 | 500 | Server Error | Internal error - check server logs |
 
 **A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — a `403` comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
@@ -1002,7 +1002,7 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 
 ### 8.3 HTTP 409 Conflict
 
-**Meaning:** State conflict, usually duplicate creation or concurrent modification.
+**Meaning:** State conflict, usually duplicate creation.
 
 | Error | Cause | Fix |
 |-------|-------|-----|

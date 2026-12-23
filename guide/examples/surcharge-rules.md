@@ -121,7 +121,7 @@ A reason reads two more members, both in a plain `GET`:
 | Member | Meaning |
 |---|---|
 | `active` | "Whether this surcharge reason is in active use. Defaults to true on creation; set to false to retire the reason without deleting it." |
-| `discountable` | "Whether surcharges with this reason are included in the discountable pool when discount rules are applied. When true, discounts can reduce or eliminate these surcharges. Defaults to false." So `discountable` decides whether a discount also lowers a deposit. |
+| `discountable` | "Whether surcharges with this reason are included in the discountable pool when discount rules are applied. When true, discounts can reduce or eliminate these surcharges. Defaults to false." |
 
 A reason cannot be deleted: `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the reason stays. Retire it instead:
 
@@ -528,7 +528,7 @@ Applied per product line. Each receipt item has its own `surcharges[]` array sho
 
 ### The receipt's list (`receipt.surcharges`)
 
-`receipt.surcharges` lists every line's surcharges in one array. There is no surcharge that belongs to the receipt and to no line: a delivery charge or a service fee is a line of its own. An export that adds `receipt.surcharges` to the lines' surcharges counts each surcharge twice.
+`receipt.surcharges` lists every line's surcharges in one array. There is no surcharge that belongs to the receipt and to no line. An export that adds `receipt.surcharges` to the lines' surcharges counts each surcharge twice.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2026-00042~just(totalAmount,surcharges,items~just(surchargeAmount,surcharges))"

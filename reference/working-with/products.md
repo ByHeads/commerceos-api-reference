@@ -1946,7 +1946,7 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 | 400 | Invalid request body | Check JSON syntax and field types |
 | 400 | Invalid identifier format | Use `com.namespace.key` format |
 | 404 | A `PATCH` at an identifier no product has | Verify the identifier exists. A `GET` there answers `200` `null` |
-| 409 | A `POST` of one object that carries an identifier a product already has | Nothing is changed. The same object in a list body (`[{…}]`) answers `200` and updates that product; no duplicate is made |
+| 409 | A `POST` of one object that carries an identifier a product already has | Nothing is changed. Send it in a list (`[{…}]`), or `PUT` it at its address: both answer `200` and update that product, and no duplicate is made. See [Overview → A `POST` of One Object Creates, a `POST` of a List Creates or Updates](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates) |
 
 > **Warning:** No member is required: a `POST` of `{}` makes a product named `Unnamed product` with only a `key`. A product without `identifiers` can be found by its `key` only, and one without `name` is called `Unnamed product`.
 

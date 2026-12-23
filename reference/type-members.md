@@ -84,7 +84,7 @@ globalNotes (non-essential), optionGroups (non-essential),
 imageRelations (non-essential), discountRules (non-essential), tradeRestrictions (non-essential)
 ```
 
-A plain `GET` of a product node, a category, a family or a group returns `identifiers` and `name`.
+A plain `GET` of a category, a family or a group returns `identifiers` and `name`. `/v1/product-nodes` lists each node as its own type: a product there reads as a product does.
 
 `xrefs` holds six lists of product nodes: `compatibles`, `alternatives`, `upsales`, `accessories`, `spareParts`, `replacements`. `globalNotes` is free text, the global notes of the back office. `optionGroups` is the choices offered when the node is sold, written as a whole list. `imageRelations` holds the `rank` and the `salesChannels` of each of the node's images. See [Working with Products](working-with/products.md#option-groups).
 

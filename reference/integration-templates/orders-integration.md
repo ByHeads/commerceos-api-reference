@@ -259,7 +259,7 @@ External System                    CommerceOS
       │ ◄───────────────────────────────
 ```
 
-Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time. A shipment webhook applies only where shipment orders exist: no write on the API creates one, and an order fulfilled with `tryFulfill` reads `shipments` `[]`. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
+Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time. A shipment webhook applies only where shipment orders exist: an order fulfilled with `tryFulfill` reads `shipments` `[]`, and a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
 
 ---
 
@@ -535,15 +535,15 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123457/actions
 }
 ```
 
-Each payment names its lines in `items`, and the last line is paid first; without `amount` a payment is what is still owed on its lines, or on the whole order. Paid this way the order reads `balanceAmount` `"0"` after the second payment, and a third call answers `400` `Nothing to pay: nothing is owed on the listed items.`
+The first payment names the order's last line in `items` and the second is bare; without `amount` a payment is what is still owed on its lines, or on the whole order. Paid this way the order reads `balanceAmount` `"0"` after the second payment, and a third call answers `400` `Nothing to pay: nothing is owed on the listed items.`
 
 > **A second payment on an order may not be counted in `balanceAmount`.** The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`.
 
-A split by `amount` is not counted: this order paid by `amount` 100 and then `amount` 397.50, without `items`, answers `200` twice and records both payments, and then reads `balanceAmount` `"-100"`. Nor is a split whose first payment covers the first line. See [Working with Orders → Split Payments](../working-with/orders.md#split-payments).
+A split by `amount` is not counted: an order of one line and a total of 497.50, paid by `amount` 100 and then `amount` 397.50 without `items`, answers `200` twice and records both payments, and then reads `balanceAmount` `"-100"`. Nor is a split whose first payment covers the first line. See [Working with Orders → Split Payments](../working-with/orders.md#split-payments).
 
 ### Payment Methods
 
-Payment method identifiers are namespaced. Query `/v1/payment-methods` to get the valid method IDs for your installation: a tenant holds the methods that were created on it, and a method is created with `POST /v1/payment-methods` (see [Configuration Examples → Payment Methods](../../guide/examples/configuration.md#payment-methods)). Name a method that exists in every `createPayment`: a `methodId` that no method has is not refused, the action answers `200` and creates a payment method with that id and no name. A method that belongs to a payment integration (`com.heads.swish`, `com.heads.klarna.ecommerce`, `com.heads.mock`, `com.heads.voucher` and the terminal methods) is refused with `400` `createPayment is not supported for payment methods associated with an integration.` `com.acme.card` in the examples of this guide is a method the integration creates first. Examples of method IDs:
+Payment method identifiers are namespaced. Query `/v1/payment-methods` to get the valid method IDs for your installation: a tenant holds the methods that were created on it, and a method is created with `POST /v1/payment-methods` (see [Configuration Examples → Payment Methods](../../guide/examples/configuration.md#payment-methods)). Name a method that exists in every `createPayment`: a `methodId` that no method has is not refused: with a key that may write payment methods the action answers `200` and creates a payment method with that id and no name. A method that belongs to a payment integration (`com.heads.swish`, `com.heads.klarna.ecommerce`, `com.heads.mock`, `com.heads.voucher` and the terminal methods) is refused with `400` `createPayment is not supported for payment methods associated with an integration.` `com.acme.card` in the examples of this guide is a method the integration creates first. Examples of method IDs:
 
 | Method ID | Description |
 |-----------|-------------|
@@ -631,7 +631,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 
 ### Shipment Orders
 
-No write on the API creates a shipment order. `tryFulfill` fulfils the order directly and raises no shipment order, and `POST /v1/shipment-orders` does not create a usable shipment: the collection has no `create` operation, so a body carrying `shipper`, `recipient`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the fields you sent. `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`.
+`tryFulfill` fulfils the order directly and raises no shipment order, and `POST /v1/shipment-orders` does not create a usable shipment: the collection has no `create` operation, so a body carrying `shipper`, `recipient`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the fields you sent. `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`.
 
 A shipment order carries:
 - `sender` and `receiver` from the trade order
@@ -852,7 +852,7 @@ Two of those rows come from the till rather than from the API. A customer order 
 
 **Shipment-Based Status Mapping:**
 
-This mapping applies only where shipment orders exist. No write on the API creates a shipment order, and an order made and fulfilled as this guide shows reads `shipments` `[]`: for it, map the trade order's status above. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where an installation has shipment orders, query those associated with the trade order:
+This mapping applies only where shipment orders exist. An order made and fulfilled as this guide shows reads `shipments` `[]`: for it, map the trade order's status above. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where an installation has shipment orders, query those associated with the trade order:
 
 | Shipment Status | Webshop Status | Customer Message |
 |-----------------|----------------|------------------|
@@ -1009,7 +1009,7 @@ PUT /v1/sync-webhooks/com.acme.sync-id=order-created-webhook
 
 Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time ([Status Webhook (Push Model)](#status-webhook-push-model)).
 
-The webhook of this section applies only where shipment orders exist. No write on the API creates a shipment order, and `tryFulfill` creates none: an order made and fulfilled as this guide shows has `shipments` `[]`, and this webhook selects nothing for it. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where the installation has shipment orders, first create a mapped type:
+The webhook of this section applies only where shipment orders exist. `tryFulfill` creates none: an order made and fulfilled as this guide shows has `shipments` `[]`, and this webhook selects nothing for it. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where the installation has shipment orders, first create a mapped type:
 
 ```bash
 # Step 1: Create the mapped type for shipment data

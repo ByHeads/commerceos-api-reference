@@ -1038,7 +1038,7 @@ Product nodes share common members:
 | `promotionBanner` | Localized promotion banner | Localized set |
 | `promotionDescription` | Localized promotion description | Localized set |
 | `notesForPicking` | Picker instructions | Direct set |
-| `images` | Image files | **Full replace on set** |
+| `images` | Image files | A list in the product body **adds**; `PUT …/images` replaces the whole list |
 | `assortmentOwners` | Agents owning this node | Add/remove |
 | `assortmentContexts` | Assortment relation contexts | **Nested fields writable** (see below) |
 | `categories` | Category assignments with weight | Add/remove; weight settable per assignment |
@@ -1050,7 +1050,7 @@ Product nodes share common members:
 | `xrefs.accessories` | Accessories of the product | Add/remove |
 | `xrefs.spareParts` | Spare parts of the product | Add/remove |
 | `xrefs.replacements` | Products that replace this one | Add/remove |
-| `application.webshop` | Webshop settings | **Read-only** |
+| `application.webshop` | Webshop settings | Written in the node's body under `products:write`; read with `~with(application)` |
 
 ### assortmentContexts
 

@@ -270,7 +270,7 @@ A party that sells or receives has exactly one stock root; further places are ch
 
 ### Shipment Order Fields
 
-No write on the API creates a shipment order: `tryFulfill` does not create one, and `POST /v1/shipment-orders` creates only an identifier shell. Over the API they are **read and released** — see [Shipment Orders](#shipment-orders). The following fields are exposed:
+`tryFulfill` creates no shipment order, and `POST /v1/shipment-orders` creates only an identifier shell. Over the API they are **read and released** — see [Shipment Orders](#shipment-orders). The following fields are exposed:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -526,7 +526,7 @@ The `stockLevels` projection has one row for every store of the tenant, also whe
 # Get product with stock levels
 GET /v1/products/com.example.sku=PHONE-001~with(stockLevels)
 
-# Response
+# Response. The quantities are an illustration: 20 units at one store, 2 of them held by a reserved order, and 15 at another
 {
   "identifiers": {"com.example.sku": "PHONE-001"},
   "name": "Smartphone X",
@@ -1289,7 +1289,7 @@ Shipment orders track physical delivery of products. Over the API they are read 
 
 ### Where Shipment Orders Come From
 
-No write on the API creates a shipment order:
+The writes that look as if they made a shipment order make none:
 
 - **`tryFulfill` does not create one.** It fulfils the order directly: the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and the order's `shipments` stay empty. `physicalQuantity` at the seller's place goes down by the fulfilled quantity for every buyer — a person with no address included, since a buyer without a stock root or an address gets a stock root made for it — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers).
 - **`POST /v1/shipment-orders` does not build a shipment from your body.** Posting explicit fields (`sender`, `receiver`, `source`, `items`, …) creates an identifier shell only — the body is dropped, and the resulting resource carries none of the values you sent.
@@ -1361,16 +1361,18 @@ GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/items~with(statusDetails
 
 ### Shipment Records
 
-Records log shipment events via `actions`, a list of strings. The values are `Release` and `Acquire`; a record with no action reads `[]`. There is no record of a creation.
+Records log shipment events via `actions`, a list of strings. A record with no action reads `[]`. There is no record of a creation.
 
 ```bash
-GET /v1/shipment-orders/com.example.shipmentId=SHIP-001/records
+GET /v1/shipment-records~take(1)
 
 # Response
 [
   {
-    "timestamp": "2024-12-15T10:30:00Z",
-    "actions": ["Release"]
+    "@type": "shipment record",
+    "timestamp": "2026-12-22T20:31:50.126Z",
+    "identifiers": {"@type": "common identifiers", "key": "40905994352cb11b521b78adb45525b2"},
+    "actions": []
   }
 ]
 ```
@@ -2195,7 +2197,7 @@ GET /v1/stock-places/com.example.stockPlaceId=WH-STORAGE/entries
 |---------|---------|----------|
 | Missing owner on adjustment for an unowned place | Adjustment fails | Specify owner or use a stock place with a stock root |
 | Bare identifiers | Entity not found | Use `com.example.*` namespace |
-| Missing reason | Adjustment fails | Create and reference reasons |
+| A row names a reason that does not exist | The reason is created, with no name and no direction | Create the reasons first and check the spelling |
 | Parent before child | Order dependency | Create hierarchy top-down |
 | Decrease below zero | A decrease below zero is booked and leaves a negative balance; no adjustment is refused for the balance it gives | Check the quantity before adjusting |
 

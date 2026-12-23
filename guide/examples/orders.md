@@ -498,7 +498,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationshi
 
 > **Default:** `modify` — and it is the **only** supported mode for trade relationships. Asking for `(create)` returns a 404 because trade relationships are not modelled as discrete events. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade relationships — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade relationships — they are index-backed and the canonical pattern. A trade relationship has no `timestamp` member. To combine a time with another predicate, put the predicate after the time path: `/v1/trade-relationships/after/<time>~where(…)`.
 
 #### Agent-scoped variants
 
@@ -896,7 +896,7 @@ Examples for IMEI device sales, phone-plan linkage, trade-in (mobilbytte) paymen
 > - **IMEI tracking**: Device items use `instances: [{ "imei": "..." }]` to track the physical device
 > - **Phone-plan linkage**: Plan items use `instances: [{ "phoneImei": "..." }]` to link a subscription to a device IMEI
 > - **`discountable: false`**: Set on trade-in device items to prevent automatic discount rules from applying to them
-> - **Payment method IDs**: `com.example.mobilbytte` (trade-in credit) and `com.example.mobilpant` (installment plan). Neither is on a default installation: create both first, as below. A `methodId` that no method has is not refused by `createPayment`: it answers `200` and creates a payment method with that id and no name
+> - **Payment method IDs**: `com.example.mobilbytte` (trade-in credit) and `com.example.mobilpant` (installment plan). Neither is on a default installation: create both first, as below. A `methodId` that no method has is not refused by `createPayment`: with a key that may write payment methods it answers `200` and creates a payment method with that id and no name
 
 ```bash
 # The two payment methods the examples pay with
@@ -1292,6 +1292,6 @@ The stores the cashier may pick and the labels the tile applies are configured o
 - **One seller per order**: `sellers` with two stores is `400` "Several parties given; a trade needs exactly one." — create one order per selling store. A seller with several stock roots is refused the same way
 - **Logical stocks on a line**: `sellerStock` / `buyerStock` on an item pick which of the seller's or buyer's stocks the line is sold from or received into (`"sellerStock": {"identifiers": {…}}` in the create body; `null` = the default stock); `~with(sellerStock,buyerStock)` to read them, `409` to change one once the line is no longer `New` — see [Which logical stock a line uses](../../reference/working-with/orders.md#which-logical-stock-a-line-uses-sellerstock-and-buyerstock)
 - **Till orders**: the delivery mode of an order placed at the till is on the line's `deliveryAddresses` (`[]` = collect in the line's `seller` store, one address = ship there), never on the order-level list, which is a union. The till's open carts are `New` orders without a `suppliersId` — filter with `~where(identifiers/suppliersId)`
-- **Payment methods**: Use `methodId` from `/v1/payment-methods` (e.g., `methodId: "com.heads.cash"`, `methodId: "com.heads.store-credit"`). A method that belongs to a payment integration (`com.heads.swish`, the terminal methods) is refused by `createPayment` with `400` `createPayment is not supported for payment methods associated with an integration.`; a `methodId` that no method has is not refused, and a payment method with that id and no name is created
+- **Payment methods**: Use `methodId` from `/v1/payment-methods` (e.g., `methodId: "com.heads.cash"`, `methodId: "com.heads.store-credit"`). A method that belongs to a payment integration (`com.heads.swish`, the terminal methods) is refused by `createPayment` with `400` `createPayment is not supported for payment methods associated with an integration.`; a `methodId` that no method has is not refused: with a key that may write payment methods, a payment method with that id and no name is created
 - **Click-and-collect**: Use `POST /v1/trade-orders` with `reservedUntil` for in-store pickup orders. The system reserves stock, creates a picking order once the seller has every line in stock, and schedules automatic release.
 - **reservedUntil**: A future ISO 8601 timestamp; a time in the past answers `201` and reserves nothing (the order reads `["New"]`). Available at both order level and item level. Reservation expires automatically via a scheduled task, and the order then reads `["Unreserved"]`. The member is write-only: it reads `null` on the order and its lines.

@@ -387,7 +387,7 @@ The first request answers the same entry with `reason` and `amountExclVat` only.
 
 ## Receipt-Level Surcharges
 
-`receipt.surcharges` lists every line's surcharges in one array. There is no surcharge that belongs to the receipt and to no line: the entries are the same ones as in `items[n].surcharges[]`. A delivery fee or a service charge is a line of its own.
+`receipt.surcharges` lists every line's surcharges in one array. There is no surcharge that belongs to the receipt and to no line: the entries are the same ones as in `items[n].surcharges[]`.
 
 ```bash
 # Every line's surcharges in one array
@@ -566,7 +566,7 @@ For each item in the receipt:
 
 | Field | Meaning |
 |-------|---------|
-| `salesAmount` | Price before discounts/surcharges |
+| `salesAmount` | The line's net after discounts, excluding VAT and surcharges |
 | `discountAmount` | Total discount (excl VAT) |
 | `surchargeAmount` | Total surcharge (excl VAT) |
 | `totalAmount` | Final amount after everything |
@@ -582,10 +582,10 @@ For each item in the receipt:
 ```
 For each receipt:
   For each item:
-    base_amount      = item.salesAmount
+    net_sales        = item.salesAmount   # after discounts, excluding VAT
     discount_total   = item.discountAmount
     surcharge_total  = item.surchargeAmount
-    net_amount       = item.totalAmount
+    line_total       = item.totalAmount   # including VAT and surcharges
 
     For each discount in item.discounts:
       erp_code     = discount.rule?.identifiers["com.example.erpCode"]
@@ -652,10 +652,10 @@ The `discountAmount` on a receipt item is the **total** discount across all appl
 
 ```json
 {
-  "discountAmount": "45.00",
+  "discountAmount": "45",
   "discounts": [
-    { "reason": { "name": "Promo" }, "amount": "30.00" },
-    { "reason": { "name": "Staff" }, "amount": "15.00" }
+    { "reason": { "name": "Promo" }, "amount": "30" },
+    { "reason": { "name": "Staff" }, "amount": "15" }
   ]
 }
 ```

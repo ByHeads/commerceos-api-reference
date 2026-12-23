@@ -1933,12 +1933,12 @@ Stock transfers have three actions that drive the lifecycle:
 |--------|-------------|-------------------|
 | `tryCommit` | Takes the quantity out of the sender stock: its `totalQuantity` and `availableQuantity` (in `stockAccounts` and `stockLevels`) go down by it at once, and so does `availableQuantity` of the place's entry; `physicalQuantity` of the entry does not change. `reservedQuantity` stays as it was. The receiver stock gets the quantity at `tryFulfill`. | New → Committed |
 | `tryFulfill` | Completes the movement. Commits first if needed, then posts the actual stock change. | New/Committed → Fulfilled |
-| `tryCancel` | Releases reserved stock back to the sender. | Committed → Cancelled |
+| `tryCancel` | Puts the committed quantity back in the sender stock. | Committed → Cancelled |
 
 Actions are invoked via `PATCH` on the stock transfer:
 
 ```bash
-# Commit: reserve stock for the transfer
+# Commit: take the quantity out of the sender stock
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/com.example.id=transfer-001" \
   -H "Content-Type: application/json" \
   -d '{ "actions": { "tryCommit": true } }'
@@ -1954,7 +1954,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers
   -d '{ "actions": { "tryCancel": true } }'
 ```
 
-> **Tip:** `tryFulfill` is the most common action. It commits and fulfills in one step. Use `tryCommit` separately if you need a two-phase process where stock is reserved before the physical movement happens.
+> **Tip:** `tryFulfill` is the most common action. It commits and fulfills in one step. Use `tryCommit` separately if you need a two-phase process where the quantity leaves the sender's available stock before the physical movement happens. Nothing is reserved: `reservedQuantity` stays as it was.
 
 After fulfillment, check the transfer status:
 
@@ -2036,7 +2036,7 @@ Action types:
 |-------------|---------|
 | `Commit` | The quantity was taken out of the sender stock: its `totalQuantity` and `availableQuantity` went down by it, and so did `availableQuantity` of the place's entry; `physicalQuantity` of the entry did not change |
 | `Fulfill` | Stock was actually moved (sender's physical decreased, receiver's increased) |
-| `Cancel` | Reserved stock was released back to sender |
+| `Cancel` | The committed quantity was put back in the sender stock |
 
 ### 5.4 Inter-Store Transfers
 
@@ -2804,7 +2804,7 @@ An entry of the [count queue](#the-count-queue), `/v1/stock-count-requests`.
 |-------|------|-------------|
 | `tryCommit` | boolean (write-only) | Takes the quantity out of the sender stock: its `totalQuantity` and `availableQuantity` go down by it at once; `reservedQuantity` stays as it was |
 | `tryFulfill` | boolean (write-only) | Completes the movement (commits first if needed) |
-| `tryCancel` | boolean (write-only) | Releases reserved stock |
+| `tryCancel` | boolean (write-only) | Puts the committed quantity back in the sender stock |
 
 ### Stock Transfer Record
 

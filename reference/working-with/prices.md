@@ -1069,7 +1069,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-SEK
 
 A new order of the product is then priced by that price.
 
-If a price has to be written before its product, write the reference with its type: `"products": [{"@type": "product", "identifiers": {"com.example.sku": "PROD-001"}}]`. The placeholder is then a product, and the later `PUT /v1/products/com.example.sku=PROD-001` fills it: one record, with the price.
+If a price has to be written before its product, write the reference with its type: `"products": [{"@type": "product", "identifiers": {"com.example.sku": "PROD-001"}}]`. The later `PUT /v1/products/com.example.sku=PROD-001` fills the placeholder: one record, with the price.
 
 ---
 
