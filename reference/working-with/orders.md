@@ -2218,10 +2218,10 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/shipments
 
 ### Releasing Shipments
 
-`release` is the one action of a shipment order. On a shipment order made by a `POST` it answers `200` and changes nothing; a shipment order made when a store transfer is received already reads `["Acquired"]`.
+`release` is the one action of a shipment order. On a shipment order made by a `POST` it answers `200` and changes nothing; a shipment order made when a store transfer is received already reads `["Acquired"]`, and `release` answers `200` and leaves it so. Such a shipment order carries no identifier of yours: address it by its `identifiers.key`.
 
 ```bash
-PATCH /v1/shipment-orders/com.example.shipmentId=SHIP-001/actions
+PATCH /v1/shipment-orders/<key>/actions
 {"release": true}
 ```
 

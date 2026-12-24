@@ -285,7 +285,7 @@ A place posted without a parent and without an owner belongs to no organization,
 | `orders` | OrderRef[] | Assigned trade orders (read-only) |
 | `items` | ShipmentItem[] | Items being shipped |
 | `carrier` | AgentRef | Transport carrier (read-only after creation) |
-| `status` | string[] | Current status array: `["New"]`, `["Released"]`, `["Transiting"]`, `["Acquired"]`, or `["Partially..."]` |
+| `status` | string[] | A list (read-only). `["Acquired"]` on a shipment order made when a store transfer is received, `[]` on one made by a `POST`. The schema declares a list of strings and names no values |
 | `records` | Record[] | Event log (read-only) |
 | `carriersTrackingUrl` | string | Carrier tracking URL (read-only) |
 | `labels` | Label[] | Labels on the shipment order |
@@ -293,7 +293,7 @@ A place posted without a parent and without an owner belongs to no organization,
 
 A plain read of a shipment order has `identifiers`, `timestamp`, `sender`, `receiver`, `carrier`, `source`, `destination`, `status` and `carriersTrackingUrl`. `orders`, `items` and `records` need `~with`.
 
-> **Note:** `status` is an **array**, not a string. Single values are returned as `["New"]`, `["Released"]`, etc. Mixed statuses (e.g., when items have different states) produce summary values like `["PartiallyReleased"]`.
+> **Note:** `status` is an **array**, not a string: `["Acquired"]` or `[]`. See [Shipment Lifecycle](#shipment-lifecycle).
 
 ---
 
@@ -1312,7 +1312,7 @@ The writes that look as if they made a shipment order make none:
 - **`POST /v1/shipment-orders` does not build a shipment from your body.** Posting explicit fields (`sender`, `receiver`, `source`, `items`, …) creates an identifier shell only — the body is dropped, and the resulting resource carries none of the values you sent.
 - **`createShipment` is not a trade order action.** Sending `{"createShipment": true}` is dropped: `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`.
 
-**The receipt of a store transfer makes one.** `receiveInternal` on the transfer's order, sent by the receiving store, makes a shipment order for the units received, one for each call. The approval of the receiving store's delivery with a counted quantity makes one too. Its `sender` and `receiver` are both the receiving store, `source` is the transport place and `destination` the receiving store's stock root, `status` reads `["Acquired"]`, `items` holds the product with the quantity received, `records` holds a `Release` and an `Acquire`, and `orders` is `[]`. The transfer order's `shipments` stay `[]`. The pick, the send, and a receiving delivery approved with nothing counted make none, and neither do a sale and the receipt of a purchase order. See [Purchasing → Store Transfers](purchasing.md#store-transfers).
+**The receipt of a store transfer makes one.** `receiveInternal` on the transfer's order, sent by the receiving store, makes a shipment order for the units received, one for each call. The approval of the receiving store's delivery with a counted quantity, for units that `receiveInternal` has not received, makes one too. Its `sender` and `receiver` are both the receiving store, `source` is the transport place and `destination` the receiving store's stock root, `status` reads `["Acquired"]`, `items` holds the product with the quantity received, `records` holds a `Release` and an `Acquire`, and `orders` is `[]`. The transfer order's `shipments` stay `[]`. The pick, the send, and a receiving delivery approved with nothing counted make none, and neither do a sale and the receipt of a purchase order. See [Purchasing → Store Transfers](purchasing.md#store-transfers).
 
 Such a shipment order has no identifier but its `key`, and since its `orders` are empty, `~where(orders/…)` finds none of them. Its two records have the same time. There is nothing left to release. Find them with the [finder](#shipment-finder-incremental-sync) or by status, and read one by its `key`:
 
@@ -1737,11 +1737,11 @@ GET /v1/shipment-orders~take(50)
 # Recent shipments
 GET /v1/shipment-orders~orderBy(timestamp:desc)~take(50)
 
-# By status (status is an array; match single values like New)
-GET /v1/shipment-orders~where(status=New)~take(50)
-
-> **Note:** Since `status` is an array, filter by the desired value (`New`, `Released`, `Transiting`, `Acquired`, or `Partially...`) rather than by a single string field.
+# By status (status is an array; match one value)
+GET /v1/shipment-orders~where(status=Acquired)~take(50)
 ```
+
+> **Note:** Since `status` is an array, the filter names one value: `~where(status=Acquired)` answers the shipment orders that read `["Acquired"]`. A value that no shipment order holds answers `200` with `[]`.
 
 ### Shipment Finder (Incremental Sync)
 

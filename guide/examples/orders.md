@@ -522,23 +522,23 @@ The mode-parameter rules are identical to the global endpoint (`modify` only; `(
 
 ## Shipment Orders
 
-> **Note:** `POST /v1/shipment-orders` creates only an identifier shell — the body is dropped. There is no `createShipment` action (sending it is dropped); outbound goods are booked as a delivery on `/v1/deliveries`. `tryFulfill` never creates one. Read them; `release` is the one action.
+> **Note:** `POST /v1/shipment-orders` creates only an identifier shell — the body is dropped. There is no `createShipment` action (sending it is dropped); outbound goods are booked as a delivery on `/v1/deliveries`. `tryFulfill` never creates one. Read them; `release` is the one action. A shipment order that CommerceOS makes carries no identifier of yours: read its `identifiers.key` from the list and address it by that. `<key>` below stands for it.
 
 ```bash
 # List all shipment orders
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders"
 
-# Get shipment order by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/com.myapp.shipmentId=SHIP-001"
+# Get shipment order by its key
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<key>"
 
 # Get shipment with items
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/com.myapp.shipmentId=SHIP-001~with(items)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<key>~with(items)"
 
 # Get shipment's related trade orders
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/com.myapp.shipmentId=SHIP-001/orders"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<key>/orders"
 
 # Get shipment records
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/com.myapp.shipmentId=SHIP-001/records"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<key>/records"
 
 # The shipment orders of a trade order ([] on an order fulfilled with tryFulfill)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/shipments"
@@ -549,7 +549,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/
   -d '{"modifiedTag": "abc123"}'
 
 # Release shipment order (only available action)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/com.myapp.shipmentId=SHIP-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<key>/actions" \
   -H "Content-Type: application/json" \
   -d '{"release": true}'
 ```

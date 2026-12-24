@@ -101,7 +101,7 @@ Trade order status is a read-only string array that reflects the current state o
                                          └───────────┘
 ```
 
-**Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own status (`New` → `Released` → `Transiting` → `Acquired`, plus `Partially*` variants) and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
+**Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own `status`, a list (`["Acquired"]` on one made when a store transfer is received, `[]` on one made by a `POST`), and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
 
 ### Status Reference
 
@@ -853,7 +853,7 @@ This mapping applies only where shipment orders exist. An order made and fulfill
 |-----------------|----------------|------------------|
 | `Acquired` | delivered | Order delivered |
 
-> **Note:** Partial fulfillment produces `Partially*` variants (e.g., `PartiallyReleased`). Only the `release` action is exposed via the API; there are no `ship` or `deliver` actions.
+> **Note:** `status` is a list. A shipment order made when a store transfer is received reads `["Acquired"]`; one made by a `POST` reads `[]`. Only the `release` action is exposed via the API; there are no `ship` or `deliver` actions.
 
 ---
 

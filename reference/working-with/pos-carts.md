@@ -584,7 +584,7 @@ Every action takes `true`; `lock` also takes a reason.
 | `{"lock": true}` | `200`; the reason is `manual`. On a lane that is already locked it **overwrites the reason** with `manual` |
 | `{"lock": "age-restriction"}`, or any value outside `manual`, `spot-check`, `cancelled` | `400` `lock takes true or one of 'manual', 'spot-check', 'cancelled'; other reasons are set by the system.` |
 | `{"lock": true}` on a manned terminal | `409` `lock applies to self-checkout terminals; block a manned terminal with status Inactive.`, `info.mode: "Manned"` |
-| `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies. On a lane locked for an age control it confirms the restriction: see below |
+| `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies. On a lane locked for an age control, see the description of `unlock` below |
 | `{"confirmAgeRestriction": true}` | `200`; `ageRestrictionPending: false` |
 | `{"denyAgeRestriction": true}` | Under an age-control lock: `200`, the lock lifts. On a lane whose profile has `cancelOnAgeDenial` the sale is cancelled with it: the cart is discarded and the session ends. Otherwise the restriction stays pending, and the next Pay locks again. Not under an age control: `409` `The terminal is not under an age control.`, `info.lockReason`. See [Age control](#age-control) |
 | `{"clearAlert": true, "clearHelpRequest": true}` | `200` |

@@ -1433,7 +1433,7 @@ With 3 sent and 2 counted, the delivery reads `["Delivered"]`, `discrepancy ["Un
 | The sending store approves the receiving delivery | `400` `Could not approve delivery.`, with `info.errorMessage` `Only the receiving store may receive an internal order.` |
 | `DELETE` of the receiving delivery | `409` `A delivery that receives a sent delivery cannot be removed.` |
 
-- **The two ways do not know of each other.** `receiveInternal` leaves the receiving store's delivery `New`, still expecting the units it received. Approve such a delivery with nothing counted to close it: it then reads `["Delivered"]` with `0` received and `approvalTime` `null`, and moves nothing. A new delivery is made only when units still wait.
+- **The two ways do not know of each other.** `receiveInternal` leaves the receiving store's delivery `New`, still expecting the units it received. Approve such a delivery with nothing counted to close it: it then reads `["Delivered"]` with `0` received and `approvalTime` `null`, and moves nothing. Counted with units that `receiveInternal` has received, its approval answers `400` `Could not approve delivery.` with `info.errorMessage` `Receipt units must be the order's own remaining sent units.`, and the delivery stays `New`. A new delivery is made only when units still wait.
 
 ### Picking Rows
 
