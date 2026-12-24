@@ -135,9 +135,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/c
   -d '{"identifiers": {"com.example.labelId": "needs-review"}}'
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=ss26-tees/labels/com.example.labelId=needs-review"
 
-# Every rule of the campaign; labels are not in the default body
+# Every rule of the campaign
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules~where(labels/com.example.labelId=campaign-ss26)"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=ss26-tees~with(labels)"
+# One rule with its labels: `labels` is in the plain read of a rule, `[]` when it has none
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/com.example.id=ss26-tees"
 
 # A label whose applicableOnlyTo does not cover discount rules — including one with an empty applicableOnlyTo — is refused, 400:
 #   details: "Label 'Clearance product' is not applicable for objects of this type"
@@ -179,6 +180,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "includesTax": false
   }'
 ```
+
+A `phase` written with a `name` or a `priority` writes the phase itself: every rule that names the phase follows the new priority. Name a phase that exists by its identifier alone.
 
 ---
 
@@ -226,6 +229,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "reason": {"identifiers": {"com.heads.id": "phone-plan-subsidy"}, "name": "Phone with plan"}
   }'
 ```
+
+An order whose plan names a `phoneImei` that no phone line before it carries is refused whole, with `400` `Error on order item nr 2: Invalid phone reference with IMEI <imei>. A mobile device order item with this IMEI must be included before the mobile plan referencing it`, so the rule is never asked about such a pair.
 
 ---
 
@@ -306,7 +311,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 
 ## Example 5: Quantity Tier Discounts (Volume Breaks)
 
-Two rules implement tiered pricing: 5% off at 3+ items, 10% off at 5+ items. Both rules use the same phase priority so they are evaluated together:
+Two rules implement tiered pricing: 5% off at 3+ items, 10% off at 5+ items. Both rules are in the same phase, so they are evaluated together:
 
 > **Note: How Overlapping Tier Rules Work**
 >
@@ -324,7 +329,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
   -d '{
     "identifiers": {"com.heads.id": "tier-3plus-5pct"},
     "name": "Buy 3+, get 5%",
-    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 410},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "cart": {
         "include": [{"identifiers": {"com.heads.id": "all-products"}}],
@@ -347,7 +352,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
   -d '{
     "identifiers": {"com.heads.id": "tier-5plus-10pct"},
     "name": "Buy 5+, get 10%",
-    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 410},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "cart": {
         "include": [{"identifiers": {"com.heads.id": "all-products"}}],
@@ -378,7 +383,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "identifiers": {"com.heads.id": "bundle-3for2"},
     "name": "3 for 2 on cosmetics",
     "currency": {"include": [{"identifiers": {"currencyCode": "SEK"}}]},
-    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 300},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "bundle": {
         "include": [{"identifiers": {"com.heads.id": "cosmetics"}}],
@@ -410,7 +415,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
   -d '{
     "identifiers": {"com.heads.id": "coffee-mug-bogo"},
     "name": "Buy 2 coffees, get mug free",
-    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 320},
+    "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "coffee": {
         "include": [{"identifiers": {"com.heads.id": "coffee-beans"}}],
@@ -505,10 +510,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 
 When the total cart value reaches a monetary threshold, apply a discount on specific products. This uses two item groups:
 
-- A **qualifier group** (`allTheThings`) with a broad product group in `include` (e.g., a top-level "all products" group) and `worthAtLeast` set to the monetary threshold
+- A **qualifier group** (`allTheThings`) with `includeAll: true` and `worthAtLeast` set to the monetary threshold
 - A **target group** (`accessory`) with specific product includes that receives the discount effect
 
-> **Warning:** The qualifier group's `include` must be **non-empty**. An empty `include` targets no products and the rule will never match. Use a top-level product group to match all products, or use `includeAll: true` instead (see [Using `includeAll` for Cart-Wide Rules](#using-includeall-for-cart-wide-rules)).
+A unit counts in one group of a rule. The `worthAtLeast` of `allTheThings` is met by the units that `accessory` does not take: a cart of one 10,000 SEK product and one 250 SEK accessory meets a threshold of 10,000, and does not meet one of 10,200. A qualifier that names a broad product group in `include`, with the accessories inside that group, gives no discount in any cart: name the accessory group under the qualifier's `exclude` then.
+
+> **Warning:** An empty `include` targets no products and the rule will never match. The qualifier group matches all products with `includeAll: true` (see [Using `includeAll` for Cart-Wide Rules](#using-includeall-for-cart-wide-rules)).
 
 The `worthAtLeast` field is a **value-based** threshold (decimal), unlike `atLeast`/`atMost` which are quantity-based. It checks the total value of matched items accumulated up to the current phase, and that value is measured in the rule's own base — it follows the rule's `includesTax`:
 
@@ -534,7 +541,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "phase": {"identifiers": {"com.heads.id": "promotions"}, "name": "Promotions", "priority": 400},
     "items": {
       "allTheThings": {
-        "include": [{"identifiers": {"com.heads.id": "all-products"}}],
+        "includeAll": true,
         "exclude": [],
         "worthAtLeast": 10000
       },
@@ -558,9 +565,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 
 ### How It Works
 
-1. The `allTheThings` group matches **all products** (via a top-level product group in `include`). The `worthAtLeast: 10000` threshold requires their total value to be at least 10,000 SEK — VAT-inclusive, since this rule has `includesTax: true`; a rule with `includesTax: false` would compare the net value instead.
+1. The `allTheThings` group matches every product with `includeAll: true`, and holds the units that `accessory` does not take. The `worthAtLeast: 10000` threshold requires their total value to be at least 10,000 SEK — VAT-inclusive, since this rule has `includesTax: true`; a rule with `includesTax: false` would compare the net value instead.
 2. The `accessory` group matches products from the accessories category with at least 1 item.
-3. **Both groups must match** for the rule to fire — the cart must contain 10,000+ SEK worth of products AND at least one accessory.
+3. **Both groups must match** for the rule to fire — the cart must hold 10,000+ SEK of products beside the accessory that is discounted.
 4. The effect targets only the `accessory` group (10% off), leaving qualifier items at full price.
 
 ### Simpler Variant: Whole-Cart Discount
@@ -752,13 +759,13 @@ Without `atLeast`, the rule would activate for any non-empty cart.
 | `includeAll: true` | Discount applies to everything in the catalog | "10% off entire cart" |
 | `includeAll: true` + `exclude: [...]` | Everything except specific exemptions | "10% off all except gift cards" |
 | `includeAll: true` + `worthAtLeast` | Cart-value threshold on all products | "10% off when cart > 1500 SEK" |
-| `includeAll: true` + `atLeast` | Item-count threshold on all products | "Free shipping on 5+ items" |
+| `includeAll: true` + `atLeast` | Item-count threshold on all products | "5% off when buying 5+ items" |
 
 ### Pitfalls
 
 - **`includeAll` completely overrides `include`.** If you set both, `include` is ignored. Don't combine them expecting an additive effect.
 - **`exclude` still works with `includeAll`** — this is the only way to exempt specific products from the "all products" match.
-- **Don't confuse `includeAll` with `~withAll`.** `includeAll` is a product condition property (matches all products). `~withAll` is an API field expansion operator (expands all nested fields in the response). Completely different concepts.
+- **Don't confuse `includeAll` with `~withAll`.** `includeAll` is a product condition property (matches all products). `~withAll` is a query operator that adds every member of the object asked for. Completely different concepts.
 - **Thresholds still constrain activation.** `includeAll` makes the item group match all products, but `atLeast`, `atMost`, `worthAtLeast`, and `worthAtMost` still determine whether the cart contents satisfy the rule's conditions.
 
 ---
@@ -796,7 +803,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 ### How It Works
 
 1. **`includeAll: true`** — the `"allItems"` group matches every product in the cart without listing specific product groups (see [Using `includeAll` for Cart-Wide Rules](#using-includeall-for-cart-wide-rules)).
-2. **`amount: "250"`** — the reduction amount in the rule's currency (SEK). 250 SEK off the cart.
+2. **`amount: "250"`** — the reduction, in the currency of the sale. This rule names no currency, so it takes 250 off a cart in any currency: name SEK in `currency.include` for a rule that is meant for SEK alone (see [Example 21](#example-21-a-rule-in-every-currency)).
 3. **`multiplicity: "PerApplication"`** — the 250 SEK reduction is applied **once** to the entire cart, not per individual item.
 4. **`targeting: "All"`** — the reduction is distributed **proportionally** across all matched items based on their relative values. An item worth 60% of the cart total absorbs 60% of the 250 SEK reduction.
 5. **`includesTax: true`** — the 250 SEK amount includes VAT. The system calculates the ex-VAT portion automatically based on each item's VAT rate.
@@ -885,10 +892,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 
 ### How It Works
 
-1. **Two named item groups** — the `items` map defines `"triggerItem"` (a specific product) and `"allItems"` (everything in the cart). Both are independent [product conditions](../../reference/) evaluated separately.
+1. **Two named item groups** — the `items` map defines `"triggerItem"` (a specific product) and `"allItems"` (everything in the cart). Both are independent item groups of the rule, evaluated separately.
 2. **`"triggerItem"` with `atLeast: 1`** — the rule only activates when at least one unit of the trigger product is in the cart. Without this condition, the discount would be unconditional (like [Example 15](#example-15-fixed-reduction-distributed-across-cart-items)).
-3. **Effect targets `"allItems"`, not `"triggerItem"`** — the 250 SEK reduction is distributed across the **whole cart**, not just the trigger product. The trigger product merely gates whether the discount fires.
-4. **Trigger product participates in distribution** — since `"allItems"` uses `includeAll: true`, the trigger product is included in the proportional distribution. If you want to exclude it, add an `exclude` entry on `"allItems"`.
+3. **Effect targets `"allItems"`, not `"triggerItem"`** — the 250 SEK reduction is distributed across the rest of the cart, not just the trigger product. The trigger product merely gates whether the discount fires.
+4. **The trigger unit takes no share** — the unit that fills `"triggerItem"` is not counted in `"allItems"`, so the 250 SEK is spread over the rest of the cart. With one trigger product at 500 and one shirt at 500, the shirt carries the whole 250. A second unit of the trigger product is an ordinary unit of `"allItems"`; add an `exclude` entry on `"allItems"` to keep every unit of it out.
 
 ### Conditional vs Unconditional: Key Difference
 
@@ -901,7 +908,7 @@ The `"triggerItem"` group doesn't need to appear in `effects[].items` — its pr
 
 ### Variant: Exclude Trigger Product from Reduction
 
-If the reduction should apply to all items **except** the trigger product itself:
+If the reduction should apply to all items **except** every unit of the trigger product (the unit that fills `"triggerItem"` takes no share in either rule):
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
@@ -1103,7 +1110,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
   }'
 ```
 
-An effect can also name two groups, `"items": ["mainItem", "bundledItem"]`, in which case `amount` is the total for one set of *both* groups together. The packages page carries two production examples of that shape — [Barebells 2 for 55 and the coupon-redeemed Loyalty Glass at 0](./product-packages.md#section-6-package-discount-rule-effects).
+An effect can also name two groups, `"items": ["mainItem", "bundledItem"]`, in which case `amount` is the total for one set of *both* groups together. The packages page carries two examples of package prices — [protein bars 2 for 55 and the coupon-redeemed Loyalty Glass at 0](./product-packages.md#section-6-package-discount-rule-effects).
 
 ### How It Works
 
@@ -1178,7 +1185,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 "daysOfMonth": [],
 ```
 
-A latte at 40 SEK sold inside a window reads `totalAmount` `"30"` and `totalDiscountAmountInclVat` `"10"` on the order; sold at another hour, or on a weekday that is not in the list, `"40"` and `"0"`.
+A latte priced at 40 SEK including VAT (`includesTax: true` on the price) sold inside a window reads `totalAmount` `"30"` and `totalDiscountAmountInclVat` `"10"` on the order; sold at another hour, or on a weekday that is not in the list, `"40"` and `"0"`.
 
 ### How It Works
 
@@ -1267,7 +1274,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
   }'
 ```
 
-`201`; the rule reads `"includesAllCurrencies": true` with an empty `currency.include`, and no warning about a missing currency. A mug priced at 100 SEK and at 10 EUR is sold at 90 in an order in SEK and at 9 in an order in EUR.
+`201`; the rule reads `"includesAllCurrencies": true` with an empty `currency.include`, and no warning about a missing currency. A mug priced at 100 SEK and at 10 EUR, both including VAT, is sold at 90 in an order in SEK and at 9 in an order in EUR.
 
 "When true, `currency.include` is not consulted; `currency.exclude` still applies." Take one currency out again with `exclude`:
 
@@ -1475,7 +1482,7 @@ POST /v1/trade-relationships
     "identifiers": {"com.example.customerId": "pelle"},
     "givenName": "Pelle",
     "familyName": "Personalsson",
-    "contactMethods": {"email": "pelle@company.se", "mobilePhone": "+46712345678"}
+    "contactMethods": {"email": "pelle@example.com", "mobilePhone": "+46712345678"}
   },
   "supplierAgent": {"identifiers": {"com.example.companyId": "our-company"}},
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}}
@@ -1530,7 +1537,7 @@ GET /v1/trade-relationships~where(groups~any(identifiers/com.example.groupId=emp
 
 ## Manual Discounts (Ad-Hoc at POS)
 
-Manual discounts are applied directly to trade orders, not through discount rules. They are set on individual items at order creation time via the `manualDiscount` field:
+Manual discounts are applied directly to trade orders, not through discount rules. A line names its discount in `manualDiscount` in the body that creates the order; the order's `manualDiscounts` takes discounts too, each element naming its lines in `discountedItems`, in the body that creates the order and on an order that exists. A line holds one manual discount.
 
 ```bash
 # Create order with manual discount on an item
@@ -1555,7 +1562,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001~with(manualDiscounts)"
 ```
 
-> **Note:** Manual discounts are set at order creation; the `manualDiscount` field is read-only afterward. Check the `discountable` flag on items before applying.
+> **Note:** A line's `manualDiscount` is taken only in the body that creates the order. A later `PATCH` of the line with `manualDiscount` answers `200` and stores nothing: read the line's `discountAmountInclVat` back. To discount a line of an order that exists and is still `New`, write the order's `manualDiscounts`: a `PATCH` of the order with `{"manualDiscounts": [{"@type": "percentage manual discount", "identifiers": {…}, "percentage": "10", "discountedItems": [{"identifiers": {…}}]}]}` answers `200`, and a `POST` of one such element at `/v1/trade-orders/{id}/manualDiscounts` answers `201`; a line of 100 then reads `"totalAmount": "90"` and `"discountAmountInclVat": "10"`. The discount is written there with its own type and value: one that exists at `/v1/manual-discounts` cannot be named, `400` `failed indexing`. `discountable` is not in a line's plain read: ask with `~with(discountable)`.
 
 ### The range of a manual discount
 
@@ -1613,8 +1620,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictio
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.reasonId": "AGE-RESTRICTED"},
-    "name": "Age Restricted Product",
-    "description": "Requires age verification before purchase"
+    "name": "Age Restricted Product"
   }'
 ```
 
@@ -1641,7 +1647,7 @@ A bound you omit keeps its stored value; a bound sent as `null` is cleared. A **
 
 ### Notes, and who imposed and released a restriction
 
-A trade restriction has `notes` ("Free-form notes about this trade restriction"; `null` clears it) and two read-only members: `imposer`, "The agent of the user who created this trade restriction", and `releaser`, "The agent of the user who revoked this trade restriction". Both are the agent of the key's user, not the user: a person where a person holds the user, and the company or store where one of those does. A restriction made by a key without a user has no `imposer`. All three are in a plain `GET`, and `actions` is there for a key that can write.
+A trade restriction has `notes` ("Free-form notes about this trade restriction"; `null` clears it) and two read-only members: `imposer`, "The agent of the user who created this trade restriction", and `releaser`, "The agent of the user who revoked this trade restriction". Both are the agent of the key's user, not the user: a person where a person holds the user, and the company or store where one of those does. A restriction made by a key without a user has no `imposer`. Each of the three is in a plain `GET` when it holds a value and is left out when it holds none, and `actions` is there for a key that can write.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions" \
@@ -1727,7 +1733,7 @@ Restrictions filter on these members: `~where(notes=…)`, `~where(imposer/ident
 
 ## Discount Caps and Vouchers
 
-Discounts can be capped at three levels: per product, per rule and per effect. There is **no cap on the total discount amount** per rule or per order, and no such cap is announced.
+Discounts can be capped at three levels: per product, per rule and per effect. There is **no cap on the total discount amount** per rule or per order.
 
 | Level | Member | Where it lives | What it does |
 |---|---|---|---|
@@ -1761,6 +1767,4 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-rules/
 
 ### Vouchers
 
-**Code-triggered vouchers exist today.** A coupon created via `/v1/discount-coupons` and listed in a rule's `coupon.include` makes that rule fire only when the code is presented; `maxRedemptions`, `stackable`, `status` and `pattern` control how it may be used. See [Example 17](#example-17-coupon-bound-rule-activated-only-by-a-code) and [Discount Coupons](./discount-coupons.md).
-
-**Vouchers worth a fixed amount** — bonus checks and gift vouchers that reduce the total by their own value, with one voucher taking off its own amount — are in development and will be documented when they ship.
+**Code-triggered vouchers exist.** A coupon created via `/v1/discount-coupons` and listed in a rule's `coupon.include` makes that rule fire only when the code is presented; `maxRedemptions`, `stackable`, `status` and `pattern` control how it may be used. See [Example 17](#example-17-coupon-bound-rule-activated-only-by-a-code) and [Discount Coupons](./discount-coupons.md).

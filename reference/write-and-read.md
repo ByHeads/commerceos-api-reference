@@ -453,7 +453,7 @@ Without a credential both answer `401` `unauthorized`.
 - **A refusal undoes what the server stored, and nothing else.** Send a method or an action that calls another system (a payment terminal, a wallet provider) in a request of its own, not beside paths that may be refused.
 - **A path the key reads and cannot write** answers `200` and stores nothing: see [A path the key reads and cannot write](#a-path-the-key-reads-and-cannot-write).
 - **A value that nothing takes is not refused.** The path answers `null` (`api/v1/about/cos-tag`, a panel's `configurationHash`, a count), and nothing is stored. Compare the answer with what was sent.
-- **The paths of one request are read at one moment:** every path sees the database as it was when the read began. A value that does not come from the database is outside that moment: `api/v1/now` read twice in one long request answers two times, and a statistic or a full-text search may be newer or older than the rest.
+- **The paths of one request are read at one moment:** every path sees the database as it was when the read began. A value that does not come from the database is outside that moment: see [Read: `PUT /v1/read`](#read-put-v1read).
 - **`/v1/read` answers a collection whole.** Take a part: `~take(100)`.
 - **A write body sent to `/v1/read` is refused with a text about the value**, not about the body: `The path '<value>' must start at the base: 'api/…'.`
 - **A map of paths sent to `PATCH /v1` is a `200` that stores nothing.** A map of paths goes to `PUT /v1/write`.

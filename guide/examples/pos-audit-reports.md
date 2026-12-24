@@ -87,7 +87,7 @@ The filter on the till needs a key that reads POS terminals. `~where(kind=XRepor
 
 ## Step 3: An X Report on Request
 
-An X report sums the till's report day up to the moment of the request and closes nothing. The report day runs from 01:00 to 01:00 on the server's clock. Make one when the auditor asks what the till has taken so far today. `actions.makeXReport` on the POS terminal, set to `true`:
+An X report sums the till's report day up to the moment of the request and closes nothing. A report day is 24 hours: on a server whose clock is in Stockholm it starts and ends at `00:00:00.000Z` in winter, which is 01:00 there. Make one when the auditor asks what the till has taken so far today. `actions.makeXReport` on the POS terminal, set to `true`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Market%20Square%201" \
@@ -140,7 +140,7 @@ Response `200`:
 ]
 ```
 
-The second report is yours: `intervalStart` is the start of the report day, 01:00 on a server in Stockholm, and `intervalEnd` the moment of the request. One report is read at `GET /v1/x-reports/reportId=MSAPXR0000000002`, with every figure the till stored: see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports).
+The second report is yours: `intervalStart` is the start of the report day, `00:00:00.000Z` in winter on a server whose clock is in Stockholm, which is 01:00 there, and `intervalEnd` the moment of the request. One report is read at `GET /v1/x-reports/reportId=MSAPXR0000000002`, with every figure the till stored: see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports).
 
 Making the report wrote an event in the journal, `MSA-XReport-2`. Its `key` is the key of the X report.
 

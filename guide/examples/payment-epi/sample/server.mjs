@@ -76,6 +76,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     const sessionsByKey = new Map(saved?.sessionsByKey); // paymentKey -> sessionId
     const resultsByKey = new Map(saved?.resultsByKey); // paymentKey -> the Complete result, replayed on a repeated PUT
     const pendingCancels = new Map(); // cancellationToken -> release()
+    const endedCancels = new Set(); // the cancellation tokens of streams that have ended
     let installation = null;
     const configByHash = new Map(); // X-EPI-Context-Config-Hash -> the configuration behind it
     const save = () => {
@@ -90,6 +91,8 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     };
 
     // Section 8: a client-credentials token from the install payload, for every call back to CommerceOS.
+    // The sample asks for a new token on every call, for brevity. An integration caches the token until
+    // expires_in and drops it on a new install.
     async function bearer() {
         const { tokenUrl, clientId, clientSecret, scope } = installation;
         const form = new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret, scope });
@@ -121,7 +124,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     ];
 
     // Section 8: a write to the integration's key-value store on CommerceOS that records the waiting session under
-    // the payment key. The store com.example.piggy is created by an administrator, and the client's scope
+    // the payment key. The install creates the store com.example.piggy, and the client's scope
     // com.example.piggy:write lets the bank write to it. A failure is logged only.
     async function writeState(paymentKey, state) {
         if (!installation?.cosBaseUrl) return;
@@ -191,6 +194,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
                 send("Wait", { message: "Waiting for the bank. Cancel from the till to stop." });
                 const cancelled = await cancel.promise;
                 pendingCancels.delete(paymentKey);
+                endedCancels.add(paymentKey);
                 if (cancelled) { close("cancelled"); send("Cancel"); } else complete(saleActions);
                 break;
             }
@@ -277,9 +281,12 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             return json(response, 200, transaction);
         }
         // Section 6: cancel a Cancellable payment by its token. The stream then ends with Cancel.
+        // The call runs beside the stream, so it can arrive after the stream ended: 2xx and nothing done.
+        // 404 is for a token the bank never issued.
         if ((match = /^POST \/payments\/([^/]+)\/cancel$/.exec(route))) {
             await readJson(request);
             const release = pendingCancels.get(decodeURIComponent(match[1]));
+            if (!release && endedCancels.has(decodeURIComponent(match[1]))) return json(response, 200, {});
             if (!release) return json(response, 404, errorBody("No cancellable payment with that token"));
             release();
             return json(response, 200, {});

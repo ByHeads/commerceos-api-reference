@@ -10,6 +10,7 @@ Curl examples for agents, people, companies, and stores.
 > the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
 > and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from
 > whoever holds a key bound to the company.
+> `com.heads.id=store1` stands for one of your stores: list them with `GET /v1/stores~just(identifiers,name)`.
 
 > **See also:** [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
@@ -27,8 +28,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.
 # Get person with addresses included
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001~with(addresses)"
 
-# Get person's customer relationships
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001/customerRelations"
+# The relationships in which the person is the customer: supplierRelations.
+# customerRelations holds those in which the person is the supplier, [] for a customer
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001/supplierRelations"
 
 # The currency the person keeps their books in: their own preferredCurrency, else null (a person has no organization above)
 # Read-only, not in a plain read
@@ -327,7 +329,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.
 - **Person personalNumber**: Optional field for personal identification numbers (e.g., Swedish personnummer). Not required for creation, but useful for identification in Nordic contexts.
 - **`functionalCurrency`**: read-only on every agent, not in a plain read (`~with(functionalCurrency)` or `/functionalCurrency`). "The currency the agent keeps its books in: its own `preferredCurrency`, else the nearest one up its organization (a store's `owner`, a company's `parent`); null when none is set. Change it through `preferredCurrency`." A write to it answers `200` and changes nothing.
 - **Addresses**: every member of an address is optional, and nothing is validated beyond `countryCode` being an ISO 3166-1 alpha-2 code (an empty string is `400 failed coercion`). An address reads back with the members it has, so `{"countryCode": "SE"}` reads as `{"@type": "address", "countryCode": "SE"}`, is found by `~where(addresses/main/countryCode=SE)`, and places a supplier in a VAT area (see [Working with VAT](../../reference/working-with/vat.md#the-model-in-brief)). An address whose every member is empty reads as no address (`null`).
-- **Attachments**: `attachments` on any agent holds files (`name`, `mediaType`, `data`, `accessControl`, `contentUrl`, `expiresAt`, `verified`, `verifiedAt`); a file nothing holds any more is deleted, and a `GET` of its old `contentUrl` answers `500`, a `Signed` link still inside its day included. Scopes `media:read` / `media:write`. The members are described under [Products → Files](../../reference/working-with/products.md#files).
+- **Attachments**: `attachments` on any agent holds files (`name`, `mediaType`, `data`, `accessControl`, `contentUrl`, `expiresAt`, `verified`, `verifiedAt`); a file nothing holds any more is deleted, and a `GET` of its old `contentUrl` answers `500`, a `Signed` link still inside its day included. Scopes `media:read` / `media:write`, beside the scope that reaches the agent. The members are described under [Products → Files](../../reference/working-with/products.md#files).
 
 ### Relationship Setters (parent/owner)
 
@@ -338,10 +340,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.
 ```
 
 ```json
-{"owner": {"identifiers": {"key": "comXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"}}}
+{"owner": {"identifiers": {"key": "<database key of the company>"}}}
 ```
 
-- **Read the response back.** A reference whose identifier matches nothing is not refused: the write answers `200`, a nameless agent is created, and the company or store hangs under it. The response then shows a `parent` or `owner` without a name
+- **Read the response back.** A reference whose identifier matches nothing is not refused: the write answers as any other (`201` for a `POST` that creates), a nameless agent is created, and the company or store hangs under it. The response then shows a `parent` or `owner` without a name
 - The database key of a company is read with `GET /v1/companies/com.myapp.companyId=COMP-001/identifiers/key`, which answers it as a JSON string
 - The top company's `parent` is the root organization (`GET /v1/root-organization`; see [The Root Organization](#the-root-organization)). A company without `parent` and a store without `owner` are outside the organization, and the tenant-wide assortment default does not reach them. See [Working with Assortments](../../reference/working-with/assortments.md#organization-first)
 

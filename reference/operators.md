@@ -91,9 +91,9 @@ GET /v1/products~map(com.example.export-format)~take(100)
 
 ### Projection
 - `~with(selectors)` - Add/replace fields on each object.
-- `~withAll` - Include all fields (expands all non-essential fields).
+- `~withAll` - Include all fields (expands all non-essential fields). It applies to the object or the collection it follows, not to the objects inside: an order's lines, a receipt's lines and a stock place's children are answered in their plain read. Name their members (`~with(items~with(discounts))`) or apply the operator at their path (`…/items~withAll`). `?fields=all` behaves the same.
 - `~without(selectors)` - Remove fields.
-- `~just(selectors)` - Keep only specified fields; clears existing subunits first. On an open object — an `identifiers` node, a config panel, a key-value document, a `localized text` — it answers only what it names: `identifiers~just(key)` leaves the external identifiers out, and a named member without a value is `null`.
+- `~just(selectors)` - Keep only specified fields; clears existing subunits first. On an open object — an `identifiers` node, a config panel, a key-value document, a `localized text` — it answers only what it names: `identifiers~just(key)` leaves the external identifiers out. A named member without a value is `null` on a config panel, a key-value document and a `localized text`; on an `identifiers` node it is left out.
 - `~simpleJust(names)` - Keep only given member names (no selector parsing, just property name matching).
 
 **Expansion Examples:**
@@ -108,14 +108,14 @@ GET /v1/trade-orders~with(items~with(product~with(prices)))
 # Whitelist: only return name and status
 GET /v1/products~just(name,status)
 
-# Blacklist: exclude audit fields
-GET /v1/products~without(createdAt,updatedAt,createdBy)
+# Leave members out of the answer
+GET /v1/products~without(gtin,status)
 
 # Alias a computed value; a selector may be a quoted string literal
 GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
 ```
 
-> **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release: the argument list is split at the character, bare or percent-encoded. Percent-encode a `?` (`%3F`) inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
+> **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)`: the argument list is split at the character, bare or percent-encoded. Percent-encode a `?` (`%3F`) inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
 
 #### Projections on a write
 
@@ -140,7 +140,7 @@ A projection on the address of a `PATCH` or `PUT` shapes the answer. On a `PATCH
     - Empty strings: use `field=` (nothing after `=`) to match empty string
     - Nested paths work as keys: `~where(addresses/main/countryCode=SE)`
     - A literal `~` in a value must be percent-encoded as `%7E` — a bare `~` ends the segment and starts an operator, except directly after `+ < - ~ = !` where it forms a two-character token (`=~`, `!~`, `+~`, …). See [Escaping a Tilde in an Operand](primitives.md#escaping-a-tilde-in-an-operand)
-  - Date coercion: Datetime values on either side are compared via `.getTime()`
+  - Date coercion: Date-time values on either side are compared as instants
 - `~either(predicates)` - Filter by predicates (OR). See [`~either` below](#either-or-filtering) for details.
 
 > **Tip:** for plain time-window reads (`timestamp > X`, `timestamp < X`, `timestamp >= X` with no other predicate), use [`/before/` or `/after/`](#time-relative-queries-before-and-after) instead. The path endpoints are index-backed; `~where` on a timestamp is a predicate scan.
@@ -189,7 +189,7 @@ GET /v1/products~where(status=Active)~where(hidden=false)
 A pipeline that has already narrowed to scalars has no member left to name. `/v1/people/*givenName` reads the member
 from every element, so what reaches the filter is a collection of strings and `~where(givenName=Martin)` has nothing
 to resolve. Write the comparison with nothing in front of it and it compares the value flowing into the operator:
-`=Martin` is shorthand for `$this=Martin`, the long form that has always worked and still does.
+`=Martin` is shorthand for `$this=Martin`, the long form.
 
 ```bash
 # Every given name that is exactly "Martin"
@@ -360,9 +360,9 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
   [`~array`](operators-catalog.md#array) for argument positioning and behaviour over a collection.
 - `~typeless` - Set context flag to strip `@type` from output.
 - `~join(separator)` - Join array elements to string; default separator is `,`. Inverse of the string split member `/={separator}`.
-- `~toLower` - Convert string to lowercase; returns `undefined` for non-strings.
-- `~toUpper` - Convert string to uppercase; returns `undefined` for non-strings.
-- `~toString` - Convert value to string via `.toString()`.
+- `~toLower` - Convert string to lowercase; answers `null` for a value that is not a text.
+- `~toUpper` - Convert string to uppercase; answers `null` for a value that is not a text.
+- `~toString` - Convert a value to its text.
 - `~repeat(N)` - Repeat input N times.
 
 > **Operators also consume arrays produced by a path member.** Navigating to a string and splitting it with `/={separator}` yields a real `string[]`, so `~first`, `~last`, `~count`, `~take(N)`, `~skip(N)`, `~flat` and `~join(...)` all chain onto it — `name//=%20~last` keeps the part after the last space. Percent-encode a separator that the surrounding syntax already uses (`%2F` for `/`, `%3F` for `?`, `%20` for a space). An operator does not chain onto a separator that ends in `-`: write `~with(parts:name//=-)/parts~last`. See [Splitting a String into an Array](primitives.md#splitting-a-string-into-an-array).
@@ -385,7 +385,7 @@ GET /v1/people~take(2)/*fullName
 ["Carl Shade", "Jean Globe"]
 ```
 
-An element the segment reads nothing on gives `null`: `/v1/people~take(2)/*nosuch` answers `[null, null]`. An operator after the segment applies to the list (`/v1/people/*givenName~where(=Martin)`, `~count(=Jean)`, `~any(=Martin)`). `items/*actions~flat` collects a list member of every element into one list.
+An element the segment reads nothing on gives `null`: `/v1/people~take(2)/*nosuch` answers `[null, null]`. An operator after the segment applies to the list (`/v1/people/*givenName~where(=Martin)`, `~count(=Jean)`, `~any(=Martin)`). `/v1/trade-orders/*items~flat` collects a list member of every element into one list: without `~flat` the answer holds one list for each order.
 
 A write through the segment writes each element. This sets the family name of every person the filter selects, and answers the values written:
 
@@ -506,7 +506,7 @@ An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metad
 > `~any(1)` answers `false`.
 
 > **The parentheses are not what decides anything in the first list — the argument is.** A bare operator and one with
-> empty parentheses mean the same request, so `~where` and `~where()` are identical. Four of them refuse to run
+> empty parentheses mean the same request, so `~where` and `~where()` are identical. Five of them refuse to run
 > without an argument, and the message names the operator and the shape it wants:
 >
 > ```
@@ -514,6 +514,7 @@ An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metad
 > GET /v1/products~orderBy     → 400  Operator 'orderBy' requires an argument — write '~orderBy(<resource selector>)'.
 > GET /v1/products~distinctBy  → 400  ... '~distinctBy(<resource selector>)'.
 > GET /v1/products~map         → 400  ... '~map(<namespaced key>)'.
+> GET /v1/receipts~first~renderTemplate → 400  Operator 'renderTemplate' requires an argument — write '~renderTemplate(<render template parameters>)'.
 > ```
 >
 > **The rest answer `200` and run with no argument at all**, which for a filter or a projection means it does nothing
@@ -638,7 +639,7 @@ GET /v1/products~take(1)~where(status=Active)
 
 ### A skip is only cheap while nothing filters, sorts or projects before it
 
-This is about cost only — every request below returns exactly what it always returned.
+This is about cost only: the answers are the same.
 
 **`~skip(N)` walks past the first N records without building them — but only when it is reading the collection itself.** Nothing may filter, sort or project in front of it:
 
@@ -647,7 +648,7 @@ This is about cost only — every request below returns exactly what it always r
 GET /v1/people~skip(1000)~take(10)
 
 # Not cheap, and cannot be: skip counts positions among the *matches*
-GET /v1/people~where(status=Active)~skip(1000)~take(10)
+GET /v1/people~where(nationality=SE)~skip(1000)~take(10)
 
 # Not cheap either: the sort has to see every record before it knows what sits at position 1000
 GET /v1/people~orderBy(name)~skip(1000)~take(10)
@@ -702,7 +703,7 @@ Two smaller points:
 /v1/{collection}/{before|after}[(create|modify)]/{timestamp}
 ```
 
-`{timestamp}` accepts any string `Date.parse` understands; ISO 8601 (`2025-02-01T00:00:00.000Z`) is recommended. A time that does not parse answers `200 null` (`/v1/receipts/after/not-a-time`).
+`{timestamp}` is a date-time text; ISO 8601 (`2025-02-01T00:00:00.000Z`) is recommended. A time that does not parse answers `200 null` (`/v1/receipts/after/not-a-time`).
 
 ### Relative timestamps
 

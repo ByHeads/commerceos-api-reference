@@ -469,10 +469,10 @@ One item of the answer:
 {
   "@type": "receipt item",
   "description": "Coca-Cola 33cl",
-  "product": { "@type": "product", "identifiers": { "sku": "COKE-33CL" } },
+  "product": { "@type": "product", "identifiers": { "com.example.sku": "COKE-33CL" } },
   "quantity": "2",
   "salesAmount": "19.84",
-  "taxAmount": "4.96",
+  "taxAmount": "5.36",
   "discountAmount": "0",
   "surchargeAmount": "1.6",
   "surchargeAmountInclVat": "2",
@@ -620,7 +620,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/surcharge-reasons
 | Products | `items` map with include/exclude and quantity conditions | `products` array |
 | Has `phase` | Yes (priority ordering) | No |
 | Has `reason` | Yes (`discount reason`) | Yes (`surcharge reason`) |
-| Manual override | Yes (`manualDiscounts` on trade order items) | No manual surcharges |
+| Manual override | Yes (`manualDiscount` on a trade order item) | No manual surcharges |
 | `DELETE` | Sets the rule `Inactive` and keeps it; the `remove` action removes it | Removes the rule (`200`, `deletedCount: 1`; a `GET` then answers `null`). No `status`: end its `time` to stop it and keep it |
 | `includesTax` field | Yes (on discount rule) | Yes (on a fixed amount) |
 | `multiplicity` / `targeting` | Yes (`PerUnit`/`PerApplication`, `All`/`LowestValue`/`HighestValue`) | No |

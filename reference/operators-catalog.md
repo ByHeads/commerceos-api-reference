@@ -34,13 +34,13 @@ GET /v1/products~with(prices,categories)
 - Multiple fields are comma-separated
 - Use for expanding relations without fetching all fields
 - **A name the resource does not declare comes back as `null` rather than as an error**, so `"X": null` is not evidence that `X` exists. Same for `~just` and for a `~where` predicate. To settle it, [sort on the name](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)
-- A selector may be a single-quoted **string literal**, optionally continued with a `/` member chain or a `~` pipe: `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release: the argument list is split at the character, bare or percent-encoded. Percent-encode `?` as `%3F` inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point)
+- A selector may be a single-quoted **string literal**, optionally continued with a `/` member chain or a `~` pipe: `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)`: the argument list is split at the character, bare or percent-encoded. Percent-encode `?` as `%3F` inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point)
 
 ---
 
 #### ~withAll
 
-Include all fields on each object (expands all non-essential fields).
+Include all fields on each object (expands all non-essential fields). It applies to the object or the collection it follows, not to the objects inside: an order's lines, a receipt's lines and a stock place's children are answered in their plain read. Name their members (`~with(items~with(discounts))`) or apply the operator at their path (`…/items~withAll`). `?fields=all` behaves the same.
 
 **Signature:** `~withAll` (no parameters)
 
@@ -66,7 +66,7 @@ Exclude specified fields from each object.
 
 **Example:**
 ```
-GET /v1/products~without(createdAt,updatedAt,createdBy)
+GET /v1/products~without(gtin,status)
 ```
 
 **Notes:**
@@ -110,7 +110,7 @@ GET /v1/products~just(name,status)
 - Use for strict whitelisting of fields
 - `~just()` with empty args returns minimal object
 - A name the resource does not declare is projected as `null` rather than rejected — see the [`~with` note](#withselectors)
-- **On an open object it is exhaustive: it answers only what it names.** Nested inside another operator it behaves on an `identifiers` node, a `localized text`, a config panel or a key-value document as on an ordinary object — the keys you do not name are left out, and a name the object does not carry comes back as `null`:
+- **On an open object it is exhaustive: it answers only what it names.** Nested inside another operator it behaves on an `identifiers` node, a `localized text`, a config panel or a key-value document as on an ordinary object — the keys you do not name are left out. A name the object does not carry comes back as `null` on a `localized text`, a config panel or a key-value document, and is left out on an `identifiers` node:
   ```
   GET /v1/products~with(identifiers~just(key))~take(1)
   → "identifiers":{"@type":"common identifiers","key":"5347b808…"}                                   # external identifiers left out
@@ -123,7 +123,7 @@ GET /v1/products~just(name,status)
   GET /v1/context/kv/com.example.settings/doc~just(a,zz)
   → {"a":1,"zz":null}                                                                                 # zz was never written
   ```
-  So `~just(key)` on `identifiers` is the way to read a record without its external identifiers, and `fields=none` on the node is `@type` alone. The `null` for an unknown name [separates nothing](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists): `identifiers~just(com.heads.seedId)` — one character of case — answers `"com.heads.seedId": null`, the same shape as a well-formed key no record carries, and `receiptText~just(sv_SE)`, `~just(zz-ZZ)` and `~just(de-DE)` (a typo, no such locale, a real locale with no translation) all answer `200` with a `null` under the name echoed. `~with`, `~without` and `fields=all` are unchanged: [`~without`](#withoutselectors) drops the key you name and keeps the rest. A value that renders without a `@type` — `instanceProperties`, `{"currencyCode":"SEK","divisible":false,"faceValue":1}` — is not an open object in this sense, and no nested operator reaches into it: `~just`, `~without` and an invented name alike return it whole
+  So `~just(key)` on `identifiers` is the way to read a record without its external identifiers, and `fields=none` on the node is `@type` alone. The `null` for an unknown name [separates nothing](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists): `identifiers~just(com.heads.seedId)` — one character of case — answers `{"@type":"common identifiers"}`, the same answer as for a well-formed key no record carries: the identifier you meant is gone and no member says so. `receiptText~just(sv_SE)`, `~just(zz-ZZ)` and `~just(de-DE)` (a typo, no such locale, a real locale with no translation) all answer `200` with a `null` under the name echoed. `~with`, `~without` and `fields=all` are unchanged: [`~without`](#withoutselectors) drops the key you name and keeps the rest. A value that renders without a `@type` — `instanceProperties`, `{"currencyCode":"SEK","divisible":false,"faceValue":1}` — is not an open object in this sense, and no nested operator reaches into it: `~just`, `~without` and an invented name alike return it whole
 - It is not interchangeable with `?fields=` on a [cursor walk](pagination.md#requirements-and-notes), because the sort
   value is fetched behind the scenes only for a request carrying a `fields=` list. Without one the cursor is minted
   only if the `orderby` selector can be read from what you projected: `~just(name)` alongside `orderby=identifiers/key`
@@ -209,7 +209,7 @@ GET /v1/people/*givenName~where(=~Mar)
 - Separators: `,` or `&` within the operator
 - Multiple `~where` clauses also combine as AND
 - Value parsing: `null`, `undefined`, `true`, `false` are parsed as literals; numbers and ISO dates are coerced
-- Date comparison uses `.getTime()` for both sides
+- Date-time values on either side are compared as instants
 - For OR semantics across predicates, use [`~either(...)`](#eitherpredicates)
 - **A key that no type of the collection declares is refused.** The filter answers `400` with the key named in `details`, whatever value you wrote against it:
   ```
@@ -617,10 +617,11 @@ Flatten nested arrays one level deep.
 
 **Example:**
 ```
-GET /v1/products~with(categories)~flat
+GET /v1/trade-orders/*items~flat
 ```
 
 **Notes:**
+- `/v1/trade-orders/*items` answers one list of lines for each order; `~flat` makes one list of them
 - Flattens one level of nesting
 - Input: `[[a, b], [c, d]]`; Output: `[a, b, c, d]`
 
@@ -736,7 +737,7 @@ GET /v1/products/com.example.sku=ABC/name~toLower
 ```
 
 **Notes:**
-- Returns `undefined` for non-string values
+- Answers `null` for a value that is not a text
 
 ---
 
@@ -752,7 +753,7 @@ GET /v1/products/com.example.sku=ABC/name~toUpper
 ```
 
 **Notes:**
-- Returns `undefined` for non-string values
+- Answers `null` for a value that is not a text
 
 ---
 
@@ -768,7 +769,7 @@ GET /v1/products~count~toString
 ```
 
 **Notes:**
-- Uses `.toString()` on the value
+- Converts a value to its text
 - Useful for converting numeric results for `text/plain` output
 
 ---

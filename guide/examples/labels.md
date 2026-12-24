@@ -155,7 +155,7 @@ Labels use the **same pattern** across all entity types — only the base URL ch
 
 `/v1/me` reads the `labels` of the key's agent; they are read-only there.
 
-> **Note:** Labels on entities are **non-essential fields** — they are not included in default responses. Use `~with(labels)` to expand them.
+> **Note:** On most entities `labels` is not in a plain read: ask with `~with(labels)`. A discount rule and a manufacturer relationship answer `labels` in a plain read too.
 
 ---
 
@@ -401,22 +401,26 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
 
 ### Managing type restrictions after creation
 
-`applicableOnlyTo` is an add/remove array. Add or remove type restrictions individually:
+`applicableOnlyTo` is an add/remove array. Add or remove type restrictions individually with `PATCH` and `add` or `remove`:
 
 ```bash
-# Add a type to an existing label's restrictions
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
+# Add a type to an existing label's restrictions: the list then holds the types it held and the new one
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
   -H "Content-Type: application/json" \
-  -d '"ShipmentOrder"'
+  -d '{"add": ["ShipmentOrder"]}'
 
 # Remove a type from restrictions
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo/TradeOrder"
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
+  -H "Content-Type: application/json" \
+  -d '{"remove": ["TradeOrder"]}'
 
 # Replace all restrictions
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
   -H "Content-Type: application/json" \
   -d '["TradeOrder", "ShipmentOrder"]'
 ```
+
+A `POST` to `…/applicableOnlyTo` does not add: with `"ShipmentOrder"` it answers `204` and the list reads `["ShipmentOrder"]` alone; with `["Product"]` it answers `200` and the list reads `["Product"]` alone. A label that was restricted to trade orders is then refused on a trade order (`400` `Label '<title>' is not applicable for objects of this type`). `DELETE /v1/labels/{id}/applicableOnlyTo/TradeOrder` answers `200` with an empty body and the list is unchanged.
 
 `applicableOnlyTo` is a plain `string[]`, so the `remove` operation takes the string values themselves rather than identifier objects:
 
@@ -508,7 +512,7 @@ When configuring sync webhooks with `~with(labels)` expansion, downstream system
 
 7. **Prefer `remove` over `replace` for partial detach** — `replace` sets the whole array, so it silently drops any label added by another system between your read and your write. `remove` only touches the labels you name, and is idempotent if they are already gone.
 
-8. **Labels are non-essential** — They won't appear in default GET responses. Always use `~with(labels)` when you need them.
+8. **Ask for labels** — on most entities they are not in a plain `GET`; `~with(labels)` returns them everywhere.
 
 ---
 

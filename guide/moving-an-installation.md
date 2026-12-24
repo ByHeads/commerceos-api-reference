@@ -375,7 +375,7 @@ The answer is `200` with the five areas, each with its name and country:
 ```json
 [
   { "@type": "VAT area", "identifiers": { "@type": "common identifiers", "key": "…", "com.heads.cid": "vat-area-se" }, "name": "Sverige",
-    "taxingCountry": { "@type": "country", "identifiers": { "@type": "country identifiers", "key": "…", "countryCode": "SE" } } },
+    "taxingCountry": { "@type": "country", "identifiers": { "@type": "country identifiers", "key": "…", "countryCode": "SE" }, "name": "Sweden" } },
   "…"
 ]
 ```

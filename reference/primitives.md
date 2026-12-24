@@ -47,7 +47,7 @@ Strings support character access, slicing, case conversion, and comparisons.
 | `base64` | string | Base64-encoded version |
 | `true` | boolean | Truthy check (non-empty = true) |
 | `bool` | boolean | Parse as boolean (`"true"` → true, `"false"` → false) |
-| `num` | number | Parse as number (undefined if invalid) |
+| `num` | number | Parse as number (`null` if the text is no number) |
 | `dec` | decimal | Parse as decimal |
 | `hexint` | number | Parse hexadecimal text as an integer (`"ff"` → 255) |
 | `str` | string | The string itself |
@@ -109,8 +109,8 @@ GET /v1/products/com.example.sku=ABC/name/=~Widget
 GET /v1/products/com.example.sku=ABC/name/+=_v2
 # Returns: "Product Name_v2" (appended)
 
-GET /v1/products/com.example.sku=ABC/status/==Active
-# Returns: true if status equals "Active"
+GET /v1/products/com.example.sku=ABC/name/==Widget
+# Returns: true if name equals "Widget"
 
 # Smart concatenation (+~) avoids duplicate overlap:
 # If name is "Product ABC" and we use +~ABC123:
@@ -123,6 +123,8 @@ GET /v1/people/com.example.id=123/fullName/fold
 # If fullName is "Æther" → returns: "AEther"
 # If fullName is "naïve" → returns: "naive"
 ```
+
+A member with a fixed set of values, such as a product's `status`, reads `length` and a character by its index, and nothing else of this table: `status/==Active`, `status/=~Act` and `status/upper` are a `404`. To test such a member, filter: `GET /v1/products/com.example.sku=ABC~any(status=Active)`.
 
 > **A literal `~` in an operand must be written `%7E`.** A `~` normally ends the current segment and starts an operator, so a suffix, prefix or comparison operand that contains one has to be encoded — `name/+=%7Ev2` appends `~v2`. See [Escaping a Tilde in an Operand](#escaping-a-tilde-in-an-operand) for the exact rule.
 
@@ -180,7 +182,7 @@ The separator sits inside a URL, and the URL is parsed before the separator is r
 | `,` | `%2C` | In a path, `//=%2C` splits on a comma. Inside `~with(...)` / `~just(...)` a comma ends the current argument, encoded or bare, and no spelling splits on it there |
 | `:` | `%3A` | Inside `~with(...)` / `~orderBy(...)`, separates the alias from the selector |
 
-A `-` is written bare: `//=-` splits on hyphens. A split on `+` or on `~` is not described here: neither splits and chains as written on this release.
+A `-` is written bare: `//=-` splits on hyphens. A split on `+` or on `~` is not described here: neither splits and chains as written.
 
 An **empty** separator splits the string into individual characters, and that is what a raw `/` degrades into rather than an error: in `//=/` the separator ends at the second `/` and the rest is read as the next path step, so `"AB-CD"` comes back as `["A","B","-","C","D"]`. Write `//=%2F` to split on a slash.
 
@@ -210,6 +212,8 @@ Strings support printf-style formatting:
 | `%{width}s` | Pad to a minimum width (use `-` for left align, `0` for zero-pad) |
 | `%%` | Literal percent sign |
 
+In a URL the `%` of a format is followed by characters that can form a percent-escape. Where the two characters after `%` are hexadecimal digits (`%30s`, `%05d`, `%5d`, where `5d` is an escape), write the `%` as `%25`: `name/%2530s` pads to 30, `length/%2505d` answers `"00018"`. `%-30s`, `%.10s`, `%5s`, `%d` and `%.2f` are written as they stand.
+
 **Example:**
 ```
 GET /v1/products/com.example.sku=ABC/name/%.10s
@@ -238,7 +242,7 @@ Literals are accepted anywhere a selector is: `~with(...)` and `~just(...)` argu
 Two properties are worth stating explicitly:
 
 - **Literal content is preserved verbatim** — spaces, punctuation and slashes inside the quotes are part of the string, not path separators. Only the first `/` *after* the closing quote begins the member chain, so `'a/b'/upper` uppercases the three-character string `a/b`, and a fully quoted `'/not/a/path'` is just the string `/not/a/path`.
-- **An unknown member resolves to `null`** — no error, exactly as when you append an unknown member to a navigated string. A field that unexpectedly comes back `null` is usually a misspelled member name.
+- **An unknown member resolves to `null`** inside a selector — a `~with(...)` or `~just(...)` argument, a mapped type body — for a literal and for a navigated string alike. In the path of a request it is a `404`: `GET /v1/products/com.example.sku=ABC/name/nosuch`. A field that unexpectedly comes back `null` is usually a misspelled member name.
 
 **Concatenation splits first.** In an expression using `+`, the operands are separated before each one is resolved, so a member binds to its own operand:
 
@@ -371,7 +375,7 @@ The answer is `200` `"10"`. A refused text answers `400` `failed coercion` with 
 |--------|---------|-------------|
 | `str` | string | Decimal as string |
 | `true` | boolean | Truthy check (non-zero = true) |
-| `num` | number | Convert to JavaScript number |
+| `num` | number | Convert to a number |
 | `neg` | decimal | Negation |
 | `abs` | decimal | Absolute value |
 | `evn` | boolean | Is even |
@@ -423,7 +427,7 @@ Date-time values support relative math, component extraction, and cron-based sch
 | `date` | string | Date part only (`YYYY-MM-DD`) |
 | `time` | string | Time part only (`HH:MM:SS`) |
 | `str` | string | Full ISO 8601 string |
-| `true` | boolean | Truthy check (`Boolean(date.getTime())`; note: Unix epoch is falsy) |
+| `true` | boolean | Truthy check (the Unix epoch is falsy) |
 
 ### Dynamic Members (Relative Math)
 
@@ -539,10 +543,10 @@ In addition to the core primitives above, the API uses specialized string types 
 A strict string is a validated string that cannot be:
 - The empty string (`""`)
 - Only whitespace characters
-- The literal string `"0"` (treated as undefined/empty)
+- The literal string `"0"` (treated as empty)
 - The text `null`, in any casing and with blanks around it (read as `null`)
 
-Strict strings ensure that meaningful values are provided. If you pass `"0"` or `"   "` where a strict string is expected, it will be treated as undefined.
+Strict strings ensure that meaningful values are provided. If you pass `"0"` or `"   "` where a strict string is expected, it is treated as no value.
 
 **The text `null` is read as `null`.** A title written as `"null"` or `" NULL "` is not stored: the member is cleared, and `PATCH /v1/labels/com.example.labelId=L2` with `{"title": "null"}` answers `200` with the label without its `title`, and `GET /v1/labels/com.example.labelId=L2~just(title)` then reads `"title": null`. A text that only contains the word is kept: `"Nullable"` is stored as written. As the value of an identifier the text names nothing: `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "x"}]` answers `200` `[null]` and creates nothing, and `GET` and `PUT` at `/v1/labels/com.example.labelId=null` answer `404`.
 
@@ -609,7 +613,7 @@ The first row is the one to design for: the refusal carries a `failedCoercions` 
 
 ### Null
 
-The null type represents the intentional absence of a value. It parses the literal string `"null"` (case-insensitive) into a null value.
+The null type represents the intentional absence of a value. On a write, the text `null` in any casing is read as a null value (see [Strict String](#strict-string)). In a filter the value is written in lower case: `~where(brand=null)` selects the products without a brand, and `~where(brand=NULL)` compares with the text `NULL` and selects none.
 
 **Example:**
 ```

@@ -157,7 +157,7 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | Endpoint | Returns |
 |----------|---------|
 | `/v1/now` | The current timestamp |
-| `/v1/uuid` | A freshly generated UUID |
+| `/v1/uuid` | A new UUID as 32 hexadecimal digits, without hyphens |
 | `/v1/void` | A constant string, for connectivity checks |
 | `/v1/new` | An ad-hoc object assembled from the selectors you supply |
 | `/v1/scopes` | The fine-grained scopes the requesting credential holds — see [Checking what a key can do](#checking-what-a-key-can-do-v1scopes) |
@@ -184,7 +184,7 @@ GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last,at:api/v1/now)
 
 `PUT /v1/new` accepts the object template in the request body instead of the URL, and behaves the same way.
 
-> **The response is a bare object — there is no `@type` key.** `/v1/new` assembles an ad-hoc object rather than materializing a declared type, so there is nothing meaningful to report; the generated OpenAPI schema has never declared one. If you have client code reading `@type` off a `/new` response, it will now see the key absent. Other utility endpoints are unaffected.
+> **The response is a bare object: there is no `@type` key.** `/v1/new` assembles an ad-hoc object, and the OpenAPI document declares no type for it.
 
 #### Random text (`/v1/random`)
 
@@ -246,7 +246,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 | **discounts.system** / **discounts.manual** | Discount rules with their effects, phases, reasons and coupons, and the manual discounts a cashier can give. See [Discount Rules](../guide/examples/discount-rules.md). |
 | **periods** | Trade periods, seasons and campaigns. |
 | **logistics** | Picking orders and picking records, shipment orders, supply routes and delivery terms. A supply route's `sender`, `receiver` and `carrier` read only with a scope that reaches agents beside it, and its four calendars only with `calendars:write`; its cycles and stage windows read under `logistics:read` alone. See [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md). |
-| **payment-records** / **shipment-records** | What was actually paid and shipped against an order. |
+| **payment-records** / **shipment-records** | The records of payment orders and of shipment orders. |
 | **trade-records** | The ledger's log of what was actually done to an order — reservations, deliveries, returns, cancellations. `trade-records:read` reads it; `trade-records:write` additionally opens external identifiers and registered dynamic properties on a record, and includes the reads. See [`trade-records.md`](trade-records.md). |
 | **pos** | Terminals, profiles, functions, devices, tiles, tile sets and tile set placements, templates, printers, barcode scanners, scales, payment terminals, report configurations, and currency denominations for in-store flows. |
 | **pos.carts** / **pos.supervisor** | What a till is doing: a terminal's session, its active and parked carts and their lines (`pos.carts:read`, `pos.carts:write`), and the supervisor's control of a self-checkout lane (`pos.supervisor:write`, no read half). See [POS Carts](working-with/pos-carts.md). |
@@ -261,7 +261,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 | **retail** | Receipts, payment methods, payment cards/means, Z/X and cash register reports, return reasons, and mobile device/plans. Also cash transfers, cash float slips, period reports, POS audit events and POS audit reports, and the sales statistics. `retail:write` writes payment methods, return reasons, mobile devices and plans, cash transfers and period reports, counts, reports, approves and revises cash register reports, and makes POS audit reports; receipts, X/Z reports, cash float slips and POS audit events stay read-only under it. See [`receipts.md`](receipts.md) for BI/analytics usage, [Cash](cash.md), [POS Audit](pos-audit.md) and [Sales Reports](sales-reports.md). |
 | **geo** | Currencies, languages, countries, cities and places for localization, and the exchange rate pairs and rates ([Exchange Rates](working-with/exchange-rates.md)); the collections list under `geo:write`. Also time zones, under `geo:write` only: under `geo:read`, `/v1/time-zones` is a `404` and an agent's `timeZone` reads `null`. |
 | **calendars:write** | Calendars and calendar rules (`/v1/calendars`, `/v1/calendar-rules`), read and write. There is no `calendars:read`. See [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md). |
-| **media** | Images and files: `images` and `files` on product nodes, `attachments` on agents — content sent inline as `data`, served at `contentUrl`. A write without `media:write` is a silent `200`. See [Working with Products → Images](working-with/products.md#images). |
+| **media** | Images and files: `images` and `files` on product nodes, `attachments` on agents — content sent inline as `data`, served at `contentUrl`. A write without `media:write` is not refused and stores nothing (`204` for one object, `200` for a list). See [Working with Products → Images](working-with/products.md#images). |
 | **labels** | Labels (`/v1/labels`). See [Labels](../guide/examples/labels.md). |
 | **wallet** | Wallets (gift cards, store credits, vouchers) and wallet liability records. See [Gift Cards & Vouchers](../guide/examples/wallets.md). |
 | **payment-means** | `payment-means:read` reads payment means, payment cards and singleton payment means, as `retail:read` does. It has no write scope. |
@@ -429,7 +429,7 @@ Most resources return essential fields only. Non-essential fields are accessed v
 
 ```bash
 # Include specific non-essential fields
-GET /products/com.example.sku=ABC~with(hidden,plu,gtin)
+GET /products/com.example.sku=ABC~with(hidden,plu,vatClass)
 
 # Include ALL fields
 GET /products/com.example.sku=ABC~withAll
@@ -602,13 +602,13 @@ The entity-level cousin of this is [gotcha 41](common-gotchas.md#41-a-write-unde
 
 | Response body | Meaning |
 |---|---|
-| `{"deletedCount": 1, "info": "Deleted 1 items"}` | a removal was carried out — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
+| `{"deletedCount": 1, "info": "Deleted 1 items"}` | the resource took the `DELETE`. What it did with it is the resource's own: removed the record, ended it, set it inactive, or left it as it was — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
 | `{"deletedCount": 0, "info": "Nothing happened"}` | nothing was removed |
 | *no body at all* | nothing was removed |
 
 The count is the number of removals that were carried out. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, and for a well-formed database key that no record has (`DELETE /v1/labels/key=293b89c28afe25c848741fdce347a641`); no body for an identifier that nobody carries (`DELETE /v1/labels/com.example.labelId=NOPE`) and for an ill-formed key (`key=123`). A `DELETE` of a member that is already empty has nothing to write and reports `0`.
 
-**A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, a resource that does not implement removal at all, and a clear that turned out to have nothing to write each report zero rather than claiming a deletion.
+**A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, and a clear that turned out to have nothing to write each report zero. Most records that cannot be removed report zero too (a product, a person, a trade order), but not all of them: a product group, a product family and a product category answer `1` and read as before.
 
 ```bash
 DELETE /v1/products/com.example.sku=SKU-1        # 0 — products are not deletable, so zero even with write:api
@@ -628,7 +628,7 @@ DELETE /v1/products/com.example.sku=SKU-1/name   # 0 — the same request again
 
 So a `0` on a request you expected to work means *either* it was refused *or* it had already been done, and only the record says which. Read the record back when that distinction matters. (Deleting a whole record twice is the same story with a different shape: the second call answers `200` with no body at all.)
 
-**A count of `1` is weaker: it means a removal was carried out, not that a value changed.** A resource is free to interpret a removal as something other than a purge, and one that declines the value still counts:
+**A count of `1` is weaker: it does not say that anything was removed or changed.** A resource is free to interpret a removal as something other than a purge, and one that declines the value still counts:
 
 ```bash
 DELETE /v1/users/com.example.userId=U-1          # 1 — and the user is deactivated, not purged
@@ -647,7 +647,7 @@ DELETE /v1/agents/find                                              # 1 — and 
 DELETE /v1/trade-orders/com.example.orderId=O-1/actions/tryApprove  # 1 — and the order is not approved
 ```
 
-Here a `1` is not even "a removal was carried out". Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
+Here a `1` does not even say that anything was called. Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
 
 **`DELETE` addresses one target.** A collection path removes nothing at all — `DELETE /v1/labels`, `DELETE /v1/labels~where(...)` and `DELETE /v1/products/{key}/labels` are each a `0`, not a bulk delete. To clear an array member use `PUT []` or `PATCH {"replace": []}`, and to detach a subset use `PATCH {"remove": [...]}` — see [gotcha 22](common-gotchas.md#22-clearing-array-properties) and [Array Write Operations](resource-patterns.md#array-write-operations).
 
@@ -665,12 +665,12 @@ Here a `1` is not even "a removal was carried out". Never use `DELETE` on a meth
 | `text/plain` | `txt` | A single text value, unquoted (see below) |
 | `text/html` | `html` | A single text value in a minimal HTML document (see below) |
 | `application/sql` | `sql` | SQL INSERT/UPDATE/DELETE statements (requires mapped type output) |
-| `application/vnd.ms-sqlserver.csv` | - | SQL Server CSV format for bulk import (requires mapped type output) |
+| `application/vnd.ms-sqlserver.csv` | - | SQL Server CSV format for bulk import (needs no mapped type: it prints any flat rows, and a list member as its JSON text) |
 
 **`text/plain` and `text/html` serve one text value, not a document.** They apply to a request that resolves to a single text value — a member such as `/v1/products/{key}/name` — and return it with no JSON quoting, `text/html` wrapping it in a minimal HTML document. Anything else is a **406**, including a whole object, a collection, and a numeric value such as `~count`. A member the record leaves empty is a `204`. If you want a whole object or collection as text, `text/csv` is the format that takes one.
 
 ```bash
-curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products/{key}/name  # 200 → 1 kr
+curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products/{key}/name  # 200 → Widget
 curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products?limit=1     # 406
 ```
 
@@ -711,9 +711,9 @@ The extensions are `.json`, `.ndjson`, `.csv`, `.sql`, `.txt` and `.html` — th
 
 **Every extension doubles as a short name** in `Accept` and `Content-Type`: `csv`, `html`, `txt`, `json`, `ndjson` and `sql`.
 
-**`text/plain` and `text/html` take parameters like every other format.** `;stream=true` streams, and `;stream=1` is the same `400` any other format answers with — see [Accept parameter tolerance](#accept-parameter-tolerance).
+**`text/plain` and `text/html` read parameters like every other format.** `;stream=true` is taken and changes nothing, since the answer is one text value; `;stream=1` is the same `400` any other format answers with — see [Accept parameter tolerance](#accept-parameter-tolerance).
 
-**An unrecognised suffix stays part of the name.** `/v1/products.xml` is a `404 not found` — nothing is stripped, and the request is read as asking for a resource with a dot in its name. `?format=` remains reserved and answers `404` as before.
+**An unrecognised suffix stays part of the name.** `/v1/products.xml` is a `404 not found` — nothing is stripped, and the request is read as asking for a resource with a dot in its name. `?format=` is reserved and answers `404`.
 
 **Cursor pagination follows the suffix.** `/v1/products.json?orderby=name&limit=2` carries `X-Has-More` and `X-Cursor-Next`; a non-JSON suffix carries neither, exactly as a non-JSON `Accept` does — see [Pagination](pagination.md).
 
@@ -885,7 +885,7 @@ That is the RFC 2045 quoted-string form, and it is not specific to `delimiter` o
 
 **Quoting is a spelling, not a cast.** A quoted value is coerced exactly as an unquoted one, so `;stream="true"` is the boolean `true` and `;batchSize="100"` is the number `100`, not the strings.
 
-**Quoting has to close to count.** An unbalanced or early-closing quote is ordinary text, as it has always been: `;delimiter="` is the one character `"`, `;delimiter=a"b` is the three characters `a"b`, and `;delimiter="a"b` is the four characters `"a"b`.
+**Quoting has to close to count.** An unbalanced or early-closing quote is ordinary text: `;delimiter="` is the one character `"`, `;delimiter=a"b` is the three characters `a"b`, and `;delimiter="a"b` is the four characters `"a"b`.
 
 **Write one of the three plainly and it is lost, in one of two ways.**
 
@@ -1051,7 +1051,7 @@ No request under `/api/v1` is answered `429`. A route outside `/api/v1` does: th
 | `forbidden` | 403 | A request that the caller's scopes reach but do not allow, on the configuration store under `/v1/context`, a config panel, a key-value store or an EPI configuration ([Refusals](working-with/configuration-store.md#refusals)), and the personal data export under a key that lacks a scope it needs ([Answering a GDPR Access Request](../guide/gdpr-access-request.md)). A scope problem anywhere else is a `404` or a silent `200` (see below) | `authorizedScopes` |
 | `not found` | 404 | No such resource | `url` |
 | `method not available` | 405 | The method is not supported on this target | `method` |
-| `not acceptable` | 406 | No serializer for the requested `Accept` type | — |
+| `not acceptable` | 406 | The value cannot be printed in the format asked for: an object, a list or a number as `text/plain` or `text/html`, one text or a number as `text/csv`. An `Accept` type the API does not know is not refused: the answer is `200` in JSON | — |
 | `conflict` | 409 | Duplicate or conflicting resource | `conflictingResource` |
 | `state conflict` | 409 | The write is refused by the state of the resource. It is the type of most business refusals of a write | `details`, `info` |
 | `failed assertion` | 409 | An assertion sent to `/v1/assert` does not hold ([Assert](assert.md)) | `failures` |
@@ -1078,7 +1078,7 @@ Three details worth knowing before you write the switch:
     }
     ```
 
-    This reaches top-level collections, nested references (`owner`, `customerAgent`, `product` on an order item) and path lookups alike. A single-object `POST` of an identifier that is already taken still answers `409 conflict`, as before. Some nested references are resolved by the parent resource rather than by the collection, and those answer the parent's ordinary `400 bad request` with `details` reading `Could not establish an identity of type agent from the data included in the "customerAgent" member of the input object: the index refers to more than one object`. To find out which objects the identifiers actually point at, ask for each one on its own: `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`. See [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
+    This reaches top-level collections, nested references (`owner`, `customerAgent`, `product` on an order item) and path lookups alike. A single-object `POST` of an identifier that is already taken answers `409 conflict`. Some nested references are resolved by the parent resource rather than by the collection, and those answer the parent's ordinary `400 bad request` with `details` reading `Could not establish an identity of type agent from the data included in the "customerAgent" member of the input object: the index refers to more than one object`. To find out which objects the identifiers actually point at, ask for each one on its own: `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`. See [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
 
     **It has a third cause: an existing object named in a list that takes no new elements.** An order's `sellers`, `buyers`, `shipments` and `payments`, a delivery's `items` and other lists of this kind hold objects that live in a collection of their own. An object that exists and is not in the list cannot be put there by naming it: the write is refused, and nothing is written.
 
@@ -1161,8 +1161,7 @@ Three details worth knowing before you write the switch:
 
 **SQL (`application/sql`) and SQL Server CSV (`application/vnd.ms-sqlserver.csv`):**
 - Output-only formats (no input/deserialization support)
-- Require mapped type output returning `SqlStatement[]` — see [`features/sql-export.md`](../features/sql-export.md)
-- Arrays/objects in values are rejected; flatten or JSON-stringify before serialization
+- `application/sql` requires a mapped type that produces SQL statements; on ordinary resources it answers `400`. `application/vnd.ms-sqlserver.csv` needs none: it prints any flat rows, and a list member as its JSON text — see [`features/sql-export.md`](../features/sql-export.md)
 - `application/sql` supports a `batchSize` parameter for streaming batches (e.g., `Accept: application/sql; batchSize=100`); `application/vnd.ms-sqlserver.csv` does not declare one, and takes `delimiter` and `nullValue` instead — see [SQL export → Serializer parameters](../features/sql-export.md#22-serializer-parameters)
 - Add `;stream=true` to send statements incrementally. A chunk is a whole `batchSize` group, so lower `batchSize` for an earlier first byte (see [Streaming](../features/streaming.md))
 - SQL Server CSV escapes special characters for BULK INSERT compatibility
@@ -1192,14 +1191,14 @@ Without `stream=true`, all items are read from the database within a single tran
 
 ### With `stream=true`
 
-`;stream=true` makes the computation itself incremental: each item is serialized as it is sent, rather than the whole collection being built first. This applies to **every collection format** — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`.
+`;stream=true` makes the computation itself incremental: the items are serialized and sent a read batch (200 records) at a time, rather than the whole collection being built first. This applies to **every collection format** — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`.
 
 | Format | First byte arrives |
 |--------|--------------------|
 | any collection format *without* `stream=true` | After the whole body is assembled |
-| `application/x-ndjson; stream=true` | After the first record — each line is built as the collection advances |
-| `application/json; stream=true` | After the first record — each array element is built as the collection advances |
-| `text/csv; stream=true` | After the first record — header row, then one row at a time |
+| `application/x-ndjson; stream=true` | After the first read batch (200 records) — the lines are built a batch at a time |
+| `application/json; stream=true` | After the first read batch (200 records) — the array elements are built a batch at a time |
+| `text/csv; stream=true` | After the first read batch (200 records) — header row, then the rows a batch at a time |
 | `application/sql; stream=true` | After the first `batchSize` group |
 | `text/plain`, `text/html` | No collection path; `stream=true` does nothing |
 

@@ -133,7 +133,7 @@ GET /v1/pos-terminals/posTerminalName=Kassa%201/session
     "identifiers": { "key": "a279…" },
     "state": "Active",
     "itemCount": 1, "pieceCount": 2,
-    "totalAmountInclVat": "200", "totalAmountExclVat": "200", "vatAmount": "0",
+    "totalAmountInclVat": "200", "totalAmountExclVat": "160", "vatAmount": "40",
     "discountAmountInclVat": "0", "paidAmount": "0", "prepaidAmount": "0", "roundingAmount": "0",
     "balanceAmount": "200", "balanced": false,
     "hasSales": true, "hasReturns": false, "hasPayments": false,
@@ -147,13 +147,13 @@ GET /v1/pos-terminals/posTerminalName=Kassa%201/session
 | Member | Values | Notes |
 |---|---|---|
 | `mode` | `Manned`, `Self-checkout` | The profile's mode. Absent when the terminal has no profile |
-| `status` | `age-restriction`, `locked`, `paying`, `loyalty-pending`, `reward-pending`, `help-requested`, `alert`, `card-reading`, `shopping`, `receipt`, `completing`, `available` | The first that applies, in that order. `available` on a fresh or reset till, `shopping` with lines in the cart, `locked` under a supervisor lock, `card-reading` on a self-checkout whose start screen asks for the payment method and is reading the customer's card. Treat a value outside this list as possible |
+| `status` | `age-restriction`, `locked`, `paying`, `loyalty-pending`, `reward-pending`, `help-requested`, `alert`, `shopping`, `receipt`, `completing`, `available` | The first that applies, in that order. `available` on a fresh or reset till, `shopping` with lines in the cart, `locked` under a supervisor lock. A self-checkout that reads the customer's card on its start screen can also read `card-reading`. Treat a value outside this list as possible |
 | `locked`, `lockReason` | `true` with `manual`, `spot-check`, `cancelled`, `printer-error` or `age-restriction` | Only ever set on a self-checkout. `lockReason` is absent when not locked |
 | `helpRequested` | boolean | The customer asked for help at the lane |
 | `ageRestrictionPending`, `pendingAgeRestriction`, `ageRestrictionReasons` | `true`, `18`, `"Alcohol"` | See [Age control](#age-control). The last two are absent when no line is restricted |
 | `sessionActive` | boolean | A self-checkout customer's session. Lines added through the API do not start one |
 | `frozen`, `currentTask` | `true` and a task name | While a task is queued at the till. Cart writes are refused, see [A frozen terminal](#a-frozen-terminal) |
-| `cardAcquisitionStatus` | `Pending`, `Acquired`, `Failed`, `Idle` | The lane's card tap ahead of the amount. `Pending` while one is in flight, `Acquired` or `Failed` once it has ended. Often absent. Test for `Pending`: every other value, and absence, mean no tap is in flight |
+| `cardAcquisitionStatus` | `Pending` | The lane's card tap ahead of the amount: "The state of a tap-before-amount card acquisition, `Pending` while one is in flight; empty otherwise." Often absent. Test for `Pending`: every other value, and absence, mean no tap is in flight |
 | `alert` | `{ message, customerMessage, tone }` | When the lane shows an alert. Absent otherwise |
 | `turnedOn` | boolean | Started for the day |
 | `cart` | the cart's default projection | Absent when there is none |
@@ -176,7 +176,7 @@ The default projection:
 | `state` | `Active` or `Parked` |
 | `terminal`, `site` | The terminal that holds the cart, active or parked, and its store |
 | `currency` | The cart's currency: `{"@type": "currency", "identifiers": {"key": "…", "currencyCode": "SEK"}}` |
-| `itemCount`, `pieceCount` | Lines, and units across them |
+| `itemCount`, `pieceCount` | Lines, and units across them, each line's quantity rounded up to a whole number: lines of 2 and 0.5 read `pieceCount` 3 |
 | `totalAmountInclVat`, `totalAmountExclVat`, `vatAmount`, `discountAmountInclVat` | |
 | `paidAmount`, `prepaidAmount`, `roundingAmount`, `balanceAmount`, `balanced` | |
 | `hasSales`, `hasReturns`, `hasPayments`, `projectReferenceRequired` | |
@@ -189,7 +189,7 @@ The default projection:
 |---|---|
 | `items` | The lines, in order. See [Lines](#lines) |
 | `validation` | `{ "@type": "POS cart validation", "valid": true, "errors": [] }`, or the reasons in the API user's language. Computed for the **active** cart only: a parked cart has none |
-| `draftOrder` | The cart's draft trade order: `status: ["New"]`, no order number, `items`, `totalAmount`, and the `customer` once one is attached |
+| `draftOrder` | The cart's draft trade order: `status: ["New"]`, no order number, `items`, `totalAmount` and a `customer`. Before a customer is attached, and after one is detached, the `customer` is a person with a key and nothing else, a new one for each cart |
 | `discountAmountExclVat` | |
 | `relationship` | The trade relationship between the store and the customer. Only when a customer is attached |
 
@@ -297,9 +297,9 @@ The answer is `201` with the line:
   "orderItem": { "@type": "trade order item", "identifiers": { "key": "1752…" }, "quantity": "2", "totalAmount": "200", "unitAmountInclVat": "100" },
   "draft": true,
   "unitAmountInclVat": "100",
-  "unitAmountExclVat": "100",
+  "unitAmountExclVat": "80",
   "hasManualUnitAmount": false,
-  "totalAmountInclVat": "200", "totalAmountExclVat": "200", "vatAmount": "0", "vatPercentage": "0",
+  "totalAmountInclVat": "200", "totalAmountExclVat": "160", "vatAmount": "40", "vatPercentage": "25",
   "discountAmountInclVat": "0", "discountAmountExclVat": "0", "discountPercentage": "0",
   "prepaidAmount": "0", "payableAmount": "200",
   "inStock": false,
@@ -309,6 +309,8 @@ The answer is `201` with the line:
   "removable": true
 }
 ```
+
+A product that no VAT rate covers is added all the same (`"vatPercentage": "0"`), the cart's `validation` then reads `"valid": false` with the reason, and the session shows an `alert` with it.
 
 - Left out when empty: `package`, `manualDiscount`, `manualNotes`.
 - `unit` is the till's unit label in the API user's language: `""` for a product without a unit, `"st"` for pieces under a Swedish user.
@@ -562,7 +564,7 @@ Refused with `409`:
 - a loyalty session (`The cart has a loyalty session; discard it at the till, which cancels the session.`)
 - a discard that passes these checks while the terminal still keeps the cart: `The cart cannot be discarded: it has moved money or the terminal is frozen.` The checks above normally answer first
 
-A pending card tap does not refuse it: the discard goes through and releases the card at the payment terminal.
+For a pending card tap, the description of `discardCart` says: "Refused (409) when the cart is empty, has moved money (its `hasPayments`), or has side effects only the till can undo: a pending card acquisition or a loyalty session."
 
 With payments in the cart, a pending card tap or a loyalty session, `parkCart` stays open, and so does the supervisor's `unclog`. A supervisor lock does **not** stop a discard.
 
@@ -589,7 +591,7 @@ Every action takes `true`; `lock` also takes a reason.
 | `{"resetSession": true}` | `200`; the active cart is gone, `status: "available"`, `locked: false`, `sessionActive: false`, `helpRequested: false`. A cart already parked at the lane stays parked. Works under a supervisor lock |
 | `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear. On a terminal without a cart: `200`, nothing is parked, and a `TradeParked` audit event is written all the same |
 
-`resetSession` is refused with `409` when the cart holds payments, the terminal is frozen, or the cart has a loyalty session. `unclog` is the action for those cases.
+`resetSession` is described as "Refused (409) when the cart has moved money (its `hasPayments`), the terminal is frozen, or the cart has a pending card acquisition or a loyalty session (see `discardCart`)." `unclog` is the action for those cases.
 
 **A cart that `unclog` parked is resumable at that lane only**, unless it carried a wider visibility: another terminal's `resumeCart` answers `409` `The cart is parked for another terminal.` To continue the sale at another terminal, send three requests:
 
@@ -692,7 +694,7 @@ The till cancels a loyalty session when it empties a cart. The API cannot: while
 
 The till also removes a member's customer from the cart and ends the loyalty session with it. The API cannot end the session, so `{"customer": null}` on such a cart answers `409` (see [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)). The one request that does cancel a loyalty session is the supervisor's `denyAgeRestriction` on a lane that cancels on denial.
 
-A pending card tap (`session.cardAcquisitionStatus` is `"Pending"`) stops nothing: `discardCart`, `resetSession`, a `DELETE` of the last line, `parkCart` and `unclog` all go through, and the card is released at the payment terminal. A `DELETE` of the last line on a self-checkout with an active session keeps the card for that session.
+A pending card tap (`session.cardAcquisitionStatus` is `"Pending"`) leaves `parkCart` and `unclog` open; `unclog` ends the tap. The descriptions of `discardCart` and `resetSession` name a pending card acquisition among what they refuse with `409`.
 
 ---
 

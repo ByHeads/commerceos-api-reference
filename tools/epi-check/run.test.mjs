@@ -96,7 +96,7 @@ test("runIdFor: eight hex characters, the same for the same --now, random withou
 });
 
 test("parseArgs: --cos needs --key and --integration; the removed flags name the two modes; placeholders", () => {
-    assert.deepEqual(parseArgs(["--cos", "http://localhost:5000", "--key", "k", "--integration", "X", "--now", NOW]), { cos: "http://localhost:5000", key: "k", integration: "X", now: NOW, timeout: 30000 });
+    assert.deepEqual(parseArgs(["--cos", "https://example.app.heads.com", "--key", "k", "--integration", "X", "--now", NOW]), { cos: "https://example.app.heads.com", key: "k", integration: "X", now: NOW, timeout: 30000 });
     assert.equal(parseArgs(["--cos", "http://x", "--key", "", "--integration", "X", "--timeout", "500", "--node", "Shade AB"]).node, "Shade AB");
     assert.equal(parseArgs(["--cos", "http://x", "--key", "", "--integration", "X", "--timeout", "500"]).timeout, 500);
     assert.throws(() => parseArgs([]), /Missing --cos\. epi-check tests an integration through a CommerceOS/);

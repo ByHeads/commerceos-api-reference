@@ -380,7 +380,7 @@ The answer is `200` with the adjustment, posted:
 ]
 ```
 
-The answer of the send that creates the adjustment holds `key` only; `com.example.adjustmentId` is in the answer from the second send on, and in every `GET`.
+The answer of the send that creates the adjustment holds `key` and the identifier of the body. For the first adjustment ever written under a new identifier name it holds `key` alone, as printed above, and the identifier is in the answer from the second send on. A `GET` reads both in either case.
 
 Send the same request again, two seconds later. The answer is `200` with the adjustment as it stands: the same adjustment, with the same `timestamp`, `2026-12-22T02:36:15.672Z`, not the time of the second request. Nothing was created. The stock place shows that the stock moved once:
 

@@ -130,6 +130,7 @@ node play.mjs 10.04 --cos
 # [cos] PUT /api/v1/context/kv/com.example.piggy/pay-1791720017198 200
 ```
 
+The sample fetches a token before each call back, for brevity: an integration caches the token until `expires_in`.
 The first three lines are the configuration round trip: the bank fetches a token with the client it
 received at install, reads the configuration behind the context id, checks it against its own
 `config-schema`, and answers `true` to `/test`. The element behind that read, its scopes and the
@@ -141,7 +142,7 @@ Ten routes under one base URL. CommerceOS holds that base URL on a *payment inte
 and appends a fixed path per call. A *bare* call carries no context headers. A *contextful* call
 carries the three context headers of the reference, section 3. Reject one that arrives without them
 with a 400, on every contextful route including the stream route: CommerceOS always sends them, so
-only a caller that is not CommerceOS reaches that answer.
+only a caller that is not CommerceOS reaches that answer. The conformance tool checks the 400 on `GET /methods` (scenario `H1`).
 The contract is two OpenAPI 3.1 documents: [`epi-openapi.yaml`](./payment-epi/epi-openapi.yaml) for these ten routes, with every field described and
 each operation saying when CommerceOS calls it, and [`commerceos-openapi.yaml`](./payment-epi/commerceos-openapi.yaml) for the calls your integration
 makes back. Generate a server stub from the first and a client from the second with your OpenAPI generator.
@@ -156,7 +157,7 @@ makes back. Generate a server stub from the first and a client from the second w
 | `GET /terminals` | contextful | the terminals that this configuration knows, `TerminalDto[]` |
 | `GET /terminals/{terminalId}` | contextful | one `TerminalDto` |
 | `PUT /payments/{paymentKey}` | contextful | a stream of steps that ends in `Complete`, `Decline`, `Cancel` or `Fail` |
-| `POST /payments/{paymentKey}/transactions` | contextful | one `TransactionDto`. Today only a till refund (`Credit`) calls it. The contract also allows a capture or a release |
+| `POST /payments/{paymentKey}/transactions` | contextful | one `TransactionDto`. Only a till refund (`Credit`) calls it. The contract also allows a capture or a release |
 | `POST /payments/{cancellationToken}/cancel` | contextful | any 2xx. The stream then ends with `Cancel` |
 
 Calls go in two directions, and each direction has its own authentication.
@@ -551,7 +552,7 @@ Heads certifies your installed integration with the tool in `--cos` mode, throug
 ## 7. Go live
 
 - [ ] Your endpoint passes [`epi-check`](../../tools/epi-check/README.md), every scenario. While you build, run it on your laptop: `node tools/epi-check/run.mjs --local <your integration base url> --profile <your profile>`, with the values your `/test` checks under `configuration`. Local mode starts a stand-in CommerceOS and installs your integration on it, so point it at a laptop instance, never at the one a CommerceOS installed. Once section 5 is done on your environment, run `node tools/epi-check/run.mjs --cos <your environment> --key <your administrator key> --integration <name>` yourself: it is the exact command Heads certifies with, against the installed instance. Give `--timeout` at least your longest wait window: the default is thirty seconds.
-- [ ] A contextful call without the three context headers gets a 400 and an error body.
+- [ ] A contextful call without the three context headers gets a 400 and an error body. The conformance tool checks it on `GET /methods`.
 - [ ] A request your integration cannot take on the stream route is a 200 stream with one `Fail` step, never a non-2xx: CommerceOS discards the body there (reference, section 7).
 - [ ] A repeated `PUT` for a completed `paymentKey` answers the same `processorsId` and the same transactions, and `processorsId` is unique for all time.
 - [ ] `POST /test` answers per node: it reads the configuration of the context id and checks it.
@@ -573,8 +574,8 @@ A payment integration is one kind of EPI integration. Shipment, loyalty and wall
 the others ([the loyalty contract](loyalty-epi.md) has a page of its own), and they share the same base: a `baseUrl`, `install`, `uninstall`, and configurations on
 organization nodes. The API exposes the family at `/v1/epi-integrations` and each kind at its own
 path. A payment integration read through either path returns the same record.
-`/v1/payment-integrations` adds the members that only a payment integration has, such as `methods`
-and `assignedTerminals`. `install`, `uninstall` and `test` belong to the family and work on both
+A payment integration reads with the same members on both paths, `methods`, `assignedTerminals` and
+`fetchTerminals` included. `install`, `uninstall` and `test` belong to the family and work on both
 paths. Use `/v1/payment-integrations` for a payment provider, and `/v1/epi-integrations` only to list every kind at once.
 
 ## 9. Glossary

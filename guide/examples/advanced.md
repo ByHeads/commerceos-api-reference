@@ -185,15 +185,14 @@ The API supports SQL-compatible output serialization for exporting data to MSSQL
 
 The SQL serializer consumes an array of statement objects representing SQL operations:
 
-```typescript
-type SqlStatement =
-  | { "DELETE FROM": string; "WHERE": Record<string, unknown[]> }
-  | { "INSERT INTO": string; "VALUES": Record<string, unknown>[] }
-  | { "MERGE INTO": string; "ON": string[]; "VALUES": Record<string, unknown>[] }
-  | { "UPDATE": string; "SET": Record<string, unknown>; "WHERE": Record<string, unknown[]> }
-  | { "GO": true }
-  | { "--": string };
-```
+| Statement object | Members |
+|---|---|
+| `{"DELETE FROM": …, "WHERE": {…}}` | the table as a text; `WHERE` is an object of column to a list of values |
+| `{"INSERT INTO": …, "VALUES": […]}` | the table as a text; `VALUES` is a list of row objects, column to value |
+| `{"MERGE INTO": …, "ON": […], "VALUES": […]}` | the table as a text; `ON` is a list of column names; `VALUES` is a list of row objects |
+| `{"UPDATE": …, "SET": {…}, "WHERE": {…}}` | the table as a text; `SET` is an object of column to value; `WHERE` is an object of column to a list of values |
+| `{"GO": true}` | a batch separator |
+| `{"--": …}` | a comment line, a text |
 
 ### Statement Examples
 
@@ -287,17 +286,16 @@ For synchronizing data to an external database, use the delete-then-insert patte
 
 ### Type Inference
 
-The serializer infers SQL types from JavaScript values:
+The serializer writes each value by its JSON type:
 
-| JS Type | SQL Output |
+| Value | SQL Output |
 |---------|------------|
-| `string` | `N'escaped value'` |
-| `number` (integer) | `123` |
-| `number` (decimal) | `123.4500` |
-| `boolean` | `1` or `0` |
-| `null` / `undefined` | `NULL` |
-| `Date` | `'2024-12-18T10:30:00.000'` |
-| `bigint` | `9007199254740993` |
+| text | `N'escaped value'` |
+| whole number | `123` |
+| number with decimals | `123.4500` |
+| true/false | `1` or `0` |
+| null | `NULL` |
+| date-time | `'2024-12-18T10:30:00.000'` |
 
 ### Content Negotiation
 
@@ -457,9 +455,11 @@ The `application/vnd.ms-sqlserver.csv` content type produces RFC 4180 compliant 
 
 ```csv
 ReceiptObjectID,SellerID,SellerName,ReceiptDate,Total,Currency
-1001,"S001","Store Stockholm","2024-12-18T10:30:00.000",1250.00,"SEK"
-1002,"S001","Store Stockholm","2024-12-18T11:45:00.000",890.50,"SEK"
+1001,S001,Store Stockholm,2024-12-18T10:30:00.000Z,1250,SEK
+1002,S001,Store Stockholm,2024-12-18T11:45:00.000Z,890.5,SEK
 ```
+
+A value is quoted only where it holds a comma, a quote or a line break.
 
 Import into SQL Server:
 ```sql

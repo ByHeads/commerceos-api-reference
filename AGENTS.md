@@ -22,6 +22,7 @@ This repository contains **external API reference documentation** for the Commer
 commerceos-api-reference/
 ├── AGENTS.md                     # This file - agent instructions
 ├── README.md                     # Repository overview and quick start
+├── LICENSE                       # The license
 ├── getting-started/
 │   └── learning-path.md          # Structured learning progression
 ├── guide/
@@ -43,7 +44,14 @@ commerceos-api-reference/
 │   │   ├── advanced.md           # Advanced query patterns
 │   │   ├── configuration.md      # System configuration examples
 │   │   ├── payment-epi.md        # Build a payment integration: tutorial
-│   │   ├── payment-epi/          # Contract reference, flows.md, two OpenAPI 3.1 documents, images of the till's screens, scenarios, the Piggy Bank sample
+│   │   ├── payment-epi/          # The payment EPI contract and its test material
+│   │   │   ├── reference.md      # Contract reference: every call, header, step and error
+│   │   │   ├── flows.md          # Decline, cancel, refund, asynchronous completion, troubleshooting
+│   │   │   ├── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to your integration
+│   │   │   ├── commerceos-openapi.yaml # OpenAPI 3.1: the calls your integration makes to CommerceOS
+│   │   │   ├── images/           # The till's screens during a payment
+│   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies); README.md
+│   │   │   └── scenarios/        # The conformance scenarios, one JSON file each; README.md
 │   │   ├── loyalty-epi.md        # Loyalty EPI contract: identify, member search, on-identify, rewards
 │   │   ├── discount-rules.md     # Discount and pricing rules
 │   │   ├── discount-coupons.md   # Coupon codes that activate discount rules
@@ -64,7 +72,7 @@ commerceos-api-reference/
 │   │   ├── units-of-measure.md   # Units, divisibility and conversion
 │   │   ├── users.md              # User and permission examples
 │   │   └── wallets.md            # Gift cards and vouchers: issue with a balance, codes for the till
-│   ├── advanced-queries.md       # 291 advanced query examples
+│   ├── advanced-queries.md       # 315 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any
@@ -136,6 +144,8 @@ commerceos-api-reference/
 │   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
     └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
+        ├── README.md             # How to run the tool and read its report
+        └── contract/             # The schema of the contract's bodies, which the tool checks against
 ```
 
 ---

@@ -30,7 +30,7 @@ Product Node (base type)
 **Key relationships:**
 - `parentGroup` — attaches a product/family to its parent (group or family)
 - `variantDimensions` — string listing dimension property names on families
-- `instanceType` + `instanceProperties` — defines variant attributes on products
+- `attributes` — a variant's value for each of its family's dimensions (`Product::xSize`); `instanceProperties` are the properties of the product's instance types
 
 > **Important:** All entities in the hierarchy—`product group`, `product family`, `product`, and `product category` (plus `product set` and `product package`)—are considered **product nodes** and share common fields like `identifiers`, `name`, `images`, `prices`, `categories`, and `labels`.
 
@@ -134,6 +134,9 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }]'
 
 # Assign product to category
+# CAT-001 is created under Product Categories below; run that first. An assignment to a category
+# nobody created makes one called "Unnamed product category", and the POST that creates CAT-001
+# afterwards answers 409: name it with PATCH instead.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/categories" \
   -H "Content-Type: application/json" \
   -d '{"category": {"identifiers": {"com.myapp.catId": "CAT-001"}}}'
@@ -169,7 +172,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categorie
 # Get category with child categories
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics~with(childCategories)"
 
-# Get category members (products)
+# Get category members: its products and its child categories
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics/members"
 
 # Create a root category
@@ -216,7 +219,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families"
 # Get product family with variants
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.heads.id=iphone-family~with(variants)"
 
-# Create a product family with parent group
+# Create a product family with parent group.
+# The group "apparel" exists before this request ("Create a root product group" below creates it).
+# A parentGroup that names a group nobody created makes a group called "Unnamed product group node"
+# with that identifier, and a group created afterwards under the same identifier is a second one:
+# a request that names the group then answers 409
+# "More than one 'product group node' carries the used identifier, so it names none of them."
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families" \
   -H "Content-Type: application/json" \
   -d '{
@@ -234,24 +242,28 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
     "variantDimensions": "Product::xSize, Product::xColour"
   }'
 
-# Clear variant dimensions by setting to null
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
-  -H "Content-Type: application/json" \
-  -d '{"variantDimensions": null}'
-
 # Which values the variants come in, for a dimension whose property takes its values from a list.
 # A key the list does not have yet is added to it as a new value, so a feed need not register sizes first
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{"variantValues": {"Product::xSize": ["S", "M", "L"], "Product::xColour": ["Red", "Black"]}}'
 
-# Read the lists in effect (its own, else the nearest group's). Not in the default body
+# Read the lists in effect (its own, else the nearest group's). Not in the default body.
+# A dimension is listed only when it is one of the family's variantDimensions (its own or its group's):
+# on a family without dimensions the write answers 200 and the read is "variantValues": null
+# until the dimensions are set. A list reads in the order of the property's own list of values,
+# whatever order was written
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variantValues)"
 
 # Fall back to the group's list for one dimension: null or [] clears the family's own
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{"variantValues": {"Product::xSize": null}}'
+
+# Clear variant dimensions by setting to null
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
+  -H "Content-Type: application/json" \
+  -d '{"variantDimensions": null}'
 ```
 
 > `variantValues` names only dimensions whose property takes its values from a list. A free-text property is refused: `400` `Property '<name>' does not take its values from a list.` A list equal to the one the family gets from its group is not stored.
@@ -406,26 +418,27 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=j
 
 ### Tenant-Defined Attributes
 
-`attributes` carries a product's values for the attributes of products the tenant has defined, keyed by qualified name (`Product::season`). It is not `instanceProperties`: those belong to the instance type, these to the product.
+`attributes` carries a product's values for the attributes of products the tenant has defined, keyed by qualified name (`Product::xSeason`). It is not `instanceProperties`: those belong to the instance type, these to the product.
 
 ```bash
 # Write some; the attributes left out are untouched
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red" \
   -H "Content-Type: application/json" \
-  -d '{"attributes": {"Product::season": "SS26", "Product::material": "cotton", "Product::weightGrams": 180}}'
+  -d '{"attributes": {"Product::xSeason": "SS26", "Product::xMaterial": "cotton", "Product::xWeightGrams": 180}}'
 
 # Clear one with null
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red" \
   -H "Content-Type: application/json" \
-  -d '{"attributes": {"Product::material": null}}'
+  -d '{"attributes": {"Product::xMaterial": null}}'
 
 # Read them back. Not in the default body
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red~with(attributes)"
 
 # Refused, 400: a name no attribute has (or one without the Product:: prefix)
-#   details: "Attribute 'Product::colour' not found."
+#   details: "Attribute 'Product::xCut' not found."
 # Refused, 400: a non-numeric string for a number attribute
-#   details: "Value for <what> must be a numeric string or a number."
+#   a failed coercion without details: failedCoercions[0] has path the attribute's name
+#   and message "The input value was not a valid number"
 ```
 
 A text, number or boolean attribute takes a value of that kind. An attribute that takes its values from a list takes the **key** of a value, and a key the list does not have yet is added as a new value.
@@ -716,7 +729,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"com.myapp.imageId": "SKU-001-front"}, "name": "front.png", "data": "iVBORw0KGgoAAAANSUhEUgAAABQAAAAK…"}]'
 # [{"@type": "image", "identifiers": {…, "com.myapp.imageId": "SKU-001-front"}, "name": "front.png",
-#   "contentUrl": "/images/7e267ff8f5517a12580a81900410f8ae.png"}]
+#   "contentUrl": "https://example.app.heads.com/images/7e267ff8f5517a12580a81900410f8ae.png"}]
 
 # mediaType, width and height come from the content; ask for them
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images/com.myapp.imageId=SKU-001-front~withAll"
@@ -750,7 +763,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/imageRelations"
 # [{"@type": "product image relation",
-#   "image": {"@type": "image", "identifiers": {"key": "4730…", "url": "https://example.com/boot-front.jpg"}, "name": "boot-front.jpg", "contentUrl": "/images/4730….jpeg"},
+#   "image": {"@type": "image", "identifiers": {"key": "4730…", "url": "https://example.com/boot-front.jpg"}, "name": "boot-front.jpg", "contentUrl": "https://example.app.heads.com/images/4730….jpeg"},
 #   "rank": "1", "salesChannels": [{"@type": "sales channel", "identifiers": {"key": "ddda…", "com.myapp.channelId": "webshop"}, "name": "Webshop"}]},
 #  {"@type": "product image relation", "image": {…}, "rank": "2.5", "salesChannels": []}]
 
@@ -795,7 +808,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 # Take a file off the product. Held by nothing else, it is deleted and its identifier is free again
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files/com.myapp.fileId=SKU-001-datasheet"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files"
-# []
+# [{"@type": "file", "identifiers": {…, "url": "https://example.com/docs/SKU-001-manual.pdf"}, "name": "manual.pdf", "mediaType": "application/pdf"}]
+# The datasheet is gone, the manual added above is still held.
 ```
 
 ---
@@ -872,7 +886,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.m
 
 ## Option Groups
 
-Option groups are the choices offered when a product is sold: a menu with a side and a drink. Each option is a product of its own, with an optional price delta. The list is written whole on the product, family or group; `[]` clears it. No route of the API sells with options yet.
+Option groups are the choices offered when a product is sold: a menu with a side and a drink. Each option is a product of its own, with an optional price delta. The list is written whole on the node; `[]` clears it. No route of the API sells with options yet.
 
 ```bash
 # A mandatory side with a default, and an optional drink where the juice costs 10 more
@@ -954,13 +968,15 @@ The modes and their values are in [Working with Products → Copy Templates](../
 `/v1/gs1-series/issue` hands out the next codes of an owner's series, and `actions.issueTo` on a series gives a GTIN to each product it is handed that has none.
 
 ```bash
-# The next two GTIN-13 codes of the series of the key's organization. The codes are taken and attached to nothing
+# The next two GTIN-13 codes of the series of the company the key is bound to. The codes are taken and attached to nothing
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/issue" \
   -H "Content-Type: application/json" \
   -d '{"count": 2}'
 # {"@type": "gs1 series issue results", "codes": ["7350014000019", "7350014000026"]}
 
 # A GTIN from one series for each product that has none; nib has one and keeps it
+# The series must be owned by the company the key is bound to (the key's node); under a key bound to
+# another company, or to a store, the call answers 409, details: "This GS1 series belongs to another organization."
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.myapp.seriesId=main-gtin13" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"issueTo": {"products": [
@@ -991,7 +1007,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=paint-white-1l~just(volumeUnit,netVolume,fireCategory)"
 # {"@type": "product", "volumeUnit": "Milliliter", "netVolume": "750", "fireCategory": "FlammableLiquid"}
 
-# The permit of a site. A site has one: a second POST for the site writes the same permit
+# The permit of a site. A site has one: a second POST for the site writes the same permit,
+# and an identifier sent under the same key replaces the one it had
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fire-permits" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -1025,7 +1042,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 - **`variantValues`** is an object of arrays: `{"Product::xSize": ["S", "M"]}`, only for dimensions whose property takes its values from a list. A group's lists are inherited by the families under it; a new key becomes a new list value
 
 ### Tenant-Defined Attributes
-- `attributes` on a product: `{"Product::season": "SS26"}`, by the attribute's qualified name; `null` clears one, attributes left out are untouched
+- `attributes` on a product: `{"Product::xSeason": "SS26"}`, by the attribute's qualified name; `null` clears one, attributes left out are untouched
 - A list attribute takes a value **key**; an unknown key is added to the list
 - Unknown attribute names, and a non-numeric string for a number attribute, return **400 Bad Request**
 
@@ -1039,7 +1056,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 - An image refers to a URL (`identifiers.url`) or carries content (`data`, write-only); `contentUrl` serves it, with `w`, `h` and `fit` to resize
 - `images` and `imageRelations` list the images in the order they were added. There is no `altText`; the order an image is shown in is its `rank` in `imageRelations`
 - Files live under a product's `files` (and an agent's `attachments`); a file nothing holds is deleted
-- Both need `media:read` / `media:write`
+- Both need `media:read` / `media:write`, beside the product's own scope
 
 ### Lookups
 - **GTIN/PLU Lookup**: Use `~where(gtin~any(=...))~first` and `~where(plu~any(=...))~first`, NOT direct indexer. Without a `~just(...)` after it the answer carries one member more, named after the predicate ([GTIN Lookup Patterns](../../reference/working-with/products.md#gtin-lookup-patterns))

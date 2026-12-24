@@ -325,7 +325,7 @@ POST /v1/stock-adjustments
 **Example:**
 
 ```bash
-# Upsert prices in bulk (includes required buyers + from/to)
+# Upsert prices in bulk (with `buyers`, `from` and `to` stated: a price stored without them applies to all buyers and has no start and no end)
 PUT /v1/prices
 [
   {
@@ -441,10 +441,13 @@ PUT /v1/return-reasons
 [
   {
     "identifiers": { "com.northwind-retail.reason-id": "DEFECT" },
-    "name": "Defective Item"
+    "name": "Defective Item",
+    "usedForReturns": true
   }
 ]
 ```
+
+`200`, the reason in a list, with `"active": true`, `"usedForReturns": true` and `"usedForComplaints": false`. `usedForReturns` and `usedForComplaints` say which of the two the reason is for; a body that names neither stores both as `false`.
 
 ---
 
@@ -680,7 +683,7 @@ GET /v1/products/com.northwind-retail.bc-id=SKU-001
 Be aware of required fields for key resources:
 - **Prices:** `identifiers`, `amount`, `currency`, `sellers`, `buyers`, `from`, `to` (note: a price written without them is stored: currency defaults to USD, amount to 0, buyers to [], and without `from`/`to` the price has no start and no end)
 - **Trade orders:** `items`, `sellers`, `supplier`, `customer`, `currency`. `identifiers` is optional: an order without one is reached by its key only
-- **Stock adjustments:** `identifiers`, `timestamp`, `items` (each item needs `product`, `place`, `reason`; `quantity` defaults to 1)
+- **Stock adjustments:** `timestamp`, `items` (each item needs `product`, `place`, `reason`; `quantity` defaults to 1). `identifiers` is optional: an adjustment without one is reached by its key only
 - **Products:** a `vatClass` before the first sale
 
 ### Common Pitfalls

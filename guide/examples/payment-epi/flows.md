@@ -117,8 +117,7 @@ on its sandbox merchant. For such a merchant, declare `supports.reversal: false`
 `supports.outgoing: true`. The *Refund* action then starts a `Payout`, and your integration takes the refund
 with the card. The cashier presses the same button and sees no refusal. Make the flag a configuration
 value, so that `configure` sets it per organization node: turn it on only for a merchant whose provider
-allows refunds without the card. Verified on a till with Softpay on 2026-09-29: the *Refund* action on a
-Softpay receipt started a `Payout`, and the customer tapped the card. If your method keeps
+allows refunds without the card. The *Refund* action on such a receipt starts a `Payout`, and the customer taps the card. If your method keeps
 `supports.reversal` and the provider refuses a `Credit`, answer an error body whose message tells the
 cashier to refund from the pay screen: the cashier reads it as `<code>: <message>`.
 

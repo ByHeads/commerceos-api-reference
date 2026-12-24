@@ -218,7 +218,7 @@ A cash register report is opened by the till and covers the cash of one POS term
 | `locked` | The till's start of day, when the terminal's report before it is not reported yet. The report stays `locked` through its day and after the till's end of day, until the report before it is reported: it then turns `open` while its own day still runs, and `pending` when its day has ended. The reports of one terminal are reported in order | Nothing | As `open`; `intervalEnd` is set once the day has ended. `incoming` is `0` |
 | `pending` | The till's end of day, or the first minute of the next day; for a `locked` report whose day has ended, the `report` of the report before it; for a revision, `revise` | `notes`, `diffExplanation`, `bankBagId`, `count`, `countDenominations`, `report` | `intervalEnd`, and `counting` with the transfers, the sales and `expected`. `incoming` is the `leaveForTomorrow` of the report before it. `empty` is `false` when `expected` is not `0`; a pending report whose `expected` is `0` reads `empty` `true` and a `cashSummation` without a currency, whatever is counted, until it is reported with an amount |
 | `reported` | `actions.report` | `approve`, `revise` | `savedAt`, `reportedBy`, and `cashSummation` with the counted amounts |
-| `inspected` | `actions.approve` | Nothing | `inspectedBy` |
+| `inspected` | `actions.approve` | No note, no bank bag, no count and no revision; `sendDocumentEmail` is still taken | `inspectedBy` |
 | `revised` | `actions.revise` on this report: its revision is a new `pending` report | Nothing | `revision` |
 
 What a state does not take is refused with `409`, in every state alike:
@@ -257,13 +257,14 @@ The members below are read with `~with(…)`, `~just(…)` or `~withAll`:
 | `createdBy` | `agent?` | "The agent whose user opened the report" |
 | `counting` | `cash register report counting[]`, read-only | "One entry for each currency the report counts, with its incoming, expected and counted figures. Written through actions/count and actions/countDenominations" |
 | `denominationCounts` | `cash register report denomination count[]`, read-only | "The pieces of each denomination counted to the bank and left for tomorrow. Written through actions/countDenominations" |
-| `incomingCashTransfers` | `cash transfer[]`, read-only | "The cash transfers into the terminal's cash box in the report's period". A transfer that is `New` is listed too |
+| `incomingCashTransfers` | `cash transfer[]`, read-only | "The cash transfers into the terminal's cash box in the report's period". A transfer that is `New` has no time and is listed on every report of the terminal |
 | `outgoingCashTransfers` | `cash transfer[]`, read-only | "The cash transfers out of the terminal's cash box in the report's period" |
 | `bankBagId` | `string?` | "The id of the bank bag the money to the bank goes in. Written under retail:write while the report is pending" |
 | `revisionNumber` | `number?`, read-only | "The number of the revision, from 1; null for an original report" |
 | `revisionOf` | `cash register report?` | "The report this report is a revision of" |
 | `revision` | `cash register report?` | "The revision made of this report through actions/revise" |
 | `next` | `cash register report?` | "The next cash register report of the terminal" |
+| `previous` | `cash register report?` | "The previous cash register report." A revision reads the `previous` of the report it revises, and no `next` |
 | `actions` | `cash register report actions` | `count`, `countDenominations`, `report`, `approve`, `revise`, `sendDocumentEmail` |
 
 `notes`, `diffExplanation` and `bankBagId` are written while `status` is `pending`:
@@ -526,14 +527,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliverie
 [
   {
     "@type": "message delivery",
-    "timestamp": "2026-12-22T20:41:05.082Z",
+    "timestamp": "2026-12-22T20:43:20.082Z",
     "messageType": "EmailMessage",
     "status": "Retrying",
     "error": "No email provider is active. Registered providers: SMTP, Microsoft Graph. Enable and configure at least one provider in Settings → Integrations → Email.",
     "subject": "Kassaregisterrapport",
     "regardingType": "CashRegisterReport",
     "recipients": [
-      { "@type": "message recipient delivery", "recipient": { "@type": "agent", "identifiers": { "@type": "common identifiers", "key": "452e3a01…" } }, "address": "finance@example.com", "role": "to", "status": "Retrying", "error": "No email provider is active. …", "statusChangedAt": "2026-12-22T20:41:05.588Z" }
+      { "@type": "message recipient delivery", "recipient": { "@type": "agent", "identifiers": { "@type": "common identifiers", "key": "452e3a01…" } }, "address": "finance@example.com", "role": "to", "status": "Retrying", "error": "No email provider is active. …", "statusChangedAt": "2026-12-22T20:43:20.588Z" }
     ]
   }
 ]
@@ -554,7 +555,7 @@ The delivery's `regarding` holds the key of the report. The `recipient` is an ag
 ## Pitfalls
 
 - **Naming a till or a store in a cash transfer needs a scope that reads it**, beside `retail:write`. Without it the end is "not found": `400` `Invalid sourcePosTerminal — must match exactly one existing POS terminal.`, which reads as a wrong identifier.
-- **A transfer made without `actions.complete` stays `New`**, and no cash register report counts it. A new transfer into a till is listed in `incomingCashTransfers` of the till's report all the same, with `"status": "New"`; `incomingTransfer` of `counting` leaves it out.
+- **A transfer made without `actions.complete` stays `New`**, and no cash register report counts it. A new transfer into a till is listed in `incomingCashTransfers` of every report of the till, with `"status": "New"`: it has no time, so no period leaves it out, and reports that were reported, approved or revised before it was made list it too. `incomingTransfer` of `counting` leaves it out.
 - **A completed transfer cannot be changed, and no transfer can be deleted.** Correct a wrong one by a transfer in the other direction.
 - **A transfer completed after the report turned `pending`, when the till's next report is not started yet, is listed and not counted.** The pending report shows it in `outgoingCashTransfers` (or `incomingCashTransfers`), and its `outgoingTransfer` and `expected` stay as they were when the report turned `pending`, after `report` too. No action sums the report again, and the terminal's next report, started later, neither lists nor counts the transfer. Where the next report is already started, a transfer belongs to it: the pending report does not list it, and the next report counts it in `outgoingTransfer` and `expected` when it turns `pending`. Complete the transfers of a day before the till's end of day, or explain the difference in `diffExplanation`.
 - **Counting by denomination needs a scope that reads denominations.** `retail:write` alone does not find them.

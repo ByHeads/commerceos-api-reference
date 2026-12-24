@@ -43,7 +43,7 @@ Start with the Quickstart (Section 2), then jump to Task Recipes (Section 3) for
 
 ### 2.1 Base URL and Environment
 
-**Local Development:**
+**Base URL:**
 ```
 https://example.app.heads.com/api/v1
 ```
@@ -59,7 +59,7 @@ A successful response confirms the API is running and your authentication works.
 
 #### Option A: API Key (Development)
 
-The simplest method for local development:
+The simplest method:
 
 ```bash
 # Via Basic Auth (recommended - password only, empty username)
@@ -87,7 +87,7 @@ curl -H "Authorization: Bearer YOUR_TOKEN" "https://example.app.heads.com/api/v1
 
 | Scenario | Method |
 |----------|--------|
-| Local development | API Key |
+| Scripts and tools | API Key |
 | CI/CD pipelines | API Key or OAuth2 |
 | Production integrations | OAuth2 |
 
@@ -103,12 +103,13 @@ All error responses include an `Error-Info` header and a JSON body. Recognized e
 }
 ```
 
-Unknown 500 errors return a simpler body without `@type`:
+A `500` carries the same three members: `"@type": "internal error"`, `"error": "Internal server error."` and a `details` text:
 
 ```json
 {
-  "info": "An unknown error has occured",
-  "details": "Error: ..."
+  "@type": "internal error",
+  "error": "Internal server error.",
+  "details": "Record creation requires either a parent or a timestamp."
 }
 ```
 
@@ -126,8 +127,8 @@ Unknown 500 errors return a simpler body without `@type`:
 | 401 | Unauthorized | Missing or invalid authentication |
 | 403 | Forbidden | A request your key's scopes reach but do not allow, on the configuration store under `/v1/context`, a config panel, a key-value store or an EPI configuration; the personal data export under a key that lacks a scope it needs. The body carries `"@type": "forbidden"` and `authorizedScopes` |
 | 404 | Not Found | Wrong endpoint path, resource doesn't exist, or your key's scopes do not reach it |
-| 409 | Conflict | A `POST` of one object whose identifier exists ([one object or a list](../reference/overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)), or an identifier value that two objects carry (`failed indexing`) |
-| 500 | Server Error | Internal error - check server logs |
+| 409 | Conflict | The write is refused by the state of the resource (`state conflict`; `details` names the reason), a `POST` of one object whose identifier exists (`conflict`; [one object or a list](../reference/overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)), or an identifier value that two objects carry (`failed indexing`). An assertion sent to `/v1/assert` that does not hold answers `409` too |
+| 500 | Server Error | A fault of the server. The body is an `internal error` with a `details` text: report it with the request |
 
 **A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — a `403` comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
 
@@ -224,6 +225,8 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example
 curl -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons"
 ```
 
+Use the identifier of a reason the list answers. A reason that no stock adjustment reason carries is not refused: the adjustment answers `201`, a reason with that identifier and no name or direction is created, and the row reads `"direction": "Increase"`.
+
 **Step 3: Create the adjustment**
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
@@ -233,9 +236,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
     "items": [{
       "product": {"identifiers": {"com.example.sku": "IPHONE-15"}},
       "place": {"identifiers": {"com.example.placeId": "WAREHOUSE-001"}},
-      "reason": {"identifiers": {"com.heads.id": "returned"}},
+      "reason": {"identifiers": {"com.example.reasonId": "returned"}},
       "quantity": 1,
-      "instance": {"imei": "352916109123456"}
+      "productInstances": [{"serialNumber": "352916109123456"}]
     }]
   }'
 ```
@@ -284,7 +287,7 @@ Creating order?
 > `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
 > the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
 > and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from
-> whoever holds a key bound to the company.
+> whoever holds a key bound to the company. `com.heads.id=store1` stands for a store of your own.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
@@ -306,11 +309,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 **Order Status Progression:**
 ```
-New → (reservedUntil) → Reserved
+(created with reservedUntil) → Reserved
 New|Reserved → (tryApprove) → Committed
 Committed → (tryCancel) → Cancelled
-Committed → (shipment fulfillment) → Fulfilled
+Committed → (tryFulfill) → Fulfilled
 ```
+
+`reservedUntil` is sent in the request that creates the order, and the order then reads `Reserved` from the start. Written to an order that exists, it answers `200`, the order stays `New`, and the member reads `null`.
 
 > **Note:** Trade orders use a status array (not a single value). Common statuses include: `New`, `Reserved`, `Unreserved`, `Committed`, `Fulfilled`, `Cancelled`, and return-related statuses. The `tryApprove` action commits the order; there is no `Shipped` or `Completed` status. A fulfilled order reads `Fulfilled`; `tryFulfill` creates no shipment order, so follow the order's `status` and `statusDetails`.
 
@@ -348,7 +353,7 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 }
 ```
 
-**Order matters:** A MobilePlan item with `phoneImei` must reference an IMEI from a MobileDevice item that appears earlier in the items array.
+**Order matters:** A MobilePlan item with `phoneImei` must reference an IMEI from a MobileDevice item that appears earlier in the items array. Write the device line with `instances` when a plan refers to it: a plan's `phoneImei` does not find a device line written with `productInstances`, and the order is refused with `400` `Invalid phone reference with IMEI <imei>. A mobile device order item with this IMEI must be included before the mobile plan referencing it`. A device line that no plan refers to can be written either way.
 
 > **Tip:** Products need the correct `instanceType` set during product creation (not on the order).
 
@@ -363,7 +368,9 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 
 **When to use:** Recording payment for trade order
 
-**Scope:** `orders.sales:write`, with the scopes that reach the agents, products and currencies the order names.
+**Scope:** the scopes of [recipe 3.2](#32-trade-order-creation-sales-order).
+
+**Before the request:** the order must be approved (`{"actions": {"tryApprove": true}}`, the order reads `Committed`) or `Reserved` (created with `reservedUntil`). A `createPayment` on an order that is still `New` answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`. The `transactionId` it was sent with cannot be used again for the order: a second `createPayment` with the same `transactionId`, sent after the approval, answers `200` and adds nothing either. Send a new `transactionId`, and read `payments` and `balanceAmount` back after every payment.
 
 **Via Trade Order Actions (Recommended):**
 
@@ -390,7 +397,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 | `timestamp` | Yes | ISO 8601 timestamp |
 | `method` | Yes | Payment method (must not have integration) |
 | `currency` | Yes | Currency for the payment |
-| `amount` | No | Defaults to sum of order item amounts |
+| `amount` | No | Defaults to what is still owed on the listed items, or on the whole order; an amount beyond that is refused with `400` |
 | `items` | No | Defaults to all order items |
 
 > **Important:** The `currency` field is required. Omitting it results in a "Currency not found" error.
@@ -407,7 +414,7 @@ Receipt creation is used for importing receipt data from external systems. All f
 
 **Scope:** `POST /v1/receipts` takes `receipts:write`. Under `retail:write` the receipts are read-only; what a write there answers is in [gotcha 41](../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
 
-**Before the request:** the `posTerminal` must exist, and the seller must be under VAT rules (have a country a VAT rule covers).
+**Before the request:** the `posTerminal` must exist and belong to the `seller`, and the seller must be under VAT rules (have a country a VAT rule covers).
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
@@ -425,8 +432,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
       {
         "product": {"identifiers": {"com.example.sku": "PRODUCT-001"}},
         "quantity": 1,
-        "unitAmount": 159.20,
-        "vatPercentage": 25
+        "unitAmount": 159.20
       }
     ],
     "payments": [
@@ -460,15 +466,19 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
 | Without `payments` | `201`; the receipt reads `"payments": []` |
 | Without `posTerminal` | `400` `Missing or invalid member 'posTerminal' of the input object. Expected object of type POS terminal` |
 | Without `currencyCode` | `400` `Could not establish an identity of type currency from {"identifiers":{}}` |
+| Without `prefix` | `400` `Missing or invalid prefix. Expected a string` |
+| Without `ordinal` | `400` `Missing or invalid ordinal. Expected a number` |
+| Without `buyer` | `400` `Missing or invalid member 'buyer' of the input object. Expected object of type agent` |
 | Without `timestamp` | `500` `internal error` with `details` `Record creation requires either a parent or a timestamp.`; nothing is stored |
 | A `posTerminal` reference to a name no terminal has | `400` `Missing or invalid member 'associatedNode' …` |
-| A seller without a country | `400` `No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` |
+| A `posTerminal` of another store than the seller | `500` `internal error` with `details` `POS terminal must be in the designated site.`; nothing is stored |
+| A seller without a country, or a product without a VAT class | `400` `No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` |
 
 **Item Fields:**
 - `product` - Product reference (required)
 - `quantity` - Number of items
 - `unitAmount` - Unit price (VAT-exclusive)
-- `vatPercentage` - VAT percentage
+- `discounts` - line discounts (optional)
 
 **Payment Fields:**
 - `method` - Payment method ID string (e.g., `"com.heads.cash"`)
@@ -551,7 +561,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.exampl
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~withAll"
 ```
 
-> **A plain `GET` on a user shows no roles.** `roleAssignments` is not in the default representation, nor are `oidcGenericCredentials`, `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode`. Use `~withAll` or `~with(roleAssignments)`, or you will conclude a fully provisioned user has no access at all.
+> **A plain `GET` on a user shows no roles.** `roleAssignments` is not in the default representation, nor are `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config` or `posMode`. Use `~withAll` or `~with(roleAssignments)`, or you will conclude a fully provisioned user has no access at all.
 >
 > **And the mask is not a value.** Secrets read back as `"********"`; that placeholder written back changes nothing, so a credentials record read and written back whole keeps its secret, and a record created with the placeholder has none. See [gotcha 33](../reference/common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
 
@@ -579,8 +589,8 @@ Every resource has two types of identifiers:
 |----------|-----|
 | Integrations with external systems | External ID |
 | Internal references within API | Either |
-| Stable references that survive re-seeding | External ID |
-| Debugging with known database records | Key |
+| References that must hold on another installation | External ID |
+| A reference inside one installation, read from an answer | Key |
 
 ### 4.2 Essential vs Non-Essential Fields
 
@@ -592,8 +602,8 @@ Every resource has two types of identifiers:
 | People | `identifiers`, `fullName`, `givenName`, `familyName`, `personalNumber` |
 | Companies/Stores | `identifiers`, `name` |
 | Trade Orders | `identifiers`, `timestamp`, `supplier`, `customer`, `currency`, `invoiceAddresses`, `deliveryAddresses`, `items`, `status`, `totalAmount`, `balanceAmount` |
-| Receipts | `identifiers`, `checkoutId`, `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments`, `externalSettlements` |
-| Users | `identifiers`, `agent`, and seven of the ten credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `oidcGenericCredentials`, `pinCredentials`, `scanTokenCredentials`, `labels`, `config` or `posMode` |
+| Receipts | `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments`, `externalSettlements` |
+| Users | `identifiers`, `agent`, and seven of the ten credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config` or `posMode` |
 
 > **Note:** Essential fields are defined per type in the schema. The list above shows common examples. Use `~withAll` to retrieve all fields, or consult the OpenAPI spec for the complete schema.
 
@@ -731,7 +741,7 @@ The operator's full entry is in the [Operators Catalog](../reference/operators-c
 | `~with(field)` | Expand field | `~with(items)` | Multiple: `~with(a,b)` |
 | `~just(fields)` | Project only | `~just(name,key:identifiers/key)` | Clears ALL other fields |
 | `~map(type)` | Transform | `~map(com.heads.receipt-csv)` | **Only accepts mapped type names**, and the name needs a dot. `com.heads.receipt-csv` is there on a tenant set up with the default mapped types: `GET /v1/mapped-types/mappedTypeName=com.heads.receipt-csv` tells; `/v1/mapped-types` takes the scope `advanced` |
-| `~flat` | Flatten arrays | `/orders~with(items)/items~flat` | NO parentheses |
+| `~flat` | Flatten arrays | `/trade-orders/*items~flat` | NO parentheses |
 | `~distinct` | Unique values | `/people/{key}/languages~distinct` | NO parentheses; needs a collection that already holds scalars |
 
 > **Important:** `~map` only accepts registered mapped type names (e.g., `com.heads.receipt-csv`). It does NOT accept field names as inline selectors. `products/status` is a `404` (a member path applies to one object, not across a collection), and `~just(status)` keeps the objects rather than yielding their values. A [star segment](../reference/operators.md#star-segments) reads a member from every element: `products/*status` answers the list of values, and `products/*status~distinct` the distinct ones. To collapse a collection of resources by one of their members, use `~distinctBy(status)`.
@@ -890,14 +900,14 @@ Body: {"email": "john@example.com"}
 | `application/json` | JSON array | Default, code parsing |
 | `application/x-ndjson` | NDJSON (line-delimited) | Streaming, large datasets |
 | `text/csv` | CSV | Spreadsheet export |
-| `text/plain` | Plain text | Simple values |
-| `text/html` | HTML | Browser-friendly output |
+| `text/plain` | Plain text | One text value, such as `…/name`. A collection, an object or a number answers `406` |
+| `text/html` | HTML | One text value in a bare HTML page. A collection, an object or a number answers `406` |
 | `application/sql` | SQL statements | Database export (requires mapped type) |
 | `application/vnd.ms-sqlserver.csv` | SQL Server CSV | SQL Server bulk import format |
 
-> **Note:** A declared file extension on the last path segment picks the same formats without a header — `/v1/products.csv`, `.ndjson`, `.json`, `.sql`, `.txt`, `.html` — and each extension doubles as a short name in `Accept`. See [Format by path suffix](../reference/overview.md#format-by-path-suffix).
+> **Note:** A declared file extension on the last path segment picks the same formats without a header — `/v1/products.csv`, `.ndjson`, `.json`; `.txt` and `.html` on a path that answers one text value; `.sql` after a mapped type that produces SQL statements — and each extension doubles as a short name in `Accept`. See [Format by path suffix](../reference/overview.md#format-by-path-suffix).
 
-> **Note:** SQL formats (`application/sql`, `application/vnd.ms-sqlserver.csv`) require a mapped type that produces `SqlStatement[]` output.
+> **Note:** `application/sql` requires a mapped type that produces SQL statements; on ordinary resources it answers `400`. `application/vnd.ms-sqlserver.csv` needs none: it prints any flat rows, and a list member as its JSON text.
 
 > **Note:** `text/csv` takes `delimiter`, `arrayDelimiter` and `quoteChar` alongside `stream`. Two things about them are worth knowing before you script an export: an **array member is always quoted** while a scalar is quoted only when it contains the delimiter, and a comma, a semicolon and whitespace **must be quoted** — they are separators in the header itself, so `;delimiter=";"` is semicolon-separated CSV while a bare `;delimiter=;` is a `400` and `;delimiter=,` a `200` with every field run together. See [CSV serializer parameters](../reference/overview.md#csv-serializer-parameters) and [Gotcha 45](../reference/common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header).
 
@@ -931,7 +941,7 @@ All items are read from the database within a single transaction and the whole b
 
 **With `stream=true`:**
 
-Every collection format — JSON, NDJSON, CSV, SQL — serializes and sends each item as the collection advances. On a small collection that reads without a failure you will see no difference at all; on `application/sql` what is sent is a whole `batchSize` group (default 1000), so lower `batchSize` for an earlier first byte.
+Every collection format — JSON, NDJSON, CSV, SQL — serializes and sends the items a read batch (200 records) at a time. On a small collection that reads without a failure you will see no difference at all; on `application/sql` what is sent is a whole `batchSize` group (default 1000), so lower `batchSize` for an earlier first byte.
 
 The point is time-to-first-byte, and the reason it matters is that a long query behind a 60-second first-byte timeout gets killed having sent nothing. It does **not** let you parse a JSON array incrementally (use NDJSON for that), and it does **not** reduce server memory.
 
@@ -960,7 +970,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   --data-binary @products.ndjson
 ```
 
-A bulk write commits in chunks of **200 items**, so a failure part-way through leaves the earlier chunks written and answers with an ordinary error status. `PUT` upserts by identifier, which makes the safe recovery a replay of the whole file rather than an attempt to resume — the error body carries no item index. Add `X-Transaction-Count: all` when a partial write would be worse than no write; it puts the entire array in one transaction, at a cost that grows with the array. See [Transaction chunking](../features/streaming.md#3-transaction-chunking).
+A bulk write commits in chunks of **200 items**, so a failure part-way through leaves the earlier chunks written and answers with an ordinary error status. `PUT` upserts by identifier, which makes the safe recovery a replay of the whole file rather than an attempt to resume — the `path` of a failed coercion begins with the element's place in the part that failed (`:0/name` is the first element of that part), not its place in the file; under `X-Transaction-Count: all` the whole body is one part and the place is the element's place in the body. Add `X-Transaction-Count: all` when a partial write would be worse than no write; it puts the entire array in one transaction, at a cost that grows with the array. See [Transaction chunking](../features/streaming.md#3-transaction-chunking).
 
 ---
 
@@ -1002,10 +1012,11 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 
 ### 8.3 HTTP 409 Conflict
 
-**Meaning:** State conflict, usually duplicate creation.
+**Meaning:** the request is refused by what is stored. Three bodies answer it, told apart by `@type`.
 
 | Error | Cause | Fix |
 |-------|-------|-----|
+| `state conflict`, with the reason in `details` and the state in `info` | The resource is in a state that does not take the write: a line that is no longer `New`, a delivery that is approved, a count that is closed | Read `details`; change the state first or leave the write. Sending it again unchanged answers the same |
 | "This resource, or a resource with these identifiers, already exists." | A single-object `POST` on a concept collection with an identifier that exists | Send the array body `[{…}]` — a bulk `POST` with a known identifier updates the record in place on every concept — or `PUT`, or a new identifier |
 | "More than one '<type>' carries the used identifier, so it names none of them." (`failed indexing`) | Two objects carry the same value of one identifier; a read or a write by it names neither | Find them with `~where(identifiers/<name>=<value>)`, reach each by its `key`, and take the identifier off one. See [An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) |
 
@@ -1014,12 +1025,12 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 | Mistake | Symptom | Fix |
 |---------|---------|-----|
 | Wrong path casing | 404 | `/customerRelations` not `/customer-relations` (nested) |
-| Missing `identifiers` wrapper | 400 | `{"identifiers": {"com.example.id": "..."}}` not `{"com.example.id": "..."}` |
+| Missing `identifiers` wrapper | `201`/`200`, and an object nobody asked for | A reference written `{"com.example.id": "..."}` names nothing. On a trade order's `customer` the order is created (`201`) for a new agent without type, name or identifier. Write `{"identifiers": {"com.example.id": "..."}}`, and read the reference back in the answer |
 | Bare key inside `identifiers` | `400` for `sku`, `gtin`, `name` and `key`; `200` for `id`, `url` and `code` | A bare key inside `identifiers` is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key. |
 | Empty parentheses on a parameterless operator | `404` for `~flat()` — or, for `~distinct()` / `~typeless()` / `~withAll()` over a collection, a silent `200 null`, and for `~entries()` a silent `200 null` whatever the target. `~first()`, `~last()`, `~count()` and `~any()` answer as the bare operator | `~flat` not `~flat()`. `~array()` is not on this list — `~array` takes arguments |
 | Argument left off an argument-taking operator | `400` for `~take` / `~orderBy` / `~distinctBy` / `~map`; otherwise a silent `200` running the operator with no argument — `~where` filters nothing, `~just` keeps nothing | Supply the argument: `~take(2)`, `~where(status=Active)`, `~just(name)` |
 | Currency as string | 400 | `{"identifiers": {"currencyCode": "SEK"}}` |
-| Wrong reference field | 400 | Stores use `owner` not `parent` |
+| Wrong reference field | `200`, and nothing is written | A member the type does not have is left out without a refusal: a store written with `parent` answers `200` and has no owner from it. Stores use `owner` |
 | POST vs PUT confusion | 409 or incomplete | A single-object POST creates only (`409` when it exists); an array POST, a PATCH on the collection and PUT update by identifier |
 | `@type` that does not fit the object found | 400 `Invalid type annotation '<type>'. Type is not assignable to '<type>'` | Leave `@type` out of a reference to an object that exists, or send its type |
 
@@ -1099,7 +1110,7 @@ When something doesn't work:
 | Currencies | `currencyCode=VALUE` | `currencyCode=SEK` |
 | Countries | `countryCode=VALUE` | `countryCode=SE` |
 | POS Terminals | `posTerminalName=VALUE` | `posTerminalName=Kassa%201` |
-| User Roles | `userRoleID=VALUE` | `userRoleID=admin` |
+| User Roles | `userRoleID=VALUE` | `userRoleID=cos.cashier` |
 | Payment Methods | `methodId=VALUE` | `methodId=com.heads.cash` |
 | Receipts | `receiptID=VALUE` | `receiptID=RCP-2024-00001` |
 | Mapped Types | `mappedTypeName=VALUE` | `mappedTypeName=com.heads.receipt-csv` |

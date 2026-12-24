@@ -115,7 +115,7 @@ All agents share these common members:
 | `vatId` | string | VAT identification number |
 | `preferredCurrency` | reference | Default currency |
 | `functionalCurrency` | reference (read-only) | "The currency the agent keeps its books in: its own `preferredCurrency`, else the nearest one up its organization (a store's `owner`, a company's `parent`); null when none is set. Change it through `preferredCurrency`." Not in a plain read: `~with(functionalCurrency)` or `/functionalCurrency`. A write to it answers `200` and changes nothing |
-| `attachments` | array | Files attached to the agent: `name`, `mediaType`, `data` (write-only content), `accessControl` (`Public`, `Signed`, `Private`), `contentUrl`, `expiresAt`, `verified`, `verifiedAt`, `verifiedBy` (the user who marked the document as verified; read-only). `/v1/agents/{id}/attachments`; a file nothing holds any more is deleted. Scopes `media:read` / `media:write`. See [Products → Files](products.md#files) for the members |
+| `attachments` | array | Files attached to the agent: `name`, `mediaType`, `data` (write-only content), `accessControl` (`Public`, `Signed`, `Private`), `contentUrl`, `expiresAt`, `verified`, `verifiedAt`, `verifiedBy` (the user who marked the document as verified; read-only). `/v1/agents/{id}/attachments`; a file nothing holds any more is deleted. Scopes `media:read` / `media:write`, beside the scope that reaches the agent. See [Products → Files](products.md#files) for the members |
 | `labels` | array | Custom labels |
 
 ### Person-Specific Fields
@@ -173,7 +173,7 @@ A GLN sent as a JSON number is a `400` `failed coercion` at `/gln` (`The input v
 | Address | Read | Written |
 |---|---|---|
 | `/v1/people`, `/v1/companies`, `/v1/agents` | `supply-chains:write` only | `supply-chains:write` |
-| `/v1/stores` | `org:read`, for the key's own stores | `supply-chains:write` |
+| `/v1/stores` | `org:read`, for the key's own stores; `supply-chains:write` | `supply-chains:write` |
 | `/v1/customers` | `customers:read` | Stores nothing: write at `/v1/trade-relationships/{id}` |
 
 Under `customers:read`, `suppliers:read`, `supply-chains:read`, `users:read` and `org:read`, `/v1/people`, `/v1/companies` and `/v1/agents` answer `404`. A key with `customers:read` reads people only through a customer, at `/v1/customers/{id}/customerAgent`. The scopes of trade relationships, buyer sub trade relationships, contact persons, the agent finder, customer groups and confirmation attempts are named in their sections.
@@ -232,18 +232,20 @@ POST /v1/people
   "familyName": "Andersson"
 }
 
-# Response includes computed name
+# Response: fullName is in the answer; name is read with ~with(name)
 {
   "@type": "person",
   "identifiers": {...},
-  "givenName": "Anna",
-  "familyName": "Andersson",
   "fullName": "Anna Andersson",
-  "name": "Anna Andersson"
+  "givenName": "Anna",
+  "familyName": "Andersson"
 }
 
-# Query by name
+# Sort by name. People without a name come first
 GET /v1/people~orderBy(name)~take(50)
+
+# Query by name
+GET /v1/people~where(familyName=Andersson)
 
 # Note: name requires ~with for expansion if not returned by default
 GET /v1/people/com.example.customerId=CUST-003~with(name)
@@ -304,7 +306,7 @@ POST /v1/companies
     }
   },
   "contactMethods": {
-    "email": "info@nordicindustries.se",
+    "email": "info@nordicindustries.example",
     "landlinePhone": "+46317001000"
   }
 }
@@ -705,6 +707,8 @@ Nothing of a refused request is stored.
 
 Trade relationships connect suppliers and customers for B2B or B2C commerce.
 
+The examples below take your own company to carry `com.example.companyId=OUR-COMPANY`. Both agents must be there before the `POST`: an identifier that no agent has is not refused, see [Owner vs Parent](#owner-vs-parent).
+
 ### Creating a Relationship
 
 ```bash
@@ -724,7 +728,7 @@ POST /v1/trade-relationships
 {
   "identifiers": {"com.example.relId": "REL-002"},
   "supplierAgent": {"identifiers": {"com.example.companyId": "OUR-COMPANY"}},
-  "customerAgent": {"identifiers": {"com.example.companyId": "WHOLESALE-CUST"}},
+  "customerAgent": {"identifiers": {"com.example.companyId": "COMP-002"}},
   "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
   "creditAllowed": true,
   "acceptedMembershipTerms": true
@@ -809,7 +813,7 @@ PATCH /v1/trade-relationships/com.example.relId=REL-001
 - **A new order copies both policies**, and an order made before a change keeps what it had. What the two do when a delivery is approved is in [Working with Purchasing → Delivery Actions](purchasing.md#delivery-actions).
 - **A member is written at its own address as well.** `PUT /v1/trade-relationships/{id}/supplierStatus` with the JSON string `"Inactive"` answers `"Inactive"`. `DELETE /v1/trade-relationships/{id}/customersNotes` answers `{"deletedCount": 1, "info": "Deleted 1 items"}` and the text reads `null`.
 - **Filters and sorting take them:** `~where(supplierStatus=Inactive)`, `~where(creditApproved=true)`, `~where(underdeliveryPolicy=Cancel)`, `~orderBy(customersNotes)`.
-- **`/v1/suppliers/{id}` and `/v1/customers/{id}` read the same members** for the caller's organization, under `suppliers:read` and `customers:read`. Those two collections store nothing: write at `/v1/trade-relationships/{id}`.
+- **`/v1/suppliers/{id}` and `/v1/customers/{id}` read the same members** for the relationships of the agent that acts as supplier (or as customer) for the caller's organization, under `suppliers:read` and `customers:read`. Those two collections store nothing: write at `/v1/trade-relationships/{id}`.
 
 | Request | Answer |
 |---|---|
@@ -996,7 +1000,7 @@ The map then holds `REQ-2` with the window of `REQ-1`. An order that named `REQ-
 
 The map and the action need `supply-chains:write`; the map reads under `supply-chains:read`. Under `orders.sales:write` alone the relationship is a `404`.
 
-**A reference on an order.** A trade order names one of its relationship's references in `projectReference`, the number as a string: "The number of the order's project reference, one of those of its trade relationship. Another number is a 400. A relationship that has references valid today requires one of them on a new order." It is given when the order is created or by `PATCH`, `null` clears it, and it is not in a plain `GET`:
+**A reference on an order.** A trade order names one of its relationship's references in `projectReference`, the number as a string: "The number of the order's project reference, one of those of its trade relationship. Another number is a 400." It is given when the order is created or by `PATCH`, `null` clears it, and it is not in a plain `GET`:
 
 ```bash
 POST /v1/trade-orders
@@ -1153,7 +1157,7 @@ Under `supply-chains:read` a `POST` of a new contact answers `400` `Found no mat
 
 ## Agent Finder
 
-The agent finder provides heuristic lookup across agent types. It looks up by `email`, `phone` and `nationalId`, and by `search`, a text that finds an agent by its name, its email address, its phone number or the value of an identifier; `givenName` and `familyName` only narrow what `email` or `phone` found. It answers under `supply-chains:write`: under `supply-chains:read` or `customers:read` alone it is a `404`, as `/v1/agents` is. The rules every finder follows — an empty filter answers everything, a filter of nulls nothing, a call without a body is a `400` — are in [Resource Patterns → Finders](../resource-patterns.md#finders).
+The agent finder provides heuristic lookup across agent types. It looks up by `email`, `phone` and `nationalId`, and by `search`, a text that finds an agent by its name, its email address, its phone number or the value of an identifier; `givenName` and `familyName` only narrow what `email`, `phone` or `nationalId` found. It answers under `supply-chains:write`: under `supply-chains:read` or `customers:read` alone it is a `404`, as `/v1/agents` is. The rules every finder follows — an empty filter answers everything, a filter of nulls nothing, a call without a body is a `400` — are in [Resource Patterns → Finders](../resource-patterns.md#finders).
 
 > **Important:** The agent finder is a **method**: send the filter as the body of a `PUT`. `POST` answers as `PUT` does. A `GET` carries no body and does not call it.
 
@@ -1180,16 +1184,25 @@ PUT /v1/agents/@find
 
 It finds a person by its `personalNumber` and a company by its `organizationNumber`. The whole text is compared as it is stored: a person whose `personalNumber` reads `198506151239` is not found by `19850615-1239`.
 
+### Find by Search Text
+
+```bash
+PUT /v1/agents/@find
+{"search": "Doe"}
+```
+
+It answers the agents whose name matches the text, people by given or family name and companies by `name`, whatever the case.
+
 ### Narrow by Name
 
-A name alone finds nobody: `{"name": "John Doe"}`, `{"givenName": "John"}` and `{"familyName": "Doe"}` each answer an empty `results`. Beside `email` or `phone`, `givenName` and `familyName` narrow what that member found:
+A name alone finds nobody: `{"name": "John Doe"}`, `{"givenName": "John"}` and `{"familyName": "Doe"}` each answer an empty `results`. Beside `email`, `phone` or `nationalId`, `givenName` and `familyName` narrow what that member found:
 
 ```bash
 PUT /v1/agents/@find
 {"email": "john@example.com", "givenName": "John"}
 ```
 
-`givenName` and `familyName` are matched by sound (metaphone): `"givenName": "Jon"` finds John Doe as well, and `"givenName": "Mary"` finds nobody. `name` narrows a company in the same way, by the sound of the name it stores: beside the email address of Acme Corporation, `"name": "Acme Corporation"` and `"name": "Acme Corporashun"` find the company, and `"name": "Nordic Industries"` finds nobody. A person is not found with `name`, with its full name either: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. Narrow a person with `givenName` and `familyName`. To list people by name without an email, phone number or national ID, filter the collection instead: `GET /v1/people~where(familyName=Doe)`.
+`givenName` and `familyName` are matched by sound (metaphone): `"givenName": "Jon"` finds John Doe as well, and `"givenName": "Mary"` finds nobody. `name` narrows a company in the same way, by the sound of the name it stores: beside the email address of Acme Corporation, `"name": "Acme Corporation"` and `"name": "Acme Corporashun"` find the company, and `"name": "Nordic Industries"` finds nobody. A person is not found with `name`, with its full name either: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. Narrow a person with `givenName` and `familyName`. To find agents by name without an email, phone number or national ID, send the name in `search`: `PUT /v1/agents/@find` with `{"search": "Doe"}` answers the agents whose name matches the text, people by given or family name and companies by `name`, whatever the case. Or filter the collection: `GET /v1/people~where(familyName=Doe)`.
 
 ### What Finds Nobody, and What Finds Everybody
 
@@ -1337,7 +1350,7 @@ POST /v1/people
   "identifiers": {"com.example.customerId": "EMP-001"},
   "givenName": "Pelle",
   "familyName": "Personalsson",
-  "contactMethods": {"email": "pelle@company.se", "mobilePhone": "+46712345678"}
+  "contactMethods": {"email": "pelle@example.com", "mobilePhone": "+46712345678"}
 }
 
 # 2. Create a trade relationship between your company and the customer
@@ -1446,7 +1459,9 @@ For more discount rule examples with buyer conditions, see [Discount Rules](../.
 
 #### End-to-End Example: Staff Discount
 
-Complete workflow from creating the customer group to the discount applying at POS:
+Complete workflow from creating the customer group to the discount on the employee's order.
+
+What must exist: your company (`com.example.companyId=our-company`), a store of it (`com.example.storeId=store-1`), the product category `com.example.categoryId=fashion-clothes`, and the product `com.example.sku=JACKET-001` assigned to that category (`POST /v1/products/com.example.sku=JACKET-001/categories {"category": {"identifiers": {"com.example.categoryId": "fashion-clothes"}}}`) with a price in SEK.
 
 ```bash
 # 1. Create the "Employees" customer group
@@ -1513,7 +1528,8 @@ POST /v1/trade-orders
   "currency": {"identifiers": {"currencyCode": "SEK"}},
   "items": [{"product": {"identifiers": {"com.example.sku": "JACKET-001"}}, "quantity": 1}]
 }
-# The order's items should have the employee discount applied
+# With a price of 1000 the line reads "unitAmountInclVat": "1000", "discountAmountInclVat": "100", "totalAmount": "900".
+# A product that is not in the category reads "discountAmountInclVat": "0".
 ```
 
 ### Labels
@@ -1730,7 +1746,7 @@ GET /v1/confirmation-attempts/com.example.attemptId=ATT-001~just(success)
 ### Preconditions
 
 - A referenced agent (owner, parent, supplier, customer) need not exist: an external identifier that no agent holds is not refused, and an agent with that identifier is created (see [Owner vs Parent](#owner-vs-parent)). Read the reference back after the write
-- Currency must exist for trade relationships
+- A `defaultCurrency` whose code no currency has is not refused: the relationship is created (`201`) and so is a currency with only its code, which a `DELETE` does not remove (`200`, `deletedCount` `0`). Check the code at `/v1/currencies` before the write
 - A label need not exist before assignment: `POST /v1/people/{id}/labels` with an identifier that no label holds answers `201` and creates a label without a title
 - A person or a company without a name is created as it is sent: no name member is required
 
@@ -1867,7 +1883,7 @@ POST /v1/companies
     }
   },
   "contactMethods": {
-    "email": "orders@nordicretailers.se",
+    "email": "orders@nordicretailers.example",
     "landlinePhone": "+4631100100"
   }
 }
@@ -1882,7 +1898,7 @@ POST /v1/people
   "givenName": "Erik",
   "familyName": "Johansson",
   "contactMethods": {
-    "email": "erik.johansson@nordicretailers.se",
+    "email": "erik.johansson@nordicretailers.example",
     "mobilePhone": "+46701234567"
   }
 }
@@ -1919,7 +1935,8 @@ POST /v1/companies/com.example.companyId=WHOLESALE-001/labels
 
 ```bash
 # Create wholesale price for products
-# Required fields: sellers, buyers, from, to (or defaults apply)
+# sellers, buyers, from and to are all optional: a price without sellers reads "sellers": [],
+# without buyers "buyers": [], and without from/to it has no bounds
 POST /v1/prices
 {
   "identifiers": {"com.example.priceId": "PROD-001-WHOLESALE"},
@@ -1953,6 +1970,8 @@ POST /v1/trade-orders
   ]
 }
 ```
+
+The order does not copy the company's `invoice` and `delivery` addresses. Without addresses in the body it reads `deliveryAddresses` with the company's `main` address and `invoiceAddresses` `[]`. To ship to the dock and invoice the finance department, send both in the order: `"deliveryAddresses": [{"line1": "Warehouse Dock 3", "postalCode": "41252", "cityName": "Göteborg", "countryCode": "SE"}], "invoiceAddresses": [{"line1": "Box 500, Finance Department", "postalCode": "41251", "cityName": "Göteborg", "countryCode": "SE"}]`.
 
 ### Final Verification
 
@@ -1989,45 +2008,12 @@ GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001)
    PUT /v1/agents/@find
    {"email": null}
 
-   # RIGHT - PUT (POST answers the same) with email, phone or nationalId
+   # RIGHT - PUT (POST answers the same) with email, phone, nationalId or search
    PUT /v1/agents/@find
    {"email": "..."}
    ```
 
-2. **Use `contactMethods`, not `contactPoints`:**
-   ```bash
-   # WRONG
-   {"contactPoints": {"email": "..."}}
-
-   # RIGHT
-   {"contactMethods": {"email": "..."}}
-   ```
-
-3. **Phone numbers need country code:**
-   ```bash
-   # Include country code
-   {"mobilePhone": "+46701234567"}
-   ```
-
-4. **Stores use `owner`, companies use `parent`:**
-   ```bash
-   # For stores
-   {"owner": {"identifiers": {...}}}
-
-   # For company subsidiaries
-   {"parent": {"identifiers": {...}}}
-   ```
-
-5. **Namespaced identifiers required:**
-   ```bash
-   # WRONG
-   {"identifiers": {"customerId": "..."}}
-
-   # RIGHT
-   {"identifiers": {"com.example.customerId": "..."}}
-   ```
-
-6. **Query params and operators can be mixed:**
+2. **Query params and operators can be mixed:**
    Query parameters are normalized into operators in canonical order: `format → where → orderBy → fields → skip → take → simpleJust`. Mixing is supported:
    ```bash
    # Both of these are valid and produce the same result:
@@ -2037,12 +2023,14 @@ GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001)
    # The system normalizes query params after path operators
    ```
 
+The four rules of [Validation Rules](#validation-rules) apply.
+
 ### Common Mistakes
 
 | Mistake | Result | Fix |
 |---------|--------|-----|
 | `contactPoints` instead of `contactMethods` | Field ignored | Use `contactMethods` |
-| Phone without country code | Finder may fail | Include `+` and country code |
+| Phone without `+` and country code (`0701234567`) | `400` `failed coercion` at `/contactMethods/mobilePhone`, `The input value was not a valid phone number`; nothing is stored | Include `+` and country code |
 | `parent` on store | `200`, nothing linked | Use `owner` for stores |
 | Bare identifier keys | 400 Bad Request | Use `com.namespace.key` |
 | GET for agent finder | `200` `null`, and the finder is not called | Call it with `PUT`, `PATCH` or `POST` and a body ([Methods and Actions](../methods-and-actions.md#calling-a-method)) |
@@ -2072,7 +2060,7 @@ GET /v1/prices~where(buyers~any(identifiers/com.example.companyId=WHOLESALE-001)
     {"supplier": "Chain AB", "consents": {"membershipTerms": true, "promotionalMaterial": false}, "from": "2026-12-22T02:13:40.295Z", "to": "+275760-09-13T00:00:00.000Z"}
   ],
   "orders": [
-    {"timestamp": "2026-12-22T02:13:40.323Z", "customer": "Karin Kund", "supplier": "Chain AB", "currency": "SEK", "total": "0",
+    {"suppliersId": "<number>", "timestamp": "2026-12-22T02:13:40.323Z", "customer": "Karin Kund", "supplier": "Chain AB", "currency": "SEK", "total": "0",
      "items": [{"name": "Widget", "quantity": "1", "totalAmount": "0", "vatPercentage": "0", …}]}
   ],
   "payments": [],

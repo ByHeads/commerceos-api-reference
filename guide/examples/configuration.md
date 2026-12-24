@@ -69,7 +69,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/languages/languag
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates"
 
 # Get template by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates/templateId=default-receipt"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates/templateId=default-receipt-template-se"
 
 # Create a template. templateLanguage is LiquidJS, the language the server renders;
 # domainType names what the template renders, here a receipt
@@ -437,8 +437,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync"
 
 # Create a sync webhook. It runs as an OAuth2 client that exists, is held by a
-# user, and has scopes and a node: without "oauth2Client" the answer is 201 and
-# the webhook parks itself at once ("when" reads "never", "error" says why)
+# user, and has scopes and a node: without "oauth2Client" the answer is 201 with "when" as written,
+# and the webhook parks itself within the next seconds: a read then shows "when": "never", and "error" says why
 # Make the client first, with POST /v1/users/<user>/oauth2Clients (Credentials → OAuth2 clients):
 # a "clientID" the tenant does not have is not refused. The answer is 201 (200 for a PATCH or PUT), a client of that
 # name is made with no scopes, no node and no user, and the webhook runs nothing
@@ -522,12 +522,17 @@ Retry *counts* are per-webhook (`maxAttempts`), but retry *timings* — the conc
 # List all shortened links
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shortened-links"
 
-# Create shortened link (url + validTo required; shortenedLinkID is auto-generated)
+# Create shortened link (url + validTo required; shortenedLinkID is auto-generated).
+# validTo must be later than now: an earlier one is refused with
+# "The end date, if specified, must be greater than the start date."
+# The answer is 201 with identifiers.shortenedLinkID, validTo, shortenedLinkURL,
+# validFrom (the time of the request) and expirationRedirect.
+# A body without validTo is 400 "Missing validTo", one without url 400 "Missing URL".
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/shortened-links" \
   -H "Content-Type: application/json" \
   -d '{
     "url": "https://shop.example.com/promotions/summer-2024",
-    "validTo": "2025-12-31T23:59:59Z",
+    "validTo": "2030-12-31T23:59:59Z",
     "expirationRedirect": "https://shop.example.com/expired"
   }'
 ```
@@ -890,7 +895,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/api" \
 curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/config/api~just(webhookInFlightWindowMs,webhookRecoveryIntervalMs,internalTooOldMaxRetries,internalTooOldRetryDelayMs)"
 
-# Tune sync-webhook timings (all optional numbers; unset reads back as the default).
+# Tune sync-webhook timings (all optional; unset reads back as the default).
 # On a tenant where /v1/config/api was never written the first write is a PUT: a PATCH answers 404
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/api" \
   -H "Content-Type: application/json" \
@@ -919,7 +924,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/webshop" \
   }'
 ```
 
-The four sync-webhook timings on `/v1/config/api` are **tenant-wide** — they apply to every webhook and have no per-webhook override. See [System Configuration](../../reference/sync-webhooks.md#system-configuration-v1configapi) for what each one controls and when a change takes effect.
+The sync-webhook settings on `/v1/config/api` are **tenant-wide**: the four timings above, `webhookUnreachableRetryMs`, and the four idle-backoff members (`webhookIdleBackoffEnabled`, a boolean, and `webhookIdleBackoffAfter`, `webhookIdleBackoffFactor`, `webhookIdleBackoffMaxMs`). Only idle backoff has a per-webhook override, the webhook's `backoff`. See [System Configuration](../../reference/sync-webhooks.md#system-configuration-v1configapi) for what each one controls and when a change takes effect.
 
 ### The e-mail provider (`/v1/config/email`)
 
@@ -1228,7 +1233,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/root-order
 # → { "@type": "root order config", "exportOnApproval": true }
 
 # Back to the value of the organization above: the key of store A again
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/order" \
+curl -X PATCH -u ":<key bound to store A>" "https://example.app.heads.com/api/v1/config/order" \
   -H "Content-Type: application/json" \
   -d '{"exportOnApproval": null}'
 # → { "@type": "order config", "exportOnApproval": true }
@@ -1251,7 +1256,7 @@ Installing an EPI integration requires a **confidential OAuth2 client** associat
 - The OAuth2 client has no secret (non-confidential)
 - The OAuth2 Server is not configured
 
-**Default OAuth2 Client Configuration (from API-gen seeds):**
+**The OAuth2 client of an integration in the Heads sample data:**
 
 | Field | Value |
 |-------|-------|
@@ -1325,8 +1330,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configuratio
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.configId": "company-mock-config"},
-    "integration": {"identifiers": {"key": "epi123456789012345678901234567890"}},
-    "node": {"identifiers": {"key": "agt123456789012345678901234567890"}},
+    "integration": {"identifiers": {"key": "<integration key>"}},
+    "node": {"identifiers": {"key": "<node key>"}},
     "configuration": {
       "message": "You are Company Mock!"
     }
@@ -1365,25 +1370,3 @@ curl -X PUT -H "Authorization: Bearer <integration token>" "https://example.app.
 ```
 
 A body of values must not carry `@if`, `@value` or `@resolveValue`: an EPI configuration stores them as keys beside the others. The rules, and the keys that read `********` by their name, are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#writing-an-epi-configurations-values).
-
----
-
-## Metrics: Sync Webhooks
-
-Example metrics emitted per webhook run using the webhook `logName`:
-
-```text
-cos_sync_webhook_runs_total{webhook_log_name="WebHook 'product-sync'",status="success"} 12
-cos_sync_webhook_runs_total{webhook_log_name="WebHook 'product-sync'",status="failure"} 2
-cos_sync_webhook_retries_total{webhook_log_name="WebHook 'product-sync'"} 1
-cos_sync_webhook_attempts_exhausted_total{webhook_log_name="WebHook 'product-sync'"} 0
-cos_sync_webhook_last_success_timestamp_ms{webhook_log_name="WebHook 'product-sync'"} 1734514825012
-cos_sync_webhook_last_failure_timestamp_ms{webhook_log_name="WebHook 'product-sync'"} 1734514750123
-cos_sync_webhook_duration_ms_bucket{webhook_log_name="WebHook 'product-sync'",le="1000"} 10
-cos_sync_webhook_duration_ms_bucket{webhook_log_name="WebHook 'product-sync'",le="+Inf"} 14
-```
-
-Notes:
-- Labels use `logName` for human-readable identification.
-- Do not include URLs, secrets, or error messages in labels.
-- Cardinality of 10-30 per tenant is acceptable.

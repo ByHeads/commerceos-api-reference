@@ -24,11 +24,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders"
 # Get trade order by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001"
 
-# Get trade order with items
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(items)"
-
-# Get trade order with customer and supplier
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(customer,supplier)"
+# The plain read holds identifiers, timestamp, supplier, customer, currency, the two address lists,
+# items, status, totalAmount and balanceAmount; ~with(…) adds the others, for example ~with(sellers,payments)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(sellers,payments)"
 
 # Get trade order items
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/items"
@@ -50,6 +48,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
+        "identifiers": {"com.myapp.itemId": "ORD-2024-001-1"},
         "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
         "quantity": 2
       }
@@ -117,6 +116,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/deliveries" \
 
 > **Receiving a purchase order.** What arrives against a purchase order is booked as a delivery on `/v1/deliveries`, and what goes back to the supplier as a return on `/v1/returns` — both documents with their own numbers and their own approval step. A purchase order can also carry references, notes and under/overdelivery policies. The one-request receipt above is for an integration that already knows the counted quantities; the step-by-step recipe, the "one open delivery per order line" warning and the rest are in [Working with Purchasing](../../reference/working-with/purchasing.md).
 
+Each request below stands alone; they are not steps of one run. After `tryCancel` the order is `Cancelled` and the later actions answer `400`.
+
 ```bash
 # Order actions - approve order (use tryApprove, not confirm)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
@@ -139,7 +140,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 # Idempotent and monotone; the same body again changes nothing
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
-  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.lineId": "ORD-2024-001-2"}, "cancelledQuantity": "1"}]}}'
+  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.itemId": "ORD-2024-001-1"}, "cancelledQuantity": "1"}]}}'
 
 # Order actions - fulfill the order (commits eligible items first, then moves the goods off the
 # seller's stock and its place and onto the buyer's)
@@ -147,8 +148,11 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
   -H "Content-Type: application/json" \
   -d '{"tryFulfill": true}'
 
-# Order actions - create payment (requires currency and methodId from /v1/payment-methods).
-# Without amount it pays what is still owed on the order; a second bare call is 400 "Nothing to pay"
+# Order actions - create payment, on an order that is approved (requires currency and methodId from /v1/payment-methods).
+# Without amount it pays what is still owed on the order. On an order that is still New it answers 200
+# and the order gets no payment. The same body again answers 200 and records
+# nothing: the call is idempotent on method and transactionId. A bare call with another transactionId
+# on a paid order is 400 "Nothing to pay: nothing is owed on the listed items."
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
@@ -352,13 +356,13 @@ The ledger's log of what was actually done to an order. See [Trade Records](../.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(records)"
 
 # Every action on the most recent record
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~with(items~with(actions))~first"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~orderBy(timestamp:desc)~first~with(items~with(actions))"
 
 # Records created in the last 48 hours - creation time is the only mode
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records/after/-=48~take(500)"
 
-# Only the deliveries, counted
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~first~with(items/*actions~flat~where(type=Fulfill)~count)"
+# Only the deliveries of the most recent record, counted
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~orderBy(timestamp:desc)~first~with(items/*actions~flat~where(type=Fulfill)~count)"
 ```
 
 Under `trade-records:write` a record takes an external identifier and any registered dynamic property — enough for an exactly-once sync marker, and nothing else:
@@ -454,8 +458,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationshi
 # Get trade relationship by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.id=rel-001"
 
-# Get relationship with agents
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.id=rel-001~with(supplierAgent,customerAgent)"
+# The plain read holds identifiers, supplierAgent and customerAgent; ~with(defaultCurrency,creditAllowed) adds the terms
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.heads.id=rel-001~with(defaultCurrency,creditAllowed)"
 
 # Create a trade relationship (supplier-customer)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships" \
@@ -518,7 +522,7 @@ The mode-parameter rules are identical to the global endpoint (`modify` only; `(
 
 ## Shipment Orders
 
-> **Note:** `POST /v1/shipment-orders` creates only an identifier shell — the body is dropped. There is no `createShipment` action (sending it is dropped); outbound goods are booked as a delivery on `/v1/deliveries`. `tryFulfill` never creates one. Read them and `release` them.
+> **Note:** `POST /v1/shipment-orders` creates only an identifier shell — the body is dropped. There is no `createShipment` action (sending it is dropped); outbound goods are booked as a delivery on `/v1/deliveries`. `tryFulfill` never creates one. Read them; `release` is the one action.
 
 ```bash
 # List all shipment orders
@@ -536,7 +540,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/c
 # Get shipment records
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/com.myapp.shipmentId=SHIP-001/records"
 
-# Find the shipment orders of a trade order
+# The shipment orders of a trade order ([] on an order fulfilled with tryFulfill)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/shipments"
 
 # Shipment finder (only modifiedTag filter is supported; {} answers every shipment order, no body answers 400)
@@ -560,9 +564,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/a
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/after(create)/2025-02-01T00:00:00.000Z~take(100)"
 ```
 
-> **Default:** `modify` — picks up status transitions (`Released`, `Transiting`, `Acquired`) as well as creation. Use `(create)` if you only care about new shipment orders. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
+> **Default:** `modify`. A shipment order that CommerceOS makes when a store transfer is received reads `["Acquired"]` from the start and is answered by both forms. A shipment order made by a `POST` has `"timestamp": null` and is answered by neither: read it by its identifier. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of shipment orders — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of shipment orders — they are index-backed and the canonical pattern.
 
 ---
 
@@ -619,13 +623,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/picking-order-it
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items/0061eda69ff79298c52826b0819b5c68~just(quantity,status)"
 # {"@type":"picking order item","quantity":"4","status":["Completed"]}
 
-# 4. Each action left a picking record (read under logistics:read)
+# 4. Each action left a picking record (read under logistics:read). The list is not in time order:
+# find the records by their actions and quantity. The two of this row:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-records"
-# [ … ,
-#  {"@type":"picking record","identifiers":{"@type":"common identifiers","key":"d90bd768e9394d74bcaf05ecd8e0c81e"},
-#   "actions":[{"@type":"picking record action","type":"Begin","quantity":"4"}]},
-#  {"@type":"picking record","identifiers":{"@type":"common identifiers","key":"19ad96cef3070194165f9ebc50e85f36"},
-#   "actions":[{"@type":"picking record action","type":"Finish","quantity":"4"}]}]
+# {"@type":"picking record","identifiers":{"@type":"common identifiers","key":"d90bd768e9394d74bcaf05ecd8e0c81e"},
+#  "actions":[{"@type":"picking record action","type":"Begin","quantity":"4"}]}
+# {"@type":"picking record","identifiers":{"@type":"common identifiers","key":"19ad96cef3070194165f9ebc50e85f36"},
+#  "actions":[{"@type":"picking record action","type":"Finish","quantity":"4"}]}
 
 # 5. A row that will not be picked is deleted while it is New
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/picking-order-items/0a1a0e6809131b6fa459df2f2883f436"
@@ -673,7 +677,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/af
 
 > **Default:** `modify` — captures status changes (`Authorized`, `Debited`, `Annulled`, `Credited`) along with creation, which is what reconciliation jobs typically need. Use `(create)` to enumerate payments by when they were first booked. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of payment orders — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of payment orders — they are index-backed and the canonical pattern.
 
 ---
 
@@ -787,7 +791,7 @@ What the same line refuses, each a `400` with nothing moved:
 
 ### Returning a Specific IMEI From a Multi-Unit Line
 
-For IMEI-tracked phones, wallet instances, or any case where one specific unit is returned out of a multi-unit line, use the optional `productInstance` field. Resolution honours `identifiers` and `serialNumber`; omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of a line that is not serialised (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
+To return one unit of a line that holds named units, name it in the optional `productInstance`. `serialNumber` finds a unit on a line of a product with serial number registration (`tracking.serialNumberRegistration` and `tracking.serialNumberProperty`), where each unit reads a `serialNumber`: a device's IMEI, an artifact's serial number. On a line of two such units, `"productInstance": {"serialNumber": "<one of them>"}` returns that one, and the line reads `ReturnCommitted` 1 and `Fulfilled` 1. A unit of a product without serial number registration reads no `serialNumber` and is not found by one, also not by its IMEI: `400` `Invalid productInstance — could not resolve to an instance on this item.`, the answer for any serial number no unit of the line has. Such a unit is named by its key, read with `GET /v1/trade-orders/{id}/items~with(instances)`: `"productInstance": {"identifiers": {"key": "{product-instance-key}"}}`. Omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of a line that is not serialised (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
 
 ```bash
 curl -X PATCH -u ":banana" \
@@ -800,10 +804,7 @@ curl -X PATCH -u ":banana" \
         "returnParameters": {
           "reason": { "identifiers": { "com.myapp.id": "defective" } }
         },
-        "productInstance": {
-          "identifiers": { "key": "{product-instance-key}" },
-          "serialNumber": "IMEI-987654321098765"
-        }
+        "productInstance": { "serialNumber": "987654321098765" }
       }]
     }
   }'
@@ -859,7 +860,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 
 # Update item unit amount (PATCH to item)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-MANUAL-001/items/key=abc12345678901234567890123456" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-MANUAL-001/items/{trade-order-item-key}" \
   -H "Content-Type: application/json" \
   -d '{"unitAmountExclVat": "149.50"}'
 
@@ -981,10 +982,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 ### Mobilpant manual discounts
 
-Mobilpant uses manual discounts (voucher-style) applied across multiple items. Each discount is a `fixed reduction manual discount` with `multiplicity: "PerApplication"` and `includesTax: true`:
+Mobilpant uses a manual discount (voucher-style) applied across multiple items: a `fixed reduction manual discount` with `multiplicity: "PerApplication"` and `includesTax: true`. A line carries one manual discount. When two elements of `manualDiscounts` name the same line, the later one replaces the earlier on that line: read `manualDiscounts` and the lines' `discountAmountInclVat` back.
 
 ```bash
-# Order with mobilpant manual discounts across multiple items
+# Order with one mobilpant manual discount across multiple items
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
@@ -1018,25 +1019,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "manualDiscounts": [
       {
         "@type": "fixed reduction manual discount",
-        "amount": "1200",
+        "amount": "1500",
         "multiplicity": "PerApplication",
         "includesTax": true,
         "reason": { "identifiers": { "com.heads.id": "mobilpant" }, "name": "Mobilpant" },
         "notes": "Voucher #123456",
-        "discountedItems": [
-          { "identifiers": { "com.heads.id": "imei-003-1" } },
-          { "identifiers": { "com.heads.id": "imei-003-2" } },
-          { "identifiers": { "com.heads.id": "imei-003-3" } },
-          { "identifiers": { "com.heads.id": "imei-003-4" } }
-        ]
-      },
-      {
-        "@type": "fixed reduction manual discount",
-        "amount": "300",
-        "multiplicity": "PerApplication",
-        "includesTax": true,
-        "reason": { "identifiers": { "com.heads.id": "mobilpant" }, "name": "Mobilpant" },
-        "notes": "VendorVoucher #123456",
         "discountedItems": [
           { "identifiers": { "com.heads.id": "imei-003-1" } },
           { "identifiers": { "com.heads.id": "imei-003-2" } },
@@ -1156,14 +1143,15 @@ Click-and-collect orders use the `reservedUntil` field to reserve stock for in-s
 
 **How it works:**
 - Create the order via `POST /v1/trade-orders` with a `reservedUntil` timestamp
-- The system reserves stock and moves the order to `Reserved` status
-- A `PickingOrder` is automatically created for in-store fulfillment (unless the order is immediately approved)
+- When `reservedUntil` lies in the future, the system reserves stock and moves the order to `Reserved` status
+- A picking order is created once the seller has every line of the order in stock: at the reservation, or at a later stock move. An order approved in the creating request gets one the same way, at the next stock move of its product at the seller
 - A release task is scheduled to automatically unreserve stock when `reservedUntil` expires
 - Item-level `reservedUntil` is also supported for per-item reservation expiry
 - `reservedUntil` is write-only: the order and its lines read `"reservedUntil": null` afterwards, so keep the time on your side
 
 ```bash
 # Create a click-and-collect order with stock reservation
+# reservedUntil must lie in the future: a time that has passed answers 201 and reserves nothing
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
@@ -1172,7 +1160,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "customer": {"@type": "person", "identifiers": {"com.myapp.customerId": "CUST-001"}},
     "currency": {"@type": "currency", "identifiers": {"currencyCode": "SEK"}},
     "sellers": [{"@type": "store", "identifiers": {"com.heads.id": "store-stockholm"}}],
-    "reservedUntil": "2025-06-15T18:00:00Z",
+    "reservedUntil": "<a time in the future, ISO 8601>",
     "items": [
       {
         "product": {"identifiers": {"com.myapp.sku": "CASE-IPHONE-15"}},
@@ -1189,7 +1177,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 **Differences from other orders:**
 - The `reservedUntil` field triggers stock reservation and moves status to `Reserved`
-- A `PickingOrder` is created automatically for in-store pickup when the seller has every line of the order in stock: at the reservation, or later when a stock move brings the stock in. An order approved in the creating request has none at that moment and gets one at the next stock move of its product at the seller
+- A picking order is created automatically for in-store pickup when the seller has every line of the order in stock: at the reservation, or later when a stock move brings the stock in. An order approved in the creating request has none at that moment and gets one at the next stock move of its product at the seller
 - When `reservedUntil` expires, a scheduled task releases the reservation and moves items back to `Unreserved`
 
 **Typical workflow:**
@@ -1214,6 +1202,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/supp
 
 # The line members that say how each line is delivered and by which store — non-essential, so name them
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/suppliersId=1000000~just(status,reservedUntil,deliveryAddresses,items~just(identifiers/key,deliveryAddresses,seller~just(name,identifiers/key),statusDetails))"
+# (@type left out)
 # {"status":["Reserved"],"reservedUntil":null,
 #  "deliveryAddresses":[{"line1":"Alsta Björklunda 7", ...}],          <- the customer's address on file (union)
 #  "items":[{"identifiers":"4f24…","deliveryAddresses":[],            <- [] = collected in the seller store
@@ -1245,7 +1234,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~wher
 
 # A pay-now order: the prepayment receipt books a zero sale and carries the payment
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~first~just(identifiers,totalAmount,items~just(product/name,totalAmount,orderItems~just(identifiers/key)),payments~just(amount),orders~just(identifiers/suppliersId,status))"
-# {"identifiers":{"receiptID":"GPG00000000001"},"totalAmount":"0",
+# (@type left out)
+# {"identifiers":{"key":"…","receiptID":"GPG00000000001"},"totalAmount":"0",
 #  "items":[{"product":"Apple AirPods med Lightning (3.gen)","totalAmount":"0","orderItems":[{"identifiers":"fdcf…"}]}],
 #  "payments":[{"amount":"2190"}],"orders":[{"identifiers":"1000001","status":["Committed"]}]}
 
@@ -1287,7 +1277,7 @@ The stores the cashier may pick and the labels the tile applies are configured o
 - **Shipments**: `POST /v1/shipment-orders` returns an identifier shell with the body dropped. There is no `createShipment` trade order action. `tryFulfill` never creates one. `release` is the only write a shipment order takes
 - **Purchasing**: Receiving against a purchase order and returning to a supplier are separate documents — see [Working with Purchasing](../../reference/working-with/purchasing.md)
 - **createPayment requires currency**: The `createPayment` action requires a `currency` field; omitting it throws "Currency not found."
-- **createPayment pays what is owed**: Without `amount` the payment is what is still owed on the listed `items` or on the whole order; an `amount` beyond that is `400` "Amount exceeds the unpaid amount (<n>)." and a bare call on a paid order is `400` "Nothing to pay: nothing is owed on the listed items."
+- **createPayment pays what is owed**: Without `amount` the payment is what is still owed on the listed `items` or on the whole order; an `amount` beyond that is `400` "Amount exceeds the unpaid amount (<n>)." and a bare call with another `transactionId` on a paid order is `400` "Nothing to pay: nothing is owed on the listed items." The same body again answers `200` and records nothing: the call is idempotent on `method` and `transactionId`
 - **Refunds**: a cancellation (`tryCancel`, `cancelRemainder`, `cancelItems`) or a `fulfillReturn` credits the released units' money back on their payments by itself, and is `400` when that payment was taken in a till, through a payment integration or from a wallet. `reversePayment` refunds units released without such a credit. A negative `createPayment` is an unreferenced payout that does not settle against the order — see [Refund Processing](../../reference/working-with/orders.md#refund-processing)
 - **One seller per order**: `sellers` with two stores is `400` "Several parties given; a trade needs exactly one." — create one order per selling store. A seller with several stock roots is refused the same way
 - **Logical stocks on a line**: `sellerStock` / `buyerStock` on an item pick which of the seller's or buyer's stocks the line is sold from or received into (`"sellerStock": {"identifiers": {…}}` in the create body; `null` = the default stock); `~with(sellerStock,buyerStock)` to read them, `409` to change one once the line is no longer `New` — see [Which logical stock a line uses](../../reference/working-with/orders.md#which-logical-stock-a-line-uses-sellerstock-and-buyerstock)

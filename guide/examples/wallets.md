@@ -96,7 +96,7 @@ Store the `key` and the `code` from the issue answer, and use the key in URLs. E
 | Read the receipt of a sale a card paid (step 6) | A scope that reads receipts, such as `retail:read`. The wallet scopes do not: `404` |
 | Set the price of a card's product ([Cards Sold From a Product](#cards-sold-from-a-product)) | A scope that writes products |
 | Read the payments of a card at `/v1/payment-records` | `payment-records:read`. With only the scopes above: `404` |
-| Read the payments of a card type at `/v1/payment-means` | `payment-means:read`. With only the scopes above: `404` |
+| Read the payments of a card type at `/v1/payment-means` | `payment-means:read`, or `retail:read` (or `retail:write`), which the receipt read of step 6 uses already. Without one of the three: `404` |
 
 The card is booked on the node of the credential that issues it; it can be used at every store. A key whose node is the company issues for the company, and a key whose node is a store issues for that store.
 
@@ -150,7 +150,7 @@ The card type exists and is `Inactive`. It has no provider yet.
 | `baseUrl` | send it | `native://<slug>`. The slug becomes the provider id: `com.heads.<slug>`. Lower case, no spaces |
 | `currencyCode` | send it | The currency of every card of this type |
 | `validityDays` | no | Days from issue to expiry. Left out: the cards never expire |
-| `maxCardValue` | no | The largest amount of one card. Left out: no limit |
+| `maxCardValue` | no | The largest amount a card can be issued with. Left out: no limit. A top-up is not checked against it |
 | `providerCodePrefix` | no | The prefix of the codes. Send three characters from A to Z and 2 to 9, without I and O, that no other card type has. Left out: CommerceOS picks one |
 | `codeNumeric` | no | `true` for digit-only codes |
 | `codeBodyLength` | no | Length of the code after the prefix. Default 12, or 16 with `codeNumeric`. With `codeNumeric` it is at least 12 |
@@ -278,7 +278,7 @@ Your card type has the provider id `com.heads.gift-card` and the prefix `GFT`.
 
 ## Step 2: Let the Tills Take It
 
-A till offers a payment method only when the method is in `allowedPaymentMethods` of the till's POS profile: the payment methods the tills of this profile offer. The payment method of a card type is in no profile until you add it.
+A till offers a payment method only when the method is in `allowedPaymentMethods` of the till's POS profile: the payment methods the tills of this profile offer. The payment method of a card type is in no profile that was there before it until you add it. A profile created without `allowedPaymentMethods` starts with every payment method there is at that moment, the card types' among them.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=default" \
@@ -300,7 +300,7 @@ The answer is `200`:
 }
 ```
 
-[`add`](../../reference/resource-patterns.md#array-write-operations) keeps the methods the profile has and puts the card type's method last. Send the request for every profile whose tills are to take the card; `GET /v1/pos-profiles~just(identifiers,name)` lists them.
+[`add`](../../reference/resource-patterns.md#array-write-operations) keeps the methods the profile has and adds the card type's method; the list does not read in the order the methods were added. Send the request for every profile whose tills are to take the card; `GET /v1/pos-profiles~just(identifiers,name)` lists them.
 
 The tills of the default profile list Gift Card as a payment method.
 
@@ -997,6 +997,8 @@ The answer is `200`:
 
 The card holds 600. Its history has a new entry of `type` `issuance` and `reason` `top_up`, and the expiry is unchanged.
 
+A top-up is not held to the card type's `maxCardValue`: the limit is checked when a card is issued. A card of 4900 on a card type with a limit of 5000 takes a top-up of 200 and holds 5100.
+
 ### Cancel
 
 `cancel` is for a card that must not pay any longer: a lost card, a card issued by mistake. The card of this example was issued with 80.
@@ -1583,7 +1585,7 @@ Each of these is a `400` with the text below in `details`.
 | `addFunds`, `cancel` or `repurchase` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status |
 | `addFunds` or `repurchase` on an active card past its `validThru` | `Wallet has expired` |
 
-Two requests fail with a server error and not with a `400`: `cancel` on an active card past its `validThru`, and `addFunds` on a card whose provider takes no top-ups. The card is unchanged after both. Do not send them again.
+Three requests fail with a server error and not with a `400`: `wallets/issue` with an `amount` above the card type's `maxCardValue` (`details` `Amount exceeds maximum allowed value of 5000.`, with the card type's limit), `cancel` on an active card past its `validThru`, and `addFunds` on a card whose provider takes no top-ups. No card is made by the first, and the card is unchanged after the other two. Do not send them again.
 
 ```json
 {
@@ -1614,7 +1616,7 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 
 ## Common Pitfalls
 
-1. **The till does not offer the card type.** A card type's payment method is in no POS profile until you add it ([step 2](#step-2-let-the-tills-take-it)).
+1. **The till does not offer the card type.** A card type's payment method is in no POS profile that was there before the card type until you add it ([step 2](#step-2-let-the-tills-take-it)).
 2. **A card type made after a POS profile is not in that profile.** Repeat step 2 for every profile, and for every card type you add later.
 3. **Name a wallet by its `key` in URLs.** `walletId` is counted per card type, so two card types each have a wallet `10000001`.
 4. **`code` is a filter, not an identifier in the path.** Use `~where(code=…)`.

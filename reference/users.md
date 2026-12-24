@@ -82,7 +82,7 @@ Every credential member is documented in [Credentials](credentials.md).
 > GET /v1/users/com.example.userId=U-1~withAll
 > ```
 >
-> The same applies to `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `hidden`, `labels`, `config` and `posMode`. See [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
+> The same applies to `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config` and `posMode`. See [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
 
 ---
 
@@ -130,7 +130,7 @@ Every user gets a sequential `userId` (`U00001`, `U00002`, …) when it is creat
 GET /v1/users/userId=U00001
 ```
 
-Use your own namespaced identifier (`com.example.userId`) as the stable handle for an integration — that is the one you control and the one that survives a re-seed. See [External Identifiers](overview.md#external-identifiers).
+Use your own namespaced identifier (`com.example.userId`) as the stable handle for an integration — that is the one you control, and the one that is the same on every installation you write it to. See [External Identifiers](overview.md#external-identifiers).
 
 ---
 
@@ -154,14 +154,14 @@ To change a display name, patch the linked person — not the user.
 
 `preferredLocale` is a locale tag: "The locale tag for the language that the user prefers, e.g. 'en-us' or 'sv-se'. A tag Intl.Locale rejects (such as 'sv_SE') is refused." The refusal is a `400 failed coercion` whose `failedCoercions[].path` is `/config/preferredLocale` (`:0/config/preferredLocale` in an array body), `targetType` `locale`, and nothing is stored. A `PATCH` of `config` on a user that has none stores it, as above — there is no member to create first.
 
-`config.favorites` is the user's favourite menu destinations, as back-office paths in the order the side menu shows them. It is written under `admin` and read under every scope that reads users. A list replaces the stored one, and `[]` or `null` clears it; a read then holds `"favorites": []`.
+`config.favorites` is the user's favourite menu destinations, as back-office paths in the order the side menu shows them. It is written under `admin` and read under every scope that reads users. A list replaces the stored one, and `[]` or `null` clears it; a read then holds `"favorites": []`. A `PATCH` of `config` writes the members it names and keeps the others.
 
 ```bash
 PATCH /v1/users/com.example.userId=U-1
 { "config": { "favorites": ["/cos/products", "/cos/supplier-orders"] } }
 
 GET /v1/users/com.example.userId=U-1~just(config)
-→ 200 { "@type": "user", "config": { "@type": "user config", "darkModeActive": false, "favorites": ["/cos/products", "/cos/supplier-orders"] } }
+→ 200 { "@type": "user", "config": { "@type": "user config", "darkModeActive": true, "preferredLocale": "sv-se", "favorites": ["/cos/products", "/cos/supplier-orders"] } }
 ```
 
 `PUT /v1/users/{id}/config/favorites` with a list writes the same member and answers the list. Send the whole list: `{"add": […]}` on `favorites` is a `400 failed coercion`.
@@ -216,7 +216,7 @@ The API authorizes a request from the **scopes carried by the credential that ma
 | `read:api` (legacy, broad) | Expands to a fixed set of read scopes, `users:read` among them — but not `admin:read`, and it does not reach `/v1/context` at all |
 | `write:api` (legacy, broad) | Expands to every fine-grained scope, `admin` included |
 
-> **The OpenAPI document has part of this area.** `/openapi/spec.json` and your tenant's `/api-docs` describe `/v1/users` and the four credential collections a `users:read` key reads (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`), each with its `GET`, `POST`, `PUT` and `PATCH`. They do not have the other credential collections, `/v1/oauth2-clients`, roles, permissions, role assignments or auth providers: this documentation is the contract for them. Five more collections are in no OpenAPI document at all, so a generated client does not have them: `/v1/local-credentials-binding-grants` ([Credentials → The links and codes](credentials.md#the-links-and-codes)), `/v1/authn-attempts`, `/v1/authn-lockouts` and `/v1/audit-log-entries` ([Sign-in and Audit](sign-in-and-audit.md)) and `/v1/system-tasks` ([Operations](operations.md#system-tasks)).
+> **The OpenAPI document has part of this area.** `/openapi/spec.json` and your tenant's `/api-docs` describe `/v1/users` and the four credential collections a `users:read` key reads (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`), each with its `GET`, `POST`, `PUT` and `PATCH`. They do not have the other credential collections, `/v1/oauth2-clients`, roles, permissions, role assignments or auth providers: this documentation is the contract for them. Five more collections are among no OpenAPI document's paths, so a generated client has no operation for them (the document's models hold their types): `/v1/local-credentials-binding-grants` ([Credentials → The links and codes](credentials.md#the-links-and-codes)), `/v1/authn-attempts`, `/v1/authn-lockouts` and `/v1/audit-log-entries` ([Sign-in and Audit](sign-in-and-audit.md)) and `/v1/system-tasks` ([Operations](operations.md#system-tasks)).
 
 ---
 

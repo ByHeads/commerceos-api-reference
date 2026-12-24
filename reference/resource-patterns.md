@@ -45,7 +45,7 @@ GET /stores~orderBy(name)~take(10)
 - `fullName` is essential only for `person` type
 - `name` is essential for `company` and `store` types
 - For people, `name` is computed from `fullName` and requires `~with(name)` to include
-- Setting `name` directly updates the underlying `fullName` property
+- Writing `name` on a person writes `fullName`
 - Use `givenName` and `familyName` for reliable filtering on people
 
 ### Agent Finder
@@ -80,7 +80,7 @@ PUT /agents/@find/results
 
 ## Finders
 
-A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`.
+A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`. The OpenAPI document lists `find` on seven more collections, each of which narrows another: `people`, `companies`, `stores`, `systems`, `customer-groups`, `customers` and `suppliers`. A call there finds nothing: `PUT` or `POST` with `{}` or with a filter answers `200` `null`. Call the finder of `agents` or of `trade-relationships`.
 
 ### Each finder's scope, tag and members
 
@@ -91,7 +91,7 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 | `trade-relationships` | `supply-chains:write`. Under `supply-chains:read` alone the collection reads and the finder answers `200` `null` | The relationships made or modified after it. A write of `creditAllowed` brings the relationship back; a write of `customersNotes` alone does not | `supplierAgent`, `customerAgent` |
 | `deliveries` | `deliveries:read` | The deliveries modified after it. `registerArrival` and a counted line bring the delivery back; a write of `sendersId` alone does not | `sender`, `receiver`, `order` |
 | `payment-orders` | `orders.payments:read` | The payment orders whose payment was made after it. A payment order posted to the collection with no payment has no `timestamp`: `{}` answers it, a call with a tag does not | none: `payer`, `payee` and `method` are refused |
-| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A call after a change to a shipment order was not run: no write on the API changes one. A shipment order posted to the collection has no modify time: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
+| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A shipment order that CommerceOS makes when a store transfer is received has a modify time and is answered with a `modifiedTag`. A shipment order posted to the collection has none: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
 | `receipts` | `retail:read` | It has none. `timestampFrom` answers the receipts whose `timestamp` is later | `timestampFrom`, `seller`, `prefix`, `ordinal`, and some other members of the receipt ([below](#the-receipt-finders-other-filters)) |
 | `authn-attempts` | `admin:read` | It has none. `timestampFrom` answers the attempts made at that time or later, `timestampTo` those made before it | `participant`, `principal`, `source`, `successful`, `timestampFrom`, `timestampTo` |
 | `audit-log-entries` | `admin:read` | It has none. `timestampFrom` and `timestampTo` bound the period | `participant`, `subject`, `timestampFrom`, `timestampTo` |
@@ -197,7 +197,7 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
 | | `keywords` | text | Words to search the orders for. It finds an order by the value of an identifier of the order, by the name of an agent on it (supplier, customer, buyer) and by the name of a product on its lines. It does not find by `customersReference`, by an identifier of a line or by an identifier of a product |
 | | `payment` | payment order | The payment associated with the trade order. An order paid with `createPayment` was not found by its payment order: the answer was `200` with no results |
-| | `shipment` | shipment order | The shipment associated with the trade order. Not run on an order that has one: no write on the API gives an order a shipment order. A shipment order posted to the collection is on no order, and the filter answers no results |
+| | `shipment` | shipment order | The shipment associated with the trade order. A shipment order made when a store transfer is received names no order, and one posted to the collection is on no order: the filter answers no results |
 | | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
 | `trade-relationships` | `customerAgent` | agent | The agent representing the customer in the relationship |
 | | `supplierAgent` | agent | The agent representing the supplier in the relationship |
@@ -228,7 +228,7 @@ Agents (person, company, store) share common members:
 | Member | Description | Write Semantics |
 |--------|-------------|-----------------|
 | `identifiers` | External IDs + key | Via common identifiers |
-| `name` | Mapped from fullName property | Direct set |
+| `name` | The agent's name; on a person the same value as `fullName` | Direct set |
 | `nationality` | Agent nationality | Direct set |
 | `languages` | Spoken languages | Direct set |
 | `vatId` | VAT identification number | Direct set |
@@ -249,10 +249,7 @@ Agents (person, company, store) share common members:
 
 Notes:
 - `timeline` fetches receipts where agent is the buyer.
-- `stockRoots` provides stock owner interface.
-- `assortmentOwner` writes config at the agent node. `null` means "this agent itself", not "inherit", and there is no way to clear it on an agent. Assign products from the product side (`assortmentOwners`, `assortmentContexts`); see [Working with Assortments](working-with/assortments.md).
-- Phone numbers are converted on set.
-- Email addresses are converted on set.
+- `assortmentOwner` is stored on the agent. `null` means "this agent itself", not "inherit", and there is no way to clear it on an agent. Assign products from the product side (`assortmentOwners`, `assortmentContexts`); see [Working with Assortments](working-with/assortments.md).
 
 ### Clearing Add/Remove Collections
 
@@ -338,8 +335,7 @@ An element does not need an `@type` — the array already fixes what it holds, s
 # WRONG — `labels` holds a label, whatever the entity it hangs off
 PATCH /v1/products/com.example.sku=WIDGET-001/labels
 {"add": [{"@type": "product", "identifiers": {"com.example.labelId": "vip"}}]}
-→ 400  Invalid type annotation 'product'.
-       Type is not assignable to parent relation return type 'label'
+→ 400  Invalid type annotation 'product' at 'add'. Type is not assignable to 'label'
 ```
 
 The same check runs on `add`, `replace` and `remove` alike, and in the sub-path form as well as the envelope one. It is measured against **the array you are writing to**, so the type a collection narrows down to is the one it takes: a `store` for `/v1/stores`, not the `agent` that `/v1/agents` holds.
@@ -543,7 +539,7 @@ The answer is `400` `failed coercion` with one entry: `"path": ":1"`, `"targetTy
 | Clear the array entirely | `replace` with `[]` (or `PUT []`) |
 | Detach a single element you already have the key for | `DELETE /v1/{collection}/{key}/{member}/{itemKey}` |
 
-`DELETE` on a single element is unchanged and still supported; `remove` is the bulk/declarative form and the one that matches by arbitrary identifier. A `DELETE` reports what it removed — `{"deletedCount": 1, ...}` when the element was detached, `0` (or no body at all) when the key matched nothing, when the element was already detached by an earlier call, or when the token's scopes do not reach the member. `remove` reports nothing of the kind: it is idempotent by design and answers `200` whether or not the element was there. See [What a `DELETE` reports](overview.md#what-a-delete-reports).
+`DELETE` removes a single element; `remove` is the bulk/declarative form and the one that matches by arbitrary identifier. A `DELETE` reports what it removed — `{"deletedCount": 1, ...}` when the element was detached, `0` (or no body at all) when the key matched nothing, when the element was already detached by an earlier call, or when the token's scopes do not reach the member. `remove` reports nothing of the kind: it is idempotent by design and answers `200` whether or not the element was there. See [What a `DELETE` reports](overview.md#what-a-delete-reports).
 
 ---
 
@@ -999,7 +995,7 @@ GET /v1/products/com.example.sku=WIDGET-001~with(com.example.tracking)
 GET /v1/products/com.example.sku=WIDGET-001/com.example.tracking
 ```
 
-**Projection on open objects is exhaustive.** `~just` and `fields=` on an `identifiers` node, on a config panel and on a key-value document answer only what they name: `identifiers~just(key)` leaves every external identifier out unless it is named, an unnamed key is left out, and a named member that has no value is `null`. `~with`, `~without` and `fields=all` behave as before. See [`~just`](operators-catalog.md#justselectors).
+**Projection on open objects is exhaustive.** `~just` and `fields=` on an `identifiers` node, on a config panel and on a key-value document answer only what they name: `identifiers~just(key)` leaves every external identifier out unless it is named, an unnamed key is left out, and a named member that has no value is `null`. `~with`, `~without` and `fields=all` are not exhaustive: they answer the external identifiers too. See [`~just`](operators-catalog.md#justselectors).
 
 **`~withAll` and `fields=all` do not include them**, which is the one place those two do not mean "everything". An audit of what a record carries has to name its dynamic properties explicitly, and the registry is where to get the list.
 
@@ -1032,8 +1028,7 @@ Product nodes share common members:
 | `gtin` | Global Trade Item Numbers | Direct set |
 | `plu` | Price Look-Up codes | Direct set |
 | `hidden` | Hidden flag | Direct set |
-| `createdAt` | Creation timestamp | Read-only |
-| `createdBy` | Creating agent | Read-only |
+| `createdAt`, `createdBy` | Declared on every product node; both read `null` on a product, a family, a group, a category and a package | Not in a plain `GET` |
 | `promotionTitle` | Localized promotion title | Localized set |
 | `promotionBanner` | Localized promotion banner | Localized set |
 | `promotionDescription` | Localized promotion description | Localized set |
@@ -1080,8 +1075,6 @@ Uses a wrapper object pattern:
 - `category`: The assigned category
 - `weight`: Child weight in the category
 
-Weights stored on the category relation.
-
 Because the element is a wrapper, [`remove`](#array-write-operations) identifies it through the wrapped category:
 
 ```bash
@@ -1093,8 +1086,7 @@ PATCH /v1/products/{key}/categories
 
 Gets prices specific to this node.
 - Setting the array is the product's whole list: a price left out is ended (`to` is set) and stays in the list. See [A product's price list](working-with/prices.md#a-products-price-list)
-- On add, price patterns are updated
-- On remove, if no other products remain, price is purged entirely
+- `{"remove": […]}` takes a price off the product, and what is left depends on the price. A price that has started and has no other product is ended (`to` is set to the time of the request) and stays, in the product's list and at its address, as a price left out of the whole list does. A price that has another product leaves this one and stays as it was for the other, without a `to`. A price that is yet to start (`from` in the future) and has no other product is removed: a `GET` of it answers `200` `null`.
 
 Detach selected prices without rewriting the whole array with [`remove`](#array-write-operations):
 
@@ -1158,7 +1150,7 @@ GET /product-categories~with(images,labels)~take(20)
 # Members of a category with pagination
 GET /product-categories/{id}/members~take(50)~skip(100)
 
-# Count products in category
+# Count the members of a category (its products and its child categories)
 GET /product-categories/{id}/members/count
 ```
 
@@ -1360,7 +1352,7 @@ GET /stock-places/com.example.placeId=WH1/transactions
 # Product categories sub-collection
 GET /products/com.example.sku=ABC/categories
 
-# Category members (products in category)
+# Category members: its products and its child categories
 GET /product-categories/com.example.catId=ELEC/members
 
 # Agent customer relations
@@ -1511,7 +1503,7 @@ The rules every action shares (the three ways to run one, what does not run it, 
 
 #### createPayment Constraints
 
-The `createPayment` action has strict requirements:
+The `createPayment` action has these requirements:
 
 | Requirement | Description |
 |-------------|-------------|
@@ -1519,9 +1511,10 @@ The `createPayment` action has strict requirements:
 | `timestamp` | **Required.** Payment timestamp |
 | `method` | **Required.** Must not be an integration-backed payment method. Use namespaced `methodId` (e.g., `com.heads.cash`). Query `/v1/payment-methods` for valid IDs. |
 | `currency` | **Required.** Currency reference |
-| `amount` | **Optional.** If omitted, defaults to sum of order item amounts (VAT-inclusive). Must be non-zero if specified. |
+| `amount` | **Optional.** If omitted, defaults to what is still owed on the listed items, or on the whole order; an amount beyond that is refused with `400`. Must be non-zero if specified. |
 | `items` | If specified, all items must belong to this order |
 | Single seller/buyer | Order must have exactly one seller and one buyer |
+| Order status | The order is `Reserved` or approved. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]` |
 
 ```json
 // Example createPayment action
@@ -1611,7 +1604,7 @@ An organizational child that trades under a parent's relationship — a chain st
 
 What such a child has under the parent's relationship is a **buyer sub trade relationship**: a record at `/v1/buyer-sub-trade-relationships` with the supplier's customer number for the buyer and the buyer's delivery address, listed in the relationship's `subRelationships`. It is not a trade relationship and is in neither sub-collection. See [Working with Customers → Buyer Sub Trade Relationships](working-with/customers.md#buyer-sub-trade-relationships).
 
-`/v1/suppliers` and `/v1/customers` list trade relationships too, not agents: the relationships of the caller's organization, under `suppliers:read` and `customers:read`. They read the members of the relationship, the statuses and policies among them, and reach the party through `…/supplierAgent` and `…/customerAgent`. They store nothing: write at `/v1/trade-relationships` and at the agent.
+`/v1/suppliers` and `/v1/customers` list trade relationships too, not agents: the relationships of the agent that acts as supplier (or as customer) for the caller's organization, under `suppliers:read` and `customers:read`. They read the members of the relationship, the statuses and policies among them, and reach the party through `…/supplierAgent` and `…/customerAgent`. They store nothing: write at `/v1/trade-relationships` and at the agent.
 
 ### Relationships Created Implicitly by a Trade Order
 
@@ -1709,8 +1702,7 @@ The filter is on the time the relationship was last modified **and** on the agen
 
 - `before/<ts>` / `after/<ts>` (no parens) = `before(modify)/<ts>` — the default.
 - `before(modify)/<ts>` / `after(modify)/<ts>` — explicit; filters on last-modification time.
-- `(create)` is **not supported** here (returns 404) — trade relationships are not modelled as discrete events and have no creation span.
-- `(status)` returns 404 (not implemented).
+- `(create)` and `(status)` answer `404` with the `details` `Supported modes: modify`.
 
 See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behaviour.
 
@@ -1986,11 +1978,13 @@ The rule is left untouched. This covers the single-bound case too: patching only
 
 ### Manual Discount Types
 
-| Type | Description |
+| `@type` | Member |
 |------|-------------|
-| Percentage | Percentage reduction |
-| FixedReduction | Fixed amount reduction |
-| FixedPrice | Override to fixed price |
+| `percentage manual discount` | `percentage`, from 0 to 100 |
+| `fixed reduction manual discount` | `amount`, taken off |
+| `fixed price manual discount` | `amount`, the price of the line |
+
+The name is the `@type` of the discount; each type has a collection of its own beside `/v1/manual-discounts`.
 
 ---
 
@@ -2121,7 +2115,7 @@ GET /receipts~where(timestamp>=2024-12-01T00:00:00Z)~where(timestamp<=2024-12-31
 
 ## Shipments
 
-Shipments track order delivery and fulfillment.
+A shipment order is read and released over the API. `tryFulfill` on an order makes none; an order's fulfilment is read from its `status` and `statusDetails`.
 
 **Concept focus:** This section covers how shipments behave (orders, records, items, and delivery terms). Use your tenant's `/api-docs` for the canonical endpoint list.
 
@@ -2156,7 +2150,9 @@ Shipment records can link back to shipment orders. Delivery terms are classified
 
 | Member | Description |
 |--------|-------------|
-| `amount` | Payment amount |
+| `limitAmount` | The most the payment order may take. Read-only. The amount of one payment is `amount` on each element of `records` |
+| `authorizedAmount`, `debitedAmount`, `creditedAmount`, `annulledAmount` | What was authorized, debited, credited and annulled. Read-only, not in a plain read |
+| `status` | A list of `Authorized`, `Debited`, `Annulled`, `Credited`. Read-only |
 | `currency` | Payment currency |
 | `method` | Payment method |
 | `payer` / `payee` | Payment parties |
@@ -2167,7 +2163,7 @@ Sub-collection: `/payment-orders/{id}/records`
 
 | Member | Description |
 |--------|-------------|
-| `posTerminalName` | Terminal identifier (required on create) |
+| `identifiers.posTerminalName` | The terminal's name, in its `identifiers` (required on create). `posPrefix` is a member: three upper-case letters that head its receipt numbers |
 | `associatedNode` | Associated **agent** (store or company) |
 | `status` | Terminal status |
 | `profile` | Linked POS profile |
@@ -2201,7 +2197,7 @@ Full coverage lives on three dedicated pages — [Users](users.md), [Credentials
 | Member | Description | Write Semantics |
 |--------|-------------|-----------------|
 | `agent` | Linked agent reference | Settable |
-| `inactive` | Deactivation flag (absent when active) | Settable |
+| `inactive` | Deactivation flag. Not in a plain read; `true` under `~with(inactive)` on a deactivated user | Settable |
 | `labels` | Assigned labels | Add/remove |
 | `roleAssignments` | Role assignments | Add/remove |
 | `config` | User configuration: `darkModeActive`, and `preferredLocale` as a locale tag (`sv-se`, `en-US`; `sv_SE` is `400 failed coercion`). Stored on create and on a `PATCH` of a user that has none | Settable |
@@ -2210,7 +2206,7 @@ Full coverage lives on three dedicated pages — [Users](users.md), [Credentials
 
 > **Note:** Users do not have a `name` field. The user's display name comes from their linked `agent`.
 
-> **`roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `hidden`, `labels`, `config` and `posMode` are not in the default representation.** Ask for them with `~with(...)` or `~withAll` — see [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
+> **`roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config` and `posMode` are not in the default representation.** Ask for them with `~with(...)` or `~withAll` — see [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
 
 ```bash
 # User by key

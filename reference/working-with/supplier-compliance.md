@@ -61,7 +61,7 @@ A manufacturer relationship's `labels` reads `[]` unless the key holds `labels:r
 | `monitorsDescription` | string | "A description of the manufacturer from the monitor's perspective". `null` clears it |
 | `labels` | array | "The labels assigned to this manufacturer relationship" |
 
-A plain `GET` holds them all. `POST /v1/manufacturer-relationships` answers `200`:
+A plain `GET` holds every member that has a value. `POST /v1/manufacturer-relationships` answers `200`:
 
 ```bash
 POST /v1/manufacturer-relationships
@@ -153,7 +153,7 @@ A standard is renamed by `PATCH`. `DELETE /v1/certification-standards/com.exampl
 | `validTo` | datetime | "The end of the period the certification is valid for" |
 | `status` | string (read-only) | Where the period stands today: `Active` when it holds now, `Expired` when it has ended, `Pending` when it has not started. A certification with neither `validFrom` nor `validTo` reads `"status": null`; with one of the two, the status is computed from that one |
 
-A plain `GET` holds every member. `POST /v1/certifications` answers `200`:
+A plain `GET` holds every member that has a value. `POST /v1/certifications` answers `200`:
 
 ```bash
 POST /v1/certifications
@@ -266,7 +266,7 @@ A certificate or an audit report is kept as a file among the organization's `att
 `PATCH /v1/companies/com.example.companyId=ACME/attachments/com.example.fileId=cert-1` with `{"verified": true}` answers `200`:
 
 ```json
-{"@type": "file", "identifiers": {"@type": "file identifiers", "key": "<key>", "com.example.fileId": "cert-1"}, "name": "cert.pdf", "mediaType": "application/pdf", "contentUrl": "/files/<key>", "verified": true}
+{"@type": "file", "identifiers": {"@type": "file identifiers", "key": "<key>", "com.example.fileId": "cert-1"}, "name": "cert.pdf", "mediaType": "application/pdf", "contentUrl": "https://example.app.heads.com/files/<key>", "verified": true}
 ```
 
 `GET …/attachments/com.example.fileId=cert-1~just(verified,verifiedAt,verifiedBy)` then answers `200`:

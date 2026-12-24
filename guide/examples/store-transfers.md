@@ -404,10 +404,10 @@ curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/products/com.exa
 
 The gadgets read 8 / 0 / 8 at Downtown and 2 / 0 / 0 at Harbour. `totalQuantity` minus `availableQuantity` at the receiving store is what is on the way to it, as long as nothing there is reserved.
 
-The send also made a delivery for the receiving store. It has the same sender and receiver, no identifier of yours, lines that expect what was sent, and the transfer order in `orders`:
+The send also made a delivery for the receiving store. It has the same sender and receiver, no identifier of yours, lines that expect what was sent, and the transfer order in `orders`. A store's key lists the deliveries of every store, so name the receiver in the filter. A sending delivery that is still `New` has the same receiver and is in the list too: the receiving store's delivery is the one without an identifier of yours.
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New)~with(orders)"
+curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
 ```
 
 ```json
@@ -501,7 +501,7 @@ curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<rece
 {"@type": "delivery", "status": ["Delivered"], "discrepancy": ["ZeroDelivery"], "approvalTime": null}
 ```
 
-Nothing moves: the stock levels read as before, and `GET /v1/deliveries~where(status=New)` answers `[]` for the receiving store. Do not count on this delivery after a receipt through the order.
+Nothing moves: the stock levels read as before, and `GET /v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)` answers `[]`. Do not count on this delivery after a receipt through the order.
 
 ---
 
@@ -649,10 +649,10 @@ The row actions with their refusals are in [Purchasing → Picking Rows](../../r
 
 ## Step 8: Receive by Counting on the Receiving Store's Deliveries
 
-This transfer is received the other way: the receiving store counts on its own deliveries. Each send made one.
+This transfer is received the other way: the receiving store counts on its own deliveries. Each send made one. A store's key lists the deliveries of every store, so name the receiver in the filter. A sending delivery that is still `New` has the same receiver and is in the list too: the receiving store's delivery is the one without an identifier of yours.
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New)~with(orders)"
+curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
 ```
 
 ```json
@@ -698,7 +698,7 @@ curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<firs
 {"@type": "delivery", "status": ["Delivered"], "discrepancy": ["None"], "actualArrivalTime": "<time of the receipt>", "approvalTime": "<time of the receipt>"}
 ```
 
-The widgets read 11 / 0 / 9 at Harbour: four more can be sold and two are still on the way. The second delivery is counted (`{"quantity": "2"}`) and approved the same way when its lorry is in. After it the widgets read 11 / 0 / 11 at Harbour, `GET /v1/deliveries~where(status=New)` answers `[]` for the receiving store, and the order still reads `"status": ["Fulfilled"]`.
+The widgets read 11 / 0 / 9 at Harbour: four more can be sold and two are still on the way. The second delivery is counted (`{"quantity": "2"}`) and approved the same way when its lorry is in. After it the widgets read 11 / 0 / 11 at Harbour, `GET /v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)` answers `[]`, and the order still reads `"status": ["Fulfilled"]`.
 
 Two refusals at this step. A receiving delivery is not deleted: `DELETE /v1/deliveries/<first delivery>` answers `409`:
 
@@ -777,7 +777,7 @@ Three things answer `200` and still go wrong:
 - [Purchasing → Picking Rows](../../reference/working-with/purchasing.md#picking-rows) — `begin`, `finish` and `cancel` on a picking row, and the picking records
 - [Orders → Dining Option and Store Transfer](../../reference/working-with/orders.md#dining-option-and-store-transfer) — `storeTransfer` on a trade order
 - [Trade Orders & Fulfillment Examples → Picking Rows From an App of Your Own](orders.md#picking-rows-from-an-app-of-your-own) — a picking app on the rows of an ordinary order
-- [Stock](../../reference/working-with/stock.md#reading-stock-levels) — stocks, stock places and the three figures of a stock level
+- [Stock → Product Stock Across Locations](../../reference/working-with/stock.md#product-stock-across-locations) — the three figures of a stock level; [Logical Stocks and the Default Stock](../../reference/working-with/stock.md#logical-stocks-and-the-default-stock) — stocks
 - [Stock & Inventory Guide → Stock Transfers](stock-inventory-guide.md#part-5-stock-transfers--moving-stock-between-logical-stocks) — moving stock between two stocks of one store
 - [A Purchase Order from Draft to Goods Receipt](purchase-orders.md) — goods that come from a supplier
 - [Methods and Actions](../../reference/methods-and-actions.md) — the three ways to run an action

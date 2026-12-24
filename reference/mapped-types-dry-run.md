@@ -1,6 +1,6 @@
 # Mapped Types — Dry-Run Endpoint
 
-`POST /v1/mapped-types/dry-run` executes a mapped type body against an inline input document and returns the resolved output, without touching the tenant database, calling out to any other resources, or producing any side effects. It is the same resolver that runs inside a sync webhook — same operators, same primitives, same evaluation semantics — exposed as a stateless RPC so integrators can iterate on mappings end-to-end before installing them.
+`POST /v1/mapped-types/dry-run` executes a mapped type body against an inline input document and returns the resolved output. Nothing is stored, no stored data is read and no other resource is called. It maps as a sync webhook maps: the same operators and the same selectors, with the exceptions under [Operator Support](#operator-support). Integrators can iterate on mappings end-to-end before installing them.
 
 Read [Mapped Types](mapped-types.md) first if you haven't yet — this page assumes you already know what a mapped type body looks like.
 
@@ -12,8 +12,8 @@ There are two ways to validate a mapped type; pick the one that matches what you
 
 | Tool | What it runs | Network / auth | Fidelity | Use it for |
 |---|---|---|---|---|
-| `POST /v1/mapped-types/dry-run` | The **production** resolver | Network + `advanced` scope, no tenant data | **Full.** Every production operator works the same way as in a real webhook send. No side effects, no DB reads. | Iterating on a new mapping; verifying an output shape; reproducing a webhook-side defect. |
-| Install + push from a sync webhook to a real target | The production resolver and the production delivery path | Network + `advanced` scope, on a real tenant | **Exact.** Includes side effects (audit log, schedule churn, downstream system writes). | Pre-flight before shipping to a production tenant. |
+| `POST /v1/mapped-types/dry-run` | The mapping alone | Network + `advanced` scope, no tenant data | **Full.** Every production operator works the same way as in a real webhook send, with the exceptions under [Operator Support](#operator-support). Nothing is stored and no stored data is read. | Iterating on a new mapping; verifying an output shape; reproducing a webhook-side defect. |
+| Install + push from a sync webhook to a real target | The mapping and the delivery to the target | Network + `advanced` scope, on a real tenant | **Exact.** Includes side effects (audit log, schedule churn, downstream system writes). | Pre-flight before shipping to a production tenant. |
 
 The dry-run endpoint is production-fidelity, stateless, no footprint. The live-tenant push stays useful when you need to verify the side-effecting delivery path end-to-end.
 
@@ -29,7 +29,7 @@ Authorization: Bearer <token>
 
 - **Scope:** `advanced` — the same scope used to install mapped types and sync webhooks. No other scope implies it: under `integrations` alone the route answers `404`.
 - **Tenant:** the endpoint is stateless. The token's tenant is irrelevant to the result; two identical requests from any two tenants produce byte-identical responses.
-- **Idempotent:** repeating the same request always produces the same output. No DB writes, no audit log, no scheduling.
+- **Idempotent:** repeating the same request always produces the same output. Nothing is written, no audit log entry, no scheduling.
 
 > `PATCH /v1/mapped-types/dry-run` is also accepted (the API treats `PATCH` and `POST` identically here). Use `POST` for clarity.
 
@@ -48,7 +48,7 @@ Two required fields and six optional fields. Every field is documented end-to-en
   "variables":        { /* optional, object */ },
   "outputType":       "<optional, string>",
   "trace":            false,
-  "templates":        { /* reserved for v2 — see below */ }
+  "templates":        { /* accepted and not used — see below */ }
 }
 ```
 
@@ -93,7 +93,7 @@ The source document the mapping is applied to. May be a JSON **object**, **array
 
 ### `siblingMappings` — optional, object keyed by mapped-type name
 
-Additional mapped type bodies available to `~map(<name>)` invocations in `mapping`. The endpoint never falls back to the installed mapped-type table — any `~map(<name>)` reference whose `<name>` does not appear here returns a 400.
+Additional mapped type bodies available to `~map(<name>)` invocations in `mapping`. A stored mapped type is never used: any `~map(<name>)` reference whose `<name>` does not appear here returns a 400.
 
 Each value follows the same shape rules as `mapping` — object (per-key form), array (per-row record), or bare string selector. Only `null` is rejected.
 
@@ -109,22 +109,22 @@ Direct self-recursion is allowed: a mapping named `A` may include itself in `sib
 
 ### `stubs` — optional, object keyed by URL path
 
-Stubs for cross-fetch references the mapping makes via `api/v1/...`. Keys are the URL paths (with or without a leading `/`); values are the JSON the resolver should pretend was returned. The endpoint **never** reaches out to the network — even to other resources within the same API. Any unstubbed `api/v1/...` reference returns a 400.
+Stubs for cross-fetch references the mapping makes via `api/v1/...`. Keys are the URL paths (with or without a leading `/`); values are the JSON the reference reads. The endpoint **never** reaches out to the network — even to other resources within the same API. Any unstubbed `api/v1/...` reference returns a 400.
 
 ```json
 {
   "api/v1/now":  "2026-05-17T10:00:00Z",
-  "api/v1/uuid": "00112233-4455-6677-8899-aabbccddeeff"
+  "api/v1/uuid": "00112233445566778899aabbccddeeff"
 }
 ```
 
-Stub keys may include or omit the leading `/` — both `api/v1/now` and `/api/v1/now` resolve to the same stub. Use the no-slash form: that's what the pre-walk captures and what error messages reference.
+Stub keys may include or omit the leading `/` — both `api/v1/now` and `/api/v1/now` resolve to the same stub. Use the form without the slash: it is the one the error messages print.
 
 Stubs that are not referenced by the mapping are silently ignored — there's no penalty for over-stubbing.
 
 ### `variables` — optional, object keyed by variable name
 
-Resolver variables that the mapping references via `$<name>`.
+Variables that the mapping references via `$<name>`.
 
 ```json
 {
@@ -149,13 +149,13 @@ A COS API type name (`agent`, `trade order`, `product`, `discount coupon`, ...).
 
 When `true`, the response includes a per-property `trace[]` array showing how each top-level mapping key was resolved (operator chain, intermediate values, final value).
 
-Trace size grows linearly with the resolver's step count. Use it on small mappings while debugging — leaving it on by default makes responses large and slow. Trace entries are emitted in mapping key order.
+The trace grows with the number of steps of the mapping. Use it on small mappings while debugging — leaving it on by default makes responses large and slow. Trace entries are emitted in mapping key order.
 
-### `templates` — reserved for v2
+### `templates`: accepted and not used
 
-This field is reserved for a future template-injection feature.
+The field is accepted and nothing reads it.
 
-- Any `~renderTemplate(<name>)` reference in `mapping` returns a 400 in v1, **regardless of whether `templates` includes that name**. The fix is to resolve the rendered string upstream and pass it inline through `input` (or as a stub) instead.
+- Any `~renderTemplate(<name>)` in `mapping` answers `400`, whether or not `templates` holds the name. The fix is to resolve the rendered string upstream and pass it inline through `input` (or as a stub) instead.
 - If the mapping has no `~renderTemplate` references, the `templates` field is silently ignored — you can keep it in your request payloads without changing behaviour.
 
 ---
@@ -166,6 +166,7 @@ This field is reserved for a future template-injection feature.
 
 ```jsonc
 {
+  "@type": "mapped type dry-run response",
   "resolved": {
     "name":   "Coffee",
     "lines":  [
@@ -187,11 +188,13 @@ This field is reserved for a future template-injection feature.
 }
 ```
 
+Every object of the answer carries its `@type`: `mapped type dry-run response` on the answer, `mapped type dry-run validation` on `validation`, `mapped type dry-run validation error` on each entry of `errors`, `mapped type dry-run trace entry` on each entry of `trace`, `mapped type dry-run trace step` on each step. The block above shows the first only, and Examples B and C below leave them out.
+
 | Field | When present | Description |
 |---|---|---|
-| `resolved` | Always | The mapped output, exactly as the resolver produced it. Verbatim — not coerced even when `outputType` validation runs. |
+| `resolved` | When the mapping answers a value | The mapped output, as mapped. Verbatim — not coerced even when `outputType` validation runs. Left out when the mapping answers nothing: an array mapping that ends in `"$first"` answers `200` with no `resolved` |
 | `validation` | When `outputType` was in the request | `{ errors: [], warnings: [] }`. Each `errors[]` entry has a `path` (the JSON path inside `resolved`) and an `error` string. A non-empty `errors` array does **not** make the response a 4xx — the response is still 200. |
-| `trace` | When `trace: true` was in the request | One entry per top-level mapping key (in mapping order), skipping directive keys (`#nullability`) and `'@type'` markers. Each entry has the `key`, the original `path` from the mapping, and a `steps[]` array of `{ op, result }`. A bare literal selector (`'fixed'`) has an empty `steps` array — the key was visited but no path navigation happened. A literal continued with members (`'fixed'/upper`) does record those steps. A printf operator written `/%2503d` is printed decoded in a step, as `/%03d`. |
+| `trace` | When `trace: true` was in the request | One entry per top-level mapping key (in mapping order), skipping `'@type'` markers. Each entry has the `key`, the original `path` from the mapping, and a `steps[]` array of `{ op, result }`. A bare literal selector (`'fixed'`) has an empty `steps` array — the key was visited but no path navigation happened. A variable and a stubbed `api/v1/...` reference have an empty `steps` array too. A literal continued with members (`'fixed'/upper`) does record those steps. A printf operator written `/%2503d` is printed decoded in a step, as `/%03d`. |
 
 ### 400 Bad Request
 
@@ -199,16 +202,17 @@ Returned for any input-side defect the caller can fix. See [Errors](#errors) bel
 
 ### 500 Internal Server Error
 
-Returned only for genuine resolver bugs. Integrators should never need to handle 500 as a normal case; report a `500` to Heads support.
+Not an answer of a dry run that works as described. Report a `500` to Heads support.
 
 ---
 
 ## Operator Support
 
-Every operator that works inside a real webhook send works the same way here. See the [operators reference](operators.md) and [operators catalog](operators-catalog.md) for the full list. The two exceptions are:
+Every operator that works inside a real webhook send works the same way here. See the [operators reference](operators.md) and [operators catalog](operators-catalog.md) for the full list. The three exceptions are:
 
-- **`~renderTemplate(<name>)`** — always returns a 400 in v1. The fix is to resolve the rendered string upstream (in the client code that builds the request) and pass it inline via `input` or `stubs`. Full template injection is reserved for v2.
+- **`~renderTemplate(<name>)`** — any `~renderTemplate(<name>)` in `mapping` answers `400`, whether or not `templates` holds the name. The fix is to resolve the rendered string upstream (in the client code that builds the request) and pass it inline via `input` or `stubs`.
 - **`api/v1/...` cross-fetches** — must be stubbed via `stubs`. The endpoint never reaches the network, even to itself. Any unstubbed `api/v1/...` reference returns a 400.
+- **A position and `/count` on a list of `input`** read `null`: `"tags/0"`, `"tags/-1"`, `"items/0/q"`, `"tags/count"`, `"items/count"`. On stored data the same selectors read the element and the number (`"gtin/0"` on a product, `"items/count/str"` on a receipt). Write `"tags~first"`, `"tags~last"`, `"items~first/q"` and `"items~count"`, which read the same in a dry run and on stored data.
 
 All other operators (brace interpolation `/+={path}`, decimal arithmetic, printf `/%2503d`, wildcard `*` segments, `$prior/$prior` chains, ternary, null-coalescing, concatenation, variables) behave identically to a webhook send.
 
@@ -248,19 +252,13 @@ When a mapping uses `~map(<name>)`, the named mapping must be present in `siblin
 }
 ```
 
-The pre-walk also enumerates references in **every** sibling body, so a missing reference deep inside a chain is reported up-front rather than at run time.
+The references in **every** sibling body are checked before the mapping runs, so a missing reference deep inside a chain is reported up-front.
 
 ---
 
 ## Stateless Guarantees
 
-The endpoint runs inside a read-only transaction and is forbidden from reading or writing tenant data:
-
-- **No DB reads.** The endpoint refuses to invoke resolver paths that would read installed data (other mapped types, templates, ...). Cross-type schema navigation (operator definitions, type metadata) is allowed — that's compile-time state, not tenant state.
-- **No DB writes.** The wrapping transaction is read-only; any accidental write attempt aborts.
-- **No outbound HTTP.** Any `api/v1/...` reference in the mapping must be stubbed via `stubs`; the resolver never reaches the network.
-- **No audit log.** No tenant writes means no audit hook fires.
-- **No scheduling.** No sync webhook is scheduled or changed.
+The endpoint reads no stored data (no stored mapped type, no template), writes nothing, calls nothing, writes no audit log entry and schedules nothing. Any `api/v1/...` reference in the mapping must be stubbed via `stubs`.
 
 **Idempotency.** Two identical requests against an empty tenant and a fully-seeded tenant produce byte-identical responses.
 
@@ -288,11 +286,11 @@ The endpoint runs inside a read-only transaction and is forbidden from reading o
 | Unterminated `~renderTemplate(` | `{ "mapping": { "x": "~renderTemplate(unfinished" } }` | `` Selector contains unterminated `~renderTemplate(` reference at position N: "...". `` |
 | Cyclic sibling mappings | `A → B → A` | `Cyclic sibling mapping detected: __top__ → A → B → A. Remove the cycle or restructure the mappings.` |
 | Missing sibling mapping | `~map(com.example.x)` with no entry | `` Mapping references `~map(com.example.x)` but `siblingMappings` does not include that name. Add it to `siblingMappings`. `` |
-| Any `~renderTemplate(...)` reference (v1) | `~renderTemplate(rcpt-se)` | `` `~renderTemplate(rcpt-se)` is not supported by the dry-run endpoint in v1. Resolve the rendered string upstream and pass it inline via `input` instead; full template injection is tracked for a future v2. `` |
+| Any `~renderTemplate(...)` reference | `~renderTemplate(rcpt-se)` | `` `~renderTemplate(rcpt-se)` is not supported by the dry-run endpoint in v1. Resolve the rendered string upstream and pass it inline via `input` instead; full template injection is tracked for a future v2. `` |
 | Missing stub for an `api/v1/...` reference | `api/v1/now` with no stub | `` Mapping references cross-fetch path `api/v1/now` but `stubs` does not include that path. Add it to `stubs` with the JSON value the resolver should return. `` |
 | Unknown `outputType` | `"outputType": "totally-bogus"` | `` Unknown outputType `totally-bogus`. Pass a valid COS API type name (e.g. `agent`, `trade order`, `product`). `` |
 
-500 errors are reserved for genuine resolver defects (the caller has no way to fix the request). Integrators should treat any 500 as a fault to report to Heads support rather than a normal failure mode.
+A `500` is not an answer of a dry run that works as described. Report a `500` to Heads support.
 
 ---
 
@@ -317,6 +315,7 @@ A bare-path mapping that aliases one input field to one output field.
 
 ```json
 {
+  "@type": "mapped type dry-run response",
   "resolved": { "name": "Hello" }
 }
 ```
@@ -415,11 +414,11 @@ A mapping that pulls the current time from `api/v1/now`, uses a `$tenantCode` va
     {
       "key":   "identifiers",
       "path":  "{\"com.example.agentId\":\"id\"}",
-      "steps": [ /* ... per-step capture for the nested mapping ... */ ]
+      "steps": [ { "op": "/id", "result": "ag-0001" } ]
     },
     { "key": "name",      "path": "displayName",   "steps": [ { "op": "/displayName", "result": "Spring 2026 Sync" } ] },
-    { "key": "tenant",    "path": "$tenantCode",   "steps": [ /* ... */ ] },
-    { "key": "createdAt", "path": "api/v1/now",    "steps": [ /* ... */ ] }
+    { "key": "tenant",    "path": "$tenantCode",   "steps": [] },
+    { "key": "createdAt", "path": "api/v1/now",    "steps": [] }
   ]
 }
 ```
@@ -442,7 +441,7 @@ A `~map(...)` reference without a matching entry in `siblingMappings` is rejecte
 ```json
 {
   "@type":   "bad request",
-  "error":   "Bad Request",
+  "error":   "The request was invalid and could not be processed.",
   "details": "Mapping references `~map(com.example.line-item)` but `siblingMappings` does not include that name. Add it to `siblingMappings`."
 }
 ```
@@ -482,5 +481,5 @@ JSON
 ## See Also
 
 - [Mapped Types](mapped-types.md) — the storage model, the selector language, and how installed mappings are looked up at run time.
-- [Operators](operators.md) and [Operators Catalog](operators-catalog.md) — the full operator set the resolver supports.
+- [Operators](operators.md) and [Operators Catalog](operators-catalog.md) — the full operator set.
 - [Sync Webhooks](sync-webhooks.md) — how installed mapped types are referenced from `map` and applied during a real sync.

@@ -158,6 +158,8 @@ POST /v1/users/com.example.userId=U-1/roleAssignments
 | `role` | `user role?` | The role being granted |
 | `node` | `agent?` | The organizational node the role applies at. Written under a key that reads agents beside `admin`: read `node` in the answer |
 
+An assignment that names a role nobody has made creates it: a role with that `userRoleID`, no `name` and no permissions, and the user holds that empty role. A `node` that names no agent creates one, an object of type `agent` when the reference carries no `@type`. The answer is `201` either way: read `/v1/user-roles/userRoleID=<id>` and the store or company before you assign.
+
 The subject — which user is being granted the role — comes from the URL you post to. Creating an assignment through `/v1/users/{id}/roleAssignments` is what attaches it to that user.
 
 Reading one back expands the role inline. Here for an assignment created without a `node` — when one is set it appears alongside, expanded the same way:
@@ -236,6 +238,7 @@ Give assignments your own namespaced identifier when you create them if an integ
 - **Don't send permission names as strings.** `permissions` takes user-permission objects.
 - **Don't assume a permission exists.** The applications make theirs when the server starts: read `/v1/user-permissions` and pick from it, or create your own beside them.
 - **Don't send a bare `permissions` array to take a permission away.** A bare array adds the permissions it names and drops none: a client that sends one without a permission has taken nothing away. Use `remove`, or `replace` for the exact set.
+- **Don't assign a role you have not read.** An assignment that names a role nobody has made creates an empty role.
 - **Don't check a user's roles against the default representation.** They are absent from it, so every user looks role-less.
 - **Don't reach for `/v1/authz-permissions`** unless you specifically want the polymorphic set. `/v1/user-permissions` is the one roles are built from.
 

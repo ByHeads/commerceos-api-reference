@@ -69,15 +69,15 @@ Config panels and EPI configurations are addressed by name or id directly under 
 ```bash
 # The values
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier"
-# → { "apiKey": "k-1", "defaultService": "standard", "parcels": [{ "weightKg": 2 }] }
+# → { "apiKey": "k-1", "defaultService": "standard", "sender": { "name": "Shade AB", "city": "Stockholm" }, "parcels": [{ "weightKg": 2 }] }
 
 # One value, at any depth
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/defaultService"
 # → "standard"
 
 # An array member is read with the collection operators; ~first of an empty match is 404
-curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/warehouses~where(code=9%20-%20EXPO)~first/storeId"
-# → "S9"
+curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/parcels~where(weightKg=2)~first/weightKg"
+# → 2
 
 # Projection applies to the values object like to any document
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier~just(defaultService)"
@@ -120,7 +120,7 @@ curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/ap
 - The schema is checked on the merged whole. `null` for a `requiredOnCreate` member is `400 Missing required config panel member '<member>'`, and a value outside its declared type is `400 failed coercion` naming the member.
 - The answer is the values after the write: in clear on this route, masked on the administrator's.
 - A write carrying `********` where a `secret` member is expected keeps the stored secret, so a client can read the values back and write them again without knowing the secret. Where the secret holds nothing, `********` stores nothing.
-- The administrator empties a panel's values on the administrator's route: `{"configuration": null}` on the panel, or a `PUT` of `null` at `/v1/config-panels/<name>/configuration`, answers `200` and the values are `{}`. A panel with a `requiredOnCreate` member refuses both (`400 Missing required config panel member '<member>'`). At `/v1/context/<panel>` a `PUT` of `null` at the panel is `403` `forbidden` with `details` `Panel scopes cannot create or delete panels`, as a `DELETE` is, under the panel's own scope and under `admin` alike, and the values stay as they were.
+- The administrator empties a panel's values on the administrator's route: `{"configuration": null}` on the panel, or a `PUT` of `null` at `/v1/config-panels/<name>/configuration`, answers `200` and the values are `{}`. A panel with a `requiredOnCreate` member refuses both (`400 Missing required config panel member '<member>'`). At `/v1/context/<panel>` a `PUT` of `null` at the panel is `403` `forbidden` with `details` `Panel scopes cannot create or delete panels`, as a `DELETE` is, under `<panel>:write` and under `admin` alike; under `<panel>:read` or `admin:read` it is `403` `This config panel is read-only`. The values stay as they were.
 
 **Typed members.** A member is read and written as the type its schema declares: `"7"` written to a `number?` is stored as `7`, and a `date-time?` is stored and read back in UTC whatever offset it was written with. `GET <path>~metadata` answers the declared type and description of a member, a secret included, and of the values as a whole with every member, groups nested:
 
@@ -250,7 +250,7 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 - **A read scope cannot write.** `<store>:read` answers a write with `403 This key-value store is read-only`.
 - **A document is stored as sent.** The document under a key is stored and read back as it was written. An `@type` in it is data: it is not checked against any type and no member is dropped or converted because of it. The write envelope keys `@value`, `@if` and `@resolveValue` inside a document, or as the document, are data too, not directives — see [Resource Patterns](../resource-patterns.md#not-envelope-positions). Any other key that begins with `@` is `400` `unknown directive`.
 - **A key cannot begin with `@`.** `PUT /v1/context/kv/<store>/%40z` is `400 A key of a key-value store cannot begin with '@': '@z'`, on both routes, and a path inside a document that ends in such a key is `400` `unknown directive`. A document may hold keys named `get`, `relationInfo`, `constructor`, `toString` or `hasOwnProperty`: they are stored and read as sent.
-- **Lists.** A `PUT` or a `PATCH` of a list under a key, or inside a document, stores the list and answers it; `DELETE` and `PUT` of `null` at its path remove it. A single value written over a list is stored as sent. `POST` to a key is `405` `method not available` (`POST is restricted to array types, found dynamic`).
+- **Lists.** A `PUT` or a `PATCH` of a list under a key, or inside a document, stores the list and answers it; `DELETE` and `PUT` of `null` at its path remove it. A single value written over a list is stored as sent. `POST` to a key that holds a document or nothing is `405` `method not available` (`POST is restricted to array types, found dynamic`). To a key that holds a list it answers `201` with the body, and the key then holds a list of that one element: what the list held before is gone. Write a list whole, with `PUT`.
 
 ### The administrator's route: `/v1/key-value-stores`
 
@@ -382,11 +382,11 @@ The lifecycle around it — the schema the integration declares, install, config
 | `scope` in the token request | Answer |
 |---|---|
 | `me com.example.settings:write` on a client that holds both | `200`, `"scope": "me com.example.settings:write"` |
-| `me com.example.other:write` — a scope the client lacks | `200`, `"scope": "me"` — dropped silently; the first request to the store is `404` |
+| `me com.example.other:write` — a scope the client lacks, or the scope of a panel or store nobody has made | `200`, `"scope": "me"` — dropped silently; the first request to the store is `404` |
 | `com.example.other:write` only | `200`, `"scope": ""` — and the API answers `401` to that token |
 | none | `200` with every scope the client holds |
 | `me kv` | `400 invalid_scope`, `"error_details": "Check the \`kv\` scope(s)"` — there is no `kv` scope |
-| a name outside the catalogue | `400 invalid_scope` naming it |
+| a scope name that is no scope, as `nonsense` | `400 invalid_scope` naming it |
 
 So read `scope` in the token response and treat a missing store or panel scope as a configuration error. There is no `/v1/kv` (`404`).
 
@@ -501,7 +501,8 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/ne
 | Case | Resolves to |
 |---|---|
 | The member exists and the scopes reach the panel | Its value |
-| The member does not exist, or the scopes do not reach the panel | The text `null` — the request goes on |
+| The member does not exist on a panel the scopes reach, or the scopes do not reach the panel | The text `null` — the request goes on |
+| No panel has the name, under `admin` or `admin:read` | `404` `No config panel is named <name>`, strict or not, in the short form and the long |
 | `{<panel>/<member>!}` — strict — and the member resolves to nothing | `400 Placeholder {<panel>/<member>} resolved to nothing (strict)` |
 | A `secret` member under `admin:read` alone | `********` — a URL template still interpolates the mask |
 | A `secret` member under the panel's own scope or `admin` | The value in clear |
@@ -525,14 +526,15 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 | `DELETE /v1/context/kv/<store>` | `403 Store scopes cannot create or delete stores`, `authorizedScopes: ["config"]` |
 | `PUT /v1/context/<panel>` with `null` for a required member | `400 Missing required config panel member '<member>'` — a member the body leaves out is kept, and the write answers `200` |
 | `PUT /v1/context/<panel>/<member>` with a value outside its type | `400 failed coercion` naming the member |
-| `PUT` of `null` at `/v1/context/<panel>` | `403 Panel scopes cannot create or delete panels`, `authorizedScopes: ["config"]` |
-| A read or a write at `/v1/context/<panel>/<key>`, a key the schema does not declare | `404` |
+| `PUT` of `null` at `/v1/context/<panel>` under `<panel>:write` or `admin` | `403 Panel scopes cannot create or delete panels`, `authorizedScopes: ["config"]` |
+| `PUT` of `null` at `/v1/context/<panel>` under `<panel>:read` or `admin:read` | `403 This config panel is read-only`, `authorizedScopes: ["<panel>:write"]` |
+| A `GET`, a `PUT` or a `PATCH` at `/v1/context/<panel>/<key>`, a key the schema does not declare | `404`. A `DELETE` there answers `200` with no body and removes nothing |
 | A body of values with a key the schema does not declare | `400 Unknown config panel member '<key>'`; inside a group `400 Unknown member '<key>' of '<type>'` |
 | A body of values that carries `@if`, `@value` or `@resolveValue` | `400 Unknown config panel member '@if'`; at a member `400 Unknown member '@value' of '<type>'` |
 | `null` under `@value` or `@if` in a body of values | `400 Unknown member '@value'`, `400 Unknown member '@if'` |
 | `PUT /v1/context/kv/<store>/%40z` | `400 A key of a key-value store cannot begin with '@': '@z'` |
 | A document with a key that begins with `@` and is none of `@if`, `@value`, `@resolveValue` | `400` `unknown directive` |
-| `POST /v1/context/kv/<store>/<key>` | `405 POST is restricted to array types, found dynamic` |
+| `POST /v1/context/kv/<store>/<key>`, a key that holds no list | `405 POST is restricted to array types, found dynamic` |
 | A write to `/v1/context/<contextConfigId>/configuration` or below it, under any scope that reads the configuration there | `403 This EPI configuration is read-only`, `authorizedScopes: ["integrations"]` |
 | `DELETE /v1/context/<contextConfigId>`, or a write of its `node` or `integration` | `403 Context scopes cannot create, delete or reassign EPI configurations` |
 | `/v1/context/config/<id>`, `/v1/kv/…` | `404` |

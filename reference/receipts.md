@@ -9,7 +9,7 @@ This guide explains how to fetch, paginate, and interpret receipt data from the 
 Receipts are immutable records of completed sales at a point of sale. Each receipt captures what was bought, how much was paid, any discounts applied, and taxes charged. Unlike trade orders (which represent pending or in-progress transactions), receipts represent transactions that have already happened.
 
 **Key characteristics:**
-- **Immutable after creation:** What a receipt records of the sale cannot be changed once it is created. Two things can be written on a receipt afterwards, both under `receipts:write` and not under `retail:write`: its `labels` (`/v1/receipts/{id}/labels`, see [Labels](../guide/examples/labels.md)) and its dynamic properties. Under `retail:read` and `retail:write` a receipt's labels are read-only. Write the labels at `/v1/receipts/{id}/labels` (`PATCH /v1/receipts/{id}/labels` with `{"remove": [...]}` removes them); a `PATCH` of the receipt whose address projects into the list (`~just(labels~just(name))`) answers `200` and removes nothing ([Operators → Projections on a write](operators.md#projections-on-a-write))
+- **Immutable after creation:** What a receipt records of the sale cannot be changed once it is created. Two things can be written on a receipt afterwards, both under `receipts:write` and not under `retail:write`: its `labels` (`/v1/receipts/{id}/labels`, see [Labels](../guide/examples/labels.md)) and its dynamic properties. A key that writes receipts can also give a receipt an identifier of your own in `identifiers`: `PATCH /v1/receipts/{id}` with `{"identifiers": {"com.example.originalReceiptKey": "<value>"}}` answers `200`, and the receipt then reads the identifier and answers at `/v1/receipts/com.example.originalReceiptKey=<value>`. Under `retail:read` and `retail:write` a receipt's labels are read-only. Write the labels at `/v1/receipts/{id}/labels` (`PATCH /v1/receipts/{id}/labels` with `{"remove": [...]}` removes them); a `PATCH` of the receipt whose address projects into the list (`~just(labels~just(name))`) answers `200` and removes nothing ([Operators → Projections on a write](operators.md#projections-on-a-write))
 - **Importable:** Receipts can be imported via `POST /v1/receipts` for migration or external system integration
 - **Timestamped:** Every receipt has a `timestamp` field for chronological ordering
 - **Complete:** Each receipt includes items, payments, VAT breakdowns, and optional discounts
@@ -41,7 +41,7 @@ Receipts can be imported into CommerceOS via `POST /v1/receipts`. This is typica
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `payments` | array | Payment records (optional in current behavior, but typically expected for POS receipts) |
+| `payments` | array | Payment records (not required; a POS receipt usually has at least one) |
 | `user` | user | The cashier. Left out, it is the calling user |
 | `device` | device | The receipt's device |
 | `relationship` | trade relationship | The receipt's trade relationship |
@@ -92,6 +92,8 @@ Content-Type: application/json
 ]
 ```
 
+The seller, the product and the POS terminal exist before the import, and the terminal is one of the seller's (its `associatedNode` is the selling store). A terminal reference that no terminal holds answers `400` `A posTerminalName name is required`: a terminal is created with `identifiers.posTerminalName`, and can carry a further identifier of your own beside it (`{"identifiers": {"posTerminalName": "Till 1", "com.example.posId": "POS-001"}, "associatedNode": {…the store…}}`). A terminal of another store refuses the import. A product that does not exist answers `400` `No VAT rate applies to Unnamed product; the line cannot be posted until a VAT rule covers it.` A buyer that does not exist is created as an agent with that identifier and no name. A body that is an array answers `200` with an array; a single object answers `201`.
+
 ### What an Import Refuses on a Line
 
 An imported receipt is a sale: every line has a `quantity` above zero and a `unitAmount` of zero or more. A line with a negative value refuses the whole import with `400`, and no receipt is stored.
@@ -110,7 +112,7 @@ The values are refused as strings and as JSON numbers alike. A return receipt as
 ### Base Collection
 
 ```bash
-# Get all receipts (default ordering, limited by system defaults)
+# Every receipt, in no time order: the whole collection in one answer. Add `~take(n)` or `?limit=n`
 GET /v1/receipts
 
 # Get a single receipt by database key
@@ -134,14 +136,12 @@ GET /v1/receipts~orderBy(timestamp)~take(200)
 
 ### Using Receipt Identifiers
 
-Receipts have special identifiers:
+A receipt has two identifiers, `key` and `receiptID`, and is addressed by either:
 
 | Identifier | Description | Example |
 |------------|-------------|---------|
 | `key` | Database key (internal, stable) | `6b401deb013d7b07ba8139933e7c9395` |
 | `receiptID` | Human-readable ID printed on receipt | `MPK00000000002` |
-| `prefix` | Store/terminal prefix | `MPK` |
-| `ordinal` | Sequential number within prefix | `"2"` |
 
 ```bash
 # Lookup by receiptID
@@ -150,6 +150,13 @@ GET /v1/receipts/receiptID=MPK00000000002
 # Lookup by database key
 GET /v1/receipts/6b401deb013d7b07ba8139933e7c9395
 ```
+
+`prefix` and `ordinal` are members of the receipt, outside its plain read: ask for them with `~with(prefix,ordinal)`, and filter on them with `~where(prefix=MPK)` or the finder. `/v1/receipts/prefix=MPK` answers `404`.
+
+| Member | Description | Example |
+|--------|-------------|---------|
+| `prefix` | Store/terminal prefix | `MPK` |
+| `ordinal` | Sequential number within prefix | `"2"` |
 
 ---
 
@@ -237,11 +244,14 @@ When building BI exports, use these stable fields as keys:
 ### Recommended Export Fields
 
 ```bash
-# Full receipt with all fields
+# Every member of the receipt itself; each line in its plain read
 GET /v1/receipts/{id}?fields=all
 
 # Or using operators
 GET /v1/receipts/{id}~withAll
+
+# With the line members an export needs
+GET /v1/receipts/{id}~withAll~with(items~with(discounts,instances,restock))
 ```
 
 **Core fields for BI export:**
@@ -250,7 +260,7 @@ GET /v1/receipts/{id}~withAll
 |-------|------|-------------|
 | `identifiers.key` | string | Database key |
 | `identifiers.receiptID` | string | Printed receipt ID |
-| `checkoutId` | string | The checkout that produced the receipt, shared by every document of one POS finalize; essential, so every plain `GET` and webhook body carries it |
+| `checkoutId` | string | The checkout that produced the receipt, shared by every document of one POS finalize. In the plain read of a receipt a till made; left out of the plain read of an imported receipt |
 | `checkoutSiblings` | array | The other receipts of the same checkout (`~with(checkoutSiblings)`) |
 | `seller` | agent | Store or company that sold |
 | `buyer` | agent | Customer |
@@ -307,7 +317,7 @@ Each payment records a transaction:
   },
   "paymentType": "PAYMENT",
   "method": "com.heads.card",
-  "amount": "1000.00",
+  "amount": "1000",
   "currencyCode": "SEK",
   "consumerPrintout": "CARD PAYMENT\nAmount: 1000.00 SEK\nCard: ****1234\nApproved",
   "merchantPrintout": "CARD PAYMENT\nAmount: 1000.00 SEK\nCard: ****1234\nApproved\nKeep this receipt"
@@ -329,7 +339,7 @@ Each payment records a transaction:
 - `currencyCode`: Always matches the receipt's currency; derived from the payment record
 - `transactionId`: Auto-generated UUID when importing receipts; read-only after creation
 
-**The means of a payment.** `means` names what paid and is asked for with `~with(means)`: `GET /v1/receipts/{id}~just(payments~with(means))`. A payment made with a gift card, a voucher or store credit reads it as a `wallet payment means`:
+**The means of a payment.** `means` names what paid and is asked for with `~with(means)`: `GET /v1/receipts/{id}~just(payments~with(means))`. A payment made from a wallet (a gift card, a voucher, a store-credit wallet) reads it as a `wallet payment means`. A payment that no wallet made reads `"means": null`; that holds for the `com.heads.store-credit` payments by which the till settles a return-and-purchase basket too.
 
 | Member of `means` | What it holds |
 |---|---|
@@ -350,14 +360,14 @@ External settlements balance a receipt against payments that happened outside th
 {
   "externalSettlements": [
     {
-      "amount": "2500.00",
+      "amount": "2500",
       "referencedPayment": {
         "@type": "payment order",
         "identifiers": {"key": "..."}
       }
     }
   ],
-  "totalExternalSettlementsAmount": "2500.00"
+  "totalExternalSettlementsAmount": "2500"
 }
 ```
 
@@ -388,7 +398,7 @@ A receipt line carries its unit price in four forms. All four are read-only deci
 | `unitAmountInclVat` | including | before | no — request with `~with(...)` | The unit price including VAT |
 | `unitAmountAfterDiscountInclVat` | including | **after** | no — request with `~with(...)` | The net unit price actually charged, including VAT |
 
-`unitAmountExclVat` and `unitAmountInclVat` mirror the pair that already exists on `trade order item`, so a consumer that reads both order lines and receipt lines can use one field name for each concept across both. The difference is writability: on an order line `unitAmountExclVat` can be set to override computed pricing (see [Manual Unit Amounts](working-with/orders.md#manual-unit-amounts)); on a receipt line it is read-only.
+`unitAmountExclVat` and `unitAmountInclVat` have the names of the pair on `trade order item`, so a consumer that reads both order lines and receipt lines can use one field name for each concept across both. The difference is writability: on an order line `unitAmountExclVat` can be set to override computed pricing (see [Manual Unit Amounts](working-with/orders.md#manual-unit-amounts)); on a receipt line it is read-only.
 
 `unitAmountAfterDiscountInclVat` fills the one cell the other three miss — see [The net unit price](#the-net-unit-price-unitamountafterdiscountinclvat) below.
 
@@ -416,18 +426,18 @@ The first of those returns a line like this — note that `unitAmountExclVat` re
 {
   "description": "Smartphone X",
   "quantity": "1",
-  "unitAmount": "5999.20",
-  "unitAmountExclVat": "5999.20",
-  "unitAmountInclVat": "7499.00",
+  "unitAmount": "5999.2",
+  "unitAmountExclVat": "5999.2",
+  "unitAmountInclVat": "7499",
   "vatPercentage": "25"
 }
 ```
 
-`~withAll` and `?fields=all` include them as well, at the usual cost of a much larger payload.
+`~withAll` and `?fields=all` on the lines (`/v1/receipts/{id}/items~withAll`) include them as well; on the receipt they do not reach into the lines.
 
-### `unitAmount` is unchanged
+### `unitAmount` and `unitAmountExclVat` are one number
 
-`unitAmount` stays exactly as it was — still essential, still VAT-exclusive, still the field an existing export reads. `unitAmountExclVat` is the same number under a self-describing name; nothing needs migrating. Reach for the explicit pair when a downstream system distinguishes net from gross and you would rather the field name carried that distinction than a comment in your mapping.
+`unitAmount` is in the plain read and excludes VAT. `unitAmountExclVat` is the same number under a name that says so. Reach for the explicit pair when a downstream system tells net from gross and the name should carry it.
 
 ### The net unit price: `unitAmountAfterDiscountInclVat`
 
@@ -455,19 +465,19 @@ GET /v1/receipts/receiptID=MPK00000000002/items~first~with(unitAmountInclVat,uni
 {
   "description": "Smartphone X",
   "quantity": "2",
-  "unitAmount": "5999.20",
-  "unitAmountInclVat": "7499.00",
-  "unitAmountAfterDiscountInclVat": "6250.00",
-  "discountAmount": "1998.40",
-  "salesAmount": "10000.00",
-  "totalAmount": "12500.00",
+  "unitAmount": "5999.2",
+  "unitAmountInclVat": "7499",
+  "unitAmountAfterDiscountInclVat": "6250",
+  "discountAmount": "1998.4",
+  "salesAmount": "10000",
+  "totalAmount": "12500",
   "vatPercentage": "25"
 }
 ```
 
 The customer paid 6250.00 per phone, not the 7499.00 list price; crediting one of the two phones is `6250.00 × 1`, and `6250.00 × 2` is the recorded `totalAmount`.
 
-**Sign on returns is positive.** Like every other unit amount, this is a per-unit magnitude. On a return line both `totalAmount` and `quantity` are negative, so their quotient is positive — a return of one phone reports `6250.00`, not `-6250.00`. A credit note that needs a negative figure applies that sign itself; the line's `type` (or the sign of `quantity`) tells you which way it goes. Multiplying by the line's *signed* `quantity` recovers the signed `totalAmount`.
+**Sign on returns is positive.** Like every other unit amount, this is a per-unit magnitude. On a return line both `totalAmount` and `quantity` are negative, so their quotient is positive — a return of one phone reports `6250`, not `-6250`. A credit note that needs a negative figure applies that sign itself; the line's `type` (or the sign of `quantity`) tells you which way it goes. Multiplying by the line's *signed* `quantity` recovers the signed `totalAmount`.
 
 **It reflects surcharges too, not only discounts.** `totalAmount` includes any surcharge applied to the line, while `unitAmountInclVat` excludes surcharges. So the two members differ along two dimensions, and on a line where the surcharge outweighs the discount `unitAmountAfterDiscountInclVat` can be *higher* than `unitAmountInclVat`. Do not read the gap between them as a per-unit discount — for that, use `discountAmount` / `discountAmountInclVat` (see [Discounts](#discounts)).
 
@@ -486,7 +496,7 @@ GET /v1/receipts/receiptID=MPK00000000002/items~first~with(unitAmountAfterDiscou
 
 ## Return Lines: `restock`
 
-A return line says whether the returned units went back into stock. `restock` on `receipt item` is read-only, may be `null`, and is **non-essential** — ask for it with `~with(restock)` or `~withAll`:
+A return line says whether the returned units went back into stock. `restock` on `receipt item` is read-only, may be `null`, and is **non-essential** — ask for it on the lines: `…/items~with(restock)`, `…/items~withAll`, or `~with(items~with(restock))` on the receipt; `~withAll` on the receipt does not add it:
 
 > Whether the returned units went back into stock, as chosen at the till (the return reason's default unless the cashier changed it); null when this receipt item is not a return
 
@@ -503,6 +513,8 @@ GET /v1/receipts/receiptID=MPK00000000002~with(items~with(restock))
 | a return the cashier put back into stock | `true` |
 | a return the cashier kept aside (damaged, to the supplier, written off) | `false` |
 | a sale line, on any receipt | `null` |
+
+`~with(restock)` answers `"restock": null` on a sale line. Under `~withAll` on the lines (`/v1/receipts/{id}/items~withAll`) a sale line leaves the member out and a return line carries it: read a missing member as `null`.
 
 The value is the cashier's choice at the till, defaulting to the return reason's `restock` directive; a POS profile can lock that choice. It is the same flag the order side records on a trade record's return item as `restock` (see [Trade Records](trade-records.md)); the receipt line is where a consumer that reads receipts only finds it. **A stock reconciliation built from receipts must skip the `restock: false` lines**: those units never re-entered stock, so counting them in from the negative quantity overstates the on-hand figure. The member is served under the read-only receipt scope as well.
 
@@ -529,21 +541,18 @@ receipt.items[].discounts[]
     "name": "Employee Discount",
     "active": true
   },
-  "amount": "50.00"
+  "amount": "50"
 }
 ```
 
 ### Extracting Per-Item Discounts
 
 ```bash
-# Get receipt with items expanded
-GET /v1/receipts/{id}~with(items)
-
-# The same, with each line's discounts, instances and manual notes
+# Each line with its discounts, instances and manual notes
 GET /v1/receipts/{id}~with(items~with(discounts,instances,manualNotes))
 ```
 
-> **Note:** `~with(items)` answers each line without its `discounts`, `instances` and `manualNotes`: the second request gives them for every line at once. One line's array can also be read at the line's position (`/v1/receipts/{id}/items/0/discounts`); the answer is the same array the second request gives.
+> **Note:** `~with(items)` answers each line without its `discounts`, `instances` and `manualNotes`: the request above gives them for every line at once. One line's array can also be read at the line's position (`/v1/receipts/{id}/items/0/discounts`); the answer is the same array the request above gives.
 
 ### Calculating Total Discounts
 
@@ -560,21 +569,21 @@ Or calculate from items:
   "items": [
     {
       "description": "Product A",
-      "discountAmount": "25.00",
+      "discountAmount": "25",
       "discounts": [
-        {"reason": {"name": "Loyalty"}, "amount": "25.00"}
+        {"reason": {"name": "Loyalty"}, "amount": "25"}
       ]
     },
     {
       "description": "Product B",
-      "discountAmount": "50.00",
+      "discountAmount": "50",
       "discounts": [
-        {"reason": {"name": "Promo"}, "amount": "30.00"},
-        {"reason": {"name": "Staff"}, "amount": "20.00"}
+        {"reason": {"name": "Promo"}, "amount": "30"},
+        {"reason": {"name": "Staff"}, "amount": "20"}
       ]
     }
   ],
-  "totalDiscountAmount": "75.00"
+  "totalDiscountAmount": "75"
 }
 ```
 
@@ -594,6 +603,9 @@ receipt.items[].discounts[].couponUses[]
 |-------|------|-------------|
 | `coupon` | reference | The discount coupon that activated this discount. Resolves to the standard discount-coupon shape; expand with `~with(coupon)` for the full coupon record. |
 | `enteredCode` | string | The literal code the customer entered or that was scanned at the POS. May differ from the coupon's canonical `code` (case, leading zeros, vendor-specific prefixes, etc.). May be absent for coupon uses that were not recorded with a customer-supplied code (e.g., programmatic application). |
+| `amount` | decimal | The discount this use earned across the whole sale, excluding VAT. Read-only |
+| `amountInclVat` | decimal | The same including VAT. Read-only |
+| `reversed` | boolean | Whether the redemption this use caused has been given back. Read-only |
 
 `couponUses` is populated whenever a coupon (or coupons) activated the discount — most commonly on automatic discounts (`manual: false`) whose rule requires a coupon. It is empty for cashier-applied manual discounts (`manual: true`) and for automatic discounts whose rule fires purely on conditions (no coupon required). If multiple coupons contributed to the same discount line, each is a separate entry in the array.
 
@@ -605,7 +617,7 @@ Fetch a receipt with its items, discounts, and the coupon record behind each cou
 
 ```bash
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=REC-2026-001~with(items~with(discounts~with(couponUses~with(coupon))))"
+  "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=REC-2026-001~with(items~with(discounts~with(rule~just(identifiers),couponUses~with(coupon))))"
 ```
 
 **Sample response (truncated to the relevant slice)**
@@ -615,7 +627,7 @@ curl -X GET -u ":banana" \
   "items": [{
     "discounts": [{
       "reason": { "name": "Summer 20%" },
-      "amount": "50.00",
+      "amount": "50",
       "manual": false,
       "rule": { "identifiers": { "com.example.ruleId": "summer-20pct" } },
       "couponUses": [{
@@ -633,7 +645,7 @@ Flatten across `items[].discounts[].couponUses[]` and de-duplicate by coupon ide
 
 ```bash
 curl -sS -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=REC-2026-001~with(items~with(discounts~with(couponUses~with(coupon))))" \
+  "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=REC-2026-001~with(items~with(discounts~with(rule~just(identifiers),couponUses~with(coupon))))" \
   | jq '[ .items[].discounts[].couponUses[]?
           | { enteredCode,
               couponId: .coupon.identifiers."com.example.couponId" } ]
@@ -644,7 +656,7 @@ The same flatten with a `select(...)` filter answers *"did the customer use coup
 
 ```bash
 curl -sS -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=REC-2026-001~with(items~with(discounts~with(couponUses~with(coupon))))" \
+  "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=REC-2026-001~with(items~with(discounts~with(rule~just(identifiers),couponUses~with(coupon))))" \
   | jq '[ .items[].discounts[].couponUses[]?
           | select(.coupon.identifiers."com.example.couponId" == "summer-launch") ]
         | length > 0'
@@ -656,7 +668,7 @@ For the broader picture — what a coupon entity looks like, how literal codes d
 
 ## Instances (IMEI/Serial Data)
 
-Instance tracking data (currently mobile device IMEI numbers) is stored at the item level.
+Instance tracking data (mobile device IMEI numbers) is stored at the item level. A line also carries `productInstances` (`~with(productInstances)`), the member the description of `instances` points to in its place: "The product instances that were involved in the trade (deprecated, use productInstances instead)".
 
 ### Where Instances Live
 
@@ -688,18 +700,18 @@ For mobile devices, instances contain IMEI data:
 
 ### Accessing Instance Data
 
-To access instance data, expand items on the receipt:
+To read instance data, ask for it on the lines:
 
 ```bash
-# Get receipt with items expanded, each line with its instances, discounts and manual notes
+# Each line with its instances, discounts and manual notes
 GET /v1/receipts/{id}~with(items~with(discounts,instances,manualNotes))
 ```
 
-> **Note:** `~with(items)` alone answers each line without the three arrays. A line can also be addressed by its position: `GET /v1/receipts/{id}/items/0` answers the first line, and `/items/0/instances`, `/items/0/discounts` and `/items/0/manualNotes` answer that line's array, the same as the request above gives it. A position the receipt does not have answers `200 null`. That is the current behaviour: test for `null`, and do not build on the status.
+> **Note:** `~with(items)` alone answers each line without the three arrays. A line can also be addressed by its position: `GET /v1/receipts/{id}/items/0` answers the first line, and `/items/0/instances`, `/items/0/discounts` and `/items/0/manualNotes` answer that line's array, the same as the request above gives it. A position the receipt does not have answers `200 null`: test for `null`, and do not build on the status.
 
 ### Instance Types
 
-Instances can be of different types depending on the product, but only mobile devices are currently surfaced:
+Instances can be of different types depending on the product, but only mobile devices are surfaced:
 - **Mobile devices:** Include `imei` field
 - **Other products:** `instances` holds one `null` for each unit of the line that is not a mobile device, so a line of an ordinary product reads `[null]`. Skip the nulls (`.instances[] | select(. != null)`).
 
@@ -718,8 +730,6 @@ GET /v1/receipts/receiptID=MPK00000000002/items~first/receipt/timestamp
 ```
 
 For a receipt's own `items`, the owner is simply the receipt you navigated from — the backlink is a convenience there, useful when a query starts at item level and needs receipt-level context (timestamp, POS terminal, cashier) without a second request.
-
-This is the only item → owning-document navigation in the API.
 
 ### Owner semantics across `related`
 
@@ -779,7 +789,7 @@ One POS finalize can write more than one document. A return-and-purchase basket 
 
 > `checkoutId`: The identifier of the checkout that produced this receipt: every document of one POS finalize shares it (the Return and the Sale receipt of a return-and-purchase basket, a receipt and its slips). Null on receipts created before the member existed and on imported receipts.
 
-`checkoutId` is read-only and **essential**: a plain `GET` carries it, and so does every sync-webhook body. The receipts themselves are one hop away through `checkoutSiblings`, which is read-only and **non-essential** — request it with `~with(checkoutSiblings)`, or navigate through it as a path segment:
+`checkoutId` is read-only. A plain `GET` of a receipt that has one carries it; a receipt without one (an imported receipt) leaves the key out of a plain `GET`, of `~withAll` and of `?fields=all`, and reads `"checkoutId": null` where the request names the member: `~with(checkoutId)`, `~just(identifiers,checkoutId)`, the path `…/checkoutId`, or a `~where` on it (`/v1/receipts~where(!checkoutId)` answers each receipt with the `null` key). The receipts themselves are one hop away through `checkoutSiblings`, which is read-only and **non-essential** — request it with `~with(checkoutSiblings)`, or navigate through it as a path segment:
 
 > `checkoutSiblings`: The other receipts of the same checkout, for example the Return receipt beside the Sale receipt of a return-and-purchase basket. Empty when `checkoutId` is null. Not in the default body: reach it with `~with(checkoutSiblings)` or as a path segment.
 
@@ -814,7 +824,7 @@ The second projection answers, for a Sale receipt rung up together with a return
 }
 ```
 
-and the last request answers the Return receipt's `payments` — a `REFUND` payment, `com.heads.store-credit`, `-100` — which is what a return-and-purchase export needs when it has only the Sale receipt in hand.
+and the last request answers the Return receipt's `payments`. They are the payments of the whole basket as the till settled it, not one refund of the returned amount: for a return of 20 beside a purchase of 149.25 the Return receipt reads a `PAYMENT` of `129.25` in the customer's tender and a `REFUND` of `-149.25` in `com.heads.store-credit` (sum −20, the receipt's `totalAmount`), and the Sale receipt reads a `PAYMENT` of `149.25` in `com.heads.store-credit`. An export sums the payments of both receipts by method, and leaves `com.heads.store-credit` out to get what the customer paid.
 
 What to expect at the edges:
 
@@ -859,16 +869,16 @@ The receipt-level `orders` is effectively the union across every line, so it can
 
 ### Cardinality and empty results
 
-`orderItems` is always an array, and it is frequently **empty**:
+`orderItems` is always an array. Under a key that does not read orders it is **empty** on every line:
 
 | Receipt line | `orderItems` |
 |--------------|--------------|
-| An ordinary walk-in sale, no originating order | `[]` |
+| An ordinary walk-in sale at a till, no order placed beforehand | One order item under a scope that reads orders: the till's cart is a trade order, and the line reads the line of that order (`Fulfilled`, without an order number). `[]` under a key that does not read orders |
 | A line settling one order line | One order item |
 | A line correlated with more than one order line | Several order items |
 | A line of an imported receipt (`POST /v1/receipts`) | One order item, under a scope that reads orders; `[]` under `retail:read` |
 
-An empty array is the normal case for pure POS traffic, not an error — treat it as such when building joins, and don't assume `orderItems~first` resolves.
+An empty array is not an error: it is what a key that does not read orders gets on every line. Treat it as such when building joins, and don't assume `orderItems~first` resolves.
 
 An import makes a fulfilled trade order for the receipt: its lines read one order item each in `orderItems`, and `orders` reads that order, under a scope that reads orders. The order is `Fulfilled` and has no number.
 
@@ -959,10 +969,10 @@ The receipts collection provides utility endpoints for time-based queries.
 ### Before/After Timestamps
 
 ```bash
-# Receipts created before a specific time
+# Receipts whose `timestamp` (the time of the sale) is before the time
 GET /v1/receipts/before/2025-02-13T00:00:00.000Z
 
-# Receipts created after a specific time
+# Receipts whose `timestamp` is after the time: an imported receipt is placed by the `timestamp` it was sent with
 GET /v1/receipts/after/2025-02-13T00:00:00.000Z
 ```
 
@@ -1110,8 +1120,8 @@ GET /v1/receipts/receiptID=EXA00000000001~renderTemplate(templateId=receipt-line
 ## Example: Complete BI Export Query
 
 ```bash
-# Step 1: Get receipts for a date range with all fields
-GET /v1/receipts/after/2025-02-01T00:00:00.000Z~take(500)~withAll
+# Step 1: Get receipts for a date range: every member of the receipt, and the line members step 2 reads
+GET /v1/receipts/after/2025-02-01T00:00:00.000Z~take(500)~withAll~with(items~with(discounts,instances,restock))
 
 # Step 2: For each receipt, extract:
 # - identifiers.key (primary key)
@@ -1125,8 +1135,10 @@ GET /v1/receipts/after/2025-02-01T00:00:00.000Z~take(500)~withAll
 # - payments[] (for payment method analysis)
 # - items[].discounts[] (for discount analysis)
 # - items[].instances[] (for serial/IMEI tracking)
-# - items[].restock (~with(restock): skip false lines in a stock reconciliation)
+# - items[].restock (skip false lines in a stock reconciliation)
 ```
+
+`~withAll` and `?fields=all` on a receipt add the receipt's own members; each line is still answered in its plain read, without `discounts`, `instances`, `surcharges`, `restock` and the VAT-explicit unit amounts. Ask for the members of the lines by name, as step 1 does, or apply the operator to the lines themselves: `GET /v1/receipts/{id}/items~withAll`.
 
 ### Streaming Large Exports
 

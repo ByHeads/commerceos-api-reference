@@ -8,7 +8,7 @@ tags:
   - name: "Token"
   - name: "Configuration"
   - name: "Key-value store"
-    description: "Your integration's own state, under /v1/context/kv/{store}/{key}. The store is created by a Heads administrator; the scope {store}:write is written with the store's name, for example com.example.piggy:write."
+    description: "Your integration's own state, under /v1/context/kv/{store}/{key}. The install creates the store; the scope {store}:write is written with the store's name, for example com.example.piggy:write."
   - name: "Payment orders"
 servers:
   - url: "{cosBaseUrl}/api"
@@ -82,7 +82,7 @@ paths:
       tags:
         - "Key-value store"
       summary: "Read a value of your store"
-      description: "Your own state, for example a provider session behind a paymentKey, so that a restart of your integration loses nothing. store is the name of your key-value store, three dot-separated parts such as com.example.piggy; a Heads administrator creates it and puts {store}:write on your client ({store}:read reads only). A key never written answers 200 with null, not 404; a store your client has no scope for answers 404. A sub-path of a stored document is addressable on its own: /v1/context/kv/{store}/{key}/state. GET /v1/context/kv/{store} answers {} whatever the store holds: no route lists the keys, so keep your own index. Write the key in the path URL-encoded."
+      description: "Your own state, for example a provider session behind a paymentKey, so that a restart of your integration loses nothing. store is the name of your key-value store, three dot-separated parts such as com.example.piggy. The administrator who creates your client puts {store}:write on it, and the install creates the store of that name ({store}:read reads only). A key never written answers 200 with null, not 404; a store your client has no scope for answers 404. A sub-path of a stored document is addressable on its own: /v1/context/kv/{store}/{key}/state. GET /v1/context/kv/{store} answers {} whatever the store holds: no route lists the keys, so keep your own index. Write the key in the path URL-encoded."
       parameters:
         - name: "store"
           in: "path"
@@ -254,7 +254,7 @@ components:
           tokenUrl: "https://example.app.heads.com/oauth2/v1/token"
           scopes:
             me: "Read the configuration behind a context id (and the integration's own user)."
-            "{store}:write": "Read, write and delete the keys of the key-value store named {store}, for example com.example.piggy:write. Granted by the administrator who created the store; {store}:read reads only."
+            "{store}:write": "Read, write and delete the keys of the key-value store named {store}, for example com.example.piggy:write. Granted by the administrator who creates your client; {store}:read reads only."
             "orders.payments:write": "Add payment records to a payment order."
             "geo:read": "In the default client. Not needed by these routes."
             "orders.sales:write": "In the default client. Not needed by these routes."
@@ -322,7 +322,7 @@ components:
           description: "clientSecret from the install payload."
         scope:
           type: "string"
-          description: "scope from the install payload, or the subset you need, space-separated: me, orders.payments:write, payment-records:write and the <store>:write scope of your key-value store. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist, such as the retired kv, fails the whole request with 400 invalid_scope."
+          description: "scope from the install payload, or the subset you need, space-separated: me, orders.payments:write, payment-records:write and the <store>:write scope of your key-value store. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist fails the whole request with 400 invalid_scope."
       required:
         - "grant_type"
         - "client_id"
@@ -339,7 +339,7 @@ components:
           description: "Bearer."
         expires_in:
           type: "integer"
-          description: "Lifetime in seconds, about 3600 today (3599 seen). Read it rather than assuming it."
+          description: "Lifetime in seconds. Read it rather than assuming it."
         scope:
           type: "string"
           description: "The granted scopes, space-separated."
@@ -373,15 +373,19 @@ components:
           description: "The name of the type that configuration is an instance of, as your config schema declared it."
         schema:
           type: "object"
+          properties:
+            "@type":
+              type: "string"
+              description: "The string type schema. Not a type of your schema."
           additionalProperties:
             "$ref": "#/components/schemas/ConfigType"
-          description: "The types of your config schema as CommerceOS holds them, with a member added to the configuration type for every stored value your declaration leaves out (inferred as string?, number?, boolean?, string[]? or secret? when the name looks like a secret)."
+          description: "The types of your config schema as CommerceOS holds them, with a member added to the configuration type for every stored value your declaration leaves out (inferred as string?, number?, boolean?, string[]? or secret? when the name looks like a secret). The map also carries the key @type with the string type schema: skip it when you walk the types."
       required:
         - "configurationHash"
         - "configurationType"
         - "schema"
     PaymentOrderStatus:
-      description: "One flag of a payment order's status. The status is a set, recomputed from the records on every read: New (part of the amount is not yet authorized, annulled, debited or credited), Authorized (reserved, not captured), Annulled (a reservation was released), Debited (captured), Credited (refunded)."
+      description: "One flag of a payment order's status. The status is a set, recomputed from the order's four amounts whenever a record is added: New (part of the amount is not yet authorized, annulled, debited or credited), Authorized (reserved, not captured), Annulled (a reservation was released), Debited (captured), Credited (refunded)."
       type: "string"
       enum:
         - "New"
@@ -462,7 +466,7 @@ components:
           type: "array"
           items:
             "$ref": "#/components/schemas/PaymentOrderSpecificationItem"
-          description: "The items, in CommerceOS API shape. Leave it out for now: a record that carries specification answers 500 Internal server error today, and the same record without it is accepted (verified 2026-12-23). The payment record then has no item rows in the back office."
+          description: "The items, in CommerceOS API shape. Leave it out: a record that carries specification answers 500 Internal server error, and the same record without it is accepted. The payment record then has no item rows in the back office."
         means:
           "$ref": "#/components/schemas/PaymentOrderMeans"
           description: "What paid, in CommerceOS API shape: a singleton is {\"identifiers\":{\"id\":\"Piggy Bank\"}}. It must name a means CommerceOS holds, and the token must read means (payment-means:read); otherwise the record is 400 'Could not establish an identity of type payment means from {...}'. Without means the payment line shows no card details."
@@ -592,10 +596,10 @@ components:
       properties:
         "@type":
           type: "string"
-          description: "The type discriminator of the error body."
+          description: "The type discriminator of the error body, for example 'not found'."
         error:
           type: "string"
-          description: "The error text, for example 'not found'."
+          description: "The error text, for example 'The requested resource was not found.'."
         details:
           type: "string"
           description: "The specific reason, for example 'Amount must agree with designated instance.'. Not on every error."

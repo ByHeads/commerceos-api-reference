@@ -39,7 +39,7 @@ A price in CommerceOS is **net** (VAT excluded) unless `includesTax` is `true`, 
 - Prices are scoped by seller, optionally by buyer, and optionally by time period
 - Multiple prices for the same product support different contexts (wholesale vs retail, seasonal, customer-specific)
 - Currency defaults to USD if omitted (recommended to always set explicitly)
-- Prices are linked to products (one-to-many: a product can have many prices)
+- Prices are linked to products: a product can have many prices, and one price can name several products
 
 **Domain Relationships:**
 ```
@@ -408,7 +408,7 @@ POST /v1/prices
 }
 ```
 
-**There is no price-list object, and no tag field on a price.** A "price list" is the set of prices that share a buyer. Every identifier value names exactly one price, so do not give several prices one shared value such as a list name or a season. What the second write does depends on its form: an array body (`POST`, `PUT` or `PATCH /v1/prices [ … ]`) resolves to the first price and overwrites it, its own identifier and amount included (`200`; two writes end as **one** price); a single-object `POST` is refused with `409` `This resource, or a resource with these identifiers, already exists.`; a `PUT /v1/prices/<the new price's own identifier>` creates a second price that carries the value too, and from then on a read or write by that value answers `409` `More than one 'price' carries the used identifier, so it names none of them.` List a price list through the buyer instead:
+**There is no price-list object, and no tag field on a price.** A "price list" is the set of prices that share a buyer. Every identifier value names exactly one price, so do not give several prices one shared value such as a list name or a season. What the second write does depends on its form: an array body (`POST`, `PUT` or `PATCH /v1/prices [ … ]`) resolves to the first price and overwrites it, its own identifier and amount included (`200`; two writes end as **one** price); a single-object `POST` is refused with `409` `This resource, or a resource with these identifiers, already exists.`; a `PUT /v1/prices/<the new price's own identifier>` creates a second price that carries the value too, and from then on a read or write by that value answers `409` `failed indexing`: `More than one 'price' carries the used identifier, so it names none of them.` where a body names the price, and the same text with `'PriceRule'` for the type at the price's address (`GET`, `PATCH` or `DELETE /v1/prices/<value>`). List a price list through the buyer instead:
 
 ```bash
 # Every price whose buyer is the wholesale group
@@ -495,7 +495,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-XMAS
 {"to": null}
 ```
 
-**Invalid windows** — a resulting window whose `to` is earlier than its `from` is rejected with `400` and the message `The end date, if specified, must be greater than the start date.`, leaving the stored window untouched. A `to` equal to the `from` is accepted and gives a window of one instant: the `to` reads back one millisecond after the `from`. This includes the single-bound case: patching only `from` to a date after the stored `to` inverts the window and fails.
+**Invalid windows** — a resulting window whose `to` is earlier than its `from` is rejected with `400` and the message `The end date, if specified, must be greater than the start date.`, leaving the stored window untouched. This includes the single-bound case: patching only `from` to a date after the stored `to` inverts the window and fails. A `to` equal to the `from` is accepted and gives a window of one instant: the `to` reads back one millisecond after the `from`.
 
 The same merge-then-validate model applies to every start/end pair in the API — see [Resource Patterns → Validity Windows](../resource-patterns.md#validity-windows).
 
@@ -738,7 +738,7 @@ A price has a history once its creation or a change of it has been recorded (see
 | is yet to start (`from` in the future) | Removes it. A `GET` of it answers `200` `null` |
 | is bound to a period (see [The Period of a Price](#the-period-of-a-price)) | Removes it, started or not, and it leaves the period's `salesPrices` |
 
-The answer is `200` and the same in all three cases, so it does not say which happened. Read the price to know: `null` means removed. `DELETE /v1/products/{id}/prices/{price}` does the same to one price of a product. The scope is `prices:write`.
+The answer is `200` and the same in all three cases, so it does not say which happened. Read the price to know: `null` means removed. `DELETE /v1/products/{id}/prices/{price}` does the same to one price of a product, for a key that holds `prices:write` beside `products:write`. Under one of the two alone it answers `200` and the price stays as it was: `deletedCount: 0` under `products:write`, an empty body under `prices:write`. `DELETE /v1/prices/{price}` takes `prices:write` alone.
 
 ```bash
 DELETE /v1/prices/com.example.priceId=PRICE-B
@@ -958,7 +958,7 @@ GET /v1/prices?orderby=amount&limit=100
 GET /v1/prices?orderby=amount&offset=100&limit=100
 ```
 
-> **Note:** You can mix operators and query parameters. When both are present, the API normalizes them in this order: `format` -> `where` -> `orderBy` -> `fields` -> `skip` -> `take` -> `simpleJust`.
+> **Note:** You can mix operators and query parameters. The path operators run first, in the order written; the query parameters are then added after them in this order: `format` -> `where` -> `orderBy` -> `fields` -> `skip` -> `take` -> `simpleJust`. So `~take(2)?orderby=name` takes two and then sorts them; to sort first, write the sort in the path or the limit as `?limit=`.
 
 ### Projections
 
@@ -1062,12 +1062,12 @@ A reference is resolved when the price is written. What the write answers depend
 **Create the product before its prices.** A price that names a product identifier nobody holds is stored (`201`) on a placeholder `product node`. A product created later under that identifier (`POST`, single or array, or `PUT /v1/products/<identifier>`) is a different record. It has no prices: `~with(prices)` reads `"prices": []`, and a sale of it is priced 0. From then on a price cannot name the product by that identifier at all: the write answers `409` `More than one 'product node' carries the used identifier, so it names none of them.`, because two records carry it. Name the product by `key`:
 
 ```bash
-# Move the price from the placeholder to the product
+# Put the product on the price
 PATCH /v1/prices/com.example.priceId=PROD-001-SEK
 {"products": [{"identifiers": {"key": "<the product's key>"}}]}
 ```
 
-A new order of the product is then priced by that price.
+The price then names the product beside the placeholder (`products` reads both). A new order of the product is priced by that price.
 
 If a price has to be written before its product, write the reference with its type: `"products": [{"@type": "product", "identifiers": {"com.example.sku": "PROD-001"}}]`. The later `PUT /v1/products/com.example.sku=PROD-001` fills the placeholder: one record, with the price.
 
@@ -1320,7 +1320,7 @@ POST /v1/prices
    GET /v1/prices?orderby=amount&limit=10
    GET /v1/prices~orderBy(amount)?limit=10
    ```
-   When mixed, the API normalizes in this order: `format` -> `where` -> `orderBy` -> `fields` -> `skip` -> `take` -> `simpleJust`.
+   When mixed, the path operators run first and the query parameters are added after them: see the note under [Pagination with Query Parameters](#pagination-with-query-parameters).
 
 5. **Namespaced identifiers required:**
    ```bash

@@ -416,7 +416,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminal
 
 ```json
 [{"@type": "payment terminal",
-  "identifiers": {"@type": "payment terminal identifiers", "key": "<key>", "com.example.terminalId": "CARD-1"},
+  "identifiers": {"@type": "payment terminal identifiers", "key": "<key>"},
   "name": "Counter card terminal",
   "methods": [{"@type": "payment method", "identifiers": {"@type": "payment method identifiers", "key": "<key>", "methodId": "com.example.card"}, "name": "Card"}],
   "method": {"@type": "payment method", "identifiers": {"@type": "payment method identifiers", "key": "<key>", "methodId": "com.example.card"}, "name": "Card"},
@@ -424,6 +424,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminal
   "connectedDevice": {"@type": "device", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.deviceId": "COUNTER-1"}, "status": "Active", "name": "Harbour counter 1"},
   "store": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "HARBOUR"}, "name": "Harbour Store"}}]
 ```
+
+The answer that creates a payment terminal holds its `key` and not the identifier you sent. The identifier is stored: a `GET` of the terminal, and the answer of a later write, hold it.
 
 **Look at `methods` in the answer.** Under a key without `retail:read` the same request answers `200` and the terminal reads `"method": null` and `"methods": []`: the key does not reach the payment method, and the terminal is stored without it. With `retail:read`, a `methodId` that no payment method has answers `400` `Found no matching 'payment method' using this index. Check identifiers.`
 
@@ -668,7 +670,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | 5 | `400` | `Found no matching 'payment method' using this index. Check identifiers.` | A `methodId` that no payment method has, under a key with `retail:read` |
 | 7 | `404` | `The requested resource was not found.` | The device role collections under a key without `admin`. `admin:read` does not open them |
 | 7 | `400` | `Found no matching 'device' using this index. Check identifiers.` | An assignment for a device identifier that no device has, under a key with `pos:read` |
-| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. Not run: no request puts a terminal in use |
+| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. This refusal was not run. |
 
 Five things answer `200` and still go wrong:
 

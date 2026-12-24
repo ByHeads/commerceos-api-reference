@@ -40,7 +40,7 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 
 ## Section 1: Package Classes — CRUD and Standard Classes
 
-Package classes are classifications for packages. They are intentionally minimal — only `identifiers`, `name` and `active`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, use custom identifiers and manage the mapping externally.
+Package classes are classifications for packages. They are intentionally minimal — only `identifiers`, `name` and `active`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, keep them in your own system under the class's identifier.
 
 ### Standard package classes
 
@@ -307,7 +307,7 @@ Prefer the second. Everything the manifest can express, `product` and `size` exp
 | Additional field | `packageClass` (required) | none |
 | Purpose | Supply chain packaging units | Bundled products for sale |
 | Examples | "Carton of 10", "6-pack", "Pallet of 48" | "Dinner Set (table + 4 chairs)", "Combo Meal" |
-| Typical use | Referenced in supply relations; read back on trade order and delivery lines | Used in bundle discount rules |
+| Typical use | Referenced in supply relations | Used in bundle discount rules |
 
 **The multi-entry manifest lives on the set**, and only there. A package's `manifest` is a [deprecated one-entry facade](#the-deprecated-manifest) over `product` and `size`; a set's is the real thing, and nothing about it is deprecated. So "1 table + 4 chairs" is a product set, not a package.
 
@@ -355,6 +355,8 @@ Supply relations specify the terms under which a product is traded between parti
 A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}` for a product, `/v1/product-families/{id}/supplyRelations/{trade relationship id}` for a family. Do not address a family under `/v1/products`: a `PUT` at `/v1/products/{family's identifier}/supplyRelations/…` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it, while the family's own `supplyRelations` stays as it was. What is left is a product that cannot be deleted and shares the family's identifier, so `/v1/products/{that identifier}` answers it from then on. There is no `/v1/supply-relations` collection: that address answers `404`.
 
 ### Create a supply relation with carton packaging
+
+The examples assume a supplier company and a trade relationship between it and the store `downtown`, each created beforehand and each carrying the identifier `com.example.id=supplier-acme`: the address of a supply relation ends in the trade relationship's identifier, and `supplier` on an order names the company. The family `levis-501-family` and its variants exist too.
 
 A `PUT` at the relation's address creates it, or replaces its terms:
 
@@ -470,17 +472,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 The `package discount rule effect` sets a **total price for a group of matched items**. It's used for bundle deals like "2 for 55 SEK" or coupon-redeemed meal deals.
 
-### Bundle deal — 2 Barebells for 55 SEK
+### Bundle deal — 2 protein bars for 55 SEK
 
-This is a real production rule. When a customer buys any 2 qualifying Barebells protein bars, they pay 55 SEK total instead of individual prices.
+When a customer buys any 2 of the qualifying protein bars, they pay 55 SEK in total instead of the individual prices.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
     "@type": "discount rule",
-    "identifiers": { "com.example.id": "barebells-2for55" },
-    "name": "Barebells 2 för 55:-",
+    "identifiers": { "com.example.id": "protein-bars-2for55" },
+    "name": "Protein bars 2 for 55",
     "includesTax": true,
     "seller": {
       "include": [{ "identifiers": { "com.example.id": "ourcompany" } }]
@@ -498,12 +500,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "end": "2030-12-31T23:59:59"
     },
     "items": {
-      "barebells": {
+      "proteinBars": {
         "@type": "product condition",
         "include": [
-          { "identifiers": { "ean": "7340001803303" } },
-          { "identifiers": { "ean": "7340001804812" } },
-          { "identifiers": { "ean": "7340001802016" } }
+          { "identifiers": { "com.example.sku": "PROTEIN-BAR-COOKIES" } },
+          { "identifiers": { "com.example.sku": "PROTEIN-BAR-CARAMEL" } },
+          { "identifiers": { "com.example.sku": "PROTEIN-BAR-HAZELNUT" } }
         ],
         "exclude": [],
         "atLeast": 2,
@@ -513,25 +515,25 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "effects": [
       {
         "@type": "package discount rule effect",
-        "items": ["barebells"],
+        "items": ["proteinBars"],
         "amount": "55"
       }
     ],
     "reason": {
-      "identifiers": { "com.example.id": "barebells-deal-reason" },
-      "name": "Barebells 2 för 55:-"
+      "identifiers": { "com.example.id": "protein-bars-deal-reason" },
+      "name": "Protein bars 2 for 55"
     }
   }'
 ```
 
 **How it works:**
-- `items.barebells` defines qualifying products with `atLeast: 2` and `atMost: 2` — exactly 2 items must match.
+- `items.proteinBars` defines qualifying products with `atLeast: 2` and `atMost: 2` — exactly 2 items must match. Each product is named by a namespaced identifier it carries. A key without a namespace, such as `ean`, is refused: `400` `failed coercion`, `The key 'ean' is not a valid namespaced key`, and nothing is stored.
 - The `package discount rule effect` with `amount: "55"` sets the **total price for all matched items combined** to 55 SEK.
 - `includesTax: true` means the 55 SEK is the consumer-facing price including VAT.
 
 ### Coupon-redeemed deal — Loyalty Glass (amount "0")
 
-This pattern is used in production for coupon-based promotions. A coupon product (scanned at checkout) triggers a deal where the entire bundle costs 0 SEK — effectively making the glass ice cream free when redeemed with the coupon.
+A coupon product, scanned at checkout, triggers a deal where the whole bundle costs 0 SEK: the ice cream is free when redeemed with the coupon.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
@@ -557,9 +559,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "glass": {
         "@type": "product condition",
         "include": [
-          { "identifiers": { "ean": "7310090452010" } },
-          { "identifiers": { "ean": "7310090452027" } },
-          { "identifiers": { "ean": "7310090452034" } }
+          { "identifiers": { "com.example.sku": "ICE-CREAM-VANILLA" } },
+          { "identifiers": { "com.example.sku": "ICE-CREAM-CHOCOLATE" } },
+          { "identifiers": { "com.example.sku": "ICE-CREAM-STRAWBERRY" } }
         ],
         "exclude": [],
         "atLeast": 1,
@@ -568,7 +570,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "coupon": {
         "@type": "product condition",
         "include": [
-          { "identifiers": { "ean": "1920" } }
+          { "identifiers": { "com.example.sku": "LOYALTY-GLASS-COUPON" } }
         ],
         "exclude": [],
         "atLeast": 1,
@@ -590,7 +592,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 ```
 
 **How it works:**
-- Two item groups: `glass` (the product) and `coupon` (the redemption coupon with EAN `1920`).
+- Two item groups: `glass` (the product) and `coupon` (the redemption coupon, the product `LOYALTY-GLASS-COUPON`).
 - The `package discount rule effect` targets **both groups** with `amount: "0"` — the combined price for glass + coupon = 0 SEK.
 - The coupon is consumed as part of the deal. The customer gets the glass for free.
 
@@ -693,6 +695,8 @@ The `name` sticks, as it does on any create. Leave it out and the package lists 
 
 ### Step 3: Create a supply relation
 
+The step assumes a supplier company and a trade relationship between it and the store `downtown`, each created beforehand and each carrying the identifier `com.example.id=supplier-tropicana`: the address of a supply relation ends in the trade relationship's identifier, and `supplier` on an order names the company. The family `tropical-juice-family` and its variants exist too.
+
 Link the package to the supplier agreement, with a `PUT` at the family's relation for that trade relationship:
 
 ```bash
@@ -756,7 +760,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 - **Don't confuse `package discount rule effect` with product packages.** The former is about pricing bundles ("2 for 55 SEK"), the latter is about physical packaging ("carton of 10"). They are completely unrelated concepts that unfortunately share the word "package".
 
-- **A package class has no physical attributes.** It has no dimensions, weight, or volume members. To track those, use custom identifiers (e.g., `com.myapp.widthCm`) and manage the mapping in an external system.
+- **A package class has no physical attributes.** It has no dimensions, weight, or volume members. Keep those in your own system, keyed by the identifier you gave the class (`com.myapp.classId`). Do not put a measure in an identifier: an identifier value names one class, so a second class with the same `com.myapp.widthCm` is refused with `409` as an object, and in a list body it overwrites the class that holds the value.
 
 - **A package holds one product.** There is no mixed package and no multi-entry manifest — `product` and `size` are single-valued, and the unit-to-package conversion is exactly `size`. For a group of different products, reach for a [product set](#section-3-packages-vs-sets).
 

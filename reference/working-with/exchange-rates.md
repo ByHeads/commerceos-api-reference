@@ -62,6 +62,7 @@ POST /v1/fx-pairs
 
 - `base` and `quote` show in the answer of the write that sets them and cannot be read afterwards: a plain `GET` of a pair holds its `identifiers` only, `~with(base,quote)` reads both as `null`, `~withAll` leaves them out, and `GET /v1/fx-pairs/<key>/base` answers `null`. Keep the two currency codes in an identifier of the pair.
 - A pair cannot be deleted: `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the pair stays.
+- A `POST` does not look for a pair the two currencies already have: it makes another. With two pairs for the same currencies an order still reads the journal's rate, and a write of its rate is refused (see [Pitfalls](#pitfalls)).
 
 ---
 
@@ -210,6 +211,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-NOK-1
 - `{"fixedExchangeRate": true}` fixes the rate that is in effect at that moment; `false` releases it.
 - An order can be created with its rate: send `exchangeRate` in the `POST`.
 - While no rate is known the order reads `false` and `null`.
+- A number written on an order whose two currencies have no pair is taken, and makes the pair.
 - `~where(fixedExchangeRate=true)` finds the orders with a fixed rate.
 
 Refusals, all `400`:
@@ -268,7 +270,8 @@ A write under `returns:read` answers `200` and stores nothing.
 | Asking with a `geo:read` key | `404` on both collections | The collections are under `geo:write`, for reading too |
 | Reading a pair's currencies | `identifiers` only from a plain `GET`; `~with(base,quote)` reads both as `null`, `~withAll` leaves them out, `GET …/base` answers `null` | Keep the currencies in the pair's identifier, or in your own records |
 | Expecting `DELETE` of a pair to remove it | `200`, "Nothing happened" | A pair stays; remove its rates instead |
-| Making a second pair for the same two currencies | A write of an order's `exchangeRate` is refused with `400` `Could not fix the exchange rate: Ambiguous FX pair.` | One pair for each base and quote. Read `/v1/fx-pairs` before you create one |
+| Making a second pair for the same two currencies | A write of an order's `exchangeRate` is refused with `400` `Could not fix the exchange rate: Ambiguous FX pair.` | One pair for each two currencies. Read `/v1/fx-pairs` before you create one, and create the pair before any rate is fixed on an order in those currencies (next row) |
+| Fixing a rate on an order before the pair exists | The write answers `200` and a pair for the two currencies is made, with `key` as its only identifier. A pair posted for the same currencies afterwards is a second one, and every later write of `exchangeRate` or `fixedExchangeRate` on an order in those currencies is refused with `Ambiguous FX pair.` Neither pair can be deleted | Post the pair first. A pair in `/v1/fx-pairs` that has only a `key` was made this way |
 | Changing the rate in effect to enter tomorrow's rate | The earlier value is gone, and orders that follow the journal read the new one at once | Add a rate with a later `effectiveFrom` |
 | Reading `exchangeRate` with a credential bound to no organization | `null` | The rate is read from the perspective of an organization |
 | A rate of `0`, or a rate without an `entity` | Stored as sent | Send both, and a rate above zero |

@@ -18,8 +18,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals"
 # Get POS terminal by name
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201"
 
-# Get terminal with profile
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201~with(profile)"
+# Get terminal with its printers
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201~with(receiptPrinter,documentPrinter)"
 
 # Create a POS terminal
 # Required: identifiers.posTerminalName, associatedNode
@@ -47,7 +47,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/p
   -H "Content-Type: application/json" \
   -d '{
     "documentPrinter": {"identifiers": {"com.myapp.printerId": "OFFICE-A4"}},
-    "documentTemplate": {"identifiers": {"templateId": "a4-receipt"}},
+    "documentTemplate": {"identifiers": {"templateId": "<the templateId of one of your templates>"}},
     "secondaryScreenIndex": 2,
     "customerDisplayScale": 120
   }'
@@ -57,6 +57,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/p
 # assignedDevice is absent on a terminal no device is bound to) - name them
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202~just(receiptPrinter,receiptTemplate,documentPrinter,documentTemplate,secondaryScreenIndex,customerDisplayScale,receiptSequence,receiptCopySequence)"
 ```
+
+A `templateId` that no template has is not refused: the `PATCH` answers `200` and creates a template with that id and nothing else, which the terminal then points at. List the templates first with `GET /v1/templates~just(identifiers,name)`.
 
 | Member | Type | Meaning |
 |---|---|---|
@@ -475,7 +477,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/pos
 
 ```json
 { "@type": "order function",
-  "identifiers": { "key": "26f71cddd749734de579a3ff7809f0e1", "posFunctionId": "order-default" },
+  "identifiers": { "@type": "POS function identifiers", "key": "26f71cddd749734de579a3ff7809f0e1", "posFunctionId": "order-default" },
   "requiredPermissions": [],
   "defaultLabels": [], "pickableLabels": [], "allowAllApplicableLabels": false,
   "shipToCustomerStores": [], "collectInStoreStores": [],
@@ -644,13 +646,13 @@ Every one of these names is lower case with its words separated by single spaces
 
 ```bash
 # Names a subtype the deployment installed
-POST /v1/pos-functions   {"@type": "lock function", "identifiers": {...}, "name": "Lock"}   # 200
+POST /v1/pos-functions   {"@type": "lock function", "identifiers": {...}, "name": "Lock"}   # 201
 
 # Names the base type
 POST /v1/pos-functions   {"@type": "POS function",  "identifiers": {...}, "name": "Lock"}   # 400
 
 # Names nothing
-POST /v1/pos-functions   {"identifiers": {...}, "name": "Lock"}                             # 200
+POST /v1/pos-functions   {"identifiers": {...}, "name": "Lock"}                             # 201
 ```
 
 Omitting `@type` is not an error — it creates a plain `POS function`, which reads back as `"@type": "POS function"`. Writing that same name explicitly is the one spelling that is refused, because only a subtype can be named here.
@@ -1137,13 +1139,21 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptI
 # From a return line, find the SALE receipt that owns the matched line.
 # The `receipt` on a related item names the receipt owning THAT line,
 # not the return receipt you started from.
+# `related` is found through the product instances the two lines share. A return made without
+# the sale's receipt (`manualReturn` `true`) has no related line: `related` reads `[]` and both
+# paths answer `200` `null`.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001/items~first/related~where(type=Sale,unitAmount!=0)~first/receipt/identifiers/receiptID"
 
 # Same pick, the matched line's own key — consistent with the receipt id above
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001/items~first/related~where(type=Sale,unitAmount!=0)~first/identifiers/key"
 
 # Get receipt items with the order lines they settle inlined (non-essential, so ~with is required).
-# Empty for ordinary walk-in lines; populated for click-and-collect, pickup and special orders.
+# Under a scope that reads orders every line reads one order item: the till's cart is a trade order,
+# so a walk-in line reads the line of that order (`Fulfilled`, without an order number), and a line
+# that settles a click-and-collect or pickup order reads the line of that order. Under a key that
+# does not read orders, `orderItems` and `orders` read `[]`. To tell an order placed beforehand from
+# a walk-in sale, read the order (`orders~just(identifiers,orderNumber,status)`: the till's own
+# order has no number), not the emptiness of `orderItems`.
 # An import (POST /v1/receipts) makes a fulfilled trade order for the receipt: its lines read one
 # order item each in orderItems, and orders reads that order, under a scope that reads orders.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001/items~with(orderItems)"
@@ -1222,7 +1232,7 @@ The same `/before/` and `/after/` pattern works for **many other collections** b
 
 ## Z Reports — Time-relative queries
 
-A Z report holds the sums of one till's report day. The server makes it in the night after the day ends (see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports)). No request and no end of shift makes one. The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
+A Z report holds the sums of one till's report day. The server makes it in the night after the day ends (see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports)). No end of shift makes one. A terminal that is created gets its first one within seconds: an empty report for the report day before (`"serialNumber": 1`, `"empty": true`, `"receiptCount": "0"`). The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
 
 ```bash
 # Default mode: z-reports issued after the given ISO timestamp
@@ -1265,6 +1275,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.mya
 
 # The device's own peripherals: a barcode scanner of any subtype, and a serial printer of its own
 # (serialPrinter: when the device drives a printer of its own rather than a shared one)
+# (both must exist: the scanner is created under Scanners below, the printer under Printers; a scanner
+# that does not exist answers 400 "A barcode scanner needs a concrete @type: …" and nothing is stored)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.myapp.deviceId=DEV-001" \
   -H "Content-Type: application/json" \
   -d '{
@@ -1333,7 +1345,7 @@ A serial scale created without them gets `baudRate` 9600, `dataBits` 8, `stopBit
 
 ### Device roles
 
-A **device role** is a named collection of device permissions that defines what a device may do, such as "Webshop kiosk". A **device permission** is a single capability that can be granted to devices; permissions are grouped into roles, and a role is assigned to a device through a **device role assignment**, which also names the organizational node the role applies in: a kiosk tablet is a webshop kiosk in its own store and nowhere else. The three collections mirror the user-role resources ([Roles, Permissions and Assignments](../../reference/user-roles.md)) and, like them, need the `admin` scope; `admin:read` does not open them. A device role is not a user role, and a device permission is not a user permission, though a device permission also reads on `/v1/authz-permissions` as `@type: "device permission"`. The base seed holds one role, `deviceRoleID` `cos.webshopKiosk` "Webshop kiosk".
+A **device role** is a named collection of device permissions that defines what a device may do, such as "Webshop kiosk". A **device permission** is a single capability that can be granted to devices; permissions are grouped into roles, and a role is assigned to a device through a **device role assignment**, which also names the organizational node the role applies in: a kiosk tablet is a webshop kiosk in its own store and nowhere else. The three collections mirror the user-role resources ([Roles, Permissions and Assignments](../../reference/user-roles.md)) and, like them, need the `admin` scope; `admin:read` does not open them. A device role is not a user role, and a device permission is not a user permission, though a device permission also reads on `/v1/authz-permissions` as `@type: "device permission"`. A new installation has one device role, `deviceRoleID` `cos.webshopKiosk`, named "Webshop kiosk".
 
 | Collection | Identifier | Members |
 |---|---|---|
@@ -1418,7 +1430,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/camera-barcode-s
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/esc-pos-usb-printers"
 ```
 
-A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: its `baudRate`, `dataBits` and `stopBits` read `null` until set, on the `pos:read` twin too.
+A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: created without `baudRate`, `dataBits`, `stopBits` or `parity` it gets no default: the body leaves them out, and `~just(…)` reads them `null`, on the `pos:read` twin too. Send the four values.
 
 #### A prefix to remove from every scan
 
@@ -1471,7 +1483,7 @@ A write under `pos:read` is a silent `200`, as for every read-only twin — see 
 
 ### Enrollment tokens
 
-An **enrollment token** is the credential a machine presents on first boot to claim its pre-registered POS terminal and receive a device identity. Its `secret` is write-only: at least 64 characters, stored hashed, never returned by any read. A token names the organization node it can claim terminals under (`orgNode`, the node itself or any descendant), must carry an `expiresAt` at most 30 days ahead, and can be capped with `maxUses` and stopped with `revoked`.
+An **enrollment token** is the credential a machine presents on first boot to claim its pre-registered POS terminal and receive a device identity. Its `secret` is write-only: at least 64 characters, stored hashed, never returned by any read. A token names the organization node it can claim terminals under (`orgNode`, the node itself or any descendant), must carry an `expiresAt` at most 30 days ahead, and can be capped with `maxUses` and stopped with `revoked`. A time that has passed is not refused.
 
 ```bash
 # Create a token for a rollout wave (enrollment:write, and a scope that reads the node: see below)
@@ -1481,7 +1493,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/enrollment-token
     "identifiers": {"com.myapp.tokenId": "stockholm-wave-1"},
     "name": "Stockholm rollout wave 1",
     "orgNode": {"identifiers": {"com.heads.id": "store1"}},
-    "expiresAt": "2026-10-22T23:00:00.000Z",
+    "expiresAt": "<a time at most 30 days ahead>",
     "secret": "pet_<at least 64 random characters>"
   }]'
 
@@ -1561,7 +1573,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/verifone-psdk-pr
   -d '{"identifiers": {"com.myapp.printerId": "VF-001"}, "name": "Terminal printer"}'
 ```
 
-A serial printer created without `baudRate`, `dataBits` or `stopBits` reads them as `null` until set. A device that drives a printer of its own rather than a shared one links it through `serialPrinter` (see [Devices](#devices)).
+A serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` gets no default: the body leaves them out, and `~just(…)` reads them `null`. Send the four values. A device that drives a printer of its own rather than a shared one links it through `serialPrinter` (see [Devices](#devices)).
 
 ### Label printers and Bluetooth printers
 
@@ -1607,7 +1619,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-usb
 # → 200 {"@type": "Zebra label USB printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "transport": "libusb", "dpi": 203}
 ```
 
-An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` reads none of them, as every serial printer does: send the four values. `DELETE` removes a printer of any of the five kinds: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the printer then answers `200` `null`.
+An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` gets no default, as no serial printer does: the body leaves them out, and `~just(…)` reads them `null`. Send the four values. `DELETE` removes a printer of any of the five kinds: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the printer then answers `200` `null`.
 
 | Request | Answer |
 |---|---|

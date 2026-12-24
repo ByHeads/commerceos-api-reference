@@ -49,13 +49,13 @@ This creates a mapped type that:
 
 ## 5) Cross-cutting behaviors
 
-- Review [`../reference/platform-takeaways.md`](../reference/platform-takeaways.md) for cross-cutting API behaviors.
+- Read [`../reference/common-gotchas.md`](../reference/common-gotchas.md) for the pitfalls, and [`../reference/pagination.md`](../reference/pagination.md) before you read a large collection.
 
 ## 5b) Identity and access (when you need to provision, not just query)
 
 - Walk [`../guide/provisioning-users.md`](../guide/provisioning-users.md) end to end: person → user → credentials → permissions → role → assignment.
 - Reference: [`../reference/users.md`](../reference/users.md), [`../reference/credentials.md`](../reference/credentials.md), [`../reference/user-roles.md`](../reference/user-roles.md).
-- Note before you start: this area needs the `admin` scope, and the OpenAPI document has only part of it. It describes `/v1/users` and four credential collections (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`); for the other credential collections, roles, permissions and role assignments this documentation is the contract.
+- Note before you start: every write in this area needs the `admin` scope (`users:read` reads users and the four credential collections below, and writes nothing), and the OpenAPI document has only part of it. It describes `/v1/users` and four credential collections (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`); for the other credential collections, roles, permissions and role assignments this documentation is the contract.
 
 ## 5c) Writing and reading for real (when the client goes to production)
 

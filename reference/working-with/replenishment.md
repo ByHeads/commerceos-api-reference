@@ -255,7 +255,9 @@ Each is a `400` `bad request` with the text in `details`, unless said.
 | An exception with a `priority` | `An override has no priority of its own.` |
 | `PATCH {"override": true}` on a rule, or `false` on an exception | `A rule cannot be turned into or out of an override.` |
 | A product node in a condition that does not exist | `400` `failed indexing`, `Found no matching 'product node' using this index. Check identifiers.` The reference creates no product |
-| A `priority` or a quantity sent as text; a `method`, `basis` or `safetyStockUnit` outside its values | `400` `failed coercion` |
+| A `priority` or a quantity sent as text that is no number, such as `"ten"`; a `method`, `basis` or `safetyStockUnit` outside its values | `400` `failed coercion` |
+
+Text that holds a number is taken as the number: `"priority": "55"` is stored and reads `"priority": 55`.
 
 ---
 
@@ -401,7 +403,7 @@ Asked for with `~with(…)`:
 | `entries` | order proposal entry[], read-only | "The planned ordering occasions, earliest arrival first" |
 | `actions` | object | `decide` and `applyProposal`; see [Deciding](#deciding). Reads under the write scope |
 
-`status` is `Ordered` when the proposal was ordered in the period, else `Decided` when it holds a decision, else `Proposed` when `proposedQty` is above zero, else `NothingDue`.
+`status` is `Ordered` when the proposal was ordered in the period, else `Decided` when it holds a decision, else `Proposed` when `proposedQty` is above zero, else `NothingDue`. A proposal that was ordered keeps reading `Ordered`, with its `decidedQty` and without an `orderDay`, on the days after the order as well: `Ordered` alone does not say that the order was placed on the day of the read.
 
 An occasion (an element of `entries`):
 
@@ -439,7 +441,7 @@ GET /v1/order-proposals/{key}/entries/0
   "orderingAt": "2026-12-22T02:49:29.128Z", "arriveTime": "2026-12-24T02:49:29.128Z", "qty": "42" }
 ```
 
-This proposal was read on 22 December 2026 for a product with 4 units in stock, a `MinMax` policy of 20 to 48, a carton of 6 and a route without calendars: the one occasion is ordered at the moment of the recalculation and arrives after the route's `transitTime`. `nextOrderDay` and `nextProposedQty` are left out when the plan holds no later occasion.
+In this example it is 22 December 2026; the product has 4 units in stock, with a `MinMax` policy of 20 to 48, a carton of 6 and a route without calendars: the one occasion is ordered at the moment of the recalculation and arrives after the route's `transitTime`. `nextOrderDay` and `nextProposedQty` are left out when the plan holds no later occasion.
 
 A proposal with nothing due and no planned occasion, read with `~with(policyRule,stockQty,supplierOrderQty,customerOrderQty,needsAttention,entries)`:
 
@@ -494,7 +496,8 @@ Proposals are made and removed by [the recalculation](#the-recalculation): "none
 
 | Request | Answer |
 |---|---|
-| `POST /v1/order-proposals` with a body that names no existing proposal | `200` `[null]`, and none is made |
+| `POST /v1/order-proposals` with a body without `identifiers` | `200` `[null]` for a list, `201` `null` for a single object, and none is made |
+| `POST /v1/order-proposals` with `identifiers` that match no proposal | `400` `failed indexing`, `Found no matching 'order proposal' using this index. Check identifiers.` |
 | `DELETE /v1/order-proposals/{key}` | `400` `An order proposal cannot be deleted; the recalculation removes the proposals of holdings that are no longer replenished.` |
 | `DELETE /v1/order-proposals` | `200` `{"deletedCount": 0, "info": "Nothing happened"}` |
 | `PUT` at an address that is no proposal | `404` |
@@ -564,7 +567,8 @@ Response `200` `null`. The proposal then reads:
 | A decision that is not whole packages | `400` `A decision of 7 is not whole packages of 6.` |
 | A negative decision | `400` `A decision is zero or more; null withdraws it.` |
 | Text that is no number | `400` `failed coercion`, target type `decimal` |
-| A decision on a proposal without a planned occasion | `409` `state conflict`, `There is no planned occasion to carry an order; run the recalculation first.` |
+| A decision by `decidedQty` on a proposal without a planned occasion, `"0"` included | `409` `state conflict`, `There is no planned occasion to carry an order; run the recalculation first.` |
+| `applyProposal` on a proposal that reads `NothingDue` with `"proposedQty": "0"` and no planned occasion | `200` `null`; the proposal then reads `"status": "Decided"`, `"decidedQty": "0"`, `"needsAttention": true`. `placeOrders` counts it under `withoutDecision`. `{"decidedQty": null}` withdraws it |
 | `applyProposal` on a proposal that is ordered or decided, or not computed | `409` `The proposal cannot be applied: it is already ordered or decided, or nothing has been computed for it.` |
 | `decide` with `{}` | `400` `Name the quantity to decide in "quantity"; null withdraws the decision.` |
 | A `POST` to an action without a body | `400` `POST requests require a request body.` |

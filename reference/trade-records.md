@@ -95,7 +95,7 @@ GET /v1/trade-records~with(items~with(actions))~first
       "@type": "trade record item",
       "identifiers": { "@type": "common identifiers", "key": "tri5678…" },
       "actions": [
-        { "@type": "trade record item action", "type": "Fulfill", "quantity": "2", "amount": "398.00" }
+        { "@type": "trade record item action", "type": "Fulfill", "quantity": "2", "amount": "398" }
       ]
     }
   ]
@@ -112,7 +112,7 @@ An action's `type` is one of eight values, matching the order lifecycle:
 | `Cancel` | The line was cancelled |
 | `CommitReturn` / `FulfillReturn` / `CancelReturn` | A return was committed, completed, or called off |
 
-`type`, `quantity` and `amount` are essential on an action. `product`, `currency`, `tradeOrderItemEffects` and `return` need `~with`. `return` — carrying `reason`, `restock` and `complaint` — is present only on a `FulfillReturn`.
+`type`, `quantity` and `amount` are essential on an action. `product`, `currency`, `tradeOrderItemEffects` and `return` need `~with`. `return` — carrying `reason`, `restock` and `complaint` — has a value only on a `FulfillReturn`; on every other action `~with(return)` reads `"return": null`.
 
 Each cancel action on the order posts one record per call: `tryCancel` and `cancelRemainder` a `Cancel` action per line with the quantity that moved (2 and 5 for a 10 + 5 order with 8 received), `cancelItems` a `Cancel` of what moved on the listed lines — and none when nothing moved, so a repeated `cancelItems` target adds no record, and a second `cancelRemainder` is refused with `400` and adds none either. The record is also what the credit on the order's payments is keyed by: the money paid towards the cancelled or returned units is credited on each payment under that record (see [Working with Orders → Refund Processing](working-with/orders.md#refund-processing)). A `Fulfill` action on a physical product moves the units between the places of the item's source and destination as well — the place ledger behind `physicalQuantity` follows the record.
 
@@ -233,7 +233,7 @@ The collection is not creatable either: `POST /v1/trade-records` leaves the coun
 | `items` | trade record item[] | Essential, read-only. |
 | `orders` | trade order[] | Read-only, non-essential — use `~with(orders)`. |
 | `timestamp` | date-time | Read-only, non-essential — use `~with(timestamp)`. |
-| `user` | user | Read-only, non-essential — use `~with(user)`. "The user who made the record: who approved, delivered or cancelled." Needs a scope that reads users. `null` for a record made by an action of this API. |
+| `user` | user | Read-only, non-essential — use `~with(user)`. "The user who made the record: who approved, delivered or cancelled." Needs a scope that reads users. `null` for the records of `tryApprove`, `tryFulfill` and the cancel actions of an order. Not for every action: the `Cancel` record that the approval of a delivery writes for what was not received carries the user of the key. |
 
 Plus any registered dynamic properties, addressed as top-level namespaced keys.
 
@@ -254,7 +254,7 @@ Plus any registered dynamic properties, addressed as top-level namespaced keys.
 | `product` | product | Non-essential. |
 | `currency` | currency | Non-essential. |
 | `tradeOrderItemEffects` | trade order item effect[] | Non-essential. `affectedQuantity`, `affectedAmount`, `affectedItem`. |
-| `return` | object | Non-essential, and present only on a `FulfillReturn`: `reason`, `restock`, `complaint`. |
+| `return` | object | Non-essential. It has a value only on a `FulfillReturn`: `reason`, `restock`, `complaint`; on every other action `~with(return)` reads `"return": null`. |
 
 ---
 

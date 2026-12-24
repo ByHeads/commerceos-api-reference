@@ -240,8 +240,9 @@ A new product node whose body has no `assortmentOwners` array is put into the as
 | `"assortmentOwners": []` | none |
 | `assortmentOwners: [SOUTH]` | `SOUTH` |
 | `"assortmentOwners": []` and `assortmentContexts: [SOUTH]` | `SOUTH` |
+| `"assortmentOwners": []` and a context that sets `primaryManufacturer` | the owner named, the manufacturer, **and** the organization of the key (see [The primary manufacturer](#the-primary-manufacturer)) |
 
-**The rule:** only an `assortmentOwners` array switches the default off. To place a product in named assortments with article numbers, send `"assortmentOwners": []` together with `assortmentContexts`.
+**The rule:** only an `assortmentOwners` array switches the default off. To place a product in named assortments with article numbers, send `"assortmentOwners": []` together with `assortmentContexts`. A context that sets `primaryManufacturer` is the exception: it also puts the product into the assortment of the manufacturer and of the key's organization.
 
 ### Naming the owners
 
@@ -362,7 +363,7 @@ On an agent whose nodes all have their own entry, the two lists are the same len
 
 ### Do not write `assortmentRoots`
 
-> **Current behaviour.** This is a known platform defect and may change.
+> **Current behaviour.** It may change.
 
 The API accepts `POST`, `DELETE` and `PUT` on `assortmentRoots`. What it changes is the list that the API and the back office show. It does not change what the till accepts.
 
@@ -394,7 +395,7 @@ None of the queries in [Reading assortments](#reading-assortments) can see the d
 
 ### Writes on `assortment`
 
-> **Current behaviour.** The `500` is a known defect and may change. Nothing is stored in any of these.
+> **Current behaviour.** The `500` may change. Nothing is stored in any of these.
 
 | Request | Answer |
 |---|---|
@@ -687,7 +688,8 @@ GET /v1/products/com.example.sku=BOOT/assortmentOwners~just(name)
 | Set `assortmentOwner` on a store or company | `supply-chains:write` |
 | Tenant-wide default, read and write | `config` |
 | Create products that take the default owner | `products:write` |
-| Name owners or write contexts | `products:write` plus one of `supply-chains:read`, `suppliers:read`, `customers:read`, `users:read`, `supply-chains:write` |
+| Name owners in `assortmentOwners` | `products:write` plus one of `supply-chains:read`, `suppliers:read`, `customers:read`, `users:read`, `supply-chains:write` |
+| Write contexts | `products:write`; with one of the scopes above the answer also shows each context's `owner` |
 | Read contexts with their owners | `products:read` plus `supply-chains:read` or `suppliers:read`; or `read:api` |
 | Read an assortment | a scope that reaches the agent, plus `products:read` |
 | Address any company or agent by id | `supply-chains:write`. No read scope does |

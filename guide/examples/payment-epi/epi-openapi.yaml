@@ -21,7 +21,7 @@ paths:
       tags:
         - "Lifecycle"
       summary: "Install: receive the OAuth2 client for the calls back to CommerceOS"
-      description: "A Heads administrator runs the install action on the payment integration record. Store the body: it is the only credential your integration gets. The request carries Content-Type text/plain;charset=UTF-8, not application/json, so parse the body as JSON whatever the header says. On any 2xx the integration becomes Active."
+      description: "An administrator runs the install action on the payment integration record. Store the body: it is the only credential your integration gets. The request carries Content-Type text/plain;charset=UTF-8, not application/json, so parse the body as JSON whatever the header says. On any 2xx the integration becomes Active."
       requestBody:
         required: true
         content:
@@ -217,7 +217,7 @@ paths:
       tags:
         - "Payment"
       summary: "Capture, release or refund"
-      description: "The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. Today CommerceOS calls this route only for a refund from a till: actions [Credit] with reversalArgs, one call per refunded payment. A refund's request carries a token other than the sale's: answer each transaction with the token of its request. The contract also allows a capture (Debit) or a release (Annul) of a reservation; no CommerceOS flow sends those today. CommerceOS adds one payment record from the answer. It calls once and does not retry. Treat every call as a new transaction: CommerceOS never retries this call, and two equal partial refunds of one line arrive with the same token and body, so answering the second with the first would refund the customer once instead of twice. Refuse a call for more than the payment has left: answer a non-2xx with an error body. Every non-2xx status is handled the same way. One error is shown to the cashier as '<code>: <message>' ('<message>' alone when it has no code), several as 'Multiple errors occurred: a; b', as a red alert, and the refund is not recorded. A body without errors shows 'Payment failed: Error: Request failed: <status>.' instead. A key whose stream did not end in Complete has no payment: answer 404 with an error body."
+      description: "The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS calls this route only for a refund from a till: actions [Credit] with reversalArgs, one call per refunded payment. A refund's request carries a token other than the sale's: answer each transaction with the token of its request. The contract also allows a capture (Debit) or a release (Annul) of a reservation; no CommerceOS flow sends those. CommerceOS adds one payment record from the answer. It calls once and does not retry. Treat every call as a new transaction: CommerceOS never retries this call, and two equal partial refunds of one line arrive with the same token and body, so answering the second with the first would refund the customer once instead of twice. Refuse a call for more than the payment has left: answer a non-2xx with an error body. Every non-2xx status is handled the same way. One error is shown to the cashier as '<code>: <message>' ('<message>' alone when it has no code), several as 'Multiple errors occurred: a; b', as a red alert, and the refund is not recorded. A body without errors shows 'Payment failed: Error: Request failed: <status>.' instead. A key whose stream did not end in Complete has no payment: answer 404 with an error body."
       parameters:
         - name: "paymentKey"
           in: "path"
@@ -384,7 +384,7 @@ components:
               description: "Payouts (direction Payout)."
             reversal:
               type: "boolean"
-              description: "Annul and Credit through POST /payments/{paymentKey}/transactions. false when your provider cannot refund without the card: with outgoing true, the till's Refund action then starts a Payout instead, a refund with the card (verified 2026-09-29)."
+              description: "Annul and Credit through POST /payments/{paymentKey}/transactions. false when your provider cannot refund without the card: with outgoing true, the till's Refund action then starts a Payout instead, a refund with the card."
           required:
             - "incoming"
             - "outgoing"
@@ -476,7 +476,7 @@ components:
           description: "What the payment is for. For a Payment the total amounts sum to amount. A Payout from the pay screen carries an empty array."
         debitSynchronously:
           const: true
-          description: "Present and true when the money must move in this call, Payment and Payout alike. A till sends it on every request. A Complete under it must capture: actions Authorize and Debit, or a Debit transaction. CommerceOS refuses an Authorize-only Complete under the flag, and the cashier sees an error. The till is today the only caller, so the flag is always present. The contract also allows a request without it that reserves first and captures or releases later through the transactions route; no CommerceOS flow uses that path today."
+          description: "Present and true when the money must move in this call, Payment and Payout alike. A till sends it on every request. A Complete under it must capture: actions Authorize and Debit, or a Debit transaction. CommerceOS refuses an Authorize-only Complete under the flag, and the cashier sees an error. The till is the only caller, so the flag is always present. The contract also allows a request without it that reserves first and captures or releases later through the transactions route; no CommerceOS flow uses that path."
         redirectUrls:
           type: "object"
           properties:
@@ -584,7 +584,7 @@ components:
           description: "One or more of Authorize (reserve), Annul (release a reservation), Debit (capture), Credit (refund). Most transactions carry one."
         token:
           type: "string"
-          description: "The token of the payment."
+          description: "The token of this request's money. A refund's request carries a token other than the sale's."
         amount:
           "$ref": "#/components/schemas/DecimalDto"
           description: "Always positive, also for a refund."
@@ -618,7 +618,7 @@ components:
         - "amount"
         - "currencyCode"
         - "methodId"
-      description: "The body of POST /payments/{paymentKey}/transactions: today only a refund (Credit) from a till; the contract also allows a capture (Debit) or a release (Annul) of a reservation, on a payment that completed. CommerceOS makes the call once and does not retry."
+      description: "The body of POST /payments/{paymentKey}/transactions: only a refund (Credit) from a till; the contract also allows a capture (Debit) or a release (Annul) of a reservation, on a payment that completed. CommerceOS makes the call once and does not retry."
     TransactionDto:
       type: "object"
       properties:
@@ -634,7 +634,7 @@ components:
           description: "One or more of Authorize (reserve), Annul (release a reservation), Debit (capture), Credit (refund). Most transactions carry one."
         token:
           type: "string"
-          description: "The token of the payment."
+          description: "The token of the request this transaction answers: the stream request's on a Complete, the transactions request's on that route. Never the sale's token on a refund."
         amount:
           "$ref": "#/components/schemas/DecimalDto"
           description: "Always positive, also for a refund."
@@ -664,7 +664,7 @@ components:
           description: "Present on a refund: the original transaction to reverse."
         transactionId:
           type: "string"
-          description: "Your id of the transaction, unique within the payment. A repeat of the identical record on the same payment order is idempotent; a record that reuses a transactionId with any field changed is refused. Use a new id for every distinct transaction."
+          description: "Your id of the transaction, unique within the method: never reuse an id on another payment of the same method. A repeat of the identical record on the same payment order is idempotent; a record that reuses a transactionId with any field changed is refused. Use a new id for every distinct transaction."
         timestamp:
           type: "string"
           description: "When it happened, ISO 8601."

@@ -43,8 +43,8 @@ This guide provides a production-ready integration template with copy-paste payl
 
 | Benefit | Impact | How CommerceOS Enables It |
 |---------|--------|---------------------------|
-| **Reduced data entry** | 40-60% less manual customer creation | PUT-based upserts from CRM master |
-| **Faster checkout** | 20-30% reduction in new customer friction | Agent finder locates existing records |
+| **Reduced data entry** | Less manual customer creation | PUT-based upserts from CRM master |
+| **Faster checkout** | Less friction for a new customer | Agent finder locates existing records |
 | **Accurate segmentation** | Customer groups drive dynamic pricing | Trade relationships + customer groups |
 | **Compliance automation** | Automated GDPR erasure workflows | `gdprForgotten` flag propagation |
 | **Single source of truth** | Eliminate "which system is correct?" debates | Clear identifier mapping |
@@ -91,7 +91,7 @@ All agents share these members relevant to CRM sync:
 | `nationality` | string | ISO 3166-1 alpha-2 country code. Plays no part in VAT placement; the address does |
 | `languages` | array | Preferred languages |
 | `addresses.*` | object | Every address member is optional; `{"countryCode": "SE"}` alone is a real address, found by `~where(addresses/main/countryCode=SE)`. An all-empty address reads as `null` |
-| `attachments` | array | Files attached to the agent (contracts, certificates): `name`, `data`, `accessControl`, `contentUrl`, `expiresAt`, `verified`. Scopes `media:read` / `media:write` |
+| `attachments` | array | Files attached to the agent (contracts, certificates): `name`, `data`, `accessControl`, `contentUrl`, `expiresAt`, `verified`. Scopes `media:read` / `media:write`, beside the scope that reaches the agent |
 
 ### Person-Specific Fields
 
@@ -142,7 +142,7 @@ Use reverse-domain notation based on your actual domain:
 
 > **Exactly three segments, and the count is worth checking before you commit.** `com.acme.crm-id` is recognised; `com.acme.crm.id` is not. Two shapes overshoot without looking wrong — nesting a namespace a level deeper (`com.acme.customers.id`), and reversing a country-code domain, where the domain alone uses all three (`acme.co.uk` → `uk.co.acme.` has no segment left for the identifier; use `uk.co-acme.crmId` or `com.acme.crmId`).
 >
-> A key outside the shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": ":0/identifiers/^com.acme.crm.id", "message": "The key 'com.acme.crm.id' is not a valid namespaced key", …}]` — the same for a key inside a reference such as `parent` or `owner`. Treat that `400` as a configuration error, not a transient one. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
+> A key outside the shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": "/identifiers/^com.acme.crm.id", "message": "The key 'com.acme.crm.id' is not a valid namespaced key", …}]` for a `PUT` at an identifier, with the path `:0/identifiers/^com.acme.crm.id` for a `POST` or a list body, and `/parent/identifiers/^com.acme.crm.id` for a key inside a reference such as `parent`. Treat that `400` as a configuration error, not a transient one. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
 
 ### Identifier Key Naming
 
@@ -330,7 +330,7 @@ Content-Type: application/json
     }
   },
   "contactMethods": {
-    "email": "info@acmeretail.se",
+    "email": "info@acmeretail.example",
     "landlinePhone": "+46317001000"
   }
 }
@@ -384,7 +384,7 @@ Content-Type: application/json
 
 The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time, with the same identifier, answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`. A `POST` for the same pair under another identifier is not refused: it answers `201` with the relationship that is there, puts its statuses and delivery policies back to those of a new one, moves `intervalStart` to now and gives it the identifier of the body. Look the pair up before a `POST` ([One Relationship for a Supplier and a Customer](../working-with/customers.md#one-relationship-for-a-supplier-and-a-customer)). The `409` is the answer of a `POST` of one object; a list is create-or-update ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)).
 
-> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier, no type and no name. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
+> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier and no name, which reads `"@type": "agent"`: it is no company, and `/v1/companies` does not list it. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
 
 > **Name the agent that actually owns the relationship.** `POST /v1/trade-relationships` uses exactly the two agents in the payload — it does not resolve either of them to a parent. In a chain or franchise setup where individual stores trade on the parent company's account, `supplierAgent` must be that parent; a relationship created against a store is not the one a trade order will find, and you end up maintaining a record nobody trades on. See [Resource Patterns → Relationships created implicitly by a trade order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
 
@@ -640,7 +640,7 @@ POST /v1/agents/@find
 }
 ```
 
-The answer is `200` with an object: `modifiedTag` and `results`, the list of agents found, which is empty when there is no match. `POST /v1/agents/@find/results` answers the list alone. A name only narrows what `email`, `phone` or `nationalId` found: `{"name": "John Doe"}` alone answers no results, so a dedup rule cannot rest on the name. See [Resource Patterns → Finders](../resource-patterns.md#finders).
+The answer is `200` with an object: `modifiedTag` and `results`, the list of agents found, which is empty when there is no match. `POST /v1/agents/@find/results` answers the list alone. `name`, `givenName` and `familyName` only narrow what `email`, `phone` or `nationalId` found: `{"name": "John Doe"}` alone answers no results. To look for a duplicate by name alone, send the name in `search`: `{"search": "Doe"}` answers the agents whose name matches the text. A name is no proof of a duplicate: use it to list candidates for a person to review. See [Resource Patterns → Finders](../resource-patterns.md#finders).
 
 ### Dedup Decision Flow
 
@@ -764,7 +764,7 @@ CRM                              Integration                     CommerceOS
 
 ### Mark Person as Forgotten
 
-This example was not run: the erasure cannot be undone.
+The erasure cannot be undone. The answer is `200` with the person, `fullName` `"GDPR Forgotten"` and `gdprForgotten` `true`.
 
 ```bash
 PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234
@@ -835,7 +835,7 @@ Each forgotten person is sent as its own `POST`: `identifiers`, `fullName` `"GDP
 
 ## Webhook Configuration
 
-Sync webhooks require a two-step setup: first create a mapped type to transform the data, then create the webhook referencing that mapped type by its key.
+A webhook that reshapes what it sends takes two steps: first create a mapped type, then create the webhook that names it in `map`. A webhook without `map` sends each object as the selection reads it, as the two above do.
 
 ### Step 1: Create Mapped Type for Customer Export
 
@@ -1232,7 +1232,7 @@ Content-Type: application/json
     }
   },
   "contactMethods": {
-    "email": "info@acmeretail.se",
+    "email": "info@acmeretail.example",
     "landlinePhone": "+46317001000"
   },
   "preferredCurrency": {"identifiers": {"currencyCode": "SEK"}}

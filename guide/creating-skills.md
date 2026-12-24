@@ -219,5 +219,5 @@ curl -H "X-Api-Key: KEY" example.app.heads.com/api/v1/products
 
 ## Examples
 GET /api/v1/products~where(status=Active)~take(10)
-GET /api/v1/trade-orders~with(items,customer)~first
+GET /api/v1/trade-orders~with(payments,shipments)~first
 ```

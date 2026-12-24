@@ -205,7 +205,7 @@ Worked numbers, as the order line reads them (`~with(unitAmountExclVat,unitAmoun
 | POS cart line `unitAmountInclVat: "50"` (manual price, gross) at 25 % | net `40`, total `50` |
 | Order item `unitAmountExclVat: "50"` (manual price, net) at 25 % | `unitAmountExclVat` `50`, `unitAmountInclVat` `62.5` |
 
-The first two rows and the last one were read from an order on a Swedish store. See [Working with Prices → Prices That Include VAT](prices.md#prices-that-include-vat) for the price side, and [Surcharge Rules](../../guide/examples/surcharge-rules.md) for deposits entered as the customer sees them.
+See [Working with Prices → Prices That Include VAT](prices.md#prices-that-include-vat) for the price side, and [Surcharge Rules](../../guide/examples/surcharge-rules.md) for deposits entered as the customer sees them.
 
 ### Formulas
 
@@ -418,7 +418,7 @@ GET /v1/vat-rules~where(vatArea/identifiers/com.heads.cid=vat-area-se)
 GET /v1/vat-rules~where(vatClass/identifiers/com.heads.cid=vat-class-food)~just(identifiers,treatment,percentage,from,to)
 ```
 
-A full rule, the Swedish food rate in force today:
+A full rule, the Swedish food rate from 2026-04-01 to the end of 2027:
 
 ```json
 {"@type":"VAT rule","identifiers":{"@type":"common identifiers","key":"df3bc66f25b8e3dbb0f60c00d1dc43d3","com.heads.cid":"vat-rule-se-food-2"},"vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.cid":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"treatment":"Standard","percentage":"6","from":"2026-03-31T22:00:00.000Z","to":"2027-12-31T23:00:00.000Z"}
@@ -459,7 +459,7 @@ POST /v1/vat-rules
   "treatment": "Standard", "percentage": "24", "from": "2026-12-31T23:00:00Z"}]
 ```
 
-Shortening `to` is the one change allowed on a pack rule, and it has a price. The pack checks its rows at every start of the platform; a pack rule that ends earlier than shipped counts as changed, and the pack then applies nothing for the tenant: the back office warns `The VAT reference pack … could not be applied: Reference pack row vat-rule-se-standard: the tenant's rule differs in its end; reconcile it by hand.`, and installing another pack area answers `400` with the same `Reference pack row …` text. The change cannot be undone through the API: `to` only moves earlier, and a started rule cannot be deleted. The block ends no earlier than a platform release that ships the same change. That release clears your rule only if its `to` is not earlier than the pack's, the area's local midnight as in the example above; an end even an hour earlier keeps the pack blocked for good. The release's successor row also overlaps the rule you created, and the pack stays blocked until you delete yours, which you can do only before it starts. The pack then creates its own row at the next start; if the change takes effect before that start, the class has no rule in between and its lines are refused. Pre-empt a rate change only when you must, and never one the pack already ships.
+Shortening `to` is the one change allowed on a pack rule, and it has a price. The pack checks its rows at every start of the platform; a pack rule that ends earlier than shipped counts as changed, and the pack then applies nothing for the tenant: the back office warns `The VAT reference pack … could not be applied: Reference pack row vat-rule-se-standard: the tenant's rule differs in its end; reconcile it by hand.`, and installing another pack area answers `400` with the same `Reference pack row …` text. The change cannot be undone through the API: `to` only moves earlier, and a started rule cannot be deleted. The pack applies again only when the pack itself carries the same end for that rule, to the instant; an end even an hour earlier keeps it blocked. The pack's next row for the class then overlaps the rule you created, and the pack stays blocked until you delete yours, which you can do only before it starts. The pack then creates its own row at the next start; if the change takes effect before that start, the class has no rule in between and its lines are refused. Pre-empt a rate change only when you must, and never one the pack already ships.
 
 What a `PATCH` or `DELETE` on a rule does:
 
@@ -616,14 +616,14 @@ A product under a group that has the standard-rate class, first without a class 
 GET /v1/products/com.example.sku=LOAF~just(vatClass,vatClassSource,vatClassInferred)
 ```
 ```json
-{"@type":"product","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"cddaa74b9d610cc1cc65daa68b048786","com.heads.cid":"vat-class-standard"},"name":"Normalskattesats"},"vatClassSource":{"@type":"product group","identifiers":{"@type":"common identifiers","key":"372dd6c1a746b18a81cd337e34cf0614","com.example.groupId":"GROCERY"},"name":"Grocery"},"vatClassInferred":false}
+{"@type":"product","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"62e6c5b4156e4f1b684d0da7a6382269","com.heads.cid":"vat-class-standard"},"name":"Normalskattesats"},"vatClassSource":{"@type":"product group","identifiers":{"@type":"common identifiers","key":"372dd6c1a746b18a81cd337e34cf0614","com.example.groupId":"GROCERY"},"name":"Grocery"},"vatClassInferred":false}
 ```
 ```http
 PATCH /v1/products/com.example.sku=LOAF
 {"vatClass": {"identifiers": {"com.heads.cid": "vat-class-food"}}}
 ```
 ```json
-{"@type":"product","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"2a4035f4d67381f9c9dcf0537173ed9a","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"vatClassSource":{"@type":"product","identifiers":{"@type":"common identifiers","key":"86d08eaffddd57ee26930f95e4e267fb","com.example.sku":"LOAF"},"name":"Loaf","gtin":[],"status":"Active"},"vatClassInferred":false}
+{"@type":"product","vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"vatClassSource":{"@type":"product","identifiers":{"@type":"common identifiers","key":"86d08eaffddd57ee26930f95e4e267fb","com.example.sku":"LOAF"},"name":"Loaf","gtin":[],"status":"Active"},"vatClassInferred":false}
 ```
 
 A product with no class, own or inherited, reads `"vatClass": null, "vatClassSource": null`.
@@ -722,7 +722,7 @@ The unit prices both ways (`unitAmountExclVat`, `unitAmountInclVat`, `unitAmount
 
 ### VAT Groups
 
-A VAT group is keyed by **area, treatment, percentage and exemption reason**; `exemptionReason` is omitted when empty. Two groups can share `percentage: "0"`, for example a `ZeroRated` domestic line and an `Export` line. A consumer that keys by percentage alone must sum the groups; a consumer that reports by treatment finally can.
+A VAT group is keyed by **area, treatment, percentage and exemption reason**; `exemptionReason` is omitted when empty. Two groups can share `percentage: "0"`, for example a `ZeroRated` domestic line and an `Export` line. A consumer that keys by percentage alone must sum the groups; a consumer that reports by treatment reads it from the group.
 
 ```bash
 GET /v1/receipts/receiptID=DOC00000000003~with(vatGroups)~just(identifiers,vatGroups,totalAmount,totalTaxAmount)
@@ -766,7 +766,7 @@ On a Z report (`/v1/z-reports`), `vatSummation` is a map by rate and sums everyt
 |------|--------|----------|-------|
 | List classes | GET | `/v1/vat-classes~with(supplyKind)` | `products:read` |
 | Create a class | POST | `/v1/vat-classes` | `products:write` |
-| Install a pack area | POST | `/v1/vat-areas` with `{"identifiers": {"com.heads.cid": "vat-area-se"}}` | `products:write` |
+| Install a pack area | POST | `/v1/vat-areas` with `[{"identifiers": {"com.heads.cid": "vat-area-se"}}]` | `products:write` |
 | List areas | GET | `/v1/vat-areas~with(timeZone,euVatScope)` | `products:read` |
 | A class's rules | GET | `/v1/vat-rules~where(vatClass/identifiers/com.heads.cid=vat-class-food)` | `products:read` |
 | An area's rules | GET | `/v1/vat-rules~where(vatArea/identifiers/com.heads.cid=vat-area-se)` | `products:read` |
@@ -892,7 +892,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/items~with(unitAmountExclVat,un
 ### Scenario
 
 - One Swedish store; the tenant has no VAT area yet
-- Three product groups: food (6 % today), books (6 %), standard goods (25 %)
+- Three product groups: food (6 % from 2026-04-01 to the end of 2027), books (6 %), standard goods (25 %)
 - The loaf and the headphones are priced as the customer sees them; the novel is priced net
 
 ### Step 1: Install the Area
@@ -986,7 +986,7 @@ The loaf and the novel share one group: same area, treatment and rate. When the 
 2. **A product with no class cannot be sold.** `vatClass: null` and `vatRates: []` on a product mean a `400 No VAT rate applies to …` at the receipt or the order action. Set the class on the group.
 3. **Say which basis a price is in.** `includesTax: true` for a shelf price, `false` (the default) for net. A gross amount sent without the flag is taxed again.
 4. **A rate change is a new rule.** Close with `to`, create the next with `from` on the same instant. Nothing else on a rule changes.
-5. **Pack rows cannot be deleted.** Shorten a pack rule's `to`, or change a pack default's `vatClass`; the pack restores the row at the next start otherwise. Shortening a pack rule's `to` stops the pack from applying, at least until a release ships the same change (see [Changing a Rate](#changing-a-rate)).
+5. **Pack rows cannot be deleted.** Shorten a pack rule's `to`, or change a pack default's `vatClass`; the pack restores the row at the next start otherwise. Shortening a pack rule's `to` stops the pack from applying (see [Changing a Rate](#changing-a-rate)).
 6. **Group receipts by area, treatment and rate**, not by rate alone: two groups can share a percentage.
 7. **`vatClass` is not in the default read.** Ask with `~with(vatClass)` on products, families and groups; it reads the class in effect, inherited or own.
 8. **A rate default maps a percentage to a class, not to a product kind.** A bare 12 in Sweden is `vat-class-reduced-12`; food is `vat-class-food`.
@@ -999,14 +999,14 @@ The loaf and the novel share one group: same area, treatment and rate. When the 
 | A product under no classed group and with no class of its own | `400 No VAT rate applies to …` | `vatClass` on the group, then create a new order |
 | Editing a rule's percentage | `400 … fixed at creation` | Close the rule, create the next |
 | Deleting a pack rule or default | `400 The VAT reference pack ships …` | Change a pack default's `vatClass`; shorten a pack rule's `to` only to pre-empt a change (see [Changing a Rate](#changing-a-rate)) |
-| Shortening a pack rule's `to` ahead of a release | The pack applies nothing; another pack area cannot be installed | None through the API before a release ships the same change; see [Changing a Rate](#changing-a-rate) |
+| Shortening a pack rule's `to` | The pack applies nothing; another pack area cannot be installed | None through the API; see [Changing a Rate](#changing-a-rate) |
 | Reading `vatClass` without `~with` | The member is absent and looks unset | `~with(vatClass,vatRates)` |
 | Summing receipt VAT by percentage alone | Two groups at 0 % collapse | Key by area, treatment, percentage and exemption reason |
 | A second home registration through `/v1/vat-registrations` | `400 … its vatId changes the number.` | Write `vatId` on the agent |
 
 ### Calculation Notes
 
-- Amounts are decimals printed as strings (`"89.6"`, `"47.32"`); the platform does not round in the model. Receipt totals are authoritative.
+- Amounts are decimals printed as strings (`"89.6"`). A line's and a receipt's totals and VAT amounts read in minor units: a receipt line of `21.2` net at 6 % reads `taxAmount` `"1.27"` and `totalAmount` `"22.47"`. A unit amount can carry more decimals. Receipt totals are authoritative.
 - VAT is summed per group, then totalled, so mixed-rate receipts do not accumulate per-line rounding.
 
 ---

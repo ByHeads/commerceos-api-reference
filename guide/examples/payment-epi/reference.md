@@ -5,8 +5,7 @@ integration: the HTTP service that you build so that CommerceOS can take, captur
 refund payments through your provider. The tutorial [Build a payment integration](../payment-epi.md) gets you started.
 
 The contract is published as two OpenAPI 3.1 documents. They carry every route, every field and
-its meaning, and when CommerceOS makes each call. Read them in an OpenAPI viewer, or generate a
-server stub and a client from them.
+its meaning, and when CommerceOS makes each call.
 
 | Document | Direction | Holds |
 |---|---|---|
@@ -232,9 +231,9 @@ is the key of the payment order that CommerceOS allocates before the call. The o
 `debitSynchronously: true` is on every request a till sends, `Payment` and `Payout` alike. A
 `Complete` under it must capture: `["Authorize","Debit"]` in one transaction, or a `Debit`
 transaction after the `Authorize`. CommerceOS refuses an Authorize-only `Complete` under the flag,
-so never answer a reservation on a till. Today the till is the only caller that starts a payment, so every
+so never answer a reservation on a till. The till is the only caller that starts a payment, so every
 request carries the flag. The contract also allows a request without it: reserve first, then capture or
-release through the transactions route. No CommerceOS flow uses that path today. Scenarios `P2` and `P3`
+release through the transactions route. No CommerceOS flow uses that path. Scenarios `P2` and `P3`
 test it so that your integration is ready when one does.
 
 `token` names a set of the payment's money, not a request. A refund's token names part of the money
@@ -255,7 +254,7 @@ when CommerceOS refuses the answer: the cashier sees
 `Payment failed: AssertionError [ERR_ASSERTION]: The transaction amount must match the provided token.`,
 no record is made, and the payment order stays `["Debited"]`.
 
-Today CommerceOS sends only one kind of transactions call: a refund from a till, `actions: ["Credit"]` with
+CommerceOS sends one kind of transactions call: a refund from a till, `actions: ["Credit"]` with
 `reversalArgs`, one call per payment that the refund pays back. It never sends `Authorize` there, and it never
 sends more than one action in a call. `Debit` and `Annul` arrive only on the reservation path above.
 
@@ -309,8 +308,8 @@ it gives a record with no items in the back office.
 The sample decides its own outcomes. An integration in front of a real provider, a card terminal or a
 SoftPOS phone for example, only reports what the provider decided. Map every provider outcome to exactly
 one step, and never map two causes to one step: the cashier acts differently on each. One provider state
-often carries several causes, so read the provider's reason code as well as its state. Softpay, verified on
-a till against its sandbox on 2026-09-28, is the example:
+often carries several causes, so read the provider's reason code as well as its state. Softpay
+is the example:
 
 | Softpay reports | Cause | Step | The cashier sees (sv-SE till) |
 |---|---|---|---|
@@ -329,7 +328,7 @@ A provider that takes the card on a device needs the device to be named per till
 configuration sends the payments of every till under that node to one device. The per-till path is a
 method with `requires.terminal: true` (`MethodDto` in `epi-openapi.yaml`): list the devices on
 `GET /terminals` (section 2), and every payment then carries the `terminalId` of the till's payment
-terminal. That path is not yet verified with a real provider.
+terminal.
 
 ## 6. Transactions, cancel, and reversal arguments
 
@@ -339,7 +338,7 @@ A `paymentKey` whose stream ended in `Decline`, `Cancel` or `Fail` has no paymen
 action under the cart, on a return whose original sale your method paid, and only when your method
 declares `supports.reversal` and the amount fits the original order. A method with `supports.reversal`
 `false` and `supports.outgoing` `true` keeps the *Refund* action: it starts a `Payout` on a new key instead
-of the `Credit` call (verified on a till 2026-09-29). When the cashier instead opens
+of the `Credit` call. When the cashier instead opens
 the pay screen and picks your method for the negative balance, the POS starts a new payment with
 `direction: "Payout"` through `PUT {baseUrl}/payments/{paymentKey}` whenever `supports.outgoing` is
 `true`, and tries the `Credit` path there only for a method with `supports.outgoing` `false`. A
@@ -392,11 +391,11 @@ One rule decides where an error goes. On every route except the stream, a failed
 non-2xx status with the body `{ "errors": [ ... ] }`, and CommerceOS reads it. On the stream,
 `PUT /payments/{paymentKey}`, CommerceOS discards the body of a non-2xx: the cashier sees the raw
 dialog `¿Error: Request failed: <status>.?`, the sale stays open, and the next attempt reuses the same
-`paymentKey` (verified on a till 2026-09-22). After a final `Decline`, `Fail` or `Cancel` step the
+`paymentKey`. After a final `Decline`, `Fail` or `Cancel` step the
 next attempt carries a new `paymentKey`. So a request that your integration cannot take on that
 route, an unknown `methodId` for example, is answered as a 200 stream with one `Fail` step. The one exception is a call without the three context headers: only a caller that is not CommerceOS sends it, and it gets a 400 (tutorial, section 3). The
-conformance scenario `E2` checks it, and the tool fails any scenario in which the stream route
-answered a non-2xx. Each error item has:
+conformance scenario `E2` checks the `Fail` step for an unknown `methodId`, and the tool fails any scenario in which the stream route
+answered a non-2xx. Scenario `H1` checks the 400 without context headers, on `GET /methods`. Each error item has:
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -434,7 +433,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 # The configuration for the context id of an incoming call
 curl -X GET -H "Authorization: Bearer <access token>" "https://example.app.heads.com/api/v1/context/EPI1"
 # → { "@type": "EPI configuration", "identifiers": { "contextConfigId": "EPI1", ... }, "configuration": { ... },
-#     "configurationHash": "...", "configurationType": "piggy configuration", "schema": { ... } }
+#     "configurationHash": "...", "configurationType": "piggy configuration", "schema": { "@type": "type schema", "piggy configuration": { ... } } }
 
 # Your key-value store: write, read, delete
 curl -X PUT -H "Authorization: Bearer <access token>" "https://example.app.heads.com/api/v1/context/kv/com.example.piggy/session-pay-P1" \
@@ -464,7 +463,7 @@ curl -X PATCH -H "Authorization: Bearer <access token>" "https://example.app.hea
 The shape of the record, which members are required, and what CommerceOS does with a duplicate
 `transactionId` are in [`commerceos-openapi.yaml`](./commerceos-openapi.yaml), `PaymentOrderRecord`.
 Without `token`, CommerceOS takes the available money for the first action. Leave `specification` out of the record: a record that carries it answers `500` `Internal server error.` and writes nothing,
-and the same record without it is accepted (verified 2026-12-23; `PaymentOrderRecord`). Send `means` so that the return dialog can show what paid: a record without it
+and the same record without it is accepted (`PaymentOrderRecord`). Send `means` so that the return dialog can show what paid: a record without it
 shows the payment line with no card details. `means` must name a payment means that CommerceOS holds, and the
 token must be able to read it (`payment-means:read`, in the client the back office creates): otherwise the record is
 `400` `Could not establish an identity of type payment means from {...}` — also for a `payment card` that CommerceOS
@@ -533,12 +532,13 @@ The cents of the amount select the outcome: [Build a payment integration](../pay
 | Situation | What CommerceOS does | What you must do |
 |---|---|---|
 | The stream sends no step for a long time | Sets no timeout of its own, with one exception: on a self-checkout till, a payment that sent `Cancellable` and then `ShowImage` is cancelled by CommerceOS after 60 seconds. Your integration gets `POST /payments/{cancellationToken}/cancel` and must end the stream with `Cancel`; the customer then sees "Payment timed out". A manned till sets no timeout. The HTTP runtime closes a stream with no bytes after about five minutes. That limit is the runtime's, not a contract value | Send a final step within minutes, or a `Wait` step at intervals while you wait for the provider. Every twenty to thirty seconds is well inside the limit |
-| The stream closes cleanly with no final step | Shows nothing. No dialog, no payment line, the sale stays open. Verified on a till 2026-09-22 | Never close a stream without a final step. On an exception, send `Fail` first |
-| A `Complete` that CommerceOS refuses (an Authorize-only answer under `debitSynchronously`, or a transaction it cannot record) | The raw dialog `¿Error: Payment was requested to be synchronously debited, but it was not.?`, no payment order, and the next attempt reuses the same `paymentKey`, so a resume repeats the refused answer and the cashier is stuck. A platform fix that turns this into a `Fail` step is proposed; with it the next attempt is a new key | Never send such a `Complete`. The tool refuses a non-capturing `Complete` under the flag |
+| The stream closes cleanly with no final step | Shows nothing. No dialog, no payment line, the sale stays open | Never close a stream without a final step. On an exception, send `Fail` first |
+| A `Complete` that CommerceOS refuses (an Authorize-only answer under `debitSynchronously`, or a transaction it cannot record) | The raw dialog `¿Error: Payment was requested to be synchronously debited, but it was not.?`, no payment order, and the next attempt reuses the same `paymentKey`, so a resume repeats the refused answer and the cashier is stuck | Never send such a `Complete`. The tool refuses a non-capturing `Complete` under the flag |
 | The connection drops before a final step | Shows the raw dialog `¿TypeError: terminated?`. The payment order is not marked failed. On the cashier's next attempt with direction `Payment`: no order yet, same `paymentKey` again; an order `Debited` for the tender amount, attached without a new call; an order `Debited` for another amount, attached and the cashier told to tender the rest; a non-debited order, a fresh key | Treat a second `PUT` with a known `paymentKey` as a resume: answer the same `processorsId` and the same transactions, never a second charge. The conformance scenario `P10` checks it. When the session behind the key still waits for the customer, continue that session on the new stream, with `Wait` steps, and never open a second session. The new stream starts without a cancel button: if the customer can still cancel, send `Cancellable` again before the first `Wait`. A later `Wait` never hides the button |
-| Your integration restarts while a payment waits at the provider | Shows `¿TypeError: terminated?`. The cashier's next attempt gets a fresh `paymentKey` while no order is debited, so CommerceOS never asks again about the old one. Once you debit the old order, the next pay attempt on that sale attaches it and shows `Recovered an earlier unrecorded payment of <amount> and added it to the cart. Check the remaining balance and tender it separately.`, in English on every till, and fails that attempt. The cashier tenders the rest again. Verified on a till 2026-09-28 | Keep a list of the payments that have a provider session and no outcome, outside memory. Your key-value store cannot list keys (section 8), so keep the list yourself. On start, stop each open session at the provider, so that no later card tap charges a sale that no one waits for, and complete each charged one with `PATCH /v1/payment-orders/{key}` |
-| A stream call or a transactions call fails (network error, non-2xx) | Makes no retry. The cashier sees the error and starts the payment again by hand. Data after a final step is ignored | On the stream route, treat a second `PUT` with a known `paymentKey` as a resume (see below). On the transactions route, treat every call as new: CommerceOS never retries it, and two equal partial refunds arrive identical (section 6). Send exactly one final step, then close |
+| Your integration restarts while a payment waits at the provider | Shows `¿TypeError: terminated?`. The cashier's next attempt gets a fresh `paymentKey` while no order is debited, so CommerceOS never asks again about the old one. Once you debit the old order, the next pay attempt on that sale attaches it and shows `Recovered an earlier unrecorded payment of <amount> and added it to the cart. Check the remaining balance and tender it separately.`, in English on every till, and fails that attempt. The cashier tenders the rest again | Keep a list of the payments that have a provider session and no outcome, outside memory. Your key-value store cannot list keys (section 8), so keep the list yourself. On start, stop each open session at the provider, so that no later card tap charges a sale that no one waits for, and complete each charged one with `PATCH /v1/payment-orders/{key}` |
+| A stream call or a transactions call fails (network error, non-2xx) | Makes no retry. The cashier sees the error and starts the payment again by hand. Data after a final step is ignored | On the stream route, treat a second `PUT` with a known `paymentKey` as a resume (see the row "The connection drops before a final step"). On the transactions route, treat every call as new: CommerceOS never retries it, and two equal partial refunds arrive identical (section 6). Send exactly one final step, then close |
 | A repeated `records` item in `PATCH /v1/payment-orders/{key}` (same `transactionId.id` on the same order) | A repeat of the identical record is a no-op. A record that reuses the id with any field changed is refused | Repeat a callback with the same body, or not at all. Give every distinct transaction its own id |
+| A `records` item whose `transactionId.id` a record of another payment order of the same method carries | Refuses it, also when the record is identical: `400` `failed indexing`, `The used identifiers name an existing 'payment record' that is not in 'payment order records', and it cannot be added there.` Nothing is written | Number your transactions per method, not per payment |
 | A `records` item after the order is `Debited` | Has no state guard. A late `Debit` or `Authorize` beyond the remaining amount answers 400 (`Amount must agree with designated instance.`, or with a `token`, `Designated instance must be a subset of available instance.`). A `Credit` up to the debited amount is accepted and adds `Credited` | Post the completion once. Do not post a `Debit` for a sale that the stream already completed |
 | A `Complete` whose `processorsId` equals that of an earlier payment order of the same method | Refuses it. The cashier sees `Error: Payment order '<id>' already exists.` and no payment record is created | Make `processorsId` unique per method for all time. A counter that restarts with your process collides with the orders it created before the restart |
 | The cashier presses cancel | Calls `POST /payments/{cancellationToken}/cancel` once per press. A non-2xx shows the cashier `Cancel failed: <code>: <message>` from your error body, with an OK button. The payment is not cancelled: the waiting dialog and its cancel button stay, the stream keeps running, and the cashier can press cancel again | Answer 2xx, then end the stream with `Cancel`, or with the real outcome if the provider can no longer cancel |

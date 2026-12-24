@@ -22,7 +22,7 @@ One supplier taken from the first request to a register that is complete: the co
 | `users:read` | `verifiedBy` on the certificate (step 6) |
 | `orders.sales:write`, `products:read` | The purchase orders and the product they name (steps 9 and 10) |
 
-A scope that is missing does not always refuse. Without `geo:read` the `defaultCurrency` of step 3 answers `200` and is not stored, and without `users:read` the `verifiedBy` of step 6 reads `null`. Under `media:read` in place of `media:write` the `verified` write of step 6 answers `200` with `"verified": false` and stores nothing, and with no media scope it answers `404`. Under `supply-chains:read` in place of `supply-chains:write` a `PATCH` answers `200` and stores nothing, and a `POST` of a new contact, certification or site audit answers `400` `Found no matching '…' using this index. Check identifiers.`: see [Supplier Compliance → Scopes](../../reference/working-with/supplier-compliance.md#scopes).
+A scope that is missing does not always refuse. Without `geo:read` the `defaultCurrency` of step 3 answers `200` and is not stored, and without `users:read` the `verifiedBy` of step 6 reads `null`. Under `media:read` in place of `media:write` the `verified` write of step 6 answers `200` with `"verified": false` and stores nothing, and with no media scope it answers `404`. Under `supply-chains:read` in place of `supply-chains:write` a `PATCH` answers `200` and stores nothing, and a `POST` of a new contact, certification standard, certification or site audit answers `400` `Found no matching '…' using this index. Check identifiers.`: see [Supplier Compliance → Scopes](../../reference/working-with/supplier-compliance.md#scopes).
 
 The key belongs to a user. Two steps record the agent of that user: who verified a document (step 6) and who imposed and released a trade restriction (step 8). On this page the user is a service account held by the company.
 
@@ -62,7 +62,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   }]'
 ```
 
-Response `200`. The e-mail addresses come back in another order than sent:
+Response `200`. The e-mail addresses come back in another order than sent, and a later `GET` reads the phone numbers and the postal addresses in another order as well: find an entry by its `role`, not by its place.
 
 ```json
 [{
@@ -473,7 +473,7 @@ Response `200`:
   "identifiers": {"@type": "file identifiers", "key": "<key>", "com.example.fileId": "maker-iso-9001"},
   "name": "maker-iso-9001.pdf",
   "mediaType": "application/pdf",
-  "contentUrl": "/files/<key>"
+  "contentUrl": "https://example.app.heads.com/files/<key>"
 }]
 ```
 
@@ -861,7 +861,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/root-organization"
 Response `200`:
 
 ```json
-{"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>"}, "name": "System"}
+{"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>", "com.heads.seedID": "root-organization"}, "name": "System"}
 ```
 
 **The company under it.** Nordic Home AB reads `"parent": null`. Give it the root organization:
@@ -879,7 +879,7 @@ Response `200`:
   "@type": "company",
   "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"},
   "name": "Nordic Home AB",
-  "parent": {"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>"}, "name": "System"}
+  "parent": {"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>", "com.heads.seedID": "root-organization"}, "name": "System"}
 }
 ```
 
@@ -891,13 +891,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/root-tra
   -d '{"supplierOwner": {"identifiers": {"com.example.companyId": "NORDIC-HOME"}}}'
 ```
 
-Response `200`:
+Read the configuration back with `GET /v1/config/root-trade-relationship`. It holds `customerSerial`, `supplierSerial`, `manufacturerSerial`, `customerOwner`, `supplierOwner` and `assortmentOwner`; the member written reads:
 
 ```json
-{
-  "@type": "root trade relationship config",
-  "supplierOwner": {"@type": "company", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"}, "name": "Nordic Home AB"}
-}
+"supplierOwner": {"@type": "company", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"}, "name": "Nordic Home AB"}
 ```
 
 **The order.** Store 12 orders from Acme Supplies:

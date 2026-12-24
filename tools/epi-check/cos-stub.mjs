@@ -25,7 +25,7 @@ import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { startCosStandIn } from "../../guide/examples/payment-epi/sample/cos.mjs";
 
-export const KEY = "opensesame";
+export const KEY = "stub-key";
 export const CLIENT = { clientId: "epi-check", clientSecret: "epi-check-secret", scope: "me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read com.epicheck.state:write" };
 /** The sha256-base64url of `{"merchantId":"M-0001"}`, the stub's default configuration: what X-EPI-Context-Config-Hash carries. */
 export const HASH = "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k";
@@ -125,7 +125,7 @@ export async function startCosStub({ key = KEY, integrations = {}, client = CLIE
                 return send(response, 200, { integrationName: name, configurationTests: tests });
             }
             if (request.method === "GET" && !element[2] && fields === "assignedTerminals") {
-                if (record.terminals === "500") return send(response, 500, { info: "An unknown error has occured", details: "TypeError: Cannot read properties of undefined (reading 'terminals')" });
+                if (record.terminals === "500") return send(response, 500, { "@type": "internal error", error: "Internal server error.", details: "The terminals could not be read." });
                 return send(response, 200, { assignedTerminals: record.nodes.map(node => ({ node: { identifiers: { key: node.key } }, terminals: [] })) });
             }
             return send(response, 404, { info: `Unhandled ${request.method} ${request.url}` });

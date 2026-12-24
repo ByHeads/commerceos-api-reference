@@ -23,7 +23,7 @@ A user says they cannot sign in. This guide takes support and security staff fro
 
 **A write sent with `banana` does not fail.** Under `admin:read` a `PATCH` answers `200` and changes nothing, and a code issuer answers `204` and issues nothing. Step 6 shows both. Read the object again after a write, or you take a silent answer for a done job.
 
-**None of these collections is in an OpenAPI document.** `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/local-credentials-binding-grants` are described in [Sign-in and Audit](../reference/sign-in-and-audit.md) and [Credentials](../reference/credentials.md#the-links-and-codes).
+**None of these collections is among an OpenAPI document's paths**, so a generated client has no operation for them; the document's models hold their types. `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/local-credentials-binding-grants` are described in [Sign-in and Audit](../reference/sign-in-and-audit.md) and [Credentials](../reference/credentials.md#the-links-and-codes).
 
 **What must exist.**
 

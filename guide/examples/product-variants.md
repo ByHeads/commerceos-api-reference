@@ -22,7 +22,7 @@ Load a product that comes in several colours and sizes without posting each vari
 
 | What | In the examples |
 |---|---|
-| The company whose assortment the family goes into. The key is bound to it | `com.example.companyId=COMPANY-A` |
+| The company whose assortment the family goes into. The key is bound to it: the key's `node` is this company | `com.example.companyId=COMPANY-A` |
 | A GS1 company prefix of your own, for step 7 | `7350022` |
 
 The names of properties are the tenant's: `Product::xColour` is one property for every product of the tenant. Read `GET /v1/elements/properties/Product::xColour` first. `null` means the name is free.
@@ -315,7 +315,7 @@ Response `200`: the family with its variants. The keys are those of step 5: no p
 
 From here every variant is addressed as any product: `GET /v1/products/com.example.sku=TEE-OFFWHITE-M` answers `Tee Off-white M`.
 
-A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, and only under a key bound to an organization, so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
+A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, and only under a key whose `node` is the company that owns the series, so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
 
 Another identifier for a variant that has an external identifier is refused, in the same namespace or in a new one. Sending `com.example.sku` `TEE-NAVY-SMALL` for navy and `S` answers `400`, and so does `com.example.ean` for it. A second identifier is added by addressing the variant as a product: `PATCH /v1/products/com.example.sku=TEE-NAVY-S` with `{"identifiers": {"com.example.ean": "…"}}`.
 
@@ -329,7 +329,7 @@ Another identifier for a variant that has an external identifier is refused, in 
 
 ## Step 7: The GTINs
 
-The variants were made with `"gtin": []`. GTINs come from a GS1 series: your GS1 company prefix and the range of numbers you hold under it, registered once and owned by your company.
+The variants were made with `"gtin": []`. GTINs come from a GS1 series: your GS1 company prefix and the range of numbers you hold under it, registered once and owned by your company, the one the key is bound to.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/gs1-series" \
@@ -352,7 +352,7 @@ Response `200`:
     "nextCode": "7350022000018" } ]
 ```
 
-The action `issueTo` of the series gives its next code to each product it is handed that has none:
+The action `issueTo` of the series gives its next code to each product it is handed that has none. It is called under a key bound to the company that owns the series:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.example.seriesId=main-gtin13" \
@@ -394,13 +394,14 @@ Response `200`:
 
 The codes go out in the order the products are named. A product that has a GTIN is left out, so the request is safe to send again: a second `issueTo` for `TEE-NAVY-S` answers `200` with the series at `"offset": 6`, and the product keeps `7350022000018`.
 
-What `issueTo` refuses here, all `400`:
+What `issueTo` refuses here, `400` unless said:
 
 | Request | `details` |
 |---|---|
 | An empty `products` | `issueTo requires at least one product.` |
 | An entry that names no product | `Each product must reference exactly one existing product node.` |
 | The group among `products` | `A GTIN is issued to a product, a product family or a package: 'Tops' is none of these.` |
+| A key bound to another company than the owner of the series, or to a store | `409` `This GS1 series belongs to another organization.` |
 
 The other refusals, and the call that hands out codes without attaching them, are in [Working with Products → Codes on request](../../reference/working-with/products.md#codes-on-request).
 
@@ -408,7 +409,7 @@ The other refusals, and the call that hands out codes without attaching them, ar
 
 ## Step 8: Later Variants Get Their GTIN When They Are Made
 
-With `autoGtin` on the family, a variant the family makes takes the next code of the series at once, when the key is bound to an organization: a key without one makes the variant without a GTIN. The setting holds for the family and the products in it.
+With `autoGtin` on the family, a variant the family makes takes the next code of the series at once, when the key's `node` is the company that owns the series: a key without a `node`, or with a store of that company as its `node`, makes the variant without a GTIN. The setting holds for the family and the products in it.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE" \
@@ -477,14 +478,14 @@ Response `200`:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE/variants~just(name,attributes)"
 ```
 
-Response `200`, two of seven shown:
+Response `200`, the first and the last of seven shown:
 
 ```json
-[ { "@type": "product", "name": "Tee Navy XL",
-    "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "XL" } },
-  { "@type": "product", "name": "Tee Navy S",
+[ { "@type": "product", "name": "Tee Navy S",
     "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "S" } },
-  … ]
+  …,
+  { "@type": "product", "name": "Tee Navy XL",
+    "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "XL" } } ]
 ```
 
 All seven read `Organic cotton`. A variant that has been given a material of its own keeps it: see [Working with Products → A family's attributes](../../reference/working-with/products.md#a-familys-attributes).
@@ -526,6 +527,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 
 | `400` | `issueTo requires at least one product.` | An empty `products` (step 7) |
 | `400` | `Each product must reference exactly one existing product node.` | An entry of `products` that names no product (step 7) |
 | `400` | `A GTIN is issued to a product, a product family or a package: 'Tops' is none of these.` | A group or a category among `products` (step 7) |
+| `409` | `This GS1 series belongs to another organization.` | The key's `node` is not the company that owns the series: another company, or a store, the owning company's own stores included (step 7) |
 | `400` | `Each combination needs a value for 'Product::xColour', 'Product::xSize'.` | A combination that lacks a dimension, or names one without its prefix (step 8) |
 | `400` | `A value of property 'Product::xSize' must be a non-empty string.` | An empty value in a combination (step 8) |
 | `400` | `'variants' must be an array of combinations of values.` | `variants` of `ensureVariants` is not an array (step 8) |

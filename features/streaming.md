@@ -2,7 +2,7 @@
 
 By default, the API buffers all results before sending the response. For large datasets or batch mutations, you can opt in to **streaming** to receive data incrementally as it becomes available. This lowers time-to-first-byte and lets clients begin processing results before the full response is ready.
 
-`;stream=true` on the `Accept` header makes the *computation* incremental for every collection format — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`. Each item is serialized as it is sent, rather than the whole collection being built first.
+`;stream=true` on the `Accept` header makes the *computation* incremental for every collection format — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`. The items are serialized and sent a read batch (200 records) at a time, rather than the whole collection being built first.
 
 > **See also:** [`reference/overview.md`](../reference/overview.md) for content type basics and serializer parameters.
 
@@ -29,7 +29,7 @@ curl -fsSL https://example.app.heads.com/api/v1/products \
   -u ":banana"
 ```
 
-Each line is built and sent as the underlying collection advances, so time-to-first-byte stops growing with the size of the collection — a hundred products and a hundred thousand products both start arriving at about the same moment (see [When the first bytes leave](#when-the-first-bytes-leave)). Requesting the same format without the parameter returns the same bytes, but the whole body is assembled before any of it is sent:
+The lines are built and sent a read batch (200) at a time as the collection is read, so time-to-first-byte stops growing with the size of the collection — a hundred products and a hundred thousand products both start arriving at about the same moment (see [When the first bytes leave](#when-the-first-bytes-leave)). Requesting the same format without the parameter returns the same bytes, but the whole body is assembled before any of it is sent:
 
 ```bash
 # Same lines, same order — just no incremental delivery
@@ -60,7 +60,7 @@ Two things it is **not**:
 
 `text/csv` needs objects: a value that is not an object (one text, a list of texts, a number) answers `406`, streamed or not — see [Response Formats](../reference/overview.md#response-formats-accept-header). `application/sql` needs SQL statements, which a mapped type makes: a collection of ordinary resources answers `400`, streamed or not — see [SQL export](sql-export.md).
 
-Without the parameter the response is buffered, whatever the format: the body is assembled in full before any of it is written. (`application/x-ndjson` is the one format whose lines are built on demand either way, but the buffered path drains them into a single body before sending, so there is nothing observable to it — the parameter is what changes delivery.)
+Without the parameter the response is buffered, whatever the format: the body is assembled in full before any of it is written.
 
 `text/plain` and `text/html` have no collection path at all — they serialize a single string value — so `;stream=true` on those does nothing.
 
@@ -117,7 +117,7 @@ In practice that means a record updated mid-export can appear with its new value
 
 > **Streaming responses carry no pagination headers.** The body starts before `Link`, `X-Cursor-Next` and `X-Has-More`
 > could be computed, so a streamed response never emits them — and neither do the line-oriented formats even when
-> buffered, since those bodies are not in a shape the header post-processing can annotate. An `after` cursor token is
+> buffered. An `after` cursor token is
 > still honored — the response holds at most `limit` items starting after that token — but there is no next cursor to
 > continue from, so a page walk must use buffered JSON.
 > See [Cursor pagination](../reference/pagination.md#cursor-pagination).
@@ -145,12 +145,14 @@ A client that treats `204` as its "no results" signal will read the streamed `20
 
 This applies to formats whose empty body is genuinely empty — NDJSON, both CSV formats and SQL. JSON is the exception: an empty collection serializes to `[]`, which is not an empty body, so JSON answers `200` either way and never `204`.
 
-**2. A buffered JSON body ends with a newline; a streamed one does not.** The buffered path terminates the body it sends with a newline unless it already ends in one. A JSON array ends `]`, so the buffered form gains a character the streamed form does not have:
+**2. A buffered JSON body ends with a newline; a streamed one does not.** A buffered body ends with a newline. A JSON array ends `]`, so the buffered form has one character more than the streamed form:
 
 ```text
 application/json              → [{...},{...}]\n
 application/json;stream=true  → [{...},{...}]
 ```
+
+A buffered JSON answer that carries the cursor headers (`?orderby=…&limit=…`) ends with `]` and no newline, like the streamed form.
 
 The line-oriented formats already end each row with a newline, so for `application/x-ndjson`, `text/csv` and `application/sql` the two forms are **byte-identical** — an exact-comparison client can diff raw bytes across the switch. Only JSON needs the trailing newline trimmed (or the comparison done on parsed values rather than text). A line-normalizing comparison is not needed for the other three formats.
 
@@ -255,7 +257,7 @@ Lowering the number goes the other way: more transactions, each one cheaper, and
 
 ### Sending the Header From a Browser
 
-`X-Transaction-Count` is one of the four request headers the API allows cross-origin (with `Content-Type`, `Accept` and `Authorization`), so a browser client can set it without tripping the CORS preflight.
+`X-Transaction-Count` is one of the four request headers the API allows cross-origin (with `Content-Type`, `Accept` and `Authorization`), so the preflight a browser sends for it passes.
 
 ### Streamed Reads Batch Too — This Header Does Not Change Them
 
@@ -342,7 +344,7 @@ Note what is **not** there: `processedCount` is carried only by the `application
 
 The body stays valid JSON, so you can parse it in one go and then inspect the last element. `processedCount` is the number of elements before the marker. Apart from the JSON-only `processedCount`, the two markers are the same object — the NDJSON marker for the same failure is the same text with that one field removed.
 
-All data preceding the error object is valid and committed.
+All data preceding the error object is valid.
 
 #### `innerError` Is an Ordinary Error Body
 
@@ -357,7 +359,7 @@ All data preceding the error object is valid and committed.
 
 The specific type may add its own members on top of those (a `"conflict"` carries `conflictingResource`, for example) — again, the same ones it would carry as a top-level error body.
 
-The two paragraphs below were not measured: the markers produced for this page carried a `bad request`, the same body the buffered request answered with `400`.
+The two paragraphs below were not run.
 
 `innerError` is sanitized rather than raw. An unexpected server-side failure surfaces as `{"@type": "internal error", "error": "Internal server error.", "details": "<message>"}` — never a stack trace or an internal frame.
 
@@ -382,7 +384,7 @@ The three error bodies do not carry the same fields, and **`"@type": "mid-stream
 
 The absences are the ones that catch people out. A completeness check written as `if (last.processedCount !== undefined)` never fires on an NDJSON, CSV or SQL export, and one written on `failedAtIndex` never fires at all — either check waves a truncated export through as complete. Key detection on `@type` and read `innerError` for the cause.
 
-**`failedAtIndex` is reserved.** It is declared on the `mid-stream error` model in the OpenAPI spec, so a generated client will have a field for it and a schema browser will list it — but no response currently carries it, on any content type or in any form. Treat its absence as the norm rather than as a signal, and do not write a branch that depends on it appearing.
+**`failedAtIndex` is reserved.** It is declared on the `mid-stream error` model in the OpenAPI spec, so a generated client will have a field for it and a schema browser will list it — but no response carries it, on any content type or in any form. Treat its absence as the norm rather than as a signal, and do not write a branch that depends on it appearing.
 
 The rows above describe the **outer** marker. `innerError` itself always carries its own `@type`, on both streamed forms — see [`innerError` Is an Ordinary Error Body](#innererror-is-an-ordinary-error-body).
 
@@ -434,7 +436,7 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 ### Good Use Cases
 
 - **Long-running exports behind a timeout:** the first chunk ships early, so a proxy or client with a first-byte timeout does not kill the request while the collection is still being assembled. This is the case streaming is for.
-- **Large exports you want to process row by row:** `Accept: application/x-ndjson;stream=true`. Lines arrive as the collection advances and each one parses on its own.
+- **Large exports you want to process row by row:** `Accept: application/x-ndjson;stream=true`. Lines arrive a batch at a time and each one parses on its own.
 - **Bulk imports with a large answer:** the answer of a large write, delivered streamed with `Accept: …;stream=true`. It starts when the last chunk is written: there is no progress while the write runs.
 - **Memory-constrained clients:** Mobile or embedded clients that cannot buffer entire result sets. (This is about *client* memory — streaming does not reduce server memory.)
 - **Pipeline processing:** When each item can be processed independently as it arrives.
@@ -464,7 +466,7 @@ Need to process > 1000 items?
 ### Stream a Large GET Response
 
 ```bash
-# Recommended for large exports — lines arrive as the collection advances
+# Recommended for large exports — lines arrive a batch at a time and each one parses on its own
 curl -fsSL "https://example.app.heads.com/api/v1/products~just(identifiers,stockLevels)" \
   -H "Accept: application/x-ndjson;stream=true" \
   -u ":banana"
@@ -486,10 +488,10 @@ curl -fsSL "https://example.app.heads.com/api/v1/products~just(identifiers,name)
   -u ":banana"
 ```
 
-### Bulk Import with Streaming
+### Bulk Import as NDJSON
 
 ```bash
-# NDJSON input + output
+# NDJSON input + output (the answer is buffered)
 curl -fsSL -X PUT https://example.app.heads.com/api/v1/products -u ":banana" \
   -H "Content-Type: application/x-ndjson" \
   -H "Accept: application/x-ndjson" \
@@ -538,4 +540,4 @@ response — the line-oriented formats do not carry them even when buffered.
 
 Also different on a streamed response: an empty result is `200` with an empty body rather than `204 No Content`, and a
 streamed `application/json` body does not end with the newline the buffered one carries (the line-oriented formats are
-byte-identical either way). See [Two response differences](#two-response-differences-when-you-switch-to-streamtrue).
+byte-identical either way; a buffered JSON answer that carries the cursor headers ends without the newline too). See [Two response differences](#two-response-differences-when-you-switch-to-streamtrue).

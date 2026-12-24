@@ -6,7 +6,7 @@ Mapped types are named mapping definitions stored in the API and used to transfo
 
 This document covers the storage model, lookup rules, and the selector language used in mapped type bodies.
 
-> **Iterating on a new mapping?** Use [`POST /v1/mapped-types/dry-run`](mapped-types-dry-run.md) to execute a mapping inline against a sample document without installing it. The endpoint runs the production resolver statelessly — same operators, same primitives — and is the recommended way to validate a mapping before pushing it to a sync webhook.
+> **Iterating on a new mapping?** Use [`POST /v1/mapped-types/dry-run`](mapped-types-dry-run.md) to execute a mapping inline against a sample document without installing it. The endpoint maps as a sync webhook maps — same operators, same selectors — and stores nothing. It is the recommended way to validate a mapping before pushing it to a sync webhook.
 
 ---
 
@@ -24,15 +24,15 @@ When `body` is an array, its elements are steps. They are applied in order, each
 
 - The first step is applied to each element of the collection. It is an object (a template: output name to selector) or a string (one selector). Its result is a list with one entry for each element.
 - Each later step is applied to the result of the step before it. A string is a selector read on that result as a whole. An object is a template: it is applied to each entry where the result is a list, and to the one value where it is not.
-- A later step that is a string takes the operators a path takes. With `{"n": "name"}` as the first step over `/v1/products`: `"~count"` answers the number of products, `"~take(2)"` a list of two (`[{"n": "1 kr"}, {"n": "2 kr"}]`), `"~last"` the last entry, `"~where(n=Widget)"` the entries with that name, and `"~orderBy(n:desc)"`, `"~take(2)"` as two steps the two last names. The names in such a step are those of the step before it (`n`), not those of the product.
+- A later step that is a string takes the operators a path takes. With `{"n": "name"}` as the first step over `/v1/products`: `"~count"` answers the number of products, `"~take(2)"` a list of two (`[{"n": "Gadget"}, {"n": "Widget"}]`), `"~last"` the last entry, `"~where(n=Widget)"` the entries with that name, and `"~orderBy(n:desc)"`, `"~take(2)"` as two steps the two last names. The names in such a step are those of the step before it (`n`), not those of the product.
 - `"~first"` as the last step answers the first entry: one object where the answer would be a list.
-- A position is not a way to an element of a keyed list: a member written `"items/0/quantity"` reads `null` with `200`. Write `"items~first/quantity"`.
+- A position does not reach an element of every list: `"items/0/quantity"` reads the first row's quantity on a receipt and `null`, with `200`, on a trade order. `"items~first/quantity"` reads the first row's quantity on both, so write that.
 - Without `"~first"` the answer is a list, also for an array body of one step.
 - A path step that reads nothing answers `404`: with `{"n": "fullName"}` as the first step, a second step `"nosuch/thing"` answers `404`, and so does `"nosuch/thing"` followed by `"~count"`. An object step after it is still made, from nothing: `"nosuch/thing"` followed by `{"x": "n"}` answers `200` `{"x": null}`. `200` `null` is what a last step `"$first"` answers (below).
 
 **The steps over one element** (`<element>~map(<name>)`): the steps run in order on the element. `"~first"` of one object is that object.
 
-**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. `$root` reads the collection as it reached the `~map`: with the body `[{"n": "name", "all": "$root~count"}, "~first"]`, `GET /v1/products~take(3)~map(<name>)` answers `{"n": "1 kr", "all": 3}`. `$prior` is the collection before a `~where` or a `~take` in the path: `"$prior~count"` in the same request counts every product. Read [Aggregation with $root](#aggregation-with-root) for the two.
+**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. `$root` reads the collection as it reached the `~map`: with the body `[{"n": "name", "all": "$root~count"}, "~first"]`, `GET /v1/products~take(3)~map(<name>)` answers `{"n": "Widget", "all": 3}`. `$prior` is the collection before a `~where` or a `~take` in the path: `"$prior~count"` in the same request counts every product. Read [Aggregation with $root](#aggregation-with-root) for the two.
 
 **One object for a whole collection.** Write one template whose members all read `$prior`, then `"~first"`:
 
@@ -135,13 +135,13 @@ Each element in the array is resolved independently, producing an array of value
 - `identifiers.mappedTypeName` is the canonical name used by `~map(...)` and `X-Request-Map`. Write it with a dot (`com.example.product-export`): see Lookup below.
 
 **Body storage**
-- `body` is stored as a JSON string.
-- On read, `body` is parsed as either a single object or an array (pipeline format).
+- `body` reads as it was written: one object, or an array of steps.
 - Within object bodies, array values in properties are treated as collections to resolve.
 
 **Lookup**
 - `~map(<name>)` resolves the mapped type by name. The name needs a dot: `~map` finds no mapped type whose `mappedTypeName` has none and answers `404`. Give every mapped type a reverse-domain name of your own (`com.example.product-export`).
 - A name whose mapped type has no body answers `404` `There is no active mapped type with name '<name>'`.
+- A mapped type is not deleted. `DELETE /v1/mapped-types/mappedTypeName=<name>` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the mapped type reads as before and still maps. `DELETE` does not set it inactive: one that read `"active": true` still reads `"active": true`. To stop it, write its `body` as `null`: `PATCH` with `{"body": null}`. See [gotcha 161](common-gotchas.md#161-delete-of-a-mapped-type-removes-nothing).
 - `~map(<name>)` and `X-Request-Map` do not read `active`: the lookup only checks for a body. A sync webhook's `map` does: a webhook whose mapped type reads `"active": false` sends its elements unmapped. See [Sync Webhooks](sync-webhooks.md#2-transform-data-map).
 
 ---
@@ -270,27 +270,23 @@ Use ` ?? ` (note required spaces) to provide a fallback:
 Use `cond ? trueExpr : falseExpr` for conditional output:
 - `"paymentType ? paymentType : 'unknown'"`
 
-> **Critical: Existence-based, not value-based**
+> **The condition is read as a selector**
 >
-> The condition is an **existence check**, not a value comparison. It tests whether the selector resolves to a truthy value (exists and is not null/undefined/empty).
+> The first branch is taken when the condition resolves to a value that is neither missing, `null`, empty nor `false`.
 
 **What this means:**
-- `"status ? status : 'none'"` — returns the status value if it exists, otherwise `'none'`
-- `"field=value"` — this is NOT a comparison; it resolves as a path `field/=value`
+- A plain member tests that the member has a value: `"description ? 'Yes' : 'No'"`. A decimal of `0` has a value.
+- A comparison member makes the condition depend on the value: `"name/==Widget ? 'is widget' : 'other'"` answers `"is widget"` for the product named `Widget` and `"other"` for the others, and `"gtin~count/>1 ? 'many' : 'few'"` answers `"many"` for a product with two GTINs.
+- `"name=Widget"` is read as `name/=Widget`, which is that comparison: alone it answers `true` or `false`.
 
 **Correct patterns:**
 ```json
 {
   "safePayment": "paymentType ? paymentType : 'Unknown'",
   "hasDiscount": "discount ? 'Yes' : 'No'",
+  "isActive": "status=Active ? 'yes' : 'no'",
   "fallback": "nonexistent ? nonexistent : 'Default'"
 }
-```
-
-**For value-based logic**, use `~where()` filtering before mapping:
-```bash
-# Filter first, then map
-GET /v1/products~where(status=Active)~map(com.example.active-export)
 ```
 
 ### 5) Concatenation
@@ -306,7 +302,7 @@ Special prefixes navigate the data graph:
 - `$this` -> current item
 - `$prior` -> parent item (repeatable: `$prior/$prior/...`)
 - `$root` -> the input of the `~map` the selector runs in; `$root/$prior/<member>` reads the owner of the mapped collection ([details](#root-the-input-of-the-map))
-- `$index` -> array index of the current item
+- `$index` -> the position of the current item in the list it stands in, from 0, inside a `~map` over a list. Over a top-level collection that a `~where` filtered it is not the position among the elements mapped (eight products kept by a filter read `90`, `91`, `107`, `141` to `145`, also after `~take` and `~orderBy`), and over one element it is no number. Number rows in a mapped type reached through `~map` over a list of the object (`items~map(<name>)`).
 
 Names headed by `$` work inside `{...}` too: `name/+={$index}`, `name/=={$root~first/name}`.
 
@@ -317,7 +313,7 @@ Example from default mapped types:
 
 > **In a sync webhook's `then.set`, these mean something different.** Selectors in a side-effect value are evaluated after delivery, so `$this` is the `out` **response data** and `$prior` is the **source object**. See [`then.set` key routing](sync-webhooks.md#thenset-key-routing). A member whose selector resolves to `undefined` is left out of the write, at any depth — a nested identifier the response does not carry stays on the record instead of being cleared; `null` clears.
 
-**Config panel members.** `{<panel>/<member>}` in a selector reads a config panel member under the caller's scopes — `{com.example.vendor/tenantCode}`, shorthand for `{api/v1/context/com.example.vendor/tenantCode}`. A missing member resolves to the text `null`; `{<panel>/<member>!}` is strict and fails the resolution. See [Working with the Configuration Store → Placeholders](working-with/configuration-store.md#placeholders).
+**Config panel members.** `{<panel>/<member>}` in a selector reads a config panel member under the caller's scopes — `{com.example.vendor/tenantCode}`, shorthand for `{api/v1/context/com.example.vendor/tenantCode}`. A missing member resolves to nothing: a selector that is the placeholder alone answers `null`, a placeholder joined with `+` adds nothing (`"'x-'+{com.example.vendor/tenantCode}"` answers `"x-"`), and inside a member argument it is the text `null` (`"name/+={com.example.vendor/tenantCode}"` answers the name followed by `null`). The same holds for the short form on a name that is no panel; the long form `{api/v1/context/<name>/<member>}` on a name that is no panel answers `404` `No config panel is named <name>`. `{<panel>/<member>!}` is strict and fails the resolution. See [Working with the Configuration Store → Placeholders](working-with/configuration-store.md#placeholders).
 
 ### 7) Variables
 
@@ -335,7 +331,7 @@ POST /v1/mapped-types/dry-run
 }
 ```
 ```json
-{"resolved": {"$seller": {"name": "Harbour"}, "Seller name": null, "plain": "Harbour"}}
+{"@type": "mapped type dry-run response", "resolved": {"$seller": {"name": "Harbour"}, "Seller name": null, "plain": "Harbour"}}
 ```
 
 Write each path in full: `"Seller name": "seller/name"`.

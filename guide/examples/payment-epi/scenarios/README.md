@@ -26,7 +26,7 @@ The JSON examples in [`../reference.md`](../reference.md) quote these files, so 
 | P12 | Refund twice: two identical partial `Credit` requests (40.00 each, same token) are two refunds, each with its own `transactionId` |
 | E1 | `POST /transactions` for a key that never completed: 404 with an error body |
 | E2 | Unknown `methodId` on the stream: a 200 stream with one `Fail` step, never a non-2xx |
-| H1 | A contextful call without the context headers: 400 with an error body |
+| H1 | `GET /methods` without the context headers: 400 with an error body |
 
 There is no install scenario: install is administrator work, done once on CommerceOS, and C1 proves its
 result. In local mode the tool's stand-in CommerceOS does that work before C1, and a failed install fails C1. The tool sends every scenario after C1 to the `baseUrl` on the integration record, with the context
@@ -39,10 +39,11 @@ an integration whose JSON parser acts only on `application/json` reads an empty 
 Payout alike, and CommerceOS refuses a `Complete` under it whose transactions do not leave the order Debited
 (the error "Payment was requested to be synchronously debited, but it was not."). So every
 Payment scenario that starts a stream sends the flag, as P11 does for a Payout, and the tool checks that the
-`Complete` captured: a `Debit` action, in the same transaction as `Authorize` or in a separate one. The two
-exceptions are P2 and P3, the only Payment scenarios without the flag: they cover the reservation path of the
-contract, `Authorize` first and `Debit` or `Annul` later through the transactions route. No CommerceOS
-flow uses that path today: a till always sends the flag. P5 is the Authorize-only Payout, also without the flag.
+`Complete` captured: a `Debit` action, in the same transaction as `Authorize` or in a separate one. The
+exceptions are P2 and P3, which cover the reservation path of the
+contract, `Authorize` first and `Debit` or `Annul` later through the transactions route, and E2, whose request
+ends in a `Fail` step before the flag matters. No CommerceOS
+flow uses that path: a till always sends the flag. P5 is the Authorize-only Payout, also without the flag.
 
 Four checks run on every stream whatever the scenario expects: the stream holds exactly one final step and it is
 the last event; a non-2xx status fails, because CommerceOS discards the body of a non-2xx on this route and the cashier sees

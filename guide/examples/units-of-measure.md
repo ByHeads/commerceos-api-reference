@@ -15,6 +15,8 @@ The `unit` property is a string field on `product group node` — the shared par
 
 ### Create a weight-based product
 
+The group `deli-meats` exists before this request ([Section 4](#create-a-product-group-with-a-unit) creates it). A `parentGroup` that names a group nobody created makes a group called `Unnamed product group node` with that identifier, and a group created afterwards under the same identifier is a second one: a request that names the group then answers `409` `More than one 'product group node' carries the used identifier, so it names none of them.`
+
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
@@ -36,9 +38,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.ex
   -d '{ "unit": "Kilogram" }'
 ```
 
-### Create a discrete item (default)
+### Create a discrete item
 
-Most products are sold by the piece. `"Piece"` is the standard unit:
+Most products are sold by the piece. A product with no `unit` of its own, in a group that has none, reads `"unit": null`: nothing is filled in. Send `"Piece"`, or set it on the group. The group `smartphones` exists before this request, as `deli-meats` above:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
@@ -182,7 +184,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.ex
      'Gallon', 'Liter' or 'Milliliter'.
 ```
 
-That is the same 48 values as the tables above. It reads as one run per system, in the same groupings — area, energy, length, mass, occurrence, power, speed, temperature, time, volume — with the systems and the values inside each in alphabetical order, so the list maps onto the tables above section by section. It is the same message on `unit` and on `priceComparisonUnit`, and the same on a product, a product family and a product group, so any of them will answer the question.
+That is the same 48 values as the tables above. It reads as one run per system, in the same groupings — area, energy, length, mass, occurrence, power, speed, temperature, time, volume — with the systems and the values inside each in alphabetical order, so the list maps onto the tables above section by section. It is the same message on `unit` for a product, a product family and a product group, and on `priceComparisonUnit` for a product and a product family. A product group takes `priceComparisonUnit` with `200` and stores nothing, right value or wrong.
 
 **A case slip lands here too, which is what makes the refusal worth reading.** `"kilogram"` and `"kg"` are not near-misses that get corrected — they are refused exactly like `"Kilos"`, with the same list, and the list is where you find the spelling that works.
 
@@ -197,6 +199,8 @@ Note that string arrives under `error` rather than `details` — this refusal is
 ---
 
 ## Section 3: Common Retail Scenarios
+
+Each group named in these examples exists beforehand (`POST /v1/product-groups`, as in [Section 4](#create-a-product-group-with-a-unit)); a `parentGroup` that names none makes a group called `Unnamed product group node`.
 
 ### Discrete items (most products)
 
@@ -412,7 +416,7 @@ The system provides localized unit symbols for display on receipts and POS termi
 
 ### How this affects receipts
 
-A receipt item for 350g of salami displays as `0.350 kg` in any language.
+A receipt item for 350g of salami displays as `0.350 kg`: the symbol `kg` does not change with the language.
 
 A receipt item for 2 pieces of a product displays differently:
 - English: `2 pc`
@@ -438,7 +442,7 @@ A receipt item for 2 pieces of a product displays differently:
 
 - **Not all units make sense for retail.** Temperature, speed, and power units exist for completeness but are rarely used as sales units. Stick to Occurrence, Mass, Length, Area, Volume, and Time for typical retail.
 
-- **The unit affects receipt display.** The POS terminal and receipt will show the localized unit symbol next to quantities. A receipt item for 350g of salami shows `0.350 kg` (or `0,350 kg` in Swedish locale).
+- **The unit affects receipt display.** The POS terminal and receipt will show the localized unit symbol next to quantities. A receipt item for 350g of salami shows `0.350 kg`.
 
 - **Decimal quantities for measured goods.** When the unit is `"Kilogram"`, `"Meter"`, `"Liter"`, etc., order item quantities can and should be decimal strings (e.g., `"0.350"`, `"2.5"`, `"1.75"`). For `"Piece"`, quantities are typically whole numbers.
 

@@ -112,7 +112,7 @@ Before you can adjust stock, count inventory, or transfer items, you need the in
 
 ### 2.1 Creating Stocks (Logical Containers)
 
-Every store has a **default stock** that is pre-selected for sales, purchase, and inventory transactions. An owner's first stock is named `Main` and is made when it is first needed. You only need to create additional stocks for special classifications.
+A store's **default stock** is the one used for sales, purchase and inventory transactions that name no stock. An owner's first stock is named `Main` and is made when it is first needed: a store that has booked nothing can read `[]` at `/v1/stores/{id}/stocks`. You only need to create additional stocks for special classifications.
 
 ```bash
 # List existing stocks
@@ -133,7 +133,17 @@ Response:
 
 To create additional stocks for special classifications, post them to the store's `stocks`. A stock posted to a store's `stocks` belongs to the store; the store's first stock is its default.
 
+A store that has not yet booked stock has no stock at all: `GET /v1/stores/{id}/stocks` answers `[]`. The first stock posted to it becomes its default, whatever it is named. Post the default stock first, with an identifier, so that it can be named, then the others.
+
 ```bash
+# Create the default stock first, with an identifier of your own
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=stockholm/stocks" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": { "com.example.id": "default-stock" },
+    "name": "Default Stock"
+  }'
+
 # Create a consignment stock (items owned by a partner, sold at your store)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=stockholm/stocks" \
   -H "Content-Type: application/json" \
@@ -223,7 +233,7 @@ A stock adjustment, a stock count or a stock revaluation that names no `stock` u
 
 A `stock place` represents a hierarchical physical location: warehouse, zone, aisle, shelf, rack, bin, etc.
 
-> **Important:** Currently, CommerceOS doesn't fully support having multiple stock places in a single store. We recommend creating **exactly one stock place per store** and designating it as the sole `stockRoot` of the store.
+> **Important:** CommerceOS doesn't fully support having multiple stock places in a single store. We recommend creating **exactly one stock place per store** and designating it as the sole `stockRoot` of the store.
 
 #### Step 1: Create a stock place
 
@@ -430,6 +440,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
     "active": true,
     "direction": "Decrease"
   }'
+
+# Create a reason without `direction`: each row decides
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": { "com.example.id": "count" },
+    "name": "Inventory Count",
+    "active": true
+  }'
 ```
 
 ```bash
@@ -480,7 +499,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-Response:
+Response `201` (cut: the answer also has `"posted": true`, the `stock` the adjustment was booked in, and `items` with each row's `direction`, `quantity` and `productInstances`):
 
 ```json
 {
@@ -563,7 +582,7 @@ The first item removes 3 (explicit `direction` wins over the positive sign); the
 
 Two rules worth memorising:
 
-- **A positive quantity with a `Decrease` reason or direction is fine** — it means "decrease by N". This is the historical shape and still works exactly as before.
+- **A positive quantity with a `Decrease` reason or direction is fine**: it means "decrease by N".
 - **A negative quantity with an `Increase` direction is rejected with `400`**, whether the `Increase` came from the item or from the reason. A negative quantity can only ever decrease, so the combination is contradictory rather than resolvable.
 
 `direction` is in a plain read of a row; no `~with` is needed. On a row of a draft it can be changed while the row's reason has no direction of its own. On a posted row a change answers `409`.
@@ -658,8 +677,8 @@ Response:
       "identifiers": { "com.example.sku": "TSHIRT-RED-M" },
       "name": "T-Shirt Red M"
     },
-    "physicalQuantity": "45",
-    "availableQuantity": "45"
+    "physicalQuantity": "142",
+    "availableQuantity": "142"
   },
   {
     "@type": "stock entry",
@@ -668,8 +687,28 @@ Response:
       "identifiers": { "com.example.sku": "TSHIRT-BLUE-L" },
       "name": "T-Shirt Blue L"
     },
-    "physicalQuantity": "75",
-    "availableQuantity": "75"
+    "physicalQuantity": "73",
+    "availableQuantity": "73"
+  },
+  {
+    "@type": "stock entry",
+    "product": {
+      "@type": "product",
+      "identifiers": { "com.example.sku": "JEANS-BLACK-32" },
+      "name": "Jeans Black 32"
+    },
+    "physicalQuantity": "30",
+    "availableQuantity": "30"
+  },
+  {
+    "@type": "stock entry",
+    "product": {
+      "@type": "product",
+      "identifiers": { "com.example.sku": "PARTNER-HANDBAG-A" },
+      "name": "Partner Handbag A"
+    },
+    "physicalQuantity": "10",
+    "availableQuantity": "10"
   }
 ]
 ```
@@ -696,9 +735,9 @@ Response:
       "identifiers": { "com.example.storeId": "stockholm" },
       "name": "Stockholm Store"
     },
-    "totalQuantity": "45",
+    "totalQuantity": "142",
     "reservedQuantity": "0",
-    "availableQuantity": "45"
+    "availableQuantity": "142"
   },
   {
     "location": {
@@ -716,10 +755,10 @@ Response:
 Each row reads the store's default stock:
 
 - **`availableQuantity`**: what the store can sell from its default stock.
-- **`reservedQuantity`**: what orders hold that are reserved and not yet approved (`reservedUntil`), and the picked units of a store transfer. A stock transfer does not show here.
+- **`reservedQuantity`**: what orders hold that are reserved and not yet approved (`reservedUntil`), and the units of an approved store transfer order that have not left the sending store. A stock transfer does not show here.
 - **`totalQuantity`**: the two together plus the store's transport stock. `totalQuantity` is not the sum of the store's stocks.
 
-Units on an approved order, or on a committed stock transfer, are in none of the three until they leave: read `totalQuantity` and `reservedQuantity` of `stockAccounts` for what lies in a stock.
+Units on an approved order are in none of the three until they leave: read `totalQuantity` and `reservedQuantity` of `stockAccounts` for what lies in a stock. The units of a committed stock transfer are out of the sender stock in `stockAccounts` as well and reach the receiver stock at `tryFulfill`; until then only `physicalQuantity` of the place's entry counts them.
 
 #### Per product: each logical stock and each place
 
@@ -935,7 +974,7 @@ Response `200`. Posting books every row on its place and sets `timestamp` to the
 What to know about drafts:
 
 - **`posted` is read-only.** `PATCH { "posted": true }` answers `200` and leaves the draft a draft; only `actions.post` posts. A second `post` on a posted adjustment answers `200` and changes nothing.
-- **The drafts are listed with a filter:** `GET /v1/stock-adjustments~where(posted=false)`. A draft reads `"timestamp": null`.
+- **The drafts are listed with a filter:** `GET /v1/stock-adjustments~where(posted=false)`. A draft has no `timestamp` in a plain read; named in `~just` or `~with` it reads `null`.
 - **A posted adjustment is closed.** A change of its rows, a new row and a row's `DELETE` answer `409`.
 - **A draft written again with a list of rows needs identifiers on the rows.** Rows with identifiers are updated in place; a row without one is refused, and the draft keeps its rows. Add a row without an identifier with `POST …/items`.
 - **Under `stock:read`** `actions.post` answers `200` and posts nothing.
@@ -1055,7 +1094,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com
 
 Response `200`, the new line with `"expectedQuantity": "7"`.
 
-Or by a scope, with the action `addProducts`. It adds a line for each product in the scope that is on no other open count, and leaves the products already on the count alone:
+Or by a scope, with the action `addProducts`. It adds a line for each product in the scope that is on no other open count, and leaves the products already on the count alone. The jeans are in the store's assortment (`POST /v1/products/com.example.sku=JEANS-BLACK-32/assortmentOwners` `{ "identifiers": { "com.example.storeId": "stockholm" } }`). A product made by a key of the organization is in the organization's assortment, not in that of a store that is its own assortment owner.
 
 ```bash
 # Every product that lies on the shop floor, each at the place where it lies
@@ -1123,7 +1162,7 @@ Under `stock:read` alone a `POST /v1/stock-counts` answers `400` `Found no match
 
 ```bash
 # The counts in progress at the Stockholm store, with their lines
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts~where(status=Ongoing)~with(items)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts~where(status=Ongoing,owner/identifiers/com.example.storeId=stockholm)~with(items)"
 
 # One count and its lines
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-2026-q1~with(items)"
@@ -1165,7 +1204,7 @@ Response `200`:
 ]
 ```
 
-The first observation takes the count from `New` to `Ongoing`. An observation needs `quantity` or `instances`: a plain quantity for a product that is not tracked, `instances` for serial numbers and batches (see [6.4](#64-tracking-in-stock-counts)). `counter` is optional and names who counted; `timestamp` is set by the server.
+The first observation takes the count from `New` to `Ongoing`. An observation needs `quantity` or `instances`: a plain quantity for a product that is not tracked, `instances` for serial numbers and batches (see [6.4](#64-tracking-in-stock-counts)). `counter` is optional and names who counted: an existing person. An identifier that matches nobody is not refused: the observation answers `201` and its `counter` is a new agent with that identifier and no name. Without `counter` the observation reads the user of the key. `timestamp` is set by the server.
 
 Each observation records:
 
@@ -1463,7 +1502,7 @@ A consumer that sets absolute stock levels from a count keeps every line someone
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-2026-q1/items~where(counted=true,!excluded)~either(!settled,expectedQuantity!=0)"
 ```
 
-`~where(counted=true,!settled)` alone is not the recipe: it drops the write-offs and leaves the consumer at the old quantity while CommerceOS holds zero. An `excluded` line stays in `items` with its observations but never adjusts stock; a counted line can be excluded. Counts approved before the members existed read `settled: false` on every line.
+`~where(counted=true,!settled)` alone is not the recipe: it drops the write-offs and leaves the consumer at the old quantity while CommerceOS holds zero. An `excluded` line stays in `items` with its observations but never adjusts stock; a counted line can be excluded.
 
 ```bash
 # Read the current status
@@ -1495,7 +1534,7 @@ Each stock count record item shows the actual posted change:
     "name": "T-Shirt Red M"
   },
   "place": {
-    "identifiers": { "com.example.id": "stockholm-store" }
+    "identifiers": { "com.example.id": "stockholm-backroom" }
   },
   "increaseQuantity": "0",
   "decreaseQuantity": "1"
@@ -1565,7 +1604,7 @@ Response `200`:
 | `place` | place, required on create | "The stock place to count the product at, one of the owner's stock places" |
 | `notes` | string | "A note on why the product is to be counted" |
 | `status` | string[], read-only | "Queued, OnCount, Counted or Removed" |
-| `sourceStockCount` | stock count, read-only, `~with` | "The stock count that sent the row back to the queue" |
+| `sourceStockCount` | stock count, read-only | "The stock count that sent the row back to the queue". In a plain read when the entry has one, left out when it has none; named in `~just` or `~with` it then reads `null` |
 | `stockCountItem` | stock count item, read-only | "The stock count row the entry is on" |
 | `createdBy` | agent, read-only | "The agent of the user who queued the entry" |
 | `timestamp` | date-time, read-only | "When the entry was queued" |
@@ -1643,10 +1682,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-count-ite
 Response `200`, the line with `"excluded": true`. The queue then has an entry for it:
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-requests~where(status=Queued)~with(sourceStockCount)~just(product,place,status,sourceStockCount)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-requests~where(status=Queued)~just(product,place,status,sourceStockCount)"
 ```
 
-The entry reads `"status": ["Queued"]` and `"sourceStockCount"` with the count the line is on. An entry queued with a `POST` reads `"sourceStockCount": null`. Nothing happens when the line is excluded already. In a state of the count where lines cannot be excluded, the action answers `409` `Items cannot be excluded in this state.`
+The entry reads `"status": ["Queued"]` and `"sourceStockCount"` with the count the line is on. An entry queued with a `POST` has no `sourceStockCount` in a plain read; named in `~just` or `~with`, as here, it reads `"sourceStockCount": null`. Nothing happens when the line is excluded already. In a state of the count where lines cannot be excluded, the action answers `409` `Items cannot be excluded in this state.`
 
 ### Taking an entry off the queue
 
@@ -1677,6 +1716,8 @@ Under `stock:read` alone a `POST` answers `400` `Found no matching 'stock count 
 ## Revaluing Stock
 
 A stock revaluation changes the value that stock is carried at, with no change of its quantity: a write-down at season end, a correction of a cost. It is made with `POST /v1/stock-revaluations` and is posted in the same moment; there is no draft. The collections `/v1/stock-revaluations` and `/v1/stock-revaluation-items` read under `stock:read` and are written under `stock:write`. The reasons are at `/v1/stock-revaluation-reasons`.
+
+Two things are in place before the example. The store has a preferred currency (`PATCH /v1/stores/{id}` `{ "preferredCurrency": { "identifiers": { "currencyCode": "SEK" } } }`), or the body names `currency`. The reason exists: `POST /v1/stock-revaluation-reasons` `{ "identifiers": { "com.example.id": "nrv" }, "name": "Net realisable value", "active": true }`. Unlike a stock adjustment, a revaluation does not create a reason it is given: an identifier no reason has answers `400` `Invalid stock revaluation reason match. Must match exactly one existing stock revaluation reason.`
 
 The Stockholm store holds 10 red T-shirts, carried at 20 each. They are written down to 15 each:
 
@@ -1791,6 +1832,7 @@ A revaluation also gives a first value to stock that is carried at nothing, such
 | a change that takes the value below zero | `400` `Could not post the stock revaluation: Revaluation would take the carrying value below zero.` |
 | a `stock` of another owner | `400` `The stock of a stock revaluation must be one of the stocks of its owner.` |
 | no `currency`, and no preferred currency on the owner or above it | `400` `A stock revaluation needs a currency: name one in "currency", or give the owner a preferred currency.` |
+| a row with a `reason` whose identifier no reason has | `400` `Invalid stock revaluation reason match. Must match exactly one existing stock revaluation reason.` Nothing is made |
 | no `owner`, from a key bound to no organization | `400` `A stock revaluation needs an owner: name one in "owner", or call with a credential bound to an organization.` |
 | `DELETE` of a revaluation | `409` `A posted stock revaluation cannot be deleted.` |
 | `POST /v1/stock-revaluation-items` | `409` `A stock revaluation row is created with its stock revaluation.` |
@@ -1847,13 +1889,14 @@ A row's identifier in the create is not stored: read the rows' `key`s from the a
 
 Name stocks of the transfer's agent in `senderStock` and `receiverStock`. A stock transfer does not refuse another agent's stock: a transfer with `sender` and `receiver` store A and `receiverStock` a stock of store B answers `201`, and after `tryFulfill` store A's default stock is down by the quantity and store B's stock up by it. A stock with no owner (made with `POST /v1/stocks`) is taken the same way.
 
-Response (abbreviated) — the transfer starts with status `"New"` and echoes both stocks:
+`senderStock` and `receiverStock` must name stocks that exist. A stock transfer that names an identifier no stock has answers `201` and makes a stock with that identifier, without a name and without an owner; `tryFulfill` then takes the quantity out of that new stock, which goes negative, and adds it to the receiver stock. Read `GET /v1/stores/{id}/stocks` first and name what it lists, or leave `senderStock` out for the default stock.
+
+Response `201` (abbreviated) — the transfer starts with status `"New"` and echoes both stocks:
 
 ```json
 {
   "@type": "stock transfer",
   "identifiers": { "com.example.id": "transfer-001", "key": "<key>" },
-  "id": "1000000",
   "sender": { "@type": "store", "identifiers": { "com.example.storeId": "stockholm" }, "name": "Stockholm" },
   "receiver": { "@type": "store", "identifiers": { "com.example.storeId": "stockholm" }, "name": "Stockholm" },
   "senderStock": { "@type": "stock", "identifiers": { "com.example.id": "default-stock" }, "name": "Default Stock" },
@@ -1864,7 +1907,7 @@ Response (abbreviated) — the transfer starts with status `"New"` and echoes bo
 
 #### Two rules on create
 
-**Rule 1 — `receiver` must be the same agent as `sender`.** Transfers between different agents (store → store, warehouse → store, …) are not supported yet:
+**Rule 1 — `receiver` must be the same agent as `sender`.** Transfers between different agents (store → store, warehouse → store, …) are refused:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers" \
@@ -1910,7 +1953,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers"
 }
 ```
 
-> **This bites the old shortcut of omitting both stocks.** `senderStock` and `receiverStock` still default to the agent's default stock when omitted — which, on a same-agent transfer, is the *same* stock on both sides. So **every create needs at least one of `senderStock` / `receiverStock` set to a non-default stock of the agent.** List the agent's stocks with `GET /v1/stocks` or `GET /v1/stores/{id}/stocks` and name one explicitly. The same `400` comes back when both stocks are given explicitly and resolve to the same stock.
+> **Omitting both stocks is refused.** `senderStock` and `receiverStock` default to the agent's default stock when omitted, which on a same-agent transfer is the *same* stock on both sides. So **every create needs at least one of `senderStock` / `receiverStock` set to a non-default stock of the agent.** List the agent's stocks with `GET /v1/stocks` or `GET /v1/stores/{id}/stocks` and name one explicitly. The same `400` comes back when both stocks are given explicitly and resolve to the same stock.
 
 The four field descriptions the API publishes:
 
@@ -1932,7 +1975,7 @@ Stock transfers have three actions that drive the lifecycle:
 | Action | What it does | Status transition |
 |--------|-------------|-------------------|
 | `tryCommit` | Takes the quantity out of the sender stock: its `totalQuantity` and `availableQuantity` (in `stockAccounts` and `stockLevels`) go down by it at once, and so does `availableQuantity` of the place's entry; `physicalQuantity` of the entry does not change. `reservedQuantity` stays as it was. The receiver stock gets the quantity at `tryFulfill`. | New → Committed |
-| `tryFulfill` | Completes the movement. Commits first if needed, then posts the actual stock change. | New/Committed → Fulfilled |
+| `tryFulfill` | Completes the movement. Commits first if needed; the receiver stock then gets the quantity: its `totalQuantity` and `availableQuantity` go up by it. No place's `physicalQuantity` changes. | New/Committed → Fulfilled |
 | `tryCancel` | Puts the committed quantity back in the sender stock. | Committed → Cancelled |
 
 Actions are invoked via `PATCH` on the stock transfer:
@@ -1948,7 +1991,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers
   -H "Content-Type: application/json" \
   -d '{ "actions": { "tryFulfill": true } }'
 
-# Cancel: release reserved stock (only works on committed transfers)
+# Cancel: put the committed quantity back in the sender stock (only works on committed transfers)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/com.example.id=transfer-001" \
   -H "Content-Type: application/json" \
   -d '{ "actions": { "tryCancel": true } }'
@@ -1964,7 +2007,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/c
 ```
 
 ```json
-{ "identifiers": { "com.example.id": "transfer-001", "key": "<key>" }, "status": ["Fulfilled"] }
+{ "@type": "stock transfer", "identifiers": { "key": "<key>", "com.example.id": "transfer-001" }, "status": ["Fulfilled"] }
 ```
 
 Each item also has its own status array:
@@ -1984,14 +2027,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/c
 }
 ```
 
-One record is written under the transfer's `/records` collection:
+Each `PATCH` that acts writes one record under the transfer's `/records` collection. `tryCommit` and then `tryFulfill` leave two, the first with a `Commit` action, the second with a `Fulfill` action. `tryFulfill` alone on a `New` transfer leaves one record whose item has both actions, as in [5.3](#53-stock-transfer-records--the-source-of-truth). A commit and a cancel leave two, `Commit` and `Cancel`. A `tryCancel` on a `Fulfilled` or a `New` transfer answers `200` and changes nothing.
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/com.example.id=transfer-001/records~count"
-# 1
+# 2
 ```
 
-> **Edge — a transfer that is already in a now-invalid state.** A transfer created on an earlier build (or through another write path) that crosses agents or names the same stock twice is still readable, and `tryCancel` still works on it. But `tryCommit` and `tryFulfill` answer `400` with `details` `Could not commit stock transfer: Stock transfers between different agents are not supported.` (`Could not fulfill stock transfer: …` for `tryFulfill`; for the same stock twice the text after the colon is `A stock transfer must be between two different stocks.`). `tryCancel` still works on a committed one. Cancel such a transfer and re-create it within one agent between two different stocks.
+> **Edge — a transfer that is already in a now-invalid state.** A transfer that crosses agents or names the same stock twice, where one exists, is still readable. But `tryCommit` and `tryFulfill` answer `400` with `details` `Could not commit stock transfer: Stock transfers between different agents are not supported.` (`Could not fulfill stock transfer: …` for `tryFulfill`; for the same stock twice the text after the colon is `A stock transfer must be between two different stocks.`). `tryCancel` works on a committed one. Cancel such a transfer and re-create it within one agent between two different stocks.
 
 ### 5.3 Stock Transfer Records — The Source of Truth
 
@@ -2008,7 +2051,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfer-re
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/com.example.id=transfer-001/records~with(items~with(actions))"
 ```
 
-Each record item contains an `actions` array showing what happened:
+Each record item contains an `actions` array showing what happened. The item of a transfer fulfilled in one step, with `tryFulfill` alone:
 
 ```json
 {
@@ -2035,7 +2078,7 @@ Action types:
 | Action Type | Meaning |
 |-------------|---------|
 | `Commit` | The quantity was taken out of the sender stock: its `totalQuantity` and `availableQuantity` went down by it, and so did `availableQuantity` of the place's entry; `physicalQuantity` of the entry did not change |
-| `Fulfill` | Stock was actually moved (sender's physical decreased, receiver's increased) |
+| `Fulfill` | The receiver stock got the quantity: its `totalQuantity` and `availableQuantity` went up by it. No place's `physicalQuantity` changed: the goods lie where they lay, in another stock |
 | `Cancel` | The committed quantity was put back in the sender stock |
 
 ### 5.4 Inter-Store Transfers
@@ -2154,7 +2197,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-To receive multiple serial-numbered units, include one item per unit:
+To receive multiple serial-numbered units, include one item per unit. Send this in place of the first example, not after it: the adjustment does not check the number, and `…345` would be in stock twice.
 
 ```bash
 # Receive 3 iPhones, each with a unique IMEI
@@ -2215,7 +2258,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-> **Note:** `instance` is the simpler, legacy field for a single tracked instance. `productInstances` is the newer, more structured field that supports multiple instances with full metadata. Both work. `instance` takes no write envelope (`400` `'instance' takes no directive.`) and writes text members only; the `domain` of a unit in `productInstances` takes both an envelope and a number: see [Directives in domain, and What a Member Takes](./product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
+> **Note:** `instance` holds one tracked unit; `productInstances` holds several, with full metadata. Both work; the API's description of `instance` reads "deprecated, use productInstances instead". `instance` takes no write envelope (`400` `'instance' takes no directive.`) and writes text members only; the `domain` of a unit in `productInstances` takes both an envelope and a number: see [Directives in domain, and What a Member Takes](./product-instances-tracking.md#54-directives-in-domain-and-what-a-member-takes).
 
 ### 6.3 Stock Adjustments with Batches
 
@@ -2244,7 +2287,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-Multiple batches for the same product in one adjustment:
+Multiple batches for the same product in one adjustment. Create the second batch as the first: `POST /v1/batches` `{ "identifiers": { "com.example.id": "batch-milk-2026-02" }, "batchNumber": "LOT-2026-0215", "product": { "identifiers": { "com.example.sku": "MILK-WHOLE-1L" } } }`. An adjustment that names a batch that does not exist answers `400` `Batch number is required.` and books nothing.
 
 ```bash
 # Receive two batches of milk in one adjustment
@@ -2282,32 +2325,36 @@ When counting tracked products, stock count items expose instance-level variance
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-phones/items~with(expectedInstances,countedInstances,overageInstances,shortageInstances)"
 ```
 
+A count line for the three phones of the second example of [6.2](#62-stock-adjustments-with-serial-numbers) (one line of the list; each unit also reads `identifiers`, `serialNumberPropertyName` and `domain`):
+
 ```json
-{
-  "@type": "stock count item",
-  "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
-  "counted": true,
-  "expectedQuantity": "3",
-  "countedQuantity": "3",
-  "overageQuantity": "1",
-  "shortageQuantity": "1",
-  "expectedInstances": [
-    { "serialNumber": "353456789012345", "quantity": "1" },
-    { "serialNumber": "353456789012346", "quantity": "1" },
-    { "serialNumber": "353456789012347", "quantity": "1" }
-  ],
-  "countedInstances": [
-    { "serialNumber": "353456789012345", "quantity": "1" },
-    { "serialNumber": "353456789012346", "quantity": "1" },
-    { "serialNumber": "353456789012999", "quantity": "1" }
-  ],
-  "overageInstances": [
-    { "serialNumber": "353456789012999", "quantity": "1" }
-  ],
-  "shortageInstances": [
-    { "serialNumber": "353456789012347", "quantity": "1" }
-  ]
-}
+[
+  {
+    "@type": "stock count item",
+    "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
+    "counted": true,
+    "expectedQuantity": "3",
+    "countedQuantity": "3",
+    "overageQuantity": "1",
+    "shortageQuantity": "1",
+    "expectedInstances": [
+      { "serialNumber": "353456789012345", "quantity": "1" },
+      { "serialNumber": "353456789012346", "quantity": "1" },
+      { "serialNumber": "353456789012347", "quantity": "1" }
+    ],
+    "countedInstances": [
+      { "serialNumber": "353456789012345", "quantity": "1" },
+      { "serialNumber": "353456789012346", "quantity": "1" },
+      { "serialNumber": "353456789012999", "quantity": "1" }
+    ],
+    "overageInstances": [
+      { "serialNumber": "353456789012999", "quantity": "1" }
+    ],
+    "shortageInstances": [
+      { "serialNumber": "353456789012347", "quantity": "1" }
+    ]
+  }
+]
 ```
 
 In this example, the total quantity is the same (3 expected, 3 counted), but at the instance level:
@@ -2330,6 +2377,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-count-item
     ]
   }'
 ```
+
+`counter` names an existing person. An identifier that matches nobody is not refused: the observation answers `201` and its `counter` is a new agent with that identifier and no name. Leave `counter` out (the observation then reads the user of the key) or create the person first.
 
 ### 6.5 Tracking in Stock Transfers
 
@@ -2380,7 +2429,7 @@ Stock reset is a **method endpoint** that creates offsetting adjustments across 
 - **Testing**: Resetting to a clean state between test runs
 
 ```bash
-# Reset ALL stock for a store (offsets excess/deficit across all stock places)
+# Takes all stock of the store to zero, at every place under its stock roots
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
@@ -2406,7 +2455,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   }'
 ```
 
-> **Warning:** Stock reset does **not** delete transaction history. It creates new adjustment items with a "StockReset" reason to offset any excess or deficit. The full history (including pre-reset adjustments) remains intact.
+> **Warning:** Stock reset does **not** delete transaction history. It books adjustment rows with the reason `StockReset` that offset the whole balance of every product at every place of the owner: after it every entry of the owner reads `physicalQuantity` `0`. The history before the reset stays.
+
+The reset books every place of the owner down to `physicalQuantity` 0, against the owner's default stock only. Where part of the goods at a place is in another stock of the owner, the default stock ends below zero by that part and the other stock keeps it: read `stockAccounts` after a reset, not the place entries alone, and move the goods back to the default stock with a stock transfer before the reset.
 
 **Stock Reset Fields:**
 
@@ -2430,6 +2481,9 @@ To verify the reset worked:
 ```bash
 # Check stock entries are now zero (or corrected)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.id=stockholm-store/entries"
+
+# And each logical stock of a product: the place entries alone do not show a stock left below zero
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=TSHIRT-RED-M/stockAccounts"
 ```
 
 ---
@@ -2551,10 +2605,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-Use **unique, deterministic identifiers** (e.g., based on the WMS event ID) to prevent duplicate adjustments if the sync retries:
+Use **unique, deterministic identifiers** (e.g., based on the WMS event ID) so that a retry of the sync books nothing twice. A second `POST` of one adjustment with an identifier that is taken answers `409` `This resource, or a resource with these identifiers, already exists.` and books nothing: treat that `409` as "already booked", not as a failure to retry.
 
 ```bash
-# Idempotent: same identifier = same adjustment, won't duplicate
+# The same identifier again: `409`, nothing booked twice
 "identifiers": { "com.example.wmsEventId": "WMS-EVT-12345" }
 ```
 
@@ -2596,7 +2650,7 @@ Response:
 ]
 ```
 
-For e-commerce display, use `availableQuantity`: what the store can sell from its default stock. It is the total less what is reserved, and 0 for the owner's transport stock. `reservedQuantity` is what orders hold that are reserved and not yet approved (`reservedUntil`), and the picked units of a store transfer. `totalQuantity` is the two together plus the store's transport stock. Units on an approved order, or on a committed stock transfer, are in none of the three until they leave: read `totalQuantity` and `reservedQuantity` of `stockAccounts` for what lies in a stock.
+For e-commerce display, use `availableQuantity`: what the store can sell from its default stock. It is the total less what is reserved, and 0 for the owner's transport stock. `reservedQuantity` is what orders hold that are reserved and not yet approved (`reservedUntil`), and the units of an approved store transfer order that have not left the sending store. `totalQuantity` is the two together plus the store's transport stock. What an approved order and a committed stock transfer do to the three is in [3.5 Reading Stock Levels](#35-reading-stock-levels).
 
 #### Per-location lookup
 
@@ -2683,7 +2737,7 @@ Inherits from `stock transaction` (has `timestamp`, `owner`).
 | Field | Type | Required on Create | Read-Only | Description |
 |-------|------|--------------------|-----------|-------------|
 | `identifiers` | common identifiers | No | No | External identifiers |
-| `id` | string | — | Yes | System-generated ID |
+| `id` | string | — | Yes | `null` on a count made through the API; not in a plain `GET` |
 | `owner` | agent reference | No | Set on create | Store being counted; the organization the key is bound to when left out |
 | `stock` | stock reference | No | No | "The logical stock being counted, one of the owner's stocks. It can be changed while the stock count is New." The owner's default stock when left out. Not in a plain `GET` |
 | `description` | string | No | No | "A short description of what is being counted. It cannot be changed once the stock count is Approved or Cancelled." |
@@ -2778,7 +2832,7 @@ An entry of the [count queue](#the-count-queue), `/v1/stock-count-requests`.
 | Field | Type | Required on Create | Read-Only | Description |
 |-------|------|--------------------|-----------|-------------|
 | `identifiers` | common identifiers | No | No | External identifiers. A transfer without one is made, with a key alone; give one so that the transfer can be found again |
-| `id` | string | — | Yes | System-generated ID |
+| `id` | string | — | Yes | `null` on a transfer made through the API; not in a plain `GET` |
 | `sender` | agent reference | Yes | No | Sending agent |
 | `receiver` | agent reference | Yes | No | "The agent receiving the stock. Must be the same agent as the sender, since transfers between agents are not supported yet" — otherwise `400`, `"Stock transfers between different agents are not supported."` |
 | `senderStock` | stock reference | No | No | "The sender's logical stock to transfer from, or their default stock if not provided. Must differ from receiverStock" — otherwise `400`, `"A stock transfer must be between two different stocks."` |
@@ -2852,10 +2906,10 @@ An entry of the [count queue](#the-count-queue), `/v1/stock-count-requests`.
 |-------|------|-------------|
 | `location` | agent reference | The store. Each row reads the store's default stock |
 | `totalQuantity` | decimal | `availableQuantity` and `reservedQuantity` together plus the store's transport stock. It is not the sum of the store's stocks |
-| `reservedQuantity` | decimal | What orders hold that are reserved and not yet approved (`reservedUntil`), and the picked units of a store transfer |
+| `reservedQuantity` | decimal | What orders hold that are reserved and not yet approved (`reservedUntil`), and the units of an approved store transfer order that have not left the sending store |
 | `availableQuantity` | decimal | What the store can sell from its default stock: the total less what is reserved, and 0 for the owner's transport stock |
 
-Units on an approved order, or on a committed stock transfer, are in none of the three until they leave: read `totalQuantity` and `reservedQuantity` of `stockAccounts` for what lies in a stock.
+What an approved order and a committed stock transfer do to the three is in [3.5 Reading Stock Levels](#35-reading-stock-levels).
 
 ### Product Instance
 
@@ -2864,7 +2918,7 @@ Units on an approved order, or on a committed stock transfer, are in none of the
 | `identifiers` | common identifiers | External identifiers |
 | `quantity` | decimal | Quantity of this instance |
 | `serialNumber` | string | Serial number (if tracked) |
-| `serialNumberPropertyName` | string | The name of the property that holds the serial number (e.g., `"imei"`). It is in every read |
+| `serialNumberPropertyName` | string, read-only | The name of the property that `serialNumber` stands for (for example `"imei"`). In a plain read of a unit of a product with serial number registration; a unit of a product without it has no such member |
 | `batch` | batch reference | Production batch (if tracked) |
 | `domain` | dynamic | Type-specific properties (e.g., `{ "imei": "..." }`) |
 | `product` | product reference (read-only) | The product this is an instance of |
@@ -2875,7 +2929,7 @@ Units on an approved order, or on a committed stock transfer, are in none of the
 |-------|------|--------------------|-------------|
 | `identifiers` | common identifiers | No | External identifiers |
 | `batchNumber` | string | Yes | Batch/lot number (e.g., "LOT-12345") |
-| `product` | product reference | No | Associated product |
+| `product` | product reference | Yes | The product of the batch. A create without it answers `400` `Product is required.` |
 | `manufacturer` | agent reference | No | Manufacturer, if known |
 | `productionDate` | string (ISO 8601) | No | Production date |
 | `expirationDate` | string (ISO 8601) | No | Expiration date |
@@ -2895,15 +2949,15 @@ Units on an approved order, or on a committed stock transfer, are in none of the
 
 - **`instance` is a single object, not an array.** For tracked products in stock adjustments, the `instance` field is a single dynamic object (e.g., `{ "imei": "..." }`). For multiple instances, use `productInstances` (an array).
 
-- **Stock reset doesn't delete transactions.** It creates new offsetting adjustment items with a "StockReset" reason. The full history — including all pre-reset adjustments — remains intact and queryable.
+- **Stock reset doesn't delete transactions.** It books adjustment rows with the reason `StockReset` that take every entry of the owner to `physicalQuantity` `0`, against the owner's default stock only. The full history — including all pre-reset adjustments — remains intact and queryable.
 
-- **Adjustment direction has a precedence order, and the sign of `quantity` comes last.** The item's own `direction` wins, then the reason's `direction`, then the sign. A positive quantity with a `Decrease` reason still decreases — that's the historical shape and it hasn't changed. A negative quantity with an `Increase` direction is a `400`. See [3.2 Decreasing Stock → Direction precedence](#32-decreasing-stock).
+- **Adjustment direction has a precedence order, and the sign of `quantity` comes last.** The item's own `direction` wins, then the reason's `direction`, then the sign. A positive quantity with a `Decrease` reason decreases. A negative quantity with an `Increase` direction is a `400`. See [3.2 Decreasing Stock → Direction precedence](#32-decreasing-stock).
 
 - **`/v1/stock-entries` ignores direction entirely.** It takes an absolute target level and computes the delta itself, so a per-entry `direction` is ignored and the reason's `direction` is audit metadata only. `physicalQuantity` may be negative — a signed target level, not a decrease instruction.
 
 - **`stockRoots` vs `assortmentRoots` are different things.** `stockRoots` = inventory locations (stock places). `assortmentRoots` = product catalog (every product node with its own entry in the agent's assortment). Confusing them is a common mistake.
 
-- **Multi-stock-place in a single store is not fully supported.** Create exactly one stock place per store for now and designate it as the sole `stockRoot`.
+- **Multi-stock-place in a single store is not fully supported.** Create exactly one stock place per store and designate it as the sole `stockRoot`.
 
 - **A stock transfer must stay within one agent and move between two *different* stocks.** A different agent as `receiver` is a `400` with `"Stock transfers between different agents are not supported."`; the same stock on both sides is a `400` with `"A stock transfer must be between two different stocks."` Since both stocks default to the agent's default stock, **omitting both is the second error** — always name at least one non-default stock. For movement between agents, use paired adjustments (decrease at source, increase at destination), or [deliveries and returns](../../reference/working-with/purchasing.md) for supplier goods. See [5.4 Inter-Store Transfers](#54-inter-store-transfers).
 
@@ -2959,9 +3013,9 @@ Units on an approved order, or on a committed stock transfer, are in none of the
 | `/v1/stock-counts` | GET, POST, PATCH | Physical inventory counts; moved on with `actions` |
 | `/v1/stock-counts/{id}/items` | GET, POST | The lines of a count; `POST` adds one |
 | `/v1/stock-counts/{id}/actions/{name}` | POST | One action of a count, e.g. `addProducts`, `complete`, `approve` |
-| `/v1/stock-count-items` | GET, PATCH, DELETE | Individual lines; `actions` for `reset`, `requestRecount`, `withdrawRecount`, `sendToQueue` |
+| `/v1/stock-count-items` | GET, POST, PATCH, DELETE | Individual lines; `actions` for `reset`, `requestRecount`, `withdrawRecount`, `sendToQueue`. A `POST` here must reference its parent |
 | `/v1/stock-count-items/{id}/observations` | GET, POST | Count observations by staff, on the line |
-| `/v1/stock-count-observations` | GET, DELETE | All observations; `DELETE` takes one back |
+| `/v1/stock-count-observations` | GET, POST, DELETE | All observations; `DELETE` takes one back. A `POST` here must reference its parent |
 | `/v1/stock-count-requests` | GET, POST, PATCH, DELETE | The count queue; `actions.createStockCount` puts an entry on a count |
 | `/v1/stock-count-records` | GET | Immutable count audit trail (read-only) |
 | `/v1/stock-counts/{id}/records` | GET | Records for a specific count |

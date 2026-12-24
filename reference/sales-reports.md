@@ -160,6 +160,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/period-reports/
 | A `store` under a key with `org:read` and a node that is not the store's company, or no node | `400` | `Found no matching 'store' using this index. Check identifiers.` |
 | A `currencyCode` that is no currency | `400` | `Unknown currency code 'XYZ'.` |
 
+An `end` equal to the `start` is accepted: a report of one day. It reads back one millisecond after the start, `"start": "2026-11-12T00:00:00.000Z", "end": "2026-11-12T00:00:00.001Z"`, and the day is summed whole. Do not compare the `end` that is read with the one that was sent.
+
 The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}` answers `404`.
 
 ---

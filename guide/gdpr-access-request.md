@@ -32,7 +32,7 @@ Step 4 is sent by the person's own credentials and needs the scope `me` alone.
 | Object | In this guide | What it needs |
 |---|---|---|
 | Your company | `com.example.companyId=NORDIC-HOME`, Nordic Home AB | Nothing more |
-| The customer | `com.example.customerId=CUST-1001`, Karin Kund, a person | A trade relationship with your company as supplier, `com.example.relId=NORDIC-CUST-1001`, with your customer number `1001` in `customerId` |
+| The customer | `com.example.customerId=CUST-1001`, Karin Kund, a person | A trade relationship with the agent that acts as supplier for your company (the company itself unless a customer owner is set), `com.example.relId=NORDIC-CUST-1001`, with your customer number `1001` in `customerId` |
 
 On this page the customer has two e-mail addresses, a mobile number, a home address and a delivery address, has accepted the membership terms, and has one order of two widgets.
 
@@ -40,7 +40,9 @@ On this page the customer has two e-mail addresses, a mobile number, a home addr
 
 ## Step 1 — Find the customer
 
-`/v1/customers` lists the trade relationships in which your organization is the supplier. The request usually comes with a customer number. Filter on it:
+`/v1/customers` lists the trade relationships in which the agent that acts as supplier for your organization is the supplier: your company itself, or its customer owner where one is set (see [Relationships Created Implicitly by a Trade Order](../reference/resource-patterns.md#relationships-created-implicitly-by-a-trade-order)). Where a customer owner is set, a relationship that names your company as its supplier is not in the list: `~where(customerId=…)` answers `200` `[]` for it, a `GET` of `/v1/customers/{id}/customerAgent` answers `200` `null` and the export at `/v1/customers/{id}/customerAgent/gdprExportData` answers `404`. The customer is then found through the relationship with the customer owner, which an order of the customer creates.
+
+The request usually comes with a customer number. Filter on it:
 
 ```bash
 curl -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerId=1001)"
@@ -130,7 +132,7 @@ Response `200`. The answer is one object (two values of an order line are left o
     {"supplier": "Nordic Home AB", "consents": {"membershipTerms": true, "promotionalMaterial": false}, "from": "<time>", "to": "+275760-09-13T00:00:00.000Z"}
   ],
   "orders": [
-    {"timestamp": "<time>", "customer": "Karin Kund", "supplier": "Nordic Home AB", "currency": "SEK", "total": "250",
+    {"suppliersId": "<number>", "timestamp": "<time>", "customer": "Karin Kund", "supplier": "Nordic Home AB", "currency": "SEK", "total": "250",
      "items": [{"name": "Widget", "quantity": "2", "totalAmount": "250", "vatPercentage": "25", …}]}
   ],
   "payments": [],
@@ -146,7 +148,7 @@ What the parts hold:
 | `name`, `nationalIds`, `nationalities` | The person's name, national IDs and nationalities |
 | `emailAddresses`, `phoneNumbers`, `postalAddresses` | Every e-mail address, phone number and postal address of the person: the lists of step 2. A phone number is the number without its role. `postalAddresses` has one entry for each address: one string without its role, its parts separated by the control character U+001B (`\u001b` in the JSON): country, an empty part, postal code, city, line 1, an empty part |
 | `relationships` | The trade relationships in which the person is the customer: the supplier by name, the two consents, and the period. An open end reads `+275760-09-13T00:00:00.000Z`, not `null` |
-| `orders` | The orders in which the person is either party, each with its time, parties, currency, total and lines |
+| `orders` | The orders in which the person is either party, each with its order number (`suppliersId`), time, parties, currency, total and lines |
 | `payments`, `shipments`, `receipts` | The payments, shipments and receipts in which the person is either party. This customer has none |
 
 The parties in the export are names, not references: the answer is not made to be read back into the API. Before it is handed over, split each postal address at U+001B, and take an order line's figures from `quantity` and `totalAmount`: its `unitAmount` reads `"+"` and its `status` reads an object that names no status. Nothing is stored by the request, and it can be sent again at any time.
@@ -207,7 +209,7 @@ The service desk key of steps 1 to 3 does not hold `me`: `PATCH /v1/me/gdprExpor
 
 ## What follows: erasure
 
-An access request is often followed by a request to be forgotten. The erasure is `gdprForgotten` on the person, it is final, and it is refused silently for a person who takes part in an order that has been approved, fulfilled or cancelled: see [GDPR Considerations](../reference/working-with/customers.md#gdpr-considerations). It is written at `/v1/people/{id}`, which the key of this guide does not reach: a `PATCH` there under the five scopes answers `404`.
+An access request is often followed by a request to be forgotten. The erasure is `gdprForgotten` on the person, it is final, and it is refused silently for a person who takes part in a trade order whose status is anything other than only `New` or only `Unreserved`: see [GDPR Considerations](../reference/working-with/customers.md#gdpr-considerations). It is written at `/v1/people/{id}`, which the key of this guide does not reach: a `PATCH` there under the five scopes answers `404`.
 
 After the erasure there is nothing to export. The request of step 3 for a person who was forgotten answers `409`:
 

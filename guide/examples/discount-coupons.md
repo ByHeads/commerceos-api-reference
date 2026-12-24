@@ -61,7 +61,7 @@ When a cart presents a coupon code, the engine resolves the code to a coupon, ch
 
 A plain `GET /v1/discount-coupons` shows `status`, `time` and `reversible` beside the members above it in the table. `maxRedemptions` and `redemptions` read as strings (`"maxRedemptions": "1", "redemptions": "0"`). `exhausted` is not in a plain read and not in the schema: ask for it with `~with(exhausted)`.
 
-> **Read-only fields.** Do not include `redemptions`, `exhausted`, `redeemedOn` or `lastRedeemedBy` in `POST`/`PUT`/`PATCH` bodies — they are maintained by the system.
+> **Read-only fields.** `redemptions`, `exhausted`, `redeemedOn` and `lastRedeemedBy` are maintained by the system. A body that names one is accepted and the value is not stored.
 
 ```bash
 # List all discount coupons
@@ -136,7 +136,7 @@ Use pattern codes for:
 
 `maxRedemptions` `0` and `null` both mean no cap. To stop a coupon, set its `status` to `Inactive`: see [Disabling a Coupon Early](#disabling-a-coupon-early).
 
-`maxRedemptions` and `redemptions` read as strings (`"maxRedemptions": "1", "redemptions": "0"`). The derived `exhausted` flag becomes `true` automatically once the cap is reached. You do not need to check `exhausted` manually before applying a coupon — the **checkout client (POS terminal) refuses to attach exhausted coupons** to a new cart. `exhausted` is not in a plain read and not in the schema: reading `~with(exhausted)` on a coupon is useful for admin UIs and reporting.
+The derived `exhausted` flag becomes `true` automatically once the cap is reached. You do not need to check `exhausted` manually before applying a coupon — the **checkout client (POS terminal) refuses to attach exhausted coupons** to a new cart. `exhausted` is not in a plain read and not in the schema: reading `~with(exhausted)` on a coupon is useful for admin UIs and reporting.
 
 ```bash
 # Check current redemption count and exhaustion state
@@ -219,7 +219,7 @@ curl -X PUT -u ":banana" \
   }'
 ```
 
-After the first finalized order using `ONESHOT`, `redemptions` becomes `1` and `exhausted` becomes `true`. Subsequent attempts return an "exhausted" failure (see [Failure Modes](#failure-modes-when-a-coupon-does-not-apply)).
+After the first finalized order using `ONESHOT`, `redemptions` becomes `1` and `exhausted` becomes `true`. Subsequent attempts are refused at the till (see [Failure Modes](#failure-modes-when-a-coupon-does-not-apply)).
 
 ---
 
@@ -307,7 +307,7 @@ curl -X PUT -u ":banana" \
   }'
 ```
 
-The `maxRedemptions: 20` cap is **across the pattern as a whole**. The 21st redemption — regardless of which `PERSONAL-NNNN` code is used — fails with the exhausted error.
+The `maxRedemptions: 20` cap is **across the pattern as a whole**. The 21st redemption — regardless of which `PERSONAL-NNNN` code is used — is refused: the coupon is exhausted.
 
 ---
 
@@ -396,7 +396,7 @@ curl -X PUT -u ":banana" \
   }'
 ```
 
-`POST /v1/discount-coupons` (without an explicit key in the URL) is also supported — the server allocates a key. `redemptions` and `exhausted` are read-only and must not be included.
+`POST /v1/discount-coupons` (without an explicit key in the URL) is also supported — the server allocates a key. `redemptions` and `exhausted` are read-only: a body that names them is accepted and they are not stored.
 
 ### Linking to a Rule
 
@@ -491,7 +491,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=R-12345~with(items~with(discounts~with(couponUses~with(coupon))))"
 ```
 
-Excerpt of the response:
+The shape of the answer (an illustration; the amount depends on the sale):
 
 ```jsonc
 {
@@ -524,7 +524,7 @@ See [Receipts → Coupon Uses on Receipts](../../reference/receipts.md#coupon-us
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/com.heads.id=summer-single"
 ```
 
-A `DELETE` answers `200` `{"deletedCount": 1, …}`, whether a rule names the coupon or not. The coupon stays and reads `"status": "Inactive"`, which blocks it at the till; `PATCH {"status": "Active"}` brings it back. Its identifier and its code are not freed.
+A `DELETE` answers `200` `{"deletedCount": 1, …}`, whether a rule names the coupon or not. The coupon stays and reads `"status": "Inactive"`, which blocks it at the till; `PATCH {"status": "Active"}` brings it back. Its identifier is not freed: a `PUT` at it writes the same coupon, which stays `Inactive` until `status` is written. A code is never reserved, for a deleted coupon or a live one: a second coupon can be created with the same `code`, and both then match it (see [Looking Up a Coupon by Code](#looking-up-a-coupon-by-code)).
 
 ---
 
@@ -534,14 +534,14 @@ When a customer enters a code at checkout, the engine can fail to apply the disc
 
 | Reason | What the customer sees | What to check |
 |---|---|---|
-| **Code does not match any coupon** | "Invalid coupon code" (or equivalent) | Typo in the code; or the customer is at a sibling store and the coupon is store-issued elsewhere. |
+| **Code does not match any coupon** | The till refuses the coupon | Typo in the code; or the customer is at a sibling store and the coupon is store-issued elsewhere. |
 | **Coupon is inactive** (`status` is `Inactive` or `Pending`) | The till refuses the coupon | The coupon was stopped or deleted (a `DELETE` sets `Inactive`), or was created `Pending`. `PATCH {"status": "Active"}` brings it back. |
 | **Coupon is not yet valid** (before `time.start`) | The till refuses the coupon | The coupon's `time.start`. |
 | **Coupon has expired** (after `time.end`) | The till refuses the coupon | The coupon's `time.end`. A coupon already on an order is not checked again. |
 | **Coupon needs a customer** (it has a `beneficiary`, the sale has no identified customer) | The till refuses the coupon | Identify the customer on the sale first. |
 | **Coupon is not for this customer** (the buyer is not the `beneficiary` and does not belong to it) | The till refuses the coupon | The coupon's `beneficiary`: the customer, or a group the customer belongs to. |
-| **Coupon is exhausted** (`redemptions >= maxRedemptions`) | "Coupon fully redeemed" | The cap has been hit — increase `maxRedemptions` or issue a new coupon. |
-| **Coupon already used on this draft order** | "Coupon already used on this order" | The same coupon is already attached to the cart. This check is enforced by the checkout client (the POS terminal) before the coupon is applied a second time, not by the coupon resource itself. |
+| **Coupon is exhausted** (`redemptions >= maxRedemptions`) | The till refuses the coupon | The cap has been hit — increase `maxRedemptions` or issue a new coupon. |
+| **Coupon already used on this draft order** | The till refuses the coupon | The same coupon is already attached to the cart. This check is enforced by the checkout client (the POS terminal) before the coupon is applied a second time, not by the coupon resource itself. |
 | **Rule's other conditions do not match** | No discount appears (no error) | The cart's currency/seller/items/`worthAtLeast`/`atLeast` conditions on the rule are unmet. The coupon resolved fine, but the rule's other gates failed. Remember that `worthAtLeast` is compared in the rule's `includesTax` base — net for `false`, gross including VAT and surcharges for `true` (see [Discount Rules → Example 10](./discount-rules.md#example-10-cart-value-threshold-spend-x-get-discount-on-y)). |
 
 > The "already used" guard is a **checkout-client concern**, not a server-side rejection. Either way, a coupon's `redemptions` counter increments at most once per finalised order regardless of how many times it might be re-applied during cart edits.
@@ -556,7 +556,7 @@ All but the last are **coupon-level** failures and surface at code entry. The la
 - **Unanchored intent on pattern codes.** Patterns are anchored at both ends — a pattern of `STUDENT` matches **only** the literal string `STUDENT`, not codes containing `STUDENT`. If you want substring behaviour, write the wildcards explicitly: `.*STUDENT.*`.
 - **Forgetting to put coupon-driven rules in a dedicated phase.** Without their own phase, coupon rules compete with automatic promotions in the same phase — the engine's "minimize total price" optimisation can let one suppress the other unexpectedly. Use a dedicated `discount phase` for coupon rules (for example priority 500). The phase can be deleted only when no rule and no manual discount names it; see [Where Coupon Rules Sit in the Discount Stack](#where-coupon-rules-sit-in-the-discount-stack).
 - **Reusing a coupon across multiple rules.** This is allowed — the same coupon can appear in many rules' `coupon.include`. The coupon still counts one redemption per finalized order, however many rules it activates.
-- **Writing `redemptions` or `exhausted`.** Both are read-only. Including them in `PUT`/`PATCH` bodies is rejected (or silently ignored — the result is the same: your value is not stored).
+- **Writing `redemptions`, `exhausted`, `redeemedOn` or `lastRedeemedBy`.** The four are kept by the server. A `POST`, `PUT` or `PATCH` that names one is not refused: it answers `201` or `200` as it would without the member, and the member reads as before. Read the coupon back; no error says the value was dropped.
 - **Confusing `coupon` (rule field) with `couponUses` (receipt field).** On a [discount rule](./discount-rules.md), `coupon` is a singular condition object with `include`/`exclude` arrays of coupon refs. On a [receipt](../../reference/receipts.md#coupon-uses-on-receipts) item discount, `couponUses` is a read-only array of entries (`coupon`, `enteredCode`, `amount`, `amountInclVat`, `reversed`) identifying the coupon(s) that activated that specific discount line.
 
 ---

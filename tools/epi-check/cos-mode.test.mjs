@@ -49,7 +49,7 @@ test("C1 expects 200 from assignedTerminals and fails on a 500", async () => {
     assert.equal(crashed.result, "fail");
     assert.deepEqual(crashed.warnings, []);
     assert.deepEqual(crashed.steps.map(s => s.result), ["pass", "pass", "fail", "skip"]);
-    assert.deepEqual(crashed.failures, [{ step: "step 3 assignedTerminals", path: "status", message: "expected 200, got 500 — details: TypeError: Cannot read properties of undefined (reading 'terminals')" }]);
+    assert.deepEqual(crashed.failures, [{ step: "step 3 assignedTerminals", path: "status", message: "expected 200, got 500 — details: The terminals could not be read." }]);
     assert.equal(crashed.context, undefined);
 });
 

@@ -20,13 +20,13 @@ The contract it checks: [Payment EPI reference](../../guide/examples/payment-epi
 | Area | Passes when |
 |---|---|
 | Lifecycle | CommerceOS shows the integration as `Active` with at least one configured node and one method, its `test` reports `success` for every configured node, `assignedTerminals` answers 200, and the EPI configuration of the node gives the context the run sends (C1). Then, at the integration with that context: `POST /test` returns `true`, so the integration reads its real configuration through the real CommerceOS. `GET /config-schema` returns `schema` (named types) and `configurationType`. `GET /methods` returns at least one method with a unique `methodId`. `GET /terminals` returns a list, and each terminal is readable at `/terminals/{id}` |
-| Payment stream | `PUT /payments/{key}` answers a 200 `text/event-stream`, with zero or more intermediate steps and exactly one final step, which is the last event. A `Complete` result echoes `methodId`, `amount` and `currencyCode`, and each transaction echoes the request `token` and carries only known actions. Every request from a till carries `debitSynchronously: true`, so every Payment scenario but the two reservation-flow ones (P2, P3) sends it, and a `Complete` under it must capture, with a `Debit` action; CommerceOS refuses the answer otherwise. A Payout under it completes with `["Authorize","Debit"]` |
+| Payment stream | `PUT /payments/{key}` answers 200 with a stream of steps (the tool reads the body as an event stream whatever `Content-Type` the answer carries), with zero or more intermediate steps and exactly one final step, which is the last event. A `Complete` result echoes `methodId`, `amount` and `currencyCode`, and each transaction echoes the request `token` and carries only known actions. Every request from a till carries `debitSynchronously: true`, so every Payment scenario sends it but the two reservation-flow ones (P2, P3) and E2, whose request ends in a `Fail` step before the flag matters, and a `Complete` under it must capture, with a `Debit` action; CommerceOS refuses the answer otherwise. A Payout under it completes with `["Authorize","Debit"]` |
 | Resume and repeats | The identical `PUT` for a completed key answers the same `processorsId` and the same transactions, no new charge. A `Credit` request carries a token other than the sale's, and its answer must echo the request's token (P4, P12). Every `Credit` call is a new transaction, also when its body equals an earlier one: P12 sends two equal partial refunds and expects two different `transactionId`s. A `processorsId` that a later scenario repeats fails it: CommerceOS refuses a reused id |
 | Transactions | `POST /payments/{key}/transactions` for capture, release and refund returns a transaction with `transactionId` and `timestamp`. The order status derived from all transactions equals the expected set. For a key that never completed it answers 404 with an error body |
 | Cancel | After a `Cancellable` step, a `Wait` or `ShowImage` step follows (the POS shows the cancel button there; `Cancellable` alone shows nothing), `POST /payments/{cancellationToken}/cancel` returns 2xx and the stream ends with `Cancel` |
 | Decline | A `Decline` carries a `reason`. One outside the ten codes the POS translates passes with a warning: the cashier reads the raw code |
 | Errors | A bad request on any route but the stream yields a non-2xx status with `{ "errors": [ { "message": ... } ] }`. On the stream route a request the integration cannot take, for example an unknown `methodId`, is a 200 stream with one `Fail` step: CommerceOS discards the body of a non-2xx there and the cashier sees only `Request failed: <status>.` |
-| Headers | A contextful call without the `X-EPI-*` headers answers 400 with an error body |
+| Headers | `GET /methods` without the `X-EPI-*` headers answers 400 with an error body |
 
 Expect 20 pass, 0 fail, 0 skip: C1, the CommerceOS-side scenario, then nineteen against the integration.
 The scenario list with what each one proves is in
@@ -138,9 +138,7 @@ hands the report back as `FEEDBACK.md`. The agent also writes `NOTES.md`: what t
 unclear and what it assumed. Read that file after every run; each line is a documentation fix or a
 question for Heads. The run needs the `claude` CLI and Python 3, no CommerceOS, costs a few dollars
 per attempt, and writes everything under `epi-check-reports/trial-<date>/`. Run it after any change
-to the documents that a partner reads. Result on 2026-09-22, on the sixteen scenarios of that day:
-pass on the first attempt, 15 of 15 runnable scenarios, 404 lines of Python, fifteen notes, of which
-twelve became document fixes in the same change.
+to the documents that a partner reads.
 
 ## Test the tool itself
 

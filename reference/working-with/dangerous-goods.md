@@ -59,6 +59,8 @@ GET /v1/hazard-classes~where(orderLimitMode=Hard)~just(name,code)
 # -> [{"@type": "hazard class", "name": "Flammable liquids", "code": "3"}]
 ```
 
+`code` shows in `identifiers` and is no address: `GET /v1/hazard-classes/code=3` answers `200` `null`. Read a class by its code with `GET /v1/hazard-classes~where(code=3)`.
+
 `orderLimitMode` reads `null` until it is set, and is in a plain `GET` once it is. A mode that is none of the three is a coercion `400` (`Invalid data format. A value could not be coerced to the expected target type.`).
 
 ---

@@ -80,8 +80,8 @@ commerceos-api-reference/
 │   │   │   ├── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to your integration
 │   │   │   ├── commerceos-openapi.yaml # OpenAPI 3.1: the calls your integration makes to CommerceOS
 │   │   │   ├── images/           # The till's screens during a payment: pos-cancel.png, pos-cancellable.png, pos-decline.png, pos-fail.png, pos-wait.png
-│   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies)
-│   │   │   └── scenarios/        # The conformance scenarios, one JSON file each
+│   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies); README.md
+│   │   │   └── scenarios/        # The conformance scenarios, one JSON file each; README.md
 │   │   ├── labels.md             # Labels guide (all entity types)
 │   │   ├── query-operators.md    # Query operator examples
 │   │   ├── advanced.md           # Advanced usage patterns
@@ -95,7 +95,7 @@ commerceos-api-reference/
 │   │   ├── product-instances-tracking.md # Instance-level stock tracking
 │   │   ├── serial-number-tracking.md # Serial numbers and IMEIs
 │   │   └── stock-inventory-guide.md # End-to-end stock walkthrough
-│   ├── advanced-queries.md       # 291 advanced query examples
+│   ├── advanced-queries.md       # 315 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any
@@ -167,6 +167,8 @@ commerceos-api-reference/
 │   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
     └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
+        ├── README.md             # How to run the tool and read its report
+        └── contract/             # The schema of the contract's bodies, which the tool checks against
 ```
 
 ---
@@ -176,7 +178,7 @@ commerceos-api-reference/
 1. **New to the API?** Start with [`getting-started/learning-path.md`](getting-started/learning-path.md)
 2. **How do I...?** See [`guide/agent-guide.md`](guide/agent-guide.md) for task recipes and troubleshooting
 3. **Need examples?** See [`guide/examples.md`](guide/examples.md) for curl examples
-4. **Advanced queries?** Check [`guide/advanced-queries.md`](guide/advanced-queries.md) for 291 examples
+4. **Advanced queries?** Check [`guide/advanced-queries.md`](guide/advanced-queries.md) for 315 examples
 5. **Looking for operators?** See [`reference/operators.md`](reference/operators.md)
 6. **Avoiding pitfalls?** Read [`reference/common-gotchas.md`](reference/common-gotchas.md)
 7. **Building a payment integration?** Start with [`guide/examples/payment-epi.md`](guide/examples/payment-epi.md), then test it with [`tools/epi-check`](tools/epi-check/README.md)
@@ -258,7 +260,7 @@ PUT /v1/products
 
 ## Pitfalls
 
-- Sync webhook `in` requests only use `url`; `method`, `headers`, and `body` are ignored, and `out.body` is ignored because sync webhooks always send the mapped item JSON.
+- A sync webhook's `in` that reads the API itself (a `url` that starts `api/v1/`) uses `url` only: `method`, `auth`, `headers` and `body` are not used. An external `in` uses them. `out.http.body` is ignored: the mapped item is sent, or what `resolveBody` answers where one is set.
 - `~map` only accepts mapped type names, not inline selectors like `~map(name)`. Use `~just(...)` for simple projections or define a mapped type.
 - `X-Request-Map` maps the body of a `PUT` with a mapped type before it is written. A `POST` or a `PATCH` that carries the header fails and stores nothing: use `PUT`, or transform the data on your side.
 - Query parameters are normalized into a fixed operator order; `orderby` runs before `offset/limit`, so sorting happens before pagination. If you need a different operator sequence, use path operators.

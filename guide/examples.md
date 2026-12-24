@@ -98,7 +98,7 @@ answer `200` and run with no argument at all, so `products~where` returns the wh
 | Languages | `languageCode=sv` |
 | POS Terminals | `posTerminalName=Kassa%201` |
 | POS Profiles | `posProfileId=default` |
-| User Roles | `userRoleID=admin` |
+| User Roles | `userRoleID=cos.cashier` |
 | Receipts | `receiptID=RCP-2024-00001` |
 
 ### Receipt Date Filtering

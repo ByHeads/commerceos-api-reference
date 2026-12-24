@@ -19,7 +19,7 @@ Two collections show the work the server does on its own. `/v1/system-tasks` lis
 - **The three writes need more than the scope**: `retryNow`, `unschedule` and `DELETE` need a caller whose user holds the Heads permission. See [Changing a task](#changing-a-task).
 - The collection is in no OpenAPI document.
 
-A task is deleted when it has run, so the collection holds the tasks that wait, run or fail. `attempts` above `0` means the last attempt failed; the task is tried again at `next`.
+A task that runs once (`SendEmailTask`, a reservation's release) is deleted when it has run. A task that repeats (`PosCreateZReportTask`, one for each POS terminal; `OAuth2PurgeTask`; `WalletExpirySweepTask`) stays in the collection and reads its next time in `next`. So the collection holds the tasks that wait, run or fail, and a task with `attempts` `0` and a `next` in the future has not failed. `attempts` above `0` means the last attempt failed; the task is tried again at `next`.
 
 | Member | Type | In a plain GET | What it is |
 |---|---|---|---|
@@ -158,7 +158,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliverie
     "recipients": [
       {
         "@type": "message recipient delivery",
-        "recipient": { "@type": "person", "identifiers": { "key": "417e3359…", "com.example.personId": "P-1" }, "fullName": "Ada Lovelace", "givenName": "Ada", "familyName": "Lovelace" },
+        "recipient": { "@type": "person", "identifiers": { "@type": "common identifiers", "key": "417e3359…", "com.example.personId": "P-1" }, "fullName": "Ada Lovelace", "givenName": "Ada", "familyName": "Lovelace" },
         "address": "ada@example.com",
         "role": "to",
         "status": "Pending",

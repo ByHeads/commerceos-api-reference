@@ -30,7 +30,7 @@ A [purchase order](#purchase-orders) says what you asked a supplier for. A **del
 - A purchase order is an ordinary trade order with the supplier as `supplier` and your **store** as `customer`; there is no separate resource for it
 - A new order takes values from the [order rules](#order-rules) that match its seller and buyer, and a supplier instruction from its trade relationship; see [What a New Purchase Order Takes, and from Where](#what-a-new-purchase-order-takes-and-from-where)
 - An order placed from order proposals with `POST /v1/order-proposals/placeOrders` is an ordinary purchase order too, in status `["New"]`; see [Replenishment and Order Proposals](replenishment.md#placing-the-orders)
-- A delivery is created *from* an order (or from selected order lines), or bare with an explicit `sender` and `receiver`
+- A delivery is created *from* an order (or from selected order lines), from whole orders added to it (`receiver` with `actions.addItemsFromOrder`), or bare with an explicit `sender` and `receiver`
 - Every delivery line carries `expectedQuantity` (ordered) and `quantity` (received); the difference is summarised as a `discrepancy`
 - Nothing moves until the delivery is approved; until then lines can be counted, added and removed, and the delivery can be deleted
 - Goods moving between two stores of one organization are a [store transfer](#store-transfers): an order, a pick, a delivery that sends and a receipt at the other store
@@ -59,7 +59,7 @@ The back office and the API name the same three things differently:
 | Supplier delivery (goods receipt) | A delivery (`/v1/deliveries`) where your store is the `receiver` |
 | Supplier return | A return (`/v1/returns`) where your store is the `returner` |
 
-There is no separate supplier order resource, and none is planned: a supplier order is the same trade order, seen from the buying side.
+There is no separate supplier order resource: a supplier order is the same trade order, seen from the buying side.
 
 ---
 
@@ -97,7 +97,7 @@ A delivery refers to agents, products, a currency and trade orders, and each of 
 
 **Grant a receiving integration** `deliveries:write`, `orders.sales:read`, `suppliers:read`, `products:read` and `geo:read` when it books deliveries against orders that already exist, and `orders.sales:write` in place of `orders.sales:read` when it also creates or approves the purchase orders. Add `stock:read` when it verifies stock levels, `returns:write` for supplier returns, and `config` when it sets up the numbering serials (`/v1/serials`, `/v1/config/root-order`). `supply-chains:read` fills the agent members as well as `suppliers:read` does.
 
-Two consequences worth knowing before you size a key:
+Four consequences worth knowing before you size a key:
 
 - **The delivery needs an order scope to see its order.** `orders.sales:read` is enough: it fills `orders` on a delivery and lets a create find the order it names. Without `orders.sales:read` or `orders.sales:write`, `orders` reads `[]` and the create is the `400` above. The same holds for `addItemsFromOrder`, which answers that `400` for an order the key cannot see, and for `awaitingCustomerOrders`, which reads `[]` without an order scope while `awaitedProducts` still reads (see [The Customer Orders That Wait for a Delivery](#the-customer-orders-that-wait-for-a-delivery)).
 - **The purchase price on a line needs a key bound to the buying organization.** `deliveries:write` is the scope; a key bound to no organization answers `400`. See [The Purchase Price on a Delivery Line](#the-purchase-price-on-a-delivery-line).
@@ -128,6 +128,8 @@ The company has no stock of its own for the units to land in. `buyers` on the or
 
 Put your agreed purchase price on each line as `unitAmountExclVat`, and give each line an identifier of your own. Purchase prices are written net: `unitAmountExclVat` is always excluding VAT.
 
+**Where a line's VAT rate comes from.** A purchase order line takes its rate when the order is created: the rate of the product's VAT class in the VAT area of the supplier's country, read from the supplier's `main` address. When the supplier has no address, or its country belongs to no VAT area, the line takes the rate of the country of the order's delivery address. An order has a delivery address when its body gives `deliveryAddresses`, or when its `customer` is a company, a person or a store without a stock root and has a `main` address, which the order copies. A store with a stock root gives the order no delivery address, whatever its own address. Where neither gives a rate the line reads `"vatPercentage": "0"`, and `tryApprove` answers `400` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` The rate is not taken again: an address written on the supplier afterwards, or `changeDeliveryAddress` on the order, leaves the line at `"0"` and the approval refused. Make a new order. So give the supplier an address with a `countryCode`.
+
 ```json
 POST /v1/trade-orders
 [{
@@ -147,16 +149,18 @@ POST /v1/trade-orders
 }]
 ```
 
-Response `200`, and the amounts read back (no VAT configured in this example, so net equals gross):
+Response `200`, and the amounts read back, at the 25 % of the supplier's country:
 
 | | `unitAmountExclVat` | `unitAmountInclVat` | `totalAmount` |
 |---|---|---|---|
-| WIDGET × 10 | `"40"` | `"40"` | `"400"` |
-| GADGET × 5 | `"120.5"` | `"120.5"` | `"602.5"` |
-| order | | | `"1002.5"` |
+| WIDGET × 10 | `"40"` | `"50"` | `"500"` |
+| GADGET × 5 | `"120.5"` | `"150.626"` | `"753.13"` |
+| order | | | `"1253.13"` |
+
+The order's `totalAmountExclVat` reads `"1002.5"`.
 
 - **A line without a price is still accepted.** With no `unitAmountExclVat` and no price configured for the product, the line reads `unitAmountInclVat: "0"` and `totalAmount: "0"`; the order can still be approved and received.
-- **Agree price and quantity before `tryApprove`.** While the order is `New`, `PATCH /v1/trade-order-items/com.example.itemId=PO-1-1 { "unitAmountExclVat": "35.00" }` → `200`, line total `"350"`, order total `"952.5"`. After approval the same `PATCH` answers `200` and changes nothing (read back: still `"40"`). A `quantity` `PATCH` answers `200` and changes nothing at any status — `200`, still `"10"`: to change a quantity while the order is unapproved, remove the line and add another. This is the ordinary silent write of a read-only member; the `200` is not evidence that it landed.
+- **Agree price and quantity before `tryApprove`.** While the order is `New`, `PATCH /v1/trade-order-items/com.example.itemId=PO-1-1 { "unitAmountExclVat": "35.00" }` → `200`, line total `"437.5"`, order total `"1190.63"` (`totalAmountExclVat` `"952.5"`). After approval the same `PATCH` answers `200` and changes nothing (read back: still `"40"`). A `quantity` `PATCH` answers `200` and changes nothing at any status — `200`, still `"10"`: to change a quantity while the order is unapproved, remove the line and add another. This is the ordinary silent write of a read-only member; the `200` is not evidence that it landed.
 - **Lines are added and removed while the order is unapproved.** `POST /v1/trade-orders/{id}/items` adds a line, `DELETE /v1/trade-orders/{id}/items/{line}` removes one that is `New`, and a `PUT` of the list replaces it. See [Working with Orders → Adding, Replacing and Removing Lines](orders.md#adding-replacing-and-removing-lines).
 - **Line identifiers make lines addressable.** `com.example.itemId` above is what `/v1/trade-order-items/com.example.itemId=PO-1-1` resolves, and what a delivery's `orderItems` / `orderItem` references take. Without one the only handle on a line is its `key`.
 - **`package` on an order line is not stored.** A line sent with `"package": { "identifiers": {…} }` naming an existing product package is accepted (`200`) and reads `"package": null` afterwards — and so does the delivery line created from it. `quantity` is in base units throughout; see [Product Packages](../../guide/examples/product-packages.md#section-5-packages-on-trade-order-items).
@@ -345,7 +349,7 @@ The three dates in it are when the goods are wanted, the arrival date the suppli
 
 The finder answers under `orders.sales:read`. Its filters by an agent need a scope that reaches agents beside it (`suppliers:read`, `customers:read` or `supply-chains:read`): under `orders.sales:read` alone `{ "supplier": {…} }` answers `200` with no results. `keywords` finds an order by the value of an identifier of the order, by the name of an agent on it and by the name of a product on its lines.
 
-The finder returns `{ "modifiedTag": …, "results": […] }`; pass the tag back to get the orders whose tag has moved since: a new order, an order that got a line, an order that was approved. When none has, `results` is empty and the answer has no `modifiedTag`. A trade order's modify time is moved by a line added, a line's price changed or a line removed, by `tryApprove`, `tryCancel` and `tryFulfill`, by `changeDeliveryAddress` and `changeInvoiceAddress`, and by `createPayment` on a `Committed` order. A write of the order's dates, references, notes or `supplierConfirmed` does not move it, nor does a date or a note written on one of its lines ([Pulling Changes, step 1](../../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode)), so a supplier's confirmation written as dates and a reference is not in a pull by tag or by `/after/`. This is a limit of this release: read the open orders in full at an interval for those members ([gotcha 128](../common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
+The finder returns `{ "modifiedTag": …, "results": […] }`; pass the tag back to get the orders whose tag has moved since: a new order, an order that got a line, an order that was approved. When none has, `results` is empty and the answer has no `modifiedTag`. A trade order's modify time is moved by a line added, a line's price changed or a line removed, by `tryApprove`, `tryCancel` and `tryFulfill`, by `changeDeliveryAddress` and `changeInvoiceAddress`, and by `createPayment` on a `Committed` order. A write of the order's dates, references, notes or `supplierConfirmed` does not move it, nor does a date or a note written on one of its lines ([Pulling Changes, step 1](../../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode)), so a supplier's confirmation written as dates and a reference is not in a pull by tag or by `/after/`. Read the open orders in full at an interval for those members ([gotcha 128](../common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). See [gotcha 55](../common-gotchas.md#55-status-on-a-trade-order-compares-the-whole-array-use--for-still-open).
 
 ### Cancelling, and Closing the Rest of a Partly Received Order
 
@@ -411,7 +415,7 @@ It is the shortcut for goods that arrived exactly as ordered and need no paperwo
 
 ## The Recipe: Receive a Purchase Order
 
-Five requests take a purchase order from approved to received, and a sixth sends something back.
+Four requests take a purchase order from created to received, with one count for each line, and three more send something back.
 
 **1. Approve the purchase order.** Create it as in [Purchase Orders](#purchase-orders) — your store as `customer`, the supplier as `supplier` and sole seller — and approve it so its lines are `Committed`:
 
@@ -446,7 +450,7 @@ PATCH /v1/deliveries/com.example.deliveryId=GR-1/actions
 { "approve": true }
 ```
 
-The delivery's status becomes `["Delivered"]`, `actualArrivalTime` is stamped (the receiver is your own store), and the 8 units land in the receiver's stock and on its stock root's place (`GET /v1/products/com.example.sku=WIDGET~with(stockLevels)` shows `totalQuantity "8"`, `GET /v1/stock-places/{root}~with(entries)` `physicalQuantity "8"`); the order line becomes 8 `Fulfilled` and keeps the remaining 2 `Committed`, because the default `underdeliveryPolicy` is `"LeaveOpen"`. A second `POST /v1/deliveries` from the same order picks up only what is still committed, and is refused while this one is still open (see [Safe Receiving](#safe-receiving)).
+The delivery's status becomes `["Delivered"]`; `actualArrivalTime` is stamped when the receiving store is under the root organization (see [Delivery Actions](#delivery-actions)), and for a store outside it the member stays `null` unless `registerArrival` was run. The 8 units land in the receiver's stock and on its stock root's place (`GET /v1/products/com.example.sku=WIDGET~with(stockLevels)` shows `totalQuantity "8"`, `GET /v1/stock-places/{root}~with(entries)` `physicalQuantity "8"`); the order line becomes 8 `Fulfilled` and keeps the remaining 2 `Committed`, because the default `underdeliveryPolicy` is `"LeaveOpen"`. A second `POST /v1/deliveries` from the same order picks up only what is still committed, and is refused while this one is still open (see [Safe Receiving](#safe-receiving)).
 
 **5. Return something.** Create a return from the delivered delivery (or from the fulfilled order), give each line a `quantity` and a `reason`, then execute it:
 
@@ -461,6 +465,8 @@ PATCH /v1/return-items/{key}
 PATCH /v1/returns/com.example.returnId=RET-1/actions
 { "execute": true }
 ```
+
+A return made from a delivery has a line for each line of the delivery, a line that received nothing included. Give every line a `reason`, or remove the lines that are not going back (`DELETE /v1/returns/{id}/items/{key}`, `200` `{"deletedCount": 1, …}`), before `execute`: with a line that has no reason `execute` answers `400` `Every return item must have a reason before the return can be committed.`, and `info.items` names the lines.
 
 An integration that already knows the counted quantities can collapse steps 2–4 into [one request](#a-receipt-in-one-request).
 
@@ -569,7 +575,7 @@ POST /v1/deliveries
 
 `200`. Read back: delivery `status: ["Delivered"]`, `discrepancy: ["Underdelivery"]`; the WIDGET line `quantity "8"`, `expectedQuantity "10"`, `remainingQuantity "2"`, `["Delivered"]`, `["Underdelivery"]`; the GADGET line `"5"` / `"5"` / `"0"`, `["None"]`; `orders` lists `PO-1`; the order `["Committed", "Fulfilled"]` with `deliveryDiscrepancy: ["Underdelivery"]`; stock WIDGET 8, GADGET 5.
 
-`sender`, `receiver` and `currency` are required here even though every line names an order — only the `order` / `orderItems` shapes derive them. The [five-request recipe](#the-recipe-receive-a-purchase-order) stays the one for counting inside CommerceOS, or step by step.
+`sender`, `receiver` and `currency` are required here even though every line names an order — only the `order` / `orderItems` shapes derive them. The [recipe](#the-recipe-receive-a-purchase-order) stays the one for counting inside CommerceOS, or step by step.
 
 ### Safe Receiving
 
@@ -684,7 +690,7 @@ A line's essentials are `identifiers`, `product`, `quantity` (received), `expect
 |---|---|---|
 | `delivery` | delivery | The owning document. |
 | `orderItem` | trade order item | The order line this line delivers against. Absent on an unreferenced line. |
-| `package` | package | Read-only. |
+| `package` | product package | The package of the order line the delivery line came from; `null` on the lines of the examples here (see [Purchase Price per Line](#purchase-price-per-line-unitamountexclvat)). |
 | `productInstances` | product instance[] | The received serial- or batch-tracked units. See the note below. |
 | `unitAmountExclVat` | decimal | "The unit amount of the delivery item without VAT. While nothing is received it reads the amount written on the item, else that of the source order item, else the price list's unit price. It can be written while the item is New, on a delivery bought from outside the caller's organization; null restores the amount of the order." See [The Purchase Price on a Delivery Line](#the-purchase-price-on-a-delivery-line). |
 | `unitAmountInclVat` | decimal | Read-only. The unit amount with VAT added. |
@@ -1107,7 +1113,7 @@ An item is `{ "deliveryItem": {...} }`, `{ "orderItem": {...} }` or `{ "product"
 | `order` with nothing fulfilled | `400` with `details` `"The order has no fulfilled items to return."` |
 | Bare shape without `items` | `400` |
 | An item with `quantity` `0` | `400` |
-| `delivery` where the delivery contains a zero-delivery line | `400` — the zero line has nothing to return, so the document cannot be returned wholesale. Name the lines with `deliveryItems` instead. |
+| `delivery` where the delivery contains a line received with `0` | `200`. The return is made with a line for every line of the delivery, and the line that was received with `0` reads `"quantity": "0.000001"`. Name the lines with `deliveryItems` instead, or read the lines of the new return before you commit it. |
 
 ### Reading a Return
 
@@ -1207,8 +1213,8 @@ PATCH /v1/returns/{identifier}/actions
 Each action has an address of its own: `POST /v1/returns/{id}/actions/commit` with `true` commits and answers `200` with `null`. Read the return for the outcome.
 
 - `commit` and `execute` need a `reason` on **every** item. Missing one, the action answers `400` with `details` `Every return item must have a reason before the return can be committed.`, and `info.items` lists the items without a reason by `identifiers.key`.
-- An action from the wrong state is a `409`.
-- Each action is idempotent when the return is already in its target state.
+- An action from the wrong state is a `409`, such as `Cannot fulfill a return unless its status is Committed.` on a `New` return.
+- Each action answers `200` and changes nothing when the return is already in its target state or past it: `commit` on a `Committed` and on a `Fulfilled` return, `fulfill` and `execute` on a `Fulfilled` one, `cancel` on a `Cancelled` one. `execute` on a `Committed` return and `cancel` on a `New` or a `Fulfilled` one answer `409`.
 
 **Restock behaviour**, with the returner holding 10 units before the return:
 
@@ -1296,7 +1302,7 @@ POST /v1/trade-orders
    "actions": { "tryApprove": true } }]
 ```
 
-Response `200`. The order reads `["Committed"]` and has one picking order, issued by the sending store, with a `New` row for each order row:
+Response `200`. The order reads `["Committed"]` and has one picking order, issued by the sending store, with a `New` row for each order row (read under `admin`: a row's `source` and `destination` are not read under a store's scopes, see [Picking Rows](#picking-rows)):
 
 ```json
 GET /v1/trade-orders/com.example.orderId=IO-1~just(status,storeTransfer,pickingOrders)
@@ -1431,7 +1437,7 @@ With 3 sent and 2 counted, the delivery reads `["Delivered"]`, `discrepancy ["Un
 
 ### Picking Rows
 
-A picking order has rows, and each row is addressed at `/v1/picking-order-items/{key}`. A row reads its `identifiers` and `actions` in a plain `GET`, beside `product`, `quantity`, `source`, `destination` and `status`. `logistics:read` reads picking orders, their rows and `/v1/picking-records`; `logistics:write` reads the picking orders and rows too, runs the actions and deletes. `/v1/picking-records` answers `404` under `logistics:write` alone: hold `logistics:read` beside it to read the records. Under the logistics scopes alone a row reads without `product`, `source` and `destination`, and the order's `pickingOrders` is out of reach: `/v1/trade-orders` takes an order scope.
+A picking order has rows, and each row is addressed at `/v1/picking-order-items/{key}`. A row reads its `identifiers` and `actions` in a plain `GET`, beside `product`, `quantity`, `source`, `destination` and `status`. A row reads `source` and `destination` under `admin`. Under `orders.sales:write`, `logistics:read`, `logistics:write`, `products:read`, `stock:read` or `stock:write`, and `supply-chains:read` together, a row reads `product` and neither of the two, and `~just(source,destination)` answers both as `null`. `logistics:read` reads picking orders, their rows and `/v1/picking-records`; `logistics:write` reads the picking orders and rows too, runs the actions and deletes. `/v1/picking-records` answers `404` under `logistics:write` alone: hold `logistics:read` beside it to read the records. Under the logistics scopes alone it reads without `product` as well, and the order's `pickingOrders` is out of reach: `/v1/trade-orders` takes an order scope.
 
 | Action | What it does |
 |---|---|
@@ -1440,6 +1446,8 @@ A picking order has rows, and each row is addressed at `/v1/picking-order-items/
 | `cancel` | "Cancels picking the row's Ongoing units. A row of an internal order is picked by its sending store only (409 otherwise) and may take a quantity; any other row is cancelled whole and only when all of it is Ongoing (409 otherwise)." |
 
 Each is run by writing `true` to it, or `{ "quantity": "2" }` on a row of a transfer order: "For a picking row of an internal order only: how many whole units of the row to act on. Without it the whole row." The action is sent as `PATCH /v1/picking-order-items/{key} { "actions": {…} }`, which answers the row with its status after the action, or as `POST /v1/picking-order-items/{key}/actions/{name}`, which answers `200` with `null`.
+
+The answer below was read under `admin`; under a store's scopes it has no `source` and no `destination`.
 
 ```json
 PATCH /v1/picking-order-items/0061…
@@ -1711,7 +1719,7 @@ The full order field reference is in [Working with Orders → Field Reference](o
 | List deliveries | GET | `/v1/deliveries~take(50)` | Browse |
 | Get delivery | GET | `/v1/deliveries/{id}` | Single document |
 | Get by supplier's number | GET | `/v1/deliveries/sendersId={no}` | Match a delivery note |
-| Create delivery | POST | `/v1/deliveries` | From `order`, `orderItems`, or bare — the bare shape with `orderItem` lines and `actions` is a receipt in one request |
+| Create delivery | POST | `/v1/deliveries` | From `order`, `orderItems`, whole orders (`receiver` with `actions.addItemsFromOrder`), or bare — the bare shape with `orderItem` lines and `actions` is a receipt in one request |
 | Edit the header | PATCH | `/v1/deliveries/{id}` | `sendersId`, `receiversId`, `carrier`, `destinationAddress`, estimated times — at any time |
 | Get items | GET | `/v1/deliveries/{id}/items` | Lines |
 | Add item | POST | `/v1/deliveries/{id}/items` | While `New` |

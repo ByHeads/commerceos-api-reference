@@ -42,13 +42,13 @@ This guide provides a production-ready integration template with copy-paste quer
 
 ### Quantifiable Benefits
 
-| Benefit | Impact | How CommerceOS Enables It |
-|---------|--------|---------------------------|
-| **Faster reporting** | Days → minutes for sales reports | Real-time receipt data via API |
-| **Accurate financials** | 99.9%+ reconciliation accuracy | Complete transaction records |
-| **Inventory insights** | 15-30% reduction in stockouts | Sales velocity data for forecasting |
-| **Staff performance** | 10-20% productivity improvement | Per-terminal and per-staff metrics |
-| **Customer analytics** | 25-40% increase in repeat purchases | Purchase history for segmentation |
+| Benefit | How CommerceOS Enables It |
+|---------|---------------------------|
+| **Faster reporting** | Real-time receipt data via API |
+| **Accurate financials** | Complete transaction records |
+| **Inventory insights** | Sales velocity data for forecasting |
+| **Staff performance** | Per-terminal and per-staff metrics |
+| **Customer analytics** | Purchase history for segmentation |
 
 ### Integration Cost vs Value
 
@@ -68,11 +68,12 @@ The investment in BI integration pays off through:
 ```
 Receipt
   ├── identifiers ────────────────── key, receiptID
-  ├── checkoutId ─────────────────── The POS checkout the receipt came out of (null on imported receipts)
+  ├── checkoutId ─────────────────── The POS checkout the receipt came out of (left out on imported receipts)
   ├── seller (Agent) ─────────────── Store/company
   ├── buyer (Agent) ──────────────── Customer (if known)
   ├── posTerminal (POSTerminal) ──── Terminal that created receipt
   ├── timestamp ──────────────────── Transaction date/time
+  ├── type ───────────────────────── Sale, Return, Mixed or Other (non-essential)
   ├── currencyCode ───────────────── Transaction currency
   ├── items (ReceiptItem[]) ──────── Line items
   │     ├── product (Product) ────── Product reference
@@ -95,7 +96,7 @@ Receipt
   │     ├── restock ──────────────── Return line: did the units go back into stock? null on sale lines (non-essential)
   │     └── instances[] ──────────── IMEI/serial data
   ├── payments (Payment[]) ───────── Payment transactions
-  │     ├── method ───────────────── Payment method
+  │     ├── method ───────────────── Payment method id (a string)
   │     ├── amount ───────────────── Amount paid
   │     └── paymentType ──────────── PAYMENT or REFUND
   ├── vatGroups (VATGroup[]) ─────── Tax summary by area, treatment, rate and exemption reason
@@ -115,6 +116,7 @@ Receipt
 | `identifiers.receiptID` | string | Human-readable ID, display |
 | `checkoutId` | string | Grouping the Return and Sale receipt of one basket |
 | `timestamp` | datetime | Time dimensions, partitioning |
+| `type` | string | `Sale`, `Return`, `Mixed` or `Other`: telling returns from sales (`~with(type)`) |
 | `seller.identifiers` | object | Store/location analysis |
 | `buyer.identifiers` | object | Customer analysis |
 | `totalAmount` | decimal | Revenue reporting |
@@ -123,15 +125,15 @@ Receipt
 | `items[].product` | reference | Product performance |
 | `items[].quantity` | decimal | Units sold |
 | `items[].restock` | boolean, nullable | Stock reconciliation: a return line with `false` never re-entered stock (`~with(restock)`) |
-| `payments[].method` | reference | Payment method mix |
+| `payments[].method` | string | Payment method mix: the method's id, such as `com.heads.card`. The payment method itself is `methodInfo`, asked for with `~with(methodInfo)` |
 
 ### Receipt vs Trade Order
 
 | Aspect | Receipt | Trade Order |
 |--------|---------|-------------|
-| **Nature** | Read-only transaction record | Editable order |
-| **Creation** | Created by POS at checkout | Created by API/POS |
-| **Mutability** | Immutable | Editable until fulfilled |
+| **Nature** | A record of a finished transaction | Editable order |
+| **Creation** | Made by a till at checkout, or imported with `POST /v1/receipts` | Created by API/POS |
+| **Mutability** | What it records of the sale cannot be changed; labels, dynamic properties and an identifier of your own can be written afterwards | Editable until fulfilled |
 | **Use case** | Historical analysis | Order management |
 | **Returns** | Separate return receipt | Order status change |
 
@@ -153,7 +155,7 @@ GET /v1/receipts/receiptID=MPK00000000002/items~with(orderItems)
 
 Use `orderItems` rather than the receipt-level `orders` whenever the fact table needs per-line attribution — a receipt that mixes walk-in items with a click-and-collect pickup, or that settles lines from two orders, is indistinguishable at document level.
 
-> **Expect empties.** `orderItems` is `[]` for ordinary POS lines with no originating order, which is the majority of receipt traffic in most estates. Model the join as a left join and keep the unattributed lines; dropping rows with an empty `orderItems` silently removes walk-in sales from revenue totals.
+> **Do not read a walk-in sale from an empty `orderItems`.** Under a scope that reads orders every line of a till receipt reads one order item: the till's cart is a trade order, so a walk-in line reads the line of that order (`Fulfilled`, without an order number). Under a key that does not read orders, `orderItems` and `orders` read `[]` on every line. To tell an order placed beforehand from a walk-in sale, read the order (`orders~just(identifiers,orderNumber,status)`: the till's own order has no number). Model the join as a left join and keep the lines without an order item.
 
 See [Receipts → Item-to-Order Navigation](../receipts.md#item-to-order-navigation-the-orderitems-member) for the full semantics.
 
@@ -204,7 +206,7 @@ See [Receipts → Item-to-Order Navigation](../receipts.md#item-to-order-navigat
 |----------|-------------|---------|------------|
 | **Polling** | Periodic API queries | 5-60 minutes | Low |
 | **Webhook** | Push on receipt creation | 1-5 minutes | Medium |
-| **Streaming** | Real-time NDJSON stream | Seconds | Higher |
+| **Streaming** | A streamed NDJSON read of a window | As the poll that starts it | Higher |
 
 ### Recommended: Incremental Polling with Webhook Trigger
 
@@ -240,6 +242,8 @@ GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00
 # Next page: the same request with &after=<X-Cursor-Next>, until X-Has-More: false
 # Then the next window
 ```
+
+`fields=all` (as `~withAll`) reaches the receipt's own members only: the line members of the [checklist](#export-fields-checklist) that are outside a line's plain read (`unitAmountInclVat`, `unitAmountAfterDiscountInclVat`, `restock`, `discounts`, `instances`) need `~with(items~with(…))` beside it.
 
 The filter and the cursor work together: every page carries the `~where`, the walk answers each receipt of the window once, and none stamped at or after its end.
 
@@ -283,8 +287,9 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 **Receipt Level:**
 - [ ] `identifiers.key` — Primary key
 - [ ] `identifiers.receiptID` — Display ID
-- [ ] `checkoutId` — The checkout the receipt came out of; the Return and the Sale receipt of one basket share it, imported receipts have `null`
+- [ ] `checkoutId` — The checkout the receipt came out of; the Return and the Sale receipt of one basket share it; an imported receipt has no such key in the export (`?fields=all` and `~withAll` leave it out): load the column as optional
 - [ ] `timestamp` — Transaction time
+- [ ] `type` — `Sale`, `Return`, `Mixed` or `Other` — non-essential, needs `~with(type)`
 - [ ] `seller.identifiers` — Store reference
 - [ ] `buyer.identifiers` — Customer reference
 - [ ] `posTerminal.identifiers` — Terminal reference
@@ -309,7 +314,7 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 - [ ] `items[].vatPercentage` — Tax rate
 - [ ] `items[].restock` — Return line: `true` went back into stock, `false` kept aside, `null` not a return — non-essential, needs `~with(restock)`
 
-Note: an export reads `discounts` and `instances` with `~with(items~with(discounts,instances))`, every line in one read. `~with(items)` alone answers each line without them. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`.
+Note: an export reads `discounts` and `instances` with `~with(items~with(discounts,instances))`, every line in one read. `~with(items)` alone answers each line without them. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`. `fields=all` and `~withAll` on the receipt do not add the non-essential members of the lines.
 
 Note on unit prices: `unitAmount` is VAT-exclusive and present by default. If the warehouse wants a
 gross unit price column too, request `unitAmountInclVat` explicitly — it is non-essential, as is its
@@ -368,7 +373,7 @@ POST /v1/receipts/@find
 }
 ```
 
-The finder answers `{"@type": "receipt finder results", "results": [...]}`. Leave a member out when it has no value: `{"seller": null}` answers no receipts. See [Receipts → Receipt Finder](../receipts.md#receipt-finder).
+The finder answers `{"@type": "receipt finder results", "results": [...]}`. Leave a member out when it has no value. A body of `{"seller": null}` alone answers no receipts, where `{}` answers them all; beside `timestampFrom`, a `seller` of `null` is not a filter and the answer is the same as without it. See [Receipts → Receipt Finder](../receipts.md#receipt-finder).
 
 ### Cursor-Based Pagination
 
@@ -534,20 +539,20 @@ Transform nested receipt JSON into flat fact tables:
 The receipt is trimmed to the members the tables below use. Amounts and quantities are decimal strings without trailing zeros (`"1250"`, not `"1250.00"`): parse them as decimals and let the warehouse column set the scale. `currencyCode`, `totalTaxAmount` and `totalDiscountAmount` are not in a plain read of a receipt: ask for them with `~with(currencyCode,totalTaxAmount,totalDiscountAmount)` or `~withAll`.
 
 **Target: fact_receipt_header:**
-| receipt_key | receipt_id | timestamp | store_key | customer_key | currency | total_amount | total_tax | total_discount |
-|-------------|------------|-----------|-----------|--------------|----------|--------------|-----------|----------------|
+| receipt_key | receipt_id | timestamp | store_key | customer_key | currency_code | total_amount | total_tax_amount | total_discount_amount |
+|-------------|------------|-----------|-----------|--------------|---------------|--------------|------------------|-----------------------|
 | abc123 | MPK00000001 | 2024-12-15T14:30:00Z | store1 | CUST-001 | SEK | 1250.00 | 250.00 | 0.00 |
 
 **Target: fact_receipt_item:**
-| receipt_key | line_number | product_sku | description | quantity | unit_price | line_total | discount | vat_rate |
-|-------------|-------------|-------------|-------------|----------|------------|------------|----------|----------|
+| receipt_key | line_number | product_key | description | quantity | unit_price | line_total | discount_amount | vat_percentage |
+|-------------|-------------|-------------|-------------|----------|------------|------------|-----------------|----------------|
 | abc123 | 1 | PROD-001 | Widget | 2 | 400.00 | 1000.00 | 0.00 | 25 |
 | abc123 | 2 | PROD-002 | Gadget | 1 | 200.00 | 250.00 | 0.00 | 25 |
 
 **Target: fact_receipt_payment:**
-| receipt_key | payment_number | payment_method | amount | payment_type |
-|-------------|----------------|----------------|--------|--------------|
-| abc123 | 1 | card | 1250.00 | PAYMENT |
+| receipt_key | payment_number | payment_method_key | amount | payment_type |
+|-------------|----------------|--------------------|--------|--------------|
+| abc123 | 1 | com.heads.card | 1250.00 | PAYMENT |
 
 ### Mapped Type for Transformation
 
@@ -565,10 +570,10 @@ PUT /v1/mapped-types/mappedTypeName=com.acme.receipt-bi-export
     "timestamp": "timestamp",
     "store_key": "seller/identifiers/key",
     "customer_key": "buyer/identifiers/com.acme.customer-id",
-    "currency": "currencyCode",
+    "currency_code": "currencyCode",
     "total_amount": "totalAmount",
-    "total_tax": "totalTaxAmount",
-    "total_discount": "totalDiscountAmount"
+    "total_tax_amount": "totalTaxAmount",
+    "total_discount_amount": "totalDiscountAmount"
   }
 }
 
@@ -586,10 +591,10 @@ The `PUT` answers `200` with the mapped type. The query answers `200`, one flat 
     "timestamp": "2024-12-15T14:30:00.000Z",
     "store_key": "store1",
     "customer_key": "CUST-001",
-    "currency": "SEK",
+    "currency_code": "SEK",
     "total_amount": "1250",
-    "total_tax": "250",
-    "total_discount": "0"
+    "total_tax_amount": "250",
+    "total_discount_amount": "0"
   }
 ]
 ```
@@ -618,8 +623,7 @@ Returns create separate receipts with negative amounts. The body below is what a
 {
   "identifiers": {
     "key": "return123",
-    "receiptID": "MPK00000002",
-    "com.acme.originalReceiptKey": "abc123"
+    "receiptID": "MPK00000002"
   },
   "timestamp": "2024-12-16T09:00:00Z",
   "totalAmount": "-500",
@@ -647,26 +651,19 @@ Returns create separate receipts with negative amounts. The body below is what a
 }
 ```
 
-> **Note:** The schema has no `originalReceipt` field. If you need to link returns to original receipts, use a namespaced identifier like `com.acme.originalReceiptKey` in the receipt's identifiers, or walk the return line's `related` array to the sale that owns the matched line (below). A Return receipt and a Sale receipt rung up in the *same* basket share a `checkoutId` and list each other as `checkoutSiblings`; that is the purchase made alongside the return, not the sale it reverses. See [Receipts of One Checkout](../receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
+> **Note:** The schema has no `originalReceipt` field. To link a return to its sale in your own terms, give the return receipt an identifier of your own: `PATCH /v1/receipts/{id}` with `{"identifiers": {"com.acme.originalReceiptKey": "<key of the sale>"}}` answers `200`; the receipt then reads the identifier and answers at `/v1/receipts/com.acme.originalReceiptKey=<value>`. An imported receipt can carry it in `identifiers` from the start. Or walk the return line's `related` array to the sale that owns the matched line (below). A Return receipt and a Sale receipt rung up in the *same* basket share a `checkoutId` and list each other as `checkoutSiblings`; that is the purchase made alongside the return, not the sale it reverses. See [Receipts of One Checkout](../receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
 
 ### Identifying Returns in Analytics
 
-**Method 1: Check for negative totals**
+A receipt reads what it is in `type`: `Sale`, `Return`, `Mixed` or `Other`. It is not in a plain read: ask with `~with(type)`, and load it as `transaction_type`. `GET /v1/receipts~where(type=Return)` answers the return receipts. Do not read it from the payments: a sale receipt can carry a `REFUND` payment (money handed back on a sale), and a return receipt can carry a `PAYMENT` beside its `REFUND`. Do not read it from the sign alone either: a receipt of type `Other` can have a total of `0`.
+
 ```sql
 SELECT
   receipt_key,
-  CASE WHEN total_amount < 0 THEN 'RETURN' ELSE 'SALE' END as transaction_type,
+  transaction_type,
   total_amount
 FROM fact_receipt_header
-```
-
-**Method 2: Check payment type**
-```sql
-SELECT
-  r.receipt_key,
-  CASE WHEN p.payment_type = 'REFUND' THEN 'RETURN' ELSE 'SALE' END as transaction_type
-FROM fact_receipt_header r
-JOIN fact_receipt_payment p ON r.receipt_key = p.receipt_key
+WHERE transaction_type = 'Return'
 ```
 
 ### Net Sales Calculation
@@ -684,33 +681,24 @@ GROUP BY 1, 2
 ORDER BY 1 DESC
 ```
 
-### Void Handling
-
-Voided transactions are typically not included in receipt exports (they're cancelled before completion). If your integration receives voids, filter them:
-
-```bash
-# Receipts exclude voided transactions by default
-GET /v1/receipts~take(500)
-```
-
 ### Analyzing Return Receipts
 
-Return receipts are identified by negative `totalAmount`. To analyze returns, fetch return receipts with their items:
+Return receipts are identified by their `type`, `Return`. To analyze returns, fetch return receipts with their items:
 
 ```bash
 # Get return receipts with items
-GET /v1/receipts~where(totalAmount<0)~with(items~with(product))~take(100)
+GET /v1/receipts~where(type=Return)~with(type,items~with(product))~take(100)
 ```
 
 ```sql
 -- Return analysis by product
 SELECT
-  product_sku,
+  product_key,
   COUNT(*) as return_count,
   SUM(ABS(line_total)) as return_value
 FROM fact_receipt_item
 WHERE line_total < 0
-GROUP BY product_sku
+GROUP BY product_key
 ORDER BY return_value DESC
 ```
 
@@ -722,7 +710,7 @@ A return line carries `restock` — whether the returned units went back into st
 
 ```bash
 # Return receipts with the restock flag on every line
-GET /v1/receipts~where(totalAmount<0)~with(items~with(product,restock))~take(100)
+GET /v1/receipts~where(type=Return)~with(items~with(product,restock))~take(100)
 ```
 
 A returned unit with `restock: false` — damaged, sent back to the supplier, written off — never re-entered stock. A reconciliation that derives on-hand movements from receipt quantities must leave those lines out, or it credits stock the store does not have:
@@ -782,12 +770,12 @@ SELECT
   r.receipt_key,
   r.timestamp,
   r.total_amount as local_amount,
-  r.currency,
+  r.currency_code,
   r.total_amount * COALESCE(fx.rate, 1) as normalized_amount_sek
 FROM fact_receipt_header r
 LEFT JOIN fact_exchange_rate fx
   ON DATE(r.timestamp) = fx.rate_date
-  AND r.currency = fx.from_currency
+  AND r.currency_code = fx.from_currency
   AND fx.to_currency = 'SEK'
 ```
 
@@ -834,11 +822,11 @@ ORDER BY vat_area, vat_rate DESC
 ```sql
 -- Calculate net from gross (for 25% VAT)
 SELECT
-  gross_amount,
-  gross_amount / 1.25 as net_amount,
-  gross_amount - (gross_amount / 1.25) as vat_amount
+  line_total,
+  line_total / 1.25 as net_amount,
+  line_total - (line_total / 1.25) as vat_amount
 FROM fact_receipt_item
-WHERE vat_rate = 25
+WHERE vat_percentage = 25
 ```
 
 ---
@@ -1008,12 +996,12 @@ PUT /v1/sync-webhooks/com.acme.sync-id=receipt-to-bi
 
 ### Streaming: NDJSON
 
-For real-time streaming to data pipelines:
+For a streamed read into a data pipeline:
 
 ```bash
 # Stream receipts as newline-delimited JSON
-curl -N -u ":banana" -H "Accept: application/x-ndjson" \
-  "https://example.app.heads.com/api/v1/receipts~orderBy(timestamp:desc)~take(10000)"
+curl -N -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+  "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 ```
 
 ### Integration with Common BI Platforms
@@ -1131,7 +1119,7 @@ CREATE TABLE fact_receipt_header (
     rounding_amount DECIMAL(18,2),
     total_payable_amount DECIMAL(18,2),
     total_paid_amount DECIMAL(18,2),
-    transaction_type VARCHAR(10), -- SALE or RETURN
+    transaction_type VARCHAR(10), -- the receipt's type: Sale, Return, Mixed, Other
     checkout_id VARCHAR(36), -- shared by the Return and Sale receipt of one basket; NULL on imported receipts
     loaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -1301,7 +1289,8 @@ CREATE TABLE dim_payment_method (
 # Get recent receipts
 GET /v1/receipts~orderBy(timestamp:desc)~take(100)
 
-# Get receipts with all details
+# Get receipts with every member of the receipt (the lines stay in their plain read: ask for their members by name,
+# `~withAll~with(items~with(discounts,instances,restock))`; see the note under Export Fields Checklist)
 GET /v1/receipts~orderBy(timestamp:desc)~take(100)~withAll
 
 # Get receipts for specific store. A filter on a path of more than one step, such as an identifier
@@ -1315,7 +1304,7 @@ GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00
 # Get receipts before a date
 GET /v1/receipts/before/2024-12-31T23:59:59Z~take(500)
 
-# Get single receipt by ID
+# Get single receipt by ID (every member of the receipt; the lines in their plain read)
 GET /v1/receipts/receiptID=MPK00000001~withAll
 
 # Get single receipt by key
@@ -1352,7 +1341,7 @@ GET /v1/receipts/{id}~with(items~with(product),payments,vatGroups)
 GET /v1/receipts~with(buyer~with(name))~orderBy(timestamp:desc)~take(100)
 
 # Get return receipts only
-GET /v1/receipts~where(totalAmount<0)~orderBy(timestamp:desc)~take(100)
+GET /v1/receipts~where(type=Return)~orderBy(timestamp:desc)~take(100)
 
 # Get receipts by payment method (requires filtering after fetch)
 GET /v1/receipts~with(payments)~orderBy(timestamp:desc)~take(500)
@@ -1362,8 +1351,8 @@ GET /v1/receipts~with(payments)~orderBy(timestamp:desc)~take(500)
 
 ```bash
 # NDJSON stream for large exports
-curl -u ":banana" -H "Accept: application/x-ndjson" \
-  "https://example.app.heads.com/api/v1/receipts~orderBy(timestamp)~take(10000)"
+curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+  "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 
 # CSV export for flat data
 curl -u ":banana" -H "Accept: text/csv" \

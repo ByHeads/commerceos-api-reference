@@ -136,7 +136,7 @@ curl -X POST -u ":banana" \
 
 The value of an API key belongs to one record: a value that another key already holds is refused with `409` and `details` `Another API key already holds this value.`, on the user's sub-collection and on `/v1/apikey-credentials` alike. Generate a fresh value per key. A PIN is held by one record in the same way: `409` `Another PIN already holds this value.`
 
-**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists. An OAuth2 client is the exception: a new one written at `/v1/oauth2-clients` is stored with `200` under no user, and the API takes none of its tokens ([Credentials → Removing a credential](../reference/credentials.md#removing-a-credential)).
+**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists. An OAuth2 client is the exception: a new one written at `/v1/oauth2-clients` is stored (`201` for one object, `200` for a list) under no user, and the API takes none of its tokens ([Credentials → Removing a credential](../reference/credentials.md#removing-a-credential)).
 
 The full set of ten types, and what identifies each one, is in the [Credentials reference](../reference/credentials.md#the-ten-types).
 
@@ -216,6 +216,8 @@ curl -X POST -u ":banana" \
 
 `node` names an agent, so the key that writes it needs a scope that reads agents beside `admin`, as for the user's `agent` in [step 2](#step-2--the-user-account). Read `node` in the answer.
 
+A `role` or a `node` that names nothing is not refused. An assignment whose `role` names no role makes a role with that `userRoleID`, no name and no permissions, and the user holds that empty role. A `node` that names no agent makes one, an object of type `agent` when the reference carries no `@type`. The answer is `201` for one object and `200` for a list either way: read the role and the store before you assign.
+
 Omit `node` and the role is not tied to a particular store or company. The same user can hold several assignments — Manager at one store, Cashier at another.
 
 ---
@@ -243,7 +245,7 @@ curl -X GET -u ":generate-a-long-random-value-here" \
 
 See [Checking what a key can do](../reference/overview.md#checking-what-a-key-can-do-v1scopes). A scope you left off is not an error the integration will ever see — its collections are simply absent, and a write that lands on a read-only twin is a `200` that persists nothing ([gotcha 41](../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)).
 
-**Use `~withAll` or `~with(roleAssignments)` — a plain `GET` will not show you the roles.** The default user representation carries the identifiers, the agent and seven of the ten credential collections, and nothing about roles. Checking a plain `GET` will tell you the user has no roles when it has several. `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `labels`, `config`, `posMode` and `hidden` are absent from it too.
+**Use `~withAll` or `~with(roleAssignments)` — a plain `GET` will not show you the roles.** The default user representation carries the identifiers, the agent and seven of the ten credential collections, and nothing about roles. Checking a plain `GET` will tell you the user has no roles when it has several. Nine members are absent from it: `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config`, `posMode`.
 
 ---
 
@@ -253,7 +255,7 @@ An account for a person should not start with a password that you chose and had 
 
 ### One request
 
-The person, the user, the credentials and the invitation can go in one `POST`. The key needs `supply-chains:write` beside `admin` to create the person in the same request. For a person that exists, `agent` is the reference of [Step 2](#step-2--the-user-account).
+The person, the user, the credentials and the invitation can go in one `POST`. This is for an account that does not exist yet: it is another way than steps 1 to 3, not a continuation of them. Sent for the user of those steps, whose credentials at that address have a password, it answers `409` `These credentials already have a password. An invitation is for credentials without one.` The key needs `supply-chains:write` beside `admin` to create the person in the same request. For a person that exists, `agent` is the reference of [Step 2](#step-2--the-user-account).
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
@@ -358,6 +360,8 @@ curl -X PATCH -u ":banana" \
 
 Staff who sign in with a `username` have no address to send a link to: `sendInvitationEmail` answers `409` `These credentials have no email address to send the invitation to.` Issue a code instead and hand it over yourself. The user types it on the sign-in page under "Activate account".
 
+The user exists and has an agent ([Step 2](#step-2--the-user-account)), here `com.example.userId=U-2`. Credentials posted under an identifier that names no user are not refused: the answer is `200`, a user without an agent is made, and the code issuer then answers `409` `The user of these credentials has no agent.`
+
 ```bash
 curl -X POST -u ":banana" \
   "https://example.app.heads.com/api/v1/users/com.example.userId=U-2/localCredentials" \
@@ -373,7 +377,7 @@ curl -X POST -u ":banana" \
 
 - **The code is in this answer and nowhere else.** No later request reads it. If it is lost, issue a new one.
 - It is valid for 24 hours.
-- A new code ends the earlier one. A code issuer is called at its own address, as above: named in a body of the credentials it is refused with `400`.
+- A new code ends the earlier one. A code issuer is called at its own address, as above: named in a body of the credentials it is refused with `400`. Named inside `actions` (`{"actions": {"issueInvitationCode": true}}`) it is not refused: the answer is `200` with the credentials, and no code is issued.
 - A code works for credentials with an e-mail address too, when you would rather not send a link.
 
 ---
@@ -463,10 +467,10 @@ A user moved from another installation can keep the password they had. The opera
 
 ```bash
 curl -X PUT -u ":banana" \
-  "https://example.app.heads.com/api/v1/users/com.example.userId=U-2" \
+  "https://example.app.heads.com/api/v1/users/com.example.userId=U-4" \
   -H "Content-Type: application/json" \
   -d '{
-    "agent": {"@type": "person", "identifiers": {"com.example.personId": "P-2"}, "givenName": "Bo", "familyName": "Ek"},
+    "agent": {"@type": "person", "identifiers": {"com.example.personId": "P-4"}, "givenName": "Bo", "familyName": "Ek"},
     "localCredentials": [{
       "identifiers": {"username": "bo"},
       "passwordHash": "scrypt-16384-8-1-64:000102030405060708090a0b0c0d0e0f:d7590aca2c9801cf06eeba772a69dc31ce3862591d96522ac4e6bba6ad1f31a52d6f736f2b85adaa6262335eb112e56f014f417a37d74be0def7669b2c51c29e"
@@ -503,7 +507,7 @@ curl -X PATCH -u ":banana" \
   -d '{"scopes": ["products:read"]}'
 ```
 
-**Deactivate someone who has left.** `DELETE` on a *user* deactivates rather than purges — the record stays, and a `GET` by the same key still resolves:
+**Deactivate someone who has left.** Write `inactive`: the record stays and a `GET` still reads it. A `DELETE` of the user does the same (`{"deletedCount": 1, …}`, and the user reads `inactive: true`); neither purges.
 
 ```bash
 curl -X PATCH -u ":banana" \
@@ -544,9 +548,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users" \
   }]'
 ```
 
-The body names two agents, the user's `agent` and the key's `node`: the key that sends it needs a scope that reads agents beside `admin`. Read both members in the answer.
+The body names two agents, the user's `agent` and the key's `node`: the key that sends it needs a scope that reads agents beside `admin`. Read both members in the answer. A `node` that names no agent is not refused: an agent without a name is made, and the key is bound to it.
 
-`replace` makes that credential collection exactly the supplied set, dropping anything unlisted — which is what makes the call idempotent. Use `add` to attach without disturbing what is there, and `remove` to detach specific entries. See [Array Write Operations](../reference/resource-patterns.md#array-write-operations).
+`replace` makes that credential collection exactly the supplied set, dropping anything unlisted — which is what makes the call idempotent. A key dropped this way is taken off the user and not removed: it answers `401`, it still reads at `/v1/apikey-credentials/{identifier}`, and its value stays taken (`409` `Another API key already holds this value.` for a new key with that value). `DELETE /v1/apikey-credentials/{identifier}` removes it. Use `add` to attach without disturbing what is there, and `remove` to detach specific entries. See [Array Write Operations](../reference/resource-patterns.md#array-write-operations).
 
 ---
 

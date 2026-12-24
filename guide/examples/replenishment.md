@@ -45,7 +45,7 @@ An integration that only works with proposals (steps 7 to 9, 11 and 12) needs `s
 
 See [A store's order under the company's relationship](./suppliers.md#a-stores-order-under-the-companys-relationship).
 
-The answers below were read on Tuesday 22 December 2026, at about 02:50 UTC.
+In the answers below it is Tuesday 22 December 2026, about 02:50 UTC.
 
 ---
 

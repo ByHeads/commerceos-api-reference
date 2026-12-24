@@ -22,8 +22,8 @@ format → where → orderBy → fields → skip → take → simpleJust
 ```
 
 This means:
-- **Sorting always runs before pagination** — `?orderby=name&limit=10` and `?limit=10&orderby=name` produce identical results
-- Query parameters can be **mixed** with path operators — the system normalizes all parameters into the canonical pipeline
+- **Among query parameters, sorting always runs before pagination** — `?orderby=name&limit=10` and `?limit=10&orderby=name` produce identical results
+- Query parameters can be **mixed** with path operators. The path operators run first, in the order written; the query parameters are then added after them in this order: `format` -> `where` -> `orderBy` -> `fields` -> `skip` -> `take` -> `simpleJust`. So `~take(2)?orderby=name` takes two and then sorts them; to sort first, write the sort in the path or the limit as `?limit=`
 - **Filtering and sorting run before projection** — so `?status=Active&fields=name` filters on `status` even though `status` is not in the projection
 - The `fields` projection lands **ahead of `skip`/`take`**, which is what makes `?fields=…&offset=…` more expensive than `?offset=…` alone (see [Operators: `~skip` and `~take`](#operators-skip-and-take) below)
 - **`~skip` is only added when `offset` is present** — `?limit=50` translates to `~take(50)` (no `~skip`); `?limit=50&offset=0` translates to `~skip(0)~take(50)`
@@ -152,8 +152,8 @@ and always present — sorting `:desc` on a field that is sometimes empty ends t
 completion, which is the one failure in this section that says nothing at all.
 
 Cursor pagination combines with the rest of the query pipeline — `~where` filters and a `:desc` sort direction work as
-usual, as long as every request in the walk uses the *same* query apart from `after`. Projections compose too, with one
-current restriction when the sort selector is nested — see
+usual, as long as every request in the walk uses the *same* query apart from `after`. Projections compose too: a `fields=` list may
+leave the sort field out, nested or not, and a projection written as a path operator has to reach it — see
 [`fields` and the sort field](#requirements-and-notes) below.
 
 ### Requirements and notes
@@ -202,10 +202,7 @@ The object case is the one you are most likely to hit by accident: sort on `iden
 object, rather than on `identifiers` itself. The boolean example carries a `fields=` parameter deliberately: `hidden`
 is outside that resource's default representation, and without a projection the request comes back `200` with
 `X-Has-More: true` and no cursor — the stall described in the next requirement — rather than this error. The refusal
-needs the sort value to have been resolved. If you saw this refused on the second request instead, with
-`Malformed cursor token`, that was the older behaviour — the token minted on page 1 held an empty list and page 2
-rejected it, which pointed at the token rather than at the sort field. Nothing about your token handling needs
-changing.
+needs the sort value to have been resolved.
 
 Three things about when it fires:
 
@@ -254,11 +251,11 @@ Ascending is safe from this, because those items sort *first* and are read befor
 past. Sorting on a field that is unique and always present — `identifiers/key` — is what makes the difference between
 a walk that tells you when it stopped and one that may not.
 
-If you sort a walk on one of your own identifiers rather than on `identifiers/key`, note that a misspelled namespace
-lands in exactly this state instead of erroring — `orderby=identifiers/com.example.Sku` when the items carry
-`com.example.sku` is a `200` with `X-Has-More: true` and no `X-Cursor-Next`, because no item has a value under the name
-you asked for. The identifier namespace is open, so there is no member list to check the spelling against
-([details](operators-catalog.md#orderbyselectordesc)).
+If you sort a walk on one of your own identifiers rather than on `identifiers/key`, a namespace that no item of the
+collection holds is refused: `orderby=identifiers/com.example.Sku` when the items carry `com.example.sku` is a `400`
+`Invalid sort key 'identifiers/com.example.Sku': field not found`
+([details](operators-catalog.md#orderbyselectordesc)). A namespace that only some items hold sorts, and the walk then
+stalls where an item without a value ends a page.
 
 Compound sorting is not a workaround: **there is no compound sort.** `~orderBy` takes one selector, so `status,name`
 is read as a single member name that no type declares, and `?orderby=status,name` fails with `details` of
@@ -335,10 +332,9 @@ The third only shows up once the walk is under way, so a check on page 1 will no
 a request that does not name its fields carries one member more than page 1 did — a literal `identifiers/key`
 alongside the real `identifiers` object. Resuming means filtering on the sort path, the filter is a
 [`~where`](operators-catalog.md#wherepredicates), and a `~where` on a nested path renders that path as a member of
-its own. Measured on `?orderby=identifiers/key`, it is there under `fields=default`, under `fields=all` and with no
-`fields=` at all; naming the members you want (`fields=name`, `fields=name,identifiers`, even `fields=none`) filters
-it out on every page. That is the remedy and it is worth doing anyway — but treat this as an observation about the
-current build rather than a shape to code against.
+its own. On `?orderby=identifiers/key` it is there under `fields=default`, under `fields=all` and with no
+`fields=` at all; naming the members you want (`fields=name`, `fields=name,identifiers`, even `fields=none`) leaves
+it out on every page. Name the members, and do not code against this shape.
 
 > **A `fields=` parameter is what makes the projection irrelevant.** The sort value is fetched behind the scenes only
 > when the request carries a `fields=` list — that is the one spelling the API rewrites for you. Without one you get
@@ -485,13 +481,14 @@ GET /v1/products?limit=2&orderby=name&status=Active&status=Active&fields=name
 ```
 
 A parameter carrying no `=` is not an occurrence of the reserved name. `?limit&limit=2` is a filter on a member called
-`limit` — which no product has, so nothing matches — plus a page size of 2, and answers `200 []`.
+`limit`, which no product has, plus a page size of 2: it answers `400` `Invalid where key 'limit': field not found`,
+the refusal of any filter key that no type declares, and not the refusal of a repeated parameter.
 
 **A malformed percent-escape is a `400` on every request.** `?limit=2&orderby=name&fields=%ZZ` answers `400` with
 `details` of `Malformed query string: '%ZZ' is not a percent-escape`, byte for byte the same on a cursor request as on
 a request carrying no pagination parameters at all.
 
-**What has not changed.** `X-Has-More: false` is a complete walk only on a sort field that is unique and always
+**To keep in mind.** `X-Has-More: false` is a complete walk only on a sort field that is unique and always
 present; `X-Has-More: true` with no `X-Cursor-Next` means the walk cannot continue on this sort field, not that it is
 done ([the stalled-walk state](#walking-a-collection)); and a descending sort over a sometimes-empty field drops the
 items holding no value and still reports completion

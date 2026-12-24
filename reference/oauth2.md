@@ -48,6 +48,8 @@ The server answers beside the API, not under it. No API key reaches its routes; 
 - The routes are in no OpenAPI document. `GET` of `token`, `revoke` or `introspect`, and a path the server does not have, answer `404` with an empty body.
 - The pages a person signs in on, between `/authorize` and the redirect back (sign-in by password, link, one-time code or BankID, and registration), and the back-office page of the server's settings are not part of this reference.
 
+A route of a server that is off:
+
 ```
 GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 404  { "error": "not_found", "error_description": "The requested resource could not be found." }
@@ -143,7 +145,7 @@ curl -X POST -u ":banana" \
 | `grants` | string[] | The grant types the client may use: `client_credentials`, `authorization_code`, `refresh_token`. A name the server does not have is stored and never usable |
 | `scopes` | string[] | The scopes a token of the client can carry. Same names as [an API key's](credentials.md#scope-names), plus `openid`, `profile`, `email`, `phone`, `address` and `identity` for a login. The list reads back sorted |
 | `redirectURIs` | string[] | The addresses `/authorize` may send a browser back to. The list reads back sorted, and the first as it reads is the default |
-| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. To go back to that, write `null`. A `0` written over a set lifetime is stored as a lifetime of 0 seconds: the member reads `0` as when unset, the token answers `expires_in` `0` and every request with it is `401`. A `0` written where nothing is set changes nothing |
+| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. To go back to that, write `null`. A `0` written over a set lifetime is stored as a lifetime of 0 seconds: the member reads `0` as when unset, the token answers `expires_in` `0` or `-1` and every request with it is `401`. A `0` written where nothing is set changes nothing |
 | `refreshTokenLifetimeSeconds` | number | The life of a refresh token. Reads `0` until set, and the token then lives 2592000 s (30 days) |
 | `node` | agent | The company or store a token of the client acts within, whoever its user is |
 
@@ -170,7 +172,7 @@ curl -H "Authorization: Bearer eyJ…" "https://example.app.heads.com/api/v1/sco
 # → ["me"]
 ```
 
-**A client that no user holds.** A new client written at `/v1/oauth2-clients` with no user is stored, with `200`:
+**A client that no user holds.** A new client written at `/v1/oauth2-clients` with no user is stored (`201` for one object, `200` for a list):
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients" \
@@ -317,7 +319,7 @@ GET https://example.app.heads.com/oauth2/v1/authorize?response_type=code&client_
 | `https://app.example.com/x/../cb` (a dot segment) | Accepted |
 | `https://app.example.com/cb/`, `https://app.example.com:8443/cb`, `http://app.example.com/cb`, `https://app.example.com/cb?x=1`, `https://app.example.com/cb#f` | `401` `invalid_client`, `Invalid redirect_uri` |
 
-For a registered `http` address on `localhost` or `127.0.0.1` the port is not compared, so a desktop app can listen on any port: with `http://127.0.0.1/cb` registered, `http://127.0.0.1:51234/cb` is accepted. The path is still compared.
+For a registered `http` address on `localhost`, `127.0.0.1` or `[::1]` the port is not compared, so a desktop app can listen on any port: with `http://127.0.0.1/cb` registered, `http://127.0.0.1:51234/cb` is accepted. The path is still compared.
 
 **Where an error goes.** When the request names a known client and a `redirect_uri` that is one of its registered addresses, the error is a `302` to that address as it was sent (a loopback address keeps its port), with `error`, `error_description`, `error_details` when there is one, and `state` added to its query. In every other case the error is the JSON error at the route.
 

@@ -118,6 +118,8 @@ Product Node (base type)
                    └─────────┘ (can reactivate)
 ```
 
+A product sent without `status` is `Active`; send `"status": "Pending"` for a product that is to wait.
+
 | Status | Description | Visibility |
 |--------|-------------|------------|
 | `Pending` | Draft, not yet published | Hidden from POS/webshop |
@@ -597,7 +599,7 @@ Each `PUT` answers `200` with the product, its `parentGroup` the family and its 
 **Sizes, colours and attributes the PIM owns.** The properties are defined once; their values are not. Two members take a value key the list does not have yet and add it to the list as a new value:
 
 - `variantValues` on the family (and on a group, for the families under it): which values the variants take in each dimension whose property takes its values from a list, as arrays of value keys — `{"Product::xSize": ["S", "M", "L", "XL"], "Product::xColour": ["Black", "White"]}`. Read, the lists in effect (its own, else the nearest group's); `null` or `[]` clears the family's own list for a dimension. A free-text dimension is refused: `400` `Property '<name>' does not take its values from a list.`
-- `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; `Value for <what> must be a numeric string or a number.` for a non-numeric string in a number attribute.
+- `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; a non-numeric string in a number attribute is a `failed coercion` without `details`, where `failedCoercions[0]` has `path` the attribute's name and `message` `The input value was not a valid number`.
 
 ```bash
 # The family's value lists, from the PIM's own vocabulary: XL is added to the size list
@@ -673,7 +675,7 @@ Content-Type: application/x-ndjson
 
 **A bulk load commits in chunks of 200 products, not as one transaction.** If product 401 fails, that chunk rolls back and products 1–400 are already in the catalog — and the response is an ordinary error status that looks like nothing landed. Plan the loader around that:
 
-- **Replay the whole file, do not resume.** `PUT` upserts by identifier, so re-sending the full array after fixing the bad row re-applies the committed products harmlessly. The error body has no item index to resume from.
+- **Replay the whole file, do not resume.** `PUT` upserts by identifier, so re-sending the full array after fixing the bad row re-applies the committed products harmlessly. The `path` of a failed coercion begins with the element's place in the part that failed (`:0/name` is the first element of that part), not its place in the file, so it gives no place to resume from.
 - **`X-Transaction-Count: all`** puts the entire array in one transaction — either every product lands or none does. Worth it for a cutover that must not leave a half-migrated catalog; the cost grows with the array, so it is not the setting for a routine nightly load.
 See [Transaction chunking](../../features/streaming.md#3-transaction-chunking).
 
@@ -1099,7 +1101,7 @@ A product also has to be `Active`, not `hidden` and not `hiddenInPos` to sell at
 
 ### Adding Images to Products
 
-An image either refers to a URL (`identifiers.url`, fetched by CommerceOS when shown) or carries its content, sent as `data` under your own identifier. Writes need `media:write` beside `products:write`: without it the `POST` answers `204` and stores nothing.
+An image either refers to a URL (`identifiers.url`, fetched by CommerceOS when shown) or carries its content, sent as `data` under your own identifier. Writes need `media:write` beside `products:write`: without it the `POST` is not refused and stores nothing. One object answers `204` with no body, a list answers `200` `[[]]`.
 
 ```bash
 # Add primary image by URL
@@ -1160,7 +1162,7 @@ GET /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 | **URL stability** | Use CDN URLs that won't change |
 | **Format** | JPEG for photos, PNG for graphics |
 | **Size** | Optimize for web (< 500KB); inline content is capped at 20 MiB per image, and a hosted environment may cap the request body at the proxy — keep each image well under, or send fewer per request |
-| **Ordering** | Write a `rank` for each image in `imageRelations`; the order of the adds is not kept |
+| **Ordering** | Write a `rank` for each image in `imageRelations` and sort by it yourself: `images` and `imageRelations` read back in the order the images were added, not by `rank` |
 
 ### Replacing Images
 
@@ -1271,7 +1273,7 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 |------------|--------|----------|
 | 400 Bad Request | No | Fix payload |
 | 404 Not Found | No | A `PATCH` at an address nothing holds: create with `PUT` |
-| 409 Conflict | No | The object is there: use `PUT`, or an array body, to write it again |
+| 409 Conflict | No | A single-object `POST` of an object that is there (`conflict`): write it again with `PUT` or an array body. An identifier value that two products carry (`failed indexing`): find the two and repair one; a repeat answers the same. Any other `409` names its reason in `details` |
 | 5xx Server Error | Yes | Retry with backoff |
 
 ### Idempotent Operations
@@ -1435,7 +1437,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 ### Go-Live
 
-- [ ] **Incremental sync** — Configure ongoing sync schedule, run the webhook once by hand and read what it wrote: a webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing
+- [ ] **Incremental sync** — Configure ongoing sync schedule, run the webhook once by hand, then read `error`, `lastSuccess` and a product it wrote: a client without `products:write` fails the run with the `400` kept in `error`, and a webhook that was saved without its client does not run at all
 - [ ] **Monitoring** — Set up sync status dashboards
 - [ ] **Alerting** — Configure alerts for sync failures
 - [ ] **Runbook** — Document manual intervention procedures
@@ -1524,6 +1526,8 @@ Content-Type: application/json
 }
 ```
 
+`WHOLESALE-PARTNER-001` is a company that exists; a buyer that names none is created as a company without a name.
+
 ### Complete Category Hierarchy
 
 Create categories first, then establish parent-child relationships via `childCategories`. The links are written with array bodies here, so the whole block can be sent again: a single-object `POST` of a link that is there answers `409`.
@@ -1582,7 +1586,7 @@ GET /v1/products~where(gtin~any(=7312345670996))~first
 # Get category tree
 GET /v1/product-categories/com.acme.cat-id=ROOT~with(childCategories~with(childCategories))
 
-# Count products per category
+# Count the members of a category (its products and its child categories)
 GET /v1/product-categories/com.acme.cat-id=PHONES/members~count
 
 # List prices with products

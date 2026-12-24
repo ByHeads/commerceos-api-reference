@@ -13,13 +13,21 @@ Track individual units by serial number across stock, orders, and receipts.
 
 1. **Configure the product** with an instance type and serial number tracking
 2. **Include `productInstances`** with a `serialNumber` on each transaction (stock adjustments, orders, etc.)
-3. **Read back** instance data using `~with(productInstances)` or `~with(items~with(productInstances))`
+3. **Read back** the units on the document: a stock adjustment row carries `productInstances` in a plain read, an order line and a receipt line with `~with(productInstances)`
 
 Stock adjustments, trade orders, and receipts use `productInstances` to carry per-unit detail. Stock transfers and stock count observations use `instances`; stock count items split the data across `expectedInstances`/`countedInstances`/`overageInstances`/`shortageInstances`. Stock transfer record item actions also expose `instances` for audit-trail visibility (read-only). The per-entry structure is the same in every case. When serial number tracking is enabled, send one entry per unit, each with its `serialNumber`. The API does not refuse a unit without one: the row or line is booked as sent, and the stock then holds units with an empty serial number. On a receipt the list is read-only. See the [full guide](./product-instances-tracking.md#part-4-working-with-product-instances-in-transactions) for transfer and count examples.
 
 ---
 
 ## 1. Enable Serial Number Tracking on a Product
+
+**What must exist** before the requests of this page:
+
+- a store with an address (here `com.example.storeId=oslo`);
+- a stock place of that store (`com.example.id=oslo-store`);
+- the stock adjustment reason named in the row (`restock`);
+- the customer named on the order (`com.example.customerId=CUST-050`);
+- a VAT class on the product, as in the body below. Without a VAT class the order is created and cannot be approved.
 
 Set `instanceType` and `tracking` when creating or updating the product:
 
@@ -33,7 +41,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
     "tracking": {
       "serialNumberRegistration": ["IncomingTransactions", "OutgoingTransactions"],
       "serialNumberProperty": "Artifact::serialNumber"
-    }
+    },
+    "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } }
   }'
 ```
 
@@ -47,7 +56,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 ## 2. Receive Stock with Serial Numbers
 
-Each serial-tracked unit has `quantity: 1` and its own `serialNumber`:
+Each serial-tracked unit has `quantity: 1` and its own `serialNumber`. `oslo-store` is a stock place of the store, created beforehand; a store's identifier does not name a place.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
@@ -58,7 +67,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
     "items": [
       {
         "product": { "identifiers": { "com.example.sku": "ROUTER-AX6000" } },
-        "place": { "identifiers": { "com.example.storeId": "oslo" } },
+        "place": { "identifiers": { "com.example.id": "oslo-store" } },
         "reason": { "identifiers": { "com.example.id": "restock" } },
         "productInstances": [
           { "quantity": 1, "serialNumber": "SN-AX6K-00001" },
@@ -104,11 +113,11 @@ To cancel one unit of a serialised line after approval, name it: `{"cancelItems"
 
 ## 4. Read Back Instance Data
 
-Expand `productInstances` on any transaction to see serial numbers:
+Read the units on the document: a stock adjustment row carries `productInstances` in a plain read, an order line and a receipt line with `~with(productInstances)`.
 
 ```bash
-# On a stock adjustment
-GET /v1/stock-adjustments/com.example.id=recv-routers-001~with(items~with(productInstances))
+# On a stock adjustment: the units are in a plain read
+GET /v1/stock-adjustments/com.example.id=recv-routers-001
 
 # On a receipt
 GET /v1/receipts/{receipt-key}~with(items~with(productInstances))

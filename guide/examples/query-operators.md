@@ -295,8 +295,8 @@ hunting for an error that never arrives. Write them all bare.
 (`~count(=Jean)`). `~last(1)` is a filter that matches nothing and answers `null`.
 
 For an operator that *takes* an argument the rule is different: parentheses are not what matters, the argument is. A
-bare `~where` and a `~where()` are the same request, and only four operators refuse to run without an argument —
-`~take`, `~orderBy`, `~distinctBy` and `~map`, each with a `400` naming itself and the shape it wants:
+bare `~where` and a `~where()` are the same request, and only five operators refuse to run without an argument —
+`~take`, `~orderBy`, `~distinctBy`, `~map` and `~renderTemplate`, each with a `400` naming itself and the shape it wants:
 
 ```bash
 # WRONG - 400 "Operator 'take' requires an argument — write '~take(<number>)'."
@@ -506,8 +506,8 @@ The elements endpoints return:
 | Languages | `languageCode=sv` |
 | POS Terminals | `posTerminalName=Kassa%201` |
 | POS Profiles | `posProfileId=default` |
-| User Roles | `userRoleID=admin` |
-| Templates | `templateId=default-receipt` |
+| User Roles | `userRoleID=cos.cashier` |
+| Templates | `templateId=default-receipt-template-se` |
 | Mapped Types | `mappedTypeName=com.heads.receipt-csv` |
 | Payment Methods | `methodId=com.heads.cash` |
 | Receipts | `receiptID=RCP-2024-00001` |

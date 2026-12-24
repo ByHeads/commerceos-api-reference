@@ -75,7 +75,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-
 [
   {
     "@type": "trade order",
-    "identifiers": {"@type": "trade order identifiers", "key": "<key of SO-1001>", "com.example.orderId": "SO-1001"},
+    "identifiers": {"@type": "trade order identifiers", "key": "<key of SO-1001>", "suppliersId": "<order number>", "com.example.orderId": "SO-1001"},
     "timestamp": "2026-12-22T02:41:11.790Z",
     "invoiceAddresses": [],
     "deliveryAddresses": [],
@@ -86,21 +86,23 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-
     "totalAmount": "160",
     "balanceAmount": "0"
   },
-  {"@type": "trade order", "identifiers": {"key": "<key of SO-1002>", "com.example.orderId": "SO-1002"}, "timestamp": "2026-12-22T02:41:12.842Z", "…": "…"},
-  {"@type": "trade order", "identifiers": {"key": "<key of SO-1003>", "com.example.orderId": "SO-1003"}, "timestamp": "2026-12-22T02:41:12.842Z", "…": "…"}
+  {"@type": "trade order", "identifiers": {"key": "<key of SO-1002>", "suppliersId": "<order number>", "com.example.orderId": "SO-1002"}, "timestamp": "2026-12-22T02:41:12.842Z", "…": "…"},
+  {"@type": "trade order", "identifiers": {"key": "<key of SO-1003>", "suppliersId": "<order number>", "com.example.orderId": "SO-1003"}, "timestamp": "2026-12-22T02:41:12.842Z", "…": "…"}
 ]
 ```
 
+`suppliersId` is the order number, issued at creation where the tenant numbers the orders its own company sells; an order made on a tenant without such a serial reads without it.
+
 **The mode decides which time the route compares.** Trade orders have two: written without a mode, the route goes by the time an order was last modified, and `/after(create)/<time>` goes by the time it was created. Take the route without a mode for a feed of changes, and `after(create)` when you only want the orders placed in a window. [Step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start) shows the two apart. Each collection has its own modes and its own default; the table is in [Operators → Mode parameter](../reference/operators.md#mode-parameter).
 
-**Not every write moves an order into the window.** A trade order's modify time is moved by a line added, a line's price changed and a line removed; by the status actions `tryApprove`, `tryCancel` and `tryFulfill`; by `changeDeliveryAddress` and `changeInvoiceAddress`; and by a payment (`createPayment` on a `Committed` order). A write of the order's dates, its references, its notes or `supplierConfirmed` does not move it, and neither does a date or a note written on one of its lines: the write answers `200`, the change is stored, and the order is not in the next window. The `modifiedTag` of the order finder (`POST /v1/trade-orders/find`) goes by the same time and misses the same writes. This is a limit of this release, not a rule to build on. A pull that needs those members reads the open orders in full at an interval beside the feed and compares them with its copy. The open orders are those whose `status` holds `New`, `Reserved` or `Committed`: `GET /v1/trade-orders~either(status=~New,status=~Reserved,status=~Committed)`, paged on `identifiers/key`. An order that is fulfilled in part reads both `Committed` and `Fulfilled` and is among them.
+**Not every write moves an order into the window.** A trade order's modify time is moved by a line added, a line's price changed and a line removed; by the status actions `tryApprove`, `tryCancel` and `tryFulfill`; by `changeDeliveryAddress` and `changeInvoiceAddress`; and by a payment (`createPayment` on a `Committed` order). A write of the order's dates, its references, its notes or `supplierConfirmed` does not move it, and neither does a date or a note written on one of its lines: the write answers `200`, the change is stored, and the order is not in the next window. The `modifiedTag` of the order finder (`POST /v1/trade-orders/find`) goes by the same time and misses the same writes. Do not build on it. A pull that needs those members reads the open orders in full at an interval beside the feed and compares them with its copy. The open orders are those whose `status` holds `New`, `Reserved` or `Committed`: `GET /v1/trade-orders~either(status=~New,status=~Reserved,status=~Committed)`, paged on `identifiers/key`. An order that is fulfilled in part reads both `Committed` and `Fulfilled` and is among them.
 
 Three answers of this route are not a list of records, and a poller must tell them apart:
 
 | Request | Answer | What it means |
 |---|---|---|
 | `GET /v1/trade-relationships/after(create)/2026-12-22T02:41:10.782Z` | `404` `{"@type": "not found", "error": "The requested resource was not found.", "details": "Supported modes: modify"}` | The collection has the route, not that mode. `details` lists the modes it has |
-| `GET /v1/products/after/2026-12-22T02:41:10.782Z` | `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/products/after/2026-12-22T02:41:10.782Z"}` | The collection has no such route, or the key's scopes do not reach the collection: `GET /v1/receipts/after/…` answers the same under a key that holds `orders.sales:read` alone |
+| `GET /v1/products/after/2026-12-22T02:41:10.782Z` | `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/products/after/2026-12-22T02:41:10.782Z"}` | The collection has no such route, or the key's scopes do not reach the collection: `GET /v1/receipts/after/…` answers the same under a key that holds `orders.sales:read` alone. Or the word in parentheses is no mode: `/v1/trade-orders/after(nosuch)/…` answers this one. `details` comes only for `create` or `modify` on a collection that has the other |
 | `GET /v1/trade-orders/after/yesterday` | `200` `null` | The time does not parse. It is not an error status, and it is not an empty list: a window with nothing in it answers `[]` |
 
 Treat `null` from an `after` route as a failed pull. A poller that reads it as "nothing changed" and moves on has skipped a window.
@@ -212,10 +214,10 @@ curl -i -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/20
 
 ```json
 [
-  {"identifiers": {"key": "<key of SO-1003>", "com.example.orderId": "SO-1003"}, "timestamp": "2026-12-22T02:41:12.842Z", "totalAmount": "320"},
-  {"identifiers": {"key": "<key of SO-1004>", "com.example.orderId": "SO-1004"}, "timestamp": "2026-12-22T02:41:15.033Z", "totalAmount": "240"},
-  {"identifiers": {"key": "<key of SO-1002>", "com.example.orderId": "SO-1002"}, "timestamp": "2026-12-22T02:41:12.842Z", "totalAmount": "80"},
-  {"identifiers": {"key": "<key of SO-1001>", "com.example.orderId": "SO-1001"}, "timestamp": "2026-12-22T02:41:11.790Z", "totalAmount": "240"}
+  {"identifiers": {"key": "<key of SO-1003>", "suppliersId": "<order number>", "com.example.orderId": "SO-1003"}, "timestamp": "2026-12-22T02:41:12.842Z", "totalAmount": "320"},
+  {"identifiers": {"key": "<key of SO-1004>", "suppliersId": "<order number>", "com.example.orderId": "SO-1004"}, "timestamp": "2026-12-22T02:41:15.033Z", "totalAmount": "240"},
+  {"identifiers": {"key": "<key of SO-1002>", "suppliersId": "<order number>", "com.example.orderId": "SO-1002"}, "timestamp": "2026-12-22T02:41:12.842Z", "totalAmount": "80"},
+  {"identifiers": {"key": "<key of SO-1001>", "suppliersId": "<order number>", "com.example.orderId": "SO-1001"}, "timestamp": "2026-12-22T02:41:11.790Z", "totalAmount": "240"}
 ]
 ```
 
@@ -382,7 +384,7 @@ POST /orders   SO-1005
 ```json
 {
   "@type": "trade order",
-  "identifiers": {"@type": "trade order identifiers", "key": "<key of SO-1002>", "com.example.orderId": "SO-1002"},
+  "identifiers": {"@type": "trade order identifiers", "key": "<key of SO-1002>", "suppliersId": "<order number>", "com.example.orderId": "SO-1002"},
   "timestamp": "2026-12-22T02:41:12.842Z",
   "invoiceAddresses": [],
   "deliveryAddresses": [],
@@ -479,7 +481,7 @@ The user `U-1` is not made by this guide: see [Users → Deactivating a user](..
 | Status | Message | Cause, and what the pull should do |
 |---|---|---|
 | `404` `not found` | `The requested resource was not found.` with `"details": "Supported modes: modify"` (or `create`, or `modify, create`) | The collection does not have the mode in parentheses. Use one that `details` lists ([step 1](#step-1--pick-the-route-and-its-mode)) |
-| `404` `not found` | `The requested resource was not found.` with the request's `url` | The collection has no `after` and `before` routes, or the key's scopes do not reach it. `/v1/trade-records/after(modify)/…` answers this one too, not the `details` of the row above. The list of collections is in [Operators → Mode parameter](../reference/operators.md#mode-parameter) |
+| `404` `not found` | `The requested resource was not found.` with the request's `url` | The collection has no `after` and `before` routes, or the key's scopes do not reach it. `/v1/trade-records/after(modify)/…` answers this one too, not the `details` of the row above. Or the word in parentheses is no mode: `/v1/trade-orders/after(nosuch)/…` answers this one. `details` comes only for `create` or `modify` on a collection that has the other. The list of collections is in [Operators → Mode parameter](../reference/operators.md#mode-parameter) |
 | `200` | `null` | The time in the path does not parse. Not an empty window: that is `[]`. Fail the pull and save no start time |
 | `200`, `X-Has-More: true`, no `X-Cursor-Next` | (the page itself is complete) | The walk is sorted on a value two records share, such as `timestamp`. The rest of the window cannot be reached. Sort on `identifiers/key`, and save no start time for this pull ([step 3](#step-3--page-the-window-to-its-end)) |
 | `200` on every pull, an order's change never arrives | none | The change was a write of the order's dates, references, notes or `supplierConfirmed`, or a date or a note on one of its lines. Those writes do not move the order. Read the open orders in full at an interval and compare ([step 1](#step-1--pick-the-route-and-its-mode)) |

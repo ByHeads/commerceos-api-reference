@@ -40,7 +40,7 @@ One day of cash at one till, from the float in the morning to the approved cash 
 | Object | In this guide | What it needs |
 |---|---|---|
 | The store | `com.example.storeId=STORE-1`, Harbour Street | Its company's `parent` is the root organization, or the transfer of step 3 refuses it: see [Cash Transfers](../../reference/cash.md#cash-transfers) |
-| The till | `posTerminalName=Till 1`, prefix `KAS`, with a device | A device that a cashier has associated with a browser |
+| The till | `posTerminalName=Till 1`, prefix `KAS`, with a device | A device that a cashier has associated with a browser. Its last report left 300 (`leaveForTomorrow`), the amount the cashier declares as the float in step 2 |
 | A POS profile with cash | `posProfileId=cash` | `countables` holds the currency, here `["SEK"]`. A profile whose `countables` is `[]` opens no report |
 | Denominations | `com.example.denomId=SEK-100`, `SEK-20` | See [Currency Denominations](pricing.md#currency-denominations) |
 | A template | `templateId=com.example.cash-report` | Its `domainType` is `CashRegisterReport` |
@@ -240,7 +240,7 @@ curl -X GET -u ":rita-key" "https://example.app.heads.com/api/v1/cash-register-r
 }
 ```
 
-`expected` is what should be in the drawer: the 300 that came in, less the 200 to the safe, plus the 60 of cash sales. `GET /v1/cash-register-reports~where(status=pending)` lists every report that waits for its count.
+`expected` is what should be in the drawer: `incoming`, the 300 that the report before this one left in the till, less the 200 to the safe, plus the 60 of cash sales. It is counted from `incoming` and not from the float the cashier declared (`declaredInItStart`): here the two are the same. On a till's first report `incoming` is `0`, and so `expected` is 300 lower than here. `GET /v1/cash-register-reports~where(status=pending)` lists every report that waits for its count.
 
 ---
 
@@ -299,7 +299,7 @@ curl -X PATCH -u ":rita-key" "https://example.app.heads.com/api/v1/cash-register
 }
 ```
 
-The report is closed for writing. A next report of the till that waited as `locked` with its day ended turns `pending`, and its `incoming` reads the 100 left here.
+The report takes no note, no bank bag and no count from here on. A next report of the till that waited as `locked` with its day ended turns `pending`, and its `incoming` reads the 100 left here.
 
 ---
 
@@ -417,7 +417,7 @@ curl -X PATCH -u ":arne-key" "https://example.app.heads.com/api/v1/cash-register
 }
 ```
 
-`inspectedBy` is the person who approved, and it is there only once the report is approved: the same read one request earlier answered `"inspectedBy": null`. An `inspected` report takes no write and is not revised.
+`inspectedBy` is the person who approved, and it is there only once the report is approved: the same read one request earlier answered `"inspectedBy": null`. An `inspected` report takes no note, no bank bag and no count, and is not revised. `sendDocumentEmail` is still taken: step 10 sends it to this report.
 
 ---
 
@@ -460,6 +460,8 @@ On a tenant with no mail provider switched on, the log says so:
   }
 ]
 ```
+
+The request named no `subject`, so the message has the default: the title of the document type in the caller's locale, here Swedish. Send `subject` in `sendDocumentEmail` to choose it.
 
 The states of a delivery are in [Operations → The Message Log](../../reference/operations.md#the-message-log).
 

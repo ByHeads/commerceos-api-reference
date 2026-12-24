@@ -55,6 +55,7 @@ receipt
     ├── surchargeAmountExclVat
     ├── totalAmountInclVatExclSurcharges
     ├── vatAmountExclSurcharges
+    ├── vatAmount
     ├── discounts[]              ← per-rule discount breakdown
     │   └── receipt item discount
     │       ├── reason *      { identifiers, name, active }  ← always inline
@@ -90,7 +91,7 @@ A discount's default read is `reason`, `amount`, `couponUses`, `manual`, `notes`
 
 Get discount totals without expanding per-item detail.
 
-The plain read of a receipt holds no discount or surcharge total. Its members are `identifiers`, `checkoutId`, `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. The receipt totals are read with `~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)` or `~just(…)`. The items, each with `discountAmount` and `surchargeAmount`, are in the plain read; they need no expansion.
+The plain read of a receipt holds no discount or surcharge total. Its members are `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. The receipt totals are read with `~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)` or `~just(…)`. The items, each with `discountAmount` and `surchargeAmount`, are in the plain read; they need no expansion.
 
 ```bash
 # The plain read, with the three discount totals added
@@ -122,7 +123,7 @@ Response:
 
 ## Expanding Items — Per-Line Totals
 
-The items are in a receipt's plain read, each with `discountAmount`, `discountPercentage` and `surchargeAmount`: `~with(items)` adds nothing. The five VAT-split members of a line are outside the plain read; ask for them by name.
+The items are in a receipt's plain read, each with `discountAmount`, `discountPercentage` and `surchargeAmount`: `~with(items)` adds nothing. The VAT-split members of a line (`discountAmountInclVat`, `discountAmountExclVat`, `surchargeAmountInclVat`, `surchargeAmountExclVat`, `totalAmountInclVatExclSurcharges`, `vatAmountExclSurcharges`, `vatAmount`) are outside the plain read; ask for the ones you need by name.
 
 ```bash
 # The lines with their VAT-split discount and surcharge amounts
@@ -174,7 +175,7 @@ Response (items excerpt; `receiptText` and `product` are left out). The first li
 }
 ```
 
-`salesAmount` is the line's net after the discount (159.2 − 39.8), and `totalAmount` is `salesAmount` plus `taxAmount`, plus the surcharge with its VAT. The deposit's net reads rounded to two decimals and `surchargeAmountInclVat` is worked back from it (`0.9968` for a deposit of 1); the line's `totalAmount` is what the customer pays.
+`salesAmount` is the line's net after the discount (159.2 − 39.8). `totalAmount` is `salesAmount` plus `surchargeAmount` plus `taxAmount`; `taxAmount` holds the VAT of the surcharge too. On the second line 16.97 + 0.89 + 2.14 = 20. The deposit's net reads rounded to two decimals and `surchargeAmountInclVat` is worked back from it (`0.9968` for a deposit of 1); the line's `totalAmount` is what the customer pays.
 
 This is what most integrations need for line-level totals. Each item has summary fields for discounts and surcharges without the per-rule breakdown.
 
@@ -473,7 +474,7 @@ curl -u ":banana" \
 curl -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts~with(items~with(discounts))~take(100)"
 
-# Get a single receipt with full expansion
+# Get a single receipt with every member of the receipt itself; the lines stay in their plain read
 curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~withAll"
 ```
 
@@ -482,7 +483,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~withAll"
 | Operator | Behavior |
 |----------|----------|
 | `~with(field)` | Add specific non-essential fields to the default response |
-| `~withAll` | Expand all expandable fields (can produce large payloads) |
+| `~withAll` | Add every member of the receipt itself; the lines stay in their plain read. For the members of the lines, name them (`~withAll~with(items~with(discounts,surcharges))`) or apply the operator to the lines (`/receipts/{key}/items~withAll`). Can produce large payloads |
 | `~just(a,b)` | Return ONLY the listed fields — nothing else |
 | `~without(a)` | Exclude specific fields from the default response |
 | `?fields=a,b` | Query parameter equivalent of `~just(a,b)` |
@@ -606,12 +607,12 @@ Quick reference for field expansion operators used with receipts.
 
 | Operator | Meaning | Example |
 |----------|---------|---------|
-| `~with(field)` | Expand a collapsed field | `~with(items)` |
-| `~with(a,b)` | Expand multiple fields | `~with(items,surcharges)` |
+| `~with(field)` | Add a member that is outside the plain read | `~with(surcharges)` |
+| `~with(a,b)` | Add several | `~with(surcharges,totalDiscountAmount)` |
 | `~with(a~with(b))` | Nested expansion | `~with(items~with(discounts))` |
 | `~with(a~with(b~with(c)))` | Deep nesting | `~with(items~with(discounts~with(rule)))` |
 | `~with(a~with(b,c))` | Multiple nested | `~with(items~with(discounts,surcharges))` |
-| `~withAll` | Expand all expandable fields | `receipts/{key}~withAll` |
+| `~withAll` | Every member of the receipt itself; the lines stay in their plain read | `receipts/{key}~withAll` |
 | `~just(a,b)` | Return ONLY these fields | `~just(identifiers,totalAmount)` |
 | `~without(a)` | Exclude specific fields | `~without(items)` |
 | `?fields=a,b` | Query param equivalent of `~just` | `?fields=identifiers,totalAmount` |
@@ -640,7 +641,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}~with(items
 
 ### `reason` is inline, `rule` is asked for
 
-The discount `reason` (name, active flag) is **always embedded** in the response — you don't need `~with()` for it. A discount's default read is `reason`, `amount`, `couponUses`, `manual`, `notes`; a surcharge's is `reason`, `amountExclVat`. `rule` and the VAT-split amounts are read only when asked for: `~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))`. `~with(rule)` answers the full rule, with effects, phase and conditions; `rule~just(identifiers,name)` keeps it short.
+The discount `reason` (name, active flag) is **always embedded** in the response — you don't need `~with()` for it. `rule` and the VAT-split amounts are outside the default read of a discount and of a surcharge (see [Data Model](#data-model)) and are read only when asked for: `~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))`. `~with(rule)` answers the full rule, with effects, phase and conditions; `rule~just(identifiers,name)` keeps it short.
 
 ### A rule without a reason gives a `nil` reason
 
@@ -648,7 +649,7 @@ A discount whose rule has no reason reads `"reason": {"@type": "discount reason"
 
 ### `discountAmount` vs `discounts[].amount`
 
-The `discountAmount` on a receipt item is the **total** discount across all applied rules. Each `discounts[].amount` is the discount from **one specific** rule or manual discount. They won't match when multiple discounts are applied:
+The `discountAmount` on a receipt item is the **total** discount across all applied rules. Each `discounts[].amount` is the discount from **one specific** rule or manual discount. They won't match when multiple discounts are applied (an illustration):
 
 ```json
 {
@@ -670,7 +671,7 @@ Unlike discounts, surcharges are always automatic — they're applied by surchar
 
 ### `~withAll` can be expensive
 
-For receipts with many items, expanding everything returns very large payloads. Use `~with()` with specific fields for production integrations.
+`~withAll` on a receipt adds every member of the receipt itself, which returns a very large payload; the lines stay in their plain read, without `discounts` and `surcharges`. Use `~with()` with specific fields for production integrations.
 
 ### Surcharges have `count`, discounts don't
 

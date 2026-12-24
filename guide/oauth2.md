@@ -26,7 +26,7 @@ An integration that sends a static API key can send tokens instead, and an app c
 - **A user with an `agent`**, for the integration: here `com.example.userId=U-1`. [Provisioning Users and Access](provisioning-users.md#step-2--the-user-account) makes one. A client is a credential on a user, and a client-credentials token acts as that user.
 - **The integration's API key, on that user**: identifier `com.example.keyId=erp-integration`, scopes `me` and `products:read`. [Step 5](#step-5--replace-the-api-key) deletes it. [Provisioning Users and Access](provisioning-users.md#step-3--credentials) makes a key of the same identifier with the scopes `products:read`, `products:write` and `stock:read`: this guide means a key with `me` and `products:read`, so write those scopes when you make it, or `PATCH` them onto the key. Without the key, the `DELETE` of step 5 answers an empty `200` and not the body printed there.
 - **The OAuth2 server, switched on.** [Step 0](#step-0--is-the-server-there) asks.
-- **For steps 6 to 9: the sign-in pages of the tenant and a person who can sign in there** with an e-mail address and a password. The pages are not part of this reference.
+- **For steps 6 to 10: the sign-in pages of the tenant and a person who can sign in there** with an e-mail address and a password. The pages are not part of this reference.
 
 The token endpoint takes no API key. The requests to `/oauth2/v1` carry the client's id and secret, or a token.
 
@@ -438,7 +438,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/introspect" \
   -d "token=eyJ…"
 ```
 
-For a live access token of the web shop's session the answer is `200`:
+Sign the person in again (steps 6 and 7): the session of step 9 is revoked, and its tokens introspect `{"active": false}`. For a live access token of the new session the answer is `200`:
 
 ```json
 {

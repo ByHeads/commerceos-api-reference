@@ -7,9 +7,9 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 
 > **See also:** [Examples Index](../examples.md) | [Provisioning guide](../provisioning-users.md) | [Users](../../reference/users.md) | [Credentials](../../reference/credentials.md) | [Roles & Permissions](../../reference/user-roles.md)
 
-> **Every write on this page needs the `admin` scope, and a write that names an agent needs a scope that reads agents beside it.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. A user's `agent`, and the `node` of a key, a client or an assignment, need a key that also holds `admin:read`, `users:read` or `supply-chains:read`. Under `admin` alone a `POST /v1/users` with an `agent` answers `200` and the user has no `agent`: read the member in the answer. Creating the person takes `supply-chains:write` beside `admin`. See [Users → Scopes](../../reference/users.md#scopes).
+> **Every write on this page needs the `admin` scope, and a write that names an agent needs a scope that reads agents beside it.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. A user's `agent`, and the `node` of a key, a client or an assignment, need a key that also holds `admin:read`, `users:read` or `supply-chains:read`. Under `admin` alone a `POST /v1/users` with an `agent` answers `201` (`200` for a list body) and the user has no `agent`: read the member in the answer. Creating the person takes `supply-chains:write` beside `admin`. See [Users → Scopes](../../reference/users.md#scopes).
 
-> **What must exist.** The examples write under the user they create, `com.myapp.userId=USER-001`. They name things the page does not make: the people `com.myapp.personId=PERSON-001` and `PERSON-002`, the store `com.heads.id=store1` and the role `userRoleID=admin`. Create them first, or put your own identifiers in their place.
+> **What must exist.** The examples write under the user they create, `com.myapp.userId=USER-001`. They name things the page does not make: the people `com.myapp.personId=PERSON-001` and `PERSON-002`, the store `com.heads.id=store1` and the role `userRoleID=admin`. Create them first, or put your own identifiers in their place. A reference to a store or a role that is not there is not refused. A key's or an assignment's `node` that names no agent makes one: a store without a name when the reference carries `"@type": "store"`, an object of type `agent` when it carries no `@type`. An assignment whose `role` names no role makes a role with that `userRoleID`, no name and no permissions, and the user holds that empty role.
 
 ---
 
@@ -33,7 +33,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.u
 # comes from the linked agent (person). Create the person first,
 # then link them via the "agent" field.
 # Read "agent" in the answer: under a key that holds admin and no scope that reads
-# agents, the answer is 200 and the user has NO agent. Such a user cannot sign in,
+# agents, the answer is 201 (200 for a list body) and the user has NO agent. Such a
+# user cannot sign in,
 # and its API keys and tokens answer 401.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
@@ -80,6 +81,12 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp
 # token endpoint; {"inactive": false} brings them back.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001"
 
+# Bring the user back before the examples below: they write under this user, and
+# while it is inactive its keys answer 401.
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
+  -H "Content-Type: application/json" \
+  -d '{"inactive": false}'
+
 # Everything on the account — a plain GET shows NO roles, and no PIN or
 # scan-token credentials. Use ~withAll or ~with(roleAssignments).
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~withAll"
@@ -96,7 +103,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users~where(inact
 
 ## Credentials
 
-Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. A new record is created under its user: posted to a root collection it is refused with `400`, except an OAuth2 client, which `/v1/oauth2-clients` stores with `200` under no user, and the API takes none of its tokens. All ten types and their members are in the [Credentials reference](../../reference/credentials.md).
+Credentials attach as a sub-collection of a user; each is also a root collection you can address directly afterwards. A new record is created under its user: posted to a root collection it is refused with `400`, except an OAuth2 client, which `/v1/oauth2-clients` stores (`201` for one object, `200` for a list) under no user, and the API takes none of its tokens. All ten types and their members are in the [Credentials reference](../../reference/credentials.md).
 
 > **Secrets are write-only.** Reads return `"********"` where a secret is set. That placeholder sent back changes nothing: a secret that is set is kept, and a credential created with the placeholder has no secret. Send the value to set a secret and `null` to clear it.
 
@@ -141,8 +148,15 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 
 # A code instead of a link, for a user without e-mail: eight letters and digits,
 # valid for 24 hours, answered ONCE ({"code":"XKCUG476"}). Called at its own address
-# with the body true; a new code ends the earlier one.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/username=ada/issueInvitationCode" \
+# with the body true; a new code ends the earlier one. Named inside "actions"
+# ({"actions": {"issueInvitationCode": true}}) it is not refused: the answer is 200
+# with the credentials, and no code is issued.
+# The credentials must be without a password: 409 when they have one.
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-002/localCredentials" \
+  -H "Content-Type: application/json" \
+  -d '[{"identifiers": {"username": "grace"}}]'
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/username=grace/issueInvitationCode" \
   -H "Content-Type: application/json" \
   -d 'true'
 
@@ -157,16 +171,17 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 
 # For credentials that HAVE a password: a reset link by e-mail (valid for one hour),
 # a reset code (valid for 8 hours), or passwordResetRequired, which sends the user to the
-# password reset page at the next login (the user then needs a reset link or a code)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+# password reset page at the next login (the user then needs a reset link or a code).
+# The credentials are addressed by the e-mail they hold after the change above.
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@new.example.com" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"sendResetEmail": true}}'
 
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com/issueResetCode" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@new.example.com/issueResetCode" \
   -H "Content-Type: application/json" \
   -d 'true'
 
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@example.com" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=ada@new.example.com" \
   -H "Content-Type: application/json" \
   -d '{"passwordResetRequired": true}'
 
@@ -270,7 +285,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
 # oidcGenericCredentials is NOT in the default user representation either
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~with(oidcGenericCredentials)"
 
-# Swap a user's whole set of one credential type in one call
+# Swap a user's whole set of one credential type in one call.
+# A key dropped this way is taken off the user and not removed: it answers 401, it
+# still reads at /v1/apikey-credentials/{identifier}, and its value stays taken
+# (409 "Another API key already holds this value." for a new key with that value).
+# DELETE /v1/apikey-credentials/{identifier} removes it.
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
   -H "Content-Type: application/json" \
   -d '{"apikeyCredentials": {"replace": [{
@@ -398,10 +417,6 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRo
     {"identifiers": {"permissionName": "cos.pos.operate"}},
     {"identifiers": {"permissionName": "cos.receipts.view"}}
   ]'
-
-# Delete a role. This removes the role AND every assignment of it:
-# {"deletedCount": 1, "info": "Deleted 1 items"}, and every user who held it loses it.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier"
 ```
 
 ---
@@ -443,6 +458,10 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myap
 # Remove the assignment, on a user or off one: the DELETE at the collection.
 # A GET of the same address then answers 200 null.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-role-assignments/key=assignment-key"
+
+# Delete a role. This removes the role AND every assignment of it:
+# {"deletedCount": 1, "info": "Deleted 1 items"}, and every user who held it loses it.
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier"
 ```
 
 ---
@@ -454,8 +473,8 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-role-assi
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients"
 
 # Create OAuth2 client for user. Write it under a user that exists and has an agent:
-# a POST under an identifier that names no user is not refused. It answers 200 and
-# makes the client and a user without an agent; the token endpoint then answers 200
+# a POST under an identifier that names no user is not refused. It answers 201 (200 for
+# a list body) and makes the client and a user without an agent; the token endpoint then answers 200
 # to the client and the API answers 401 to every token of it.
 # "scopes" takes the same fine-grained scope names as an API key —
 # see reference/credentials.md#scope-names. "secret" is write-only. A token
@@ -472,14 +491,6 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
     "isConfidential": true,
     "accessTokenLifetimeSeconds": 3600
   }'
-
-# Delete OAuth2 client: at /v1/oauth2-clients. Read the address afterwards: 200 null says it is gone.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients/clientID=my-integration-client"
-
-# The same DELETE under the user answers {"deletedCount": 1, ...} and only takes
-# the client off the user: it stays in /v1/oauth2-clients, still gets tokens from the
-# token endpoint, and the API answers 401 to them.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients/clientID=my-integration-client"
 
 # A client-credentials token. Read "scope" in the answer: a requested scope the
 # client lacks is dropped silently, a request naming only unheld scopes gets
@@ -504,6 +515,14 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/introspect" \
 curl -X POST "https://example.app.heads.com/oauth2/v1/revoke" \
   -u "my-integration-client:generate-a-long-random-value-here" \
   -d "token=<access token>"
+
+# A DELETE under the user answers {"deletedCount": 1, ...} and only takes
+# the client off the user: it stays in /v1/oauth2-clients, still gets tokens from the
+# token endpoint, and the API answers 401 to them.
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients/clientID=my-integration-client"
+
+# Delete OAuth2 client: at /v1/oauth2-clients. Read the address afterwards: 200 null says it is gone.
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients/clientID=my-integration-client"
 ```
 
 The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md). [Connect with OAuth2](../oauth2.md) walks them from the first request to the last.

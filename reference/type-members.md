@@ -2,7 +2,7 @@
 
 Quick reference for the members available on each resource type.
 
-A plain `GET` returns the default representation of a type: the members flagged `x-cos-essential` in the OpenAPI document. Where a type below has a line "A plain `GET` returns", that line is the default representation, and every other member of the type is asked for with `~with(...)` or `~withAll`, whether or not it carries the mark "(non-essential)" in the list.
+A plain `GET` returns the default representation of a type. For most members that is the flag `x-cos-essential` in the OpenAPI document; a member that is an enumeration carries no flag there and is in the default representation of some types (a product's `status`, a trade order item's `classification`, a VAT rule's `treatment`, a surcharge rule's `kind`) and not of others (a product family's `status`). Where the lists below and the document differ, the line "A plain `GET` returns" is what a read answers. Where a type below has a line "A plain `GET` returns", that line is the default representation, and every other member of the type is asked for with `~with(...)` or `~withAll`, whether or not it carries the mark "(non-essential)" in the list.
 
 ---
 
@@ -70,7 +70,7 @@ A plain `GET` of a company or a store returns `identifiers` and `name`.
 memberMoniker, owner, members
 ```
 
-A customer group is a type of agent and reads with `"@type": "customer group"`; `members` are trade relationships. See [Working with Customers → Customer Groups](working-with/customers.md#customer-groups).
+A customer group is a type of agent and reads with `"@type": "customer group"`; `members` are trade relationships. A plain `GET` of a customer group returns `identifiers`, `name`, `owner` and `memberMoniker`; `members` is asked for with `~with(members)`. See [Working with Customers → Customer Groups](working-with/customers.md#customer-groups).
 
 ---
 
@@ -78,7 +78,7 @@ A customer group is a type of agent and reads with `"@type": "customer group"`; 
 
 ```
 identifiers, name, assortmentOwners, assortmentContexts, gtin, plu, hidden,
-createdBy, createdAt, promotionTitle, promotionBanner, promotionDescription,
+createdBy, createdAt (non-essential; both read `null`), promotionTitle, promotionBanner, promotionDescription,
 notesForPicking, labels, images, files (non-essential), categories, prices, xrefs, application,
 globalNotes (non-essential), optionGroups (non-essential),
 imageRelations (non-essential), discountRules (non-essential), tradeRestrictions (non-essential)
@@ -137,7 +137,7 @@ A plain `GET` returns `identifiers`, `name`, `gtin` and `status`. The product's 
 
 `instanceProperties` (non-essential) reads the properties of every instance type the product has, keyed by the plain property name, and is written with qualified keys (`SecurityTagged::armed`). `netVolume` and `netMass` are the net content of one unit, in `volumeUnit` (litres when unset) and `massUnit` (kilograms when unset). See [Working with Dangerous Goods](working-with/dangerous-goods.md#net-content-of-a-product).
 
-`attributes` carries the product's values for the tenant-defined attributes of products, by qualified name (`Product::season`); `null` clears one, attributes left out are untouched. See [Working with Products → Tenant-Defined Attributes](working-with/products.md#tenant-defined-attributes).
+`attributes` carries the product's values for the tenant-defined attributes of products, by qualified name (`Product::xSeason`); `null` clears one, attributes left out are untouched. See [Working with Products → Tenant-Defined Attributes](working-with/products.md#tenant-defined-attributes).
 
 `vatRates` lists the treatment and percentage the product's class carries in each VAT area right now, one entry per area whose rules cover it.
 
@@ -168,7 +168,7 @@ mediaType (read-only, non-essential), width (read-only, non-essential), height (
 data (write-only)
 ```
 
-`data` is the content, as a `data:` URL or base64 (JPEG, PNG, WebP, GIF, AVIF, TIFF or SVG, at most 20 MiB); `contentUrl` serves it, with `w`, `h` and `fit` to resize. Reached as `images` on a product node. Scopes `media:read` / `media:write`. See [Working with Products → Images](working-with/products.md#images).
+`data` is the content, as a `data:` URL or base64 (JPEG, PNG, WebP, GIF, AVIF, TIFF or SVG, at most 20 MiB); `contentUrl` serves it, with `w`, `h` and `fit` to resize. Reached as `images` on a product node. Scopes `media:read` / `media:write`, beside the product's own scope. See [Working with Products → Images](working-with/products.md#images).
 
 ## File Members
 
@@ -280,6 +280,9 @@ suppliersInternalNotes, suppliersExternalNotes, customersInternalNotes,
 customersExternalNotes, manufacturer,
 sellerStock, buyerStock, deliveryAddresses, splitRoot, productInstances
 ```
+
+A plain `GET` returns `identifiers`, `product`, `quantity`, `classification`, `totalAmount`, `unitAmountInclVat`, `discountAmountInclVat` and `vatPercentage`. Every other member is non-essential.
+
 - Plus inherited: `status`, `items`, the four dates, the two delivery policies and the two terms
 - `totalAmount`, `unitAmountInclVat`, `discountAmountInclVat`, `vatPercentage` and `splitFrom` are read-only
 - The four notes and `manufacturer` are the row's own and non-essential; `discountable` is taken when the line is created
@@ -394,7 +397,7 @@ checkoutSiblings, siteName, buyerName, userName, posTerminalName, deviceName, pr
 manualNotes, deliveryMediums, lastPrintError
 ```
 
-A plain `GET` returns `identifiers`, `checkoutId`, `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. Every other member is non-essential, among them `ordinal`, `prefix`, `currencyCode`, `relationship`, `user`, `device`, `posTerminal`, `labels`, `totalTaxAmount`, `totalDiscountAmount`, `totalPayableAmount`, `totalPaidAmount`, `totalExternalSettlementsAmount` and `vatGroups`.
+A plain `GET` returns `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. Every other member is non-essential, among them `ordinal`, `prefix`, `currencyCode`, `relationship`, `user`, `device`, `posTerminal`, `labels`, `totalTaxAmount`, `totalDiscountAmount`, `totalPayableAmount`, `totalPaidAmount`, `totalExternalSettlementsAmount` and `vatGroups`.
 
 ## Receipt Item Members
 
@@ -417,10 +420,13 @@ productName, articleNumber, discountReasonName, manualDiscountReasonName, manual
 parentItem, option (from identifiers on: non-essential)
 ```
 
+A plain `GET` returns `description`, `receiptText`, `product`, `quantity`, `unitAmount`, `salesAmount`, `taxAmount`, `discountAmount`, `surchargeAmount`, `totalAmount`, `vatPercentage` and `discountPercentage`, and `package`, `packageQuantity` and `packageUnitAmount` on a line sold as a package. Every other member is non-essential, `instances`, `discounts`, `vatAmount`, `currencyCode` and `manualNotes` among them.
+
 `vatArea`, `vatTreatment`, `vatExemptionReason` and `supplyKind` record what the line was taxed by. The receipt's `vatGroups` are keyed by area, treatment, percentage and exemption reason. See [Working with VAT → VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports).
 
 `unitAmountExclVat` / `unitAmountInclVat` are the VAT-explicit unit prices, mirroring the pair on
-`trade order item` but read-only here. `unitAmountExclVat` is the same number as the essential
+`trade order item`. Both are read-only here; on an order item `unitAmountExclVat` is written and
+`unitAmountInclVat` is read-only. `unitAmountExclVat` is the same number as the essential
 `unitAmount`. See [Receipts → Item Unit Amounts](receipts.md#item-unit-amounts-vat-explicit).
 
 `unitAmountAfterDiscountInclVat` is the *net* unit price including VAT — `totalAmount / quantity`,
@@ -433,7 +439,9 @@ to price part of a line (a per-unit return credit). See
 receipt. See [Receipts → Item → Receipt Navigation](receipts.md#item-to-receipt-navigation-the-receipt-backlink).
 
 `orderItems` is a `trade order item[]` naming the order lines this receipt line settles — the per-line
-counterpart of the receipt-level `orders`. It is empty for ordinary walk-in sales. See
+counterpart of the receipt-level `orders`. Under a scope that reads orders a walk-in line of a till
+receipt reads one order item too, the line of the till's own order (`Fulfilled`, without an order
+number); under a key that does not read orders it reads `[]`. See
 [Receipts → Item → Order Navigation](receipts.md#item-to-order-navigation-the-orderitems-member).
 
 ---
@@ -484,6 +492,8 @@ See [Discount Rules → Discount Rule Anatomy](../guide/examples/discount-rules.
 fx pair: identifiers, base, quote
 fx rate: identifiers, pair, entity, rate, effectiveFrom
 ```
+
+A plain `GET` of an fx pair returns `identifiers`; `base` and `quote` are asked for with `~with(base,quote)`. A plain `GET` of an fx rate returns all five members.
 
 A trade order reads and writes `exchangeRate` and `fixedExchangeRate` (non-essential); a return has `exchangeRate`. See [Exchange Rates](working-with/exchange-rates.md).
 

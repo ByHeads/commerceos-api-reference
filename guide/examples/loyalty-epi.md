@@ -87,7 +87,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/loyalty-integrations/com.myapp.integrationId=loyalty~with(providers)"
 ```
 
-The answer is `200`, here without `status`:
+The answer is `200`:
 
 ```json
 {
@@ -98,6 +98,7 @@ The answer is `200`, here without `status`:
     "name": "My loyalty",
     "com.myapp.integrationId": "loyalty"
   },
+  "status": "Active",
   "baseUrl": "https://loyalty.example.com/epi",
   "providers": [
     {
