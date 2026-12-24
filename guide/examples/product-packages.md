@@ -38,11 +38,11 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 
 ---
 
-## Section 1: Package Classes — CRUD and Predefined Classes
+## Section 1: Package Classes — CRUD and Standard Classes
 
 Package classes are classifications for packages. They are intentionally minimal — only `identifiers`, `name` and `active`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, use custom identifiers and manage the mapping externally.
 
-### Predefined package classes
+### Standard package classes
 
 An installation seeded with the standard package classes has these eight, each under the identifier `com.heads.seedID` (address `…/product-package-classes/com.heads.seedID=package-class-carton`). List `/v1/product-package-classes` to see what yours has.
 
@@ -756,7 +756,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 - **Don't confuse `package discount rule effect` with product packages.** The former is about pricing bundles ("2 for 55 SEK"), the latter is about physical packaging ("carton of 10"). They are completely unrelated concepts that unfortunately share the word "package".
 
-- **Package classes are intentionally simple.** They have no dimensions, weight, or volume fields. This is by design — the system does not currently model physical packaging attributes. If integrators need to track those, they should use custom identifiers (e.g., `com.myapp.widthCm`) and manage the mapping in an external system.
+- **A package class has no physical attributes.** It has no dimensions, weight, or volume members. To track those, use custom identifiers (e.g., `com.myapp.widthCm`) and manage the mapping in an external system.
 
 - **A package holds one product.** There is no mixed package and no multi-entry manifest — `product` and `size` are single-valued, and the unit-to-package conversion is exactly `size`. For a group of different products, reach for a [product set](#section-3-packages-vs-sets).
 

@@ -375,7 +375,7 @@ The answer is `200` `"10"`. A refused text answers `400` `failed coercion` with 
 | `neg` | decimal | Negation |
 | `abs` | decimal | Absolute value |
 | `evn` | boolean | Is even |
-| `hex` | string | Hexadecimal text (`"255"` → `"ff"`) |
+| `hex` | string | Hexadecimal text (`"125"` → `"7d"`) |
 
 ### Dynamic Members
 

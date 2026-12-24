@@ -50,7 +50,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | [Loyalty EPI reference](./examples/loyalty-epi.md) | A loyalty provider integration: the calls CommerceOS makes, the session key, capability flags | `identify`, `member-search`, `on-identify`, rewards; shares the lifecycle, headers and errors of the payment EPI |
 | [Query Operators](./examples/query-operators.md) | Operators reference | Filtering, pagination, projection |
 | [Advanced Patterns](./examples/advanced.md) | Complex queries, bulk operations, SQL export | Aggregations, NDJSON, mapped types |
-| [Streaming](../features/streaming.md) | Output streaming, input streaming, transaction chunking | NDJSON, `X-Transaction-Count`, error handling |
+| [Streaming](../features/streaming.md) | Output streaming, batch mutations, transaction chunking | NDJSON, `X-Transaction-Count`, error handling |
 
 ---
 

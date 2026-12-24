@@ -383,15 +383,6 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
     }
   }'
 
-# Valid: numeric value (number type)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=widget-001" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "instanceProperties": {
-      "Widget::weight": 1.5
-    }
-  }'
-
 # Invalid: unknown property (will return 400)
 # curl -X PATCH ... -d '{"instanceProperties": {"invalid::prop": "value"}}'
 ```

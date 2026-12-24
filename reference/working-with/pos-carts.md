@@ -621,7 +621,7 @@ Adding an age-restricted product lands the line (`201`) and the session then sho
 
 - **Only the lane raises the `age-restriction` lock**, when the customer presses Pay. The API cannot request it.
 - `confirmAgeRestriction` works ahead of the lock and lifts an age-control lock. Afterwards `ageRestrictionPending` is `false` while `pendingAgeRestriction` and `ageRestrictionReasons` **still** read `18` and `"Alcohol"`: they describe the cart's restriction, not the pending state.
-- `unlock` on a lane locked for an age control is a Yes. Its description reads "Lifts the lock. Unlocking an age control confirms it." To lift the lock without approving the sale, send `denyAgeRestriction`.
+- The description of `unlock` reads "Lifts the lock. Unlocking an age control confirms it." To lift the lock without approving the sale, send `denyAgeRestriction`.
 - **`unlock` and `confirmAgeRestriction` do not resume a payment the lock interrupted.** The customer presses Pay again at the lane.
 
 #### An age-restricted sale on a self-checkout lane
@@ -638,7 +638,7 @@ GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,lockReas
 
 The supervisor checks the customer's age and answers with one of two actions.
 
-**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again. `unlock` under this lock is the same Yes: "Unlocking an age control confirms it."
+**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again. The description of `unlock` says of this lock: "Unlocking an age control confirms it."
 
 **No: `denyAgeRestriction`.** What it does beyond lifting the lock depends on `cancelOnAgeDenial` on the lane's [profile](../../guide/examples/pos.md#pos-profiles):
 

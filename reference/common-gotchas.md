@@ -1548,7 +1548,7 @@ Full rules: [Resource Patterns → Write Envelopes](resource-patterns.md#write-e
 
 ## 51. Echoing `@type` on a Nested Element (retired)
 
-Retired: described a difference of an older release.
+Retired. The number is kept so that the gotchas after it keep theirs.
 
 ---
 
@@ -2361,7 +2361,7 @@ Related: [Working with Products → Images](working-with/products.md#images), [W
 
 ## 102. An EPI Configuration Id Ending in `-` Takes No Path Operator
 
-`-~` is a string member in the path grammar, so `GET /v1/context/ab1-~just(configuration)` reads the id as `ab1-~just` and answers `404`. A new EPI configuration's id never ends in `-`; one created on an earlier release may. Read such a configuration without an operator after the id and pick the member client-side:
+`-~` is a string member in the path grammar, so `GET /v1/context/ab1-~just(configuration)` reads the id as `ab1-~just` and answers `404`. An id that the server issues for a new EPI configuration never ends in `-`; the id of an older configuration can. Read such a configuration without an operator after the id and pick the member client-side:
 
 ```bash
 GET /v1/context/ab1-~just(configuration)   → 404   # the id is read as "ab1-~just"

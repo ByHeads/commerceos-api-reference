@@ -11,7 +11,7 @@ By default, the API buffers all results before sending the response. For large d
 ## Table of Contents
 
 1. [Output Streaming (GET Responses)](#1-output-streaming-get-responses)
-2. [Input Streaming (Batch Mutations)](#2-input-streaming-batch-mutations)
+2. [Batch Mutations (Arrays in the Body)](#2-batch-mutations-arrays-in-the-body)
 3. [Transaction Chunking](#3-transaction-chunking)
 4. [Error Handling](#4-error-handling)
 5. [When to Use Streaming](#5-when-to-use-streaming)
@@ -156,7 +156,7 @@ The line-oriented formats already end each row with a newline, so for `applicati
 
 ---
 
-## 2. Input Streaming (Batch Mutations)
+## 2. Batch Mutations (Arrays in the Body)
 
 When sending large arrays in `PUT`, `POST`, or `PATCH` requests, the API splits the input into transaction chunks (default 200 items per chunk). Each chunk is committed in its own database transaction — see [Transaction chunking](#3-transaction-chunking) for what that means when one of them fails, and for the `X-Transaction-Count` header that resizes them.
 

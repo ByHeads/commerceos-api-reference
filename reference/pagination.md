@@ -133,10 +133,10 @@ field you sorted on, so the fix for it is to add a `fields=` parameter rather th
 
 **A sort value of digits only can also end the walk early, with `X-Has-More: false`.** A cursor that stands on a sort
 value of digits only (a key, or a text member that holds only digits) is compared as a number. With four labels titled
-`111`, `222`, `cm d3` and `dm d4`, sorted by `title` with `limit=1`: page 1 answers `111` with a cursor, and page 2
+`111`, `222`, `alpha` and `beta`, sorted by `title` with `limit=1`: page 1 answers `111` with a cursor, and page 2
 answers `222` with `X-Has-More: false` and no cursor. The two other labels are never served, and the walk reads as
 complete. With `limit=2` the page that ends on `222` answers `X-Has-More: true` and no `X-Cursor-Next`; with `limit=3`
-the page ends on `cm d3` and has a cursor. A last value of `0222` gives no cursor either; `22x` gives one. When the
+the page ends on `alpha` and has a cursor. A last value of `0222` gives no cursor either; `22x` gives one. When the
 sort member can hold a value of digits only, check a walk that has ended against `~count`.
 
 **3. Follow the cursor** — pass the `X-Cursor-Next` value as `after` (or just request the `Link` URL):

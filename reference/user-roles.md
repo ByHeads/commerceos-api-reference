@@ -235,7 +235,7 @@ Give assignments your own namespaced identifier when you create them if an integ
 - **Don't use roles to restrict an API key.** They constrain the applications, not API scopes. The key's `scopes` array is the control.
 - **Don't send permission names as strings.** `permissions` takes user-permission objects.
 - **Don't assume a permission exists.** The applications make theirs when the server starts: read `/v1/user-permissions` and pick from it, or create your own beside them.
-- **Don't send a bare `permissions` array to take a permission away.** A bare array adds the permissions it names and drops none: a reader who sends one without a permission has taken nothing away. Use `remove`, or `replace` for the exact set.
+- **Don't send a bare `permissions` array to take a permission away.** A bare array adds the permissions it names and drops none: a client that sends one without a permission has taken nothing away. Use `remove`, or `replace` for the exact set.
 - **Don't check a user's roles against the default representation.** They are absent from it, so every user looks role-less.
 - **Don't reach for `/v1/authz-permissions`** unless you specifically want the polymorphic set. `/v1/user-permissions` is the one roles are built from.
 

@@ -1661,6 +1661,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Amount cannot be **zero**
 - Currency must exist
 - Any items included in the payload must belong to the order
+- The order must be approved first. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`, `balanceAmount` does not change, and the payment order reads `"orders": []`. Read `payments` back after a payment, or approve first. A `tryApprove` that was refused leaves the order `New`, so a payment sent after it lands here.
 
 **Default amount: what is still owed.** Without `amount`, the payment is what is still owed on the listed `items`, or on the whole order when `items` is omitted — not the lines' amounts. On an order of two lines, 125 and then 375 incl. VAT (`balanceAmount "-500"`), with the first payment for the last line:
 
@@ -2031,7 +2032,7 @@ An action that is refused answers `400` with the reason in `details`, and moves 
 }
 ```
 
-A `tryApprove` or `tryFulfill` whose preconditions are not met answers `200` and changes nothing — read `status` back (see each action above). A cancel action that cannot cancel answers `400`: see [What the Cancel Actions Answer](#what-the-cancel-actions-answer). At an action's own address (`PUT …/actions/tryFulfill` with the body `true`) the answer is `200` `null` or `204`; neither is the outcome, the order is. The refusal texts of `cancelItems`, `createPayment` and `reversePayment` are listed under their sections; the [refund gate](#cancel-order-trycancel) texts apply to every action that credits a payment. A `sellerStock` change on a line that is no longer `New` is a `409` `state conflict` with `info.status`.
+A `tryApprove` or `tryFulfill` whose preconditions are not met answers `200` and changes nothing — read `status` back (see each action above). One case is refused instead: an order with a line that no VAT rate covers, as when the seller is a store without an address, answers `400` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` A cancel action that cannot cancel answers `400`: see [What the Cancel Actions Answer](#what-the-cancel-actions-answer). At an action's own address (`PUT …/actions/tryFulfill` with the body `true`) the answer is `200` `null` or `204`; neither is the outcome, the order is. The refusal texts of `cancelItems`, `createPayment` and `reversePayment` are listed under their sections; the [refund gate](#cancel-order-trycancel) texts apply to every action that credits a payment. A `sellerStock` change on a line that is no longer `New` is a `409` `state conflict` with `info.status`.
 
 ---
 
