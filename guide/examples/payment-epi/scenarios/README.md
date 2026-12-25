@@ -127,7 +127,7 @@ Optional, given with `--profile`. It holds what your sandbox needs on top of the
 
 ```json
 {
-    "methodId": "com.partner.card",
+    "methodId": "com.example.card",
     "amounts": { "P6": "10.01", "P8": "10.02" },
     "terminalId": "TERM-1",
     "currencyCode": "EUR",

@@ -320,7 +320,7 @@ A product that no VAT rate covers is added all the same (`"vatPercentage": "0"`)
 - `unitAmountExclVat` is the unit price without VAT, before discounts: `"799.2"` beside `unitAmountInclVat: "999"` on a line with 25 % VAT.
 - `unitAmountInclVat` written on a line is a manual price including VAT; the net is derived from the product's rate. A regular price can carry the gross the same way, with `includesTax: true` — see [Prices That Include VAT](prices.md#prices-that-include-vat).
 
-A cart the till has worked on can hold other line types, told apart by `@type` and read-only through the API: `POS payment item`, `POS pick item`, `POS wallet item`.
+A cart the till has worked on can hold other line types, told apart by `@type`: `POS payment item`, `POS pick item`, `POS wallet item`. None can be created or changed through the API: a `PATCH` of a pick or wallet line answers `200` with the line unchanged. A payment line cannot be removed; a pick or wallet line is removed with `DELETE` when its `removable` is `true` (see [Removing a line](#removing-a-line)).
 
 ### What a POST answers: the line the units landed on
 
@@ -454,6 +454,7 @@ DELETE /v1/pos-terminals/posTerminalName=Kassa%201/cart/items/{key}
 
 - **Removing the last line closes the cart**: `GET …/cart` answers `null` and `…/cart/items~count` answers `0`.
 - A payment line cannot be removed (`removable: false`): `409` `The line cannot be removed from the cart.`
+- A pick line (`POS pick item`) and a wallet line (`POS wallet item`) with `removable: true` are removed the same way, with the same answer. Removing a pick line leaves its picking order as it was.
 - Removing the last age-restricted line clears `session.ageRestrictionPending`.
 
 ---

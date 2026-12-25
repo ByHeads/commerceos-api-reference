@@ -1,6 +1,6 @@
 # Supplier Compliance: Manufacturer Relationships, Certifications and Site Audits
 
-This page covers the records an organization keeps on the suppliers and factories it follows up: the manufacturer relationship, certification standards, the certifications issued under them, site audits, and who verified a certificate document.
+This page covers the records an organization keeps on the suppliers and factories it follows up: the manufacturer relationship, certification standards, the certifications issued under them, site audits, trade restrictions, and who verified a certificate document.
 
 ---
 
@@ -12,10 +12,11 @@ This page covers the records an organization keeps on the suppliers and factorie
 4. [Certification Standards](#certification-standards)
 5. [Certifications](#certifications)
 6. [Site Audits](#site-audits)
-7. [Who Verified a Document](#who-verified-a-document)
-8. [Endpoint Matrix](#endpoint-matrix)
-9. [Pitfalls](#pitfalls)
-10. [Related Guides](#related-guides)
+7. [Trade Restrictions](#trade-restrictions)
+8. [Who Verified a Document](#who-verified-a-document)
+9. [Endpoint Matrix](#endpoint-matrix)
+10. [Pitfalls](#pitfalls)
+11. [Related Guides](#related-guides)
 
 ---
 
@@ -25,6 +26,7 @@ This page covers the records an organization keeps on the suppliers and factorie
 - A **certification standard** (`/v1/certification-standards`) is "A standard an organization can be certified under, such as ISO 9001, GOTS or Fairtrade."
 - A **certification** (`/v1/certifications`) is "A certifying body's attestation that an organization conforms to a certification standard, for a period."
 - A **site audit** (`/v1/site-audits`) is "An audit of an organization's site, with its outcome and the corrective actions it asked for."
+- A **trade restriction** (`/v1/trade-restrictions`) names who complies, who is restricted, for which activities and from when: see [Trade Restrictions](#trade-restrictions).
 
 An organization has no list of its certifications or audits: `/v1/companies/{id}/certifications` and `/v1/companies/{id}/siteAudits` are `404`. Filter the two collections by the organization instead.
 
@@ -259,6 +261,133 @@ GET /v1/site-audits~where(outcome=Fail)
 
 ---
 
+## Trade Restrictions
+
+A trade restriction (`/v1/trade-restrictions`) names who complies, who is restricted, for which activities and from when. A restriction on a supplier's factory, from the failed audit to the revoke, is in [Suppliers End to End](../../guide/examples/suppliers.md#step-8-a-trade-restriction-and-its-revoke).
+
+```bash
+# List trade restrictions
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions"
+
+# List trade restriction reasons
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-restriction-reasons"
+
+# Create trade restriction reason
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-restriction-reasons" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.reasonId": "AGE-RESTRICTED"},
+    "name": "Age Restricted Product"
+  }'
+```
+
+### Moving a Restriction's Validity Window
+
+A trade restriction is bounded by the flat `from` / `until` pair. Send both bounds in one call and they are validated and applied together, so a restriction can be moved to a period starting after its current end in a single request:
+
+```bash
+# Restriction in force 2026-02-01 → 2026-02-28; move it into June
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions/com.example.restrictionId=REST-001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "from": "2026-06-04T05:00:00Z",
+    "until": "2026-06-16T21:59:00Z"
+  }'
+
+# Lift the end date; the restriction stays in force indefinitely
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions/com.example.restrictionId=REST-001" \
+  -H "Content-Type: application/json" \
+  -d '{"until": null}'
+```
+
+A bound you omit keeps its stored value; a bound sent as `null` is cleared. A **single-bound** patch that inverts the window against the stored counterpart — pushing `from` past the stored `until` — is rejected with `400` and `The end date, if specified, must be greater than the start date.`, leaving the restriction unchanged. See [Resource Patterns → Validity Windows](../resource-patterns.md#validity-windows) for the full rules, which are shared with prices, project references, and period windows.
+
+### Notes, and Who Imposed and Released a Restriction
+
+A trade restriction has `notes` ("Free-form notes about this trade restriction"; `null` clears it) and two read-only members: `imposer`, "The agent of the user who created this trade restriction", and `releaser`, "The agent of the user who revoked this trade restriction". Both are the agent of the key's user, not the user: a person where a person holds the user, and the company or store where one of those does. A restriction made by a key without a user has no `imposer`. Each of the three is in a plain `GET` when it holds a value and is left out when it holds none, and `actions` is there for a key that can write.
+
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions" \
+  -H "Content-Type: application/json" \
+  -d '[{
+    "identifiers": {"com.example.restrictionId": "REST-002"},
+    "complyingParties": [{"identifiers": {"com.example.companyId": "CHAIN"}}],
+    "restrictedParties": [{"identifiers": {"com.example.companyId": "ACME"}}],
+    "restrictedActivities": ["Purchase"],
+    "from": "2026-01-01T00:00:00Z",
+    "notes": "Until the audit is done"
+  }]'
+```
+
+Response `200`:
+
+```json
+[{
+  "@type": "trade restriction",
+  "identifiers": {"@type": "common identifiers", "key": "7ab7…", "com.example.restrictionId": "REST-002"},
+  "complyingParties": [{"@type": "company", "identifiers": {…}, "name": "Chain AB"}],
+  "restrictedParties": [{"@type": "company", "identifiers": {…}, "name": "Acme Supplies"}],
+  "restrictedProducts": [],
+  "restrictedActivities": ["Purchase"],
+  "from": "2026-01-01T00:00:00.000Z",
+  "until": "+275760-09-13T00:00:00.000Z",
+  "notes": "Until the audit is done",
+  "imposer": {"@type": "person", "identifiers": {…}},
+  "actions": {"@type": "trade restriction actions"}
+}]
+```
+
+An open end reads `+275760-09-13T00:00:00.000Z`, not `null`.
+
+### Revoking and Deleting a Restriction
+
+The action `revoke` "Ends the trade restriction now and records the caller's agent as its releaser. On a restriction that has ended, only the releaser changes." It needs `supply-chains:write`.
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions/com.example.restrictionId=REST-002" \
+  -H "Content-Type: application/json" \
+  -d '{"actions": {"revoke": true}}'
+```
+
+Response `200`, with `until` at the time of the request:
+
+```json
+{
+  "@type": "trade restriction",
+  "identifiers": {"@type": "common identifiers", "key": "7ab7…", "com.example.restrictionId": "REST-002"},
+  "from": "2026-01-01T00:00:00.000Z",
+  "until": "2026-12-22T02:13:21.867Z",
+  "notes": "Until the audit is done",
+  "imposer": {"@type": "person", "identifiers": {…}},
+  "releaser": {"@type": "person", "identifiers": {…}},
+  "actions": {"@type": "trade restriction actions"}
+}
+```
+
+(The parties, products and activities are left out here.)
+
+- `false` and `null` do nothing. A `POST` of `true` at `…/actions/revoke` answers `200` `null`: read the restriction to see the outcome.
+- Revoked by a key without a user, `until` is set and `releaser` stays empty.
+- A restriction is opened again by writing `"until": null`; the `releaser` stays.
+- `"revoke": "yes"` is a `400` `failed coercion` at `/actions/revoke`, `The input value was not a valid boolean`. A restriction that is not there is a `404`.
+- Under `supply-chains:read` a `revoke` answers `200` and does nothing.
+
+`DELETE` removes the restriction:
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-restrictions/com.example.restrictionId=REST-002"
+```
+
+```json
+{"deletedCount": 1, "info": "Deleted 1 items"}
+```
+
+A `GET` at the identifier then answers `200` `null`. The parties and products the restriction named stay. A restriction made again under the old identifier is a new object with a new key. A trade restriction reason is not removed by `DELETE`: the answer is `{"deletedCount": 0, "info": "Nothing happened"}`, and the reason stays.
+
+Restrictions filter on these members: `~where(notes=…)`, `~where(imposer/identifiers/com.example.personId=BUYER)`.
+
+---
+
 ## Who Verified a Document
 
 A certificate or an audit report is kept as a file among the organization's `attachments` (`/v1/companies/{id}/attachments`; see [Working with Products → Files](products.md#files) for the members of a file). A file has `verified`, `verifiedAt` and `verifiedBy`: "The user who last marked the document as verified; set by writing `verified`".
@@ -301,6 +430,9 @@ A certificate or an audit report is kept as a file among the organization's `att
 | Read, change, remove one | GET, PATCH, DELETE | `/v1/certifications/{id}` |
 | List, create site audits | GET, POST | `/v1/site-audits` |
 | Read, change, remove one | GET, PATCH, DELETE | `/v1/site-audits/{id}` |
+| List, create trade restrictions | GET, POST | `/v1/trade-restrictions` |
+| Read, change, revoke, remove one | GET, PATCH, DELETE | `/v1/trade-restrictions/{id}` |
+| List, create trade restriction reasons | GET, POST | `/v1/trade-restriction-reasons` |
 | Mark a document as verified | PATCH | `/v1/companies/{id}/attachments/{fileId}` |
 
 ---

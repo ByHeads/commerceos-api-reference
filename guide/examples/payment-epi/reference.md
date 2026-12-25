@@ -74,8 +74,9 @@ The answer is keyed by node name: two configured nodes with the same name share 
 without a name is keyed `""`.
 
 **The payment method record.** `configure` creates one payment method per item of your `GET /methods`
-answer and, on every later `configure`, overwrites ten fields from the DTO: `name`, the three
-`supports`, the two `requires`, and the four `allows`. An omitted `allows` block resets those four to
+answer and, on every later `configure`, overwrites the fields of the DTO that this contract names: `name`, the three
+`supports`, the two `requires`, and the four `allows`. The contract leaves out an optional
+card-acquisition extension. An omitted `allows` block resets those four to
 `true`, `false`, `false`, `false`. Everything else on the method is set by an administrator in the
 back office, is never touched by `configure`, and your integration cannot read it. What it does to
 your calls:

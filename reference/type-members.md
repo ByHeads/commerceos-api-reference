@@ -1,8 +1,8 @@
 # Type Members Reference
 
-Quick reference for the members available on each resource type.
+Quick reference for the members of each resource type. The lists are a selection: they name the members an integration reads and writes most, not every member of a type, and a mark such as "(read-only)" or "(non-essential)" is not on every member it holds for. The whole list of a type is its schema in the OpenAPI document, which says for each member whether it is read-only. See [About → Where the OpenAPI Documents Are Served](about.md#where-the-openapi-documents-are-served).
 
-A plain `GET` returns the default representation of a type. For most members that is the flag `x-cos-essential` in the OpenAPI document; a member that is an enumeration carries no flag there and is in the default representation of some types (a product's `status`, a trade order item's `classification`, a VAT rule's `treatment`, a surcharge rule's `kind`) and not of others (a product family's `status`). Where the lists below and the document differ, the line "A plain `GET` returns" is what a read answers. Where a type below has a line "A plain `GET` returns", that line is the default representation, and every other member of the type is asked for with `~with(...)` or `~withAll`, whether or not it carries the mark "(non-essential)" in the list.
+A plain `GET` returns the default representation of a type. For most members that is the flag `x-cos-essential` in the OpenAPI document; a member that is an enumeration carries no flag there and is in the default representation of some types (a product's `status`, a trade order item's `classification`, a VAT rule's `treatment`, a surcharge rule's `kind`) and not of others (a product family's `status`). Where the lists below and the document differ, the line "A plain `GET` returns" is what a read answers. Where a type below has a line "A plain `GET` returns", that line is the default representation, and every other member of the type is asked for with `~with(...)` or `~withAll`, whether or not it carries the mark "(non-essential)" in the list. For a type without such a line, a member marked "(non-essential)" is asked for, and for the others the flag in the schema or a plain read says which it is.
 
 ---
 
@@ -168,6 +168,8 @@ mediaType (read-only, non-essential), width (read-only, non-essential), height (
 data (write-only)
 ```
 
+A plain `GET` returns `identifiers`, `name` and `contentUrl`.
+
 `data` is the content, as a `data:` URL or base64 (JPEG, PNG, WebP, GIF, AVIF, TIFF or SVG, at most 20 MiB); `contentUrl` serves it, with `w`, `h` and `fit` to resize. Reached as `images` on a product node. Scopes `media:read` / `media:write`, beside the product's own scope. See [Working with Products → Images](working-with/products.md#images).
 
 ## File Members
@@ -178,6 +180,8 @@ data (write-only), accessControl ('Public', 'Signed', 'Private') (non-essential)
 expiresAt (non-essential), verified (non-essential), verifiedAt (read-only, non-essential),
 verifiedBy (read-only, non-essential)
 ```
+
+A plain `GET` returns `identifiers`, `name`, `mediaType` and `contentUrl`.
 
 `verifiedBy` is "The user who last marked the document as verified; set by writing `verified`". It reads `null` without `users:read`.
 
@@ -453,7 +457,7 @@ identifiers, sellers, buyers, products, amount, includesTax, open, currency, fro
 period (read-only, non-essential), changeReason (write-only)
 ```
 
-`products`, `open` and `changeReason` are non-essential too.
+A plain `GET` returns `identifiers`, `sellers`, `buyers`, `amount`, `includesTax` and `currency`, and `from` and `to` when they are set.
 
 `includesTax` (boolean, default `false`, essential) says whether `amount` is gross. See [Working with Prices → Prices That Include VAT](working-with/prices.md#prices-that-include-vat).
 

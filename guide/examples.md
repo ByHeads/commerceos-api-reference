@@ -18,7 +18,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | [Pricing](./examples/pricing.md) | Prices (net or including VAT), currencies, VAT classes | Validity periods, buyer restrictions |
 | [Orders & Fulfillment](./examples/orders.md) | Trade orders, relationships, shipments, payments | Order lifecycle, fulfillment |
 | [Labels](./examples/labels.md) | Labels across all entity types | Type restrictions, filtering, integration patterns |
-| [Discount Rules](./examples/discount-rules.md) | Discount rules, manual discounts, trade restrictions | Promotions, bundles, volume tiers |
+| [Discount Rules](./examples/discount-rules.md) | Discount rules, manual discounts | Promotions, bundles, volume tiers |
 | [Discount Coupons](./examples/discount-coupons.md) | Coupon codes that activate discount rules | Literal codes, regex patterns, redemption caps, stackable |
 | [Gift Cards & Vouchers](./examples/wallets.md) | Wallets: issue a card with a balance, hand out its code, take it at the till, move in cards from another system | Native wallet integration, `wallets/issue`, POS profile, balance |
 | [Calendars & Supply Routes](./examples/calendars-and-supply-routes.md) | Guide: time zones, a calendar with exclusions, a route with its calendars, the cycles | Supply schedules |

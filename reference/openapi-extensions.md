@@ -408,7 +408,7 @@ Both remove every item.
 
 **Notes:**
 - Emitted only where the member states it, and spelled both `true` and `false`. Most properties carry no `x-cos-essential` at all, so an **absent** one means "not stated" rather than `false`
-- It is the one of the three with no second home in the spec — required-on-create is also in the `required` array, and read-only is also in `readOnly`, but nothing else carries essentialness. The member lists in [Type members](type-members.md) are the reference's own record of it
+- It is the one of the three with no second home in the spec — required-on-create is also in the `required` array, and read-only is also in `readOnly`, but nothing else carries essentialness. The lines "A plain `GET` returns" in [Type members](type-members.md) are the reference's own record of it, for the types that have such a line
 
 ---
 
@@ -520,7 +520,7 @@ One other property shape is bare in the same way: the `@type` discriminator, a f
 - `file.accessControl`
 - `assortment context.receiptPaper`
 
-Ask for them with `~with(…)` or a `fields=` list. Nothing in the spec records that — on a property with an `enum` the extension is not emitted at all, and an absent one is indistinguishable from a member that simply never stated the flag. The member lists in [Type members](type-members.md) mark them, and are the fallback for anything the spec cannot say.
+Ask for them with `~with(…)` or a `fields=` list. Nothing in the spec records that — on a property with an `enum` the extension is not emitted at all, and an absent one is indistinguishable from a member that simply never stated the flag. The member lists in [Type members](type-members.md) mark these members, and its lines "A plain `GET` returns" say what a read answers for the types that have one; for any other type, a plain read settles it.
 
 **An optional `enum` property is also `nullable`** — `SQL settings.mode` and `numberHandling` on the JSON settings types among them. Their `enum` lists the named values only; the acceptance of JSON `null` is carried by `nullable: true` and explained in the `description`. See [The literal `null` as a parameter value](overview.md#the-literal-null-as-a-parameter-value) for what `null` means on those two.
 

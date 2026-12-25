@@ -56,8 +56,11 @@ Strings support character access, slicing, case conversion, and comparisons.
 | `dash` | string | Non-word chars replaced by dashes |
 | `score` | string | Non-word chars replaced by underscores |
 | `fold` | string | ASCII folding (converts accented/special characters to ASCII equivalents) |
+| `od` | string or null | The string itself; `null` stays `null` |
+| `ordinal` | string | Each letter as two digits: `A` to `Z` become `01` to `26`, `a` to `z` become `28` to `53`, and a space, a dash or an underscore becomes `00`; digits stay (`'B'` → `"02"`, `'abc'` → `"282930"`) |
+| `deformat` | string | Plain text of HTML or Markdown: tags and formatting marks are removed, and a block element becomes a line break (`'**Warm** _wool_'` → `"Warm wool"`) |
 
-The tables on this page are a selection. A string also has the members `od`, `ordinal` and `deformat`; a number, a decimal, a boolean and a date-time also have `od`.
+This table is a selection of a string's members.
 
 ### Dynamic Members (Index & Range)
 
@@ -276,6 +279,7 @@ Numbers (integers and floating-point) support arithmetic, comparisons, and round
 | `evn` | boolean | Is even number |
 | `dec` | decimal | Convert to decimal type |
 | `hex` | string | Hexadecimal text (255 → `"ff"`) |
+| `od` | number | The number itself; `0` where the value is `null` |
 
 ### Dynamic Members (Comparisons)
 
@@ -380,6 +384,7 @@ The answer is `200` `"10"`. A refused text answers `400` `failed coercion` with 
 | `abs` | decimal | Absolute value |
 | `evn` | boolean | Is even |
 | `hex` | string | Hexadecimal text (`"125"` → `"7d"`) |
+| `od` | decimal | The decimal itself; `"0"` where the value is `null` |
 
 ### Dynamic Members
 
@@ -399,6 +404,7 @@ Booleans support conversion and inversion.
 | `int` | number | Boolean as `1` or `0` |
 | `inv` | boolean | Inverse (NOT) |
 | `assert` | boolean or null | Returns the boolean if true, otherwise null |
+| `od` | boolean | The boolean itself |
 
 **Examples:**
 ```
@@ -428,6 +434,7 @@ Date-time values support relative math, component extraction, and cron-based sch
 | `time` | string | Time part only (`HH:MM:SS`) |
 | `str` | string | Full ISO 8601 string |
 | `true` | boolean | Truthy check (the Unix epoch is falsy) |
+| `od` | date-time | The date-time itself; `1970-01-01T00:00:00.000Z` where the value is `null` |
 
 ### Dynamic Members (Relative Math)
 
@@ -641,7 +648,9 @@ GET /v1/products~where(brand=null)
 
 ---
 
-## See Also
+<a id="see-also"></a>
+
+## Related
 
 - [Operators Reference](operators.md) - Query operators for filtering and transforming collections
 - [Operators Catalog](operators-catalog.md) - Complete operator reference with examples

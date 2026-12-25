@@ -120,7 +120,7 @@ commerceos-api-reference/
 │   ├── working-with/             # Domain-specific guides
 │   │   ├── calendars-and-supply-routes.md  # Time zones, calendars, supply routes and their schedule
 │   │   ├── replenishment.md      # Replenishment rules and order proposals
-│   │   ├── supplier-compliance.md  # Manufacturers, certifications, site audits
+│   │   ├── supplier-compliance.md  # Manufacturers, certifications, site audits, trade restrictions
 │   │   ├── dangerous-goods.md    # Dangerous goods, hazard classes, fire permits
 │   │   ├── exchange-rates.md     # Currency pairs and rates; an order's rate
 │   │   ├── assortments.md        # Assortment owners and contexts across stores and companies

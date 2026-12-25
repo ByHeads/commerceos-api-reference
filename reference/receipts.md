@@ -743,8 +743,6 @@ Receipt items also expose `related`: the lines on **other** receipts that concer
 
 The last row covers lines that were never rung up on a POS — for example, a sale imported directly from an ERP. Treat `receipt` as nullable whenever you walk `related`.
 
-> **Behaviour change.** Earlier releases returned the receipt you navigated *from* for items reached through `related`, which made the member useless for crossing between documents. It now names the owning receipt. Exports that consumed the old (self-referential) value need re-checking.
-
 ### Recipe: from a return line to the sale receipt that owns it
 
 This is the case the backlink exists for. When a product instance appears on more than one sale receipt — a mis-ring that was corrected, a unit that was returned and re-sold — a POS-return export has to name *which* sale is being reversed. Starting from the return receipt, one request answers it:
@@ -777,7 +775,7 @@ Both refer to the same line. Two *independent* picks — "earliest related recei
   GET /v1/receipts~where(type=Return,items~first/related~where(type=Sale,unitAmount!=0)~first/receipt/identifiers/receiptID=MPK00000000002)
   ```
 
-- **Read-only receipt access** (clients limited to the `retail:read` scope) — items exposed there carry `receipt` as well. Earlier releases omitted the member entirely from the read-only variant.
+- **Read-only receipt access** (clients limited to the `retail:read` scope) — items exposed there carry `receipt` as well.
 
 ---
 

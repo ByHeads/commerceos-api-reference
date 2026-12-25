@@ -615,7 +615,7 @@ Response `200`. `until` is the time of the request and `releaser` is the agent o
 }
 ```
 
-A `revoke` at a restriction that is not there answers `404`. The revoked restriction stays in the register as a record of what was imposed and released; `DELETE /v1/trade-restrictions/{id}` removes it altogether. See [Trade Restrictions](discount-rules.md#trade-restrictions).
+A `revoke` at a restriction that is not there answers `404`. The revoked restriction stays in the register as a record of what was imposed and released; `DELETE /v1/trade-restrictions/{id}` removes it altogether. See [Trade Restrictions](../../reference/working-with/supplier-compliance.md#trade-restrictions).
 
 ---
 
@@ -1111,7 +1111,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 
 - [Working with Customers](../../reference/working-with/customers.md) - Agents, the contact lists, contact persons, trade relationships and buyer sub trade relationships
 - [Supplier Compliance](../../reference/working-with/supplier-compliance.md) - Manufacturer relationships, certification standards, certifications, site audits and verified documents
-- [Trade Restrictions](discount-rules.md#trade-restrictions) - The validity window, notes, `revoke` and `DELETE`
+- [Trade Restrictions](../../reference/working-with/supplier-compliance.md#trade-restrictions) - The validity window, notes, `revoke` and `DELETE`
 - [Working with Purchasing](../../reference/working-with/purchasing.md) - Purchase orders, deliveries, and what a new order takes from the trade relationship
 - [A Purchase Order from Draft to Goods Receipt](purchase-orders.md) - The order of step 9, continued to the goods receipt
 - [Calendars and Supply Route Schedules](calendars-and-supply-routes.md) - When the supplier delivers

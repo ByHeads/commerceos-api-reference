@@ -18,6 +18,8 @@ with "the coin slot is jammed"; `.03` prints the cancel command and completes af
 cancel comes; `.04` taps by itself after the window. Every transaction names the brand as its payment
 means and echoes the request's specification, and every id carries a per-start prefix, because
 CommerceOS requires a provider's payment id to be unique per method for all time.
+A second `PUT` for a `.03` or `.04` payment that still waits continues the same session on the new
+stream: `Cancellable` again for `.03`, the `Wait` step, then the outcome (reference, section 11).
 
 `--payout` sends the money the other way. The play script sends no `debitSynchronously`, which a till sends on every request, so the payout gives `["Authorize"]`; under the flag the sample answers `["Authorize","Debit"]`, and that is what a till gets. The window is 3 seconds. Set
 `PIGGY_WAIT_MS=60000` before `node server.mjs` to tap or cancel by hand. The tap, with the session id that the `Wait` step prints: `curl -X POST http://127.0.0.1:8787/piggy/tap/PB-<run>-1`

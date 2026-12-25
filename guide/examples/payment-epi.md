@@ -225,14 +225,31 @@ One step written to the stream: one `event:` line, one `data:` line, a blank lin
 const formatEvent = (type, data) => `event: ${type}\n${data == null ? "" : `data: ${JSON.stringify(data)}\n`}\n`;
 // ...
 response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-const send = (type, data) => response.write(formatEvent(type, data));
+const streams = new Set([response]); // a repeated PUT for a waiting payment adds its stream
+const send = (type, data) => { for (const stream of streams) stream.write(formatEvent(type, data)); };
 const complete = actions => {
     const { methodId, amount, currencyCode } = dto;
     resultsByKey.set(paymentKey, { processorsId: sessionId, methodId, amount, currencyCode, transactions: [bank.settle(sessionId, actions)] });
     send("Complete", { result: resultsByKey.get(paymentKey) });
 };
 // ...
-send("Wait", { message: "Waiting for the customer's phone", params: [sessionId] });
+// Sends the steps of a payment that waits, and keeps them for a repeated PUT until the wait is over.
+const wait = (...steps) => { waitingByKey.set(paymentKey, { streams, steps }); for (const [type, data] of steps) send(type, data); };
+// ...
+wait(["Wait", { message: "Waiting for the customer's phone", params: [sessionId] }]);
+```
+
+A second `PUT` for a payment key whose session still waits opens no second session. The sample writes the
+waiting steps to the new stream, `Cancellable` before `Wait` where the payment can be cancelled, and
+the outcome then goes to every stream of the session (reference, section 11).
+
+```js
+const waiting = waitingByKey.get(paymentKey);
+if (waiting) {
+    for (const [type, data] of waiting.steps) send(type, data);
+    waiting.streams.add(response);
+    return;
+}
 ```
 
 The transactions endpoint. A refund carries `reversalArgs`, so the bank credits the original

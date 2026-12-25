@@ -75,6 +75,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     const bank = createBank({ now, ...(idPrefix !== undefined ? { idPrefix } : {}), ...(saved ? { snapshot: saved.bank } : {}) });
     const sessionsByKey = new Map(saved?.sessionsByKey); // paymentKey -> sessionId
     const resultsByKey = new Map(saved?.resultsByKey); // paymentKey -> the Complete result, replayed on a repeated PUT
+    const waitingByKey = new Map(); // paymentKey -> { streams, steps } of a session that still waits, continued on a repeated PUT
     const pendingCancels = new Map(); // cancellationToken -> release()
     const endedCancels = new Set(); // the cancellation tokens of streams that have ended
     let installation = null;
@@ -147,22 +148,30 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
 
     // Section 5: the payment stream. One session per payment key, and one final step per stream.
     // A repeated PUT for a key is a resume (reference section 11): a settled payment is replayed
-    // with the same processorsId, a payment still in progress is refused, and a declined,
-    // cancelled or failed one starts over.
+    // with the same processorsId, a payment that still waits continues its session on the new
+    // stream, and a declined, cancelled or failed one starts over.
     async function streamPayment(response, paymentKey, dto) {
         response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-        const send = (type, data) => response.write(formatEvent(type, data));
+        const streams = new Set([response]); // a repeated PUT for a waiting payment adds its stream
+        const send = (type, data) => { for (const stream of streams) stream.write(formatEvent(type, data)); };
         const refused = refusal(dto);
         if (refused) { send("Fail", { errors: [refused] }); return response.end(); }
         if (resultsByKey.has(paymentKey)) { send("Complete", { result: resultsByKey.get(paymentKey) }); return response.end(); }
-        if (sessionsByKey.has(paymentKey) && bank.session(sessionsByKey.get(paymentKey)).state === "open") {
-            send("Fail", { errors: [{ code: "InProgress", message: `Payment ${paymentKey} is still in progress` }] });
-            return response.end();
+        // The session behind the key still waits: no second session. The new stream gets the steps
+        // that show the waiting dialog again, Cancellable before Wait because a new stream starts
+        // without a cancel button, and then the outcome, from the call that holds the session.
+        const waiting = waitingByKey.get(paymentKey);
+        if (waiting) {
+            for (const [type, data] of waiting.steps) send(type, data);
+            waiting.streams.add(response);
+            return;
         }
         const { sessionId } = bank.createSession({ amount: dto.amount, currencyCode: dto.currencyCode, methodId: dto.methodId, token: dto.token, specification: dto.specification });
         sessionsByKey.set(paymentKey, sessionId);
         save();
         const close = state => { bank.close(sessionId, state); save(); };
+        // Sends the steps of a payment that waits, and keeps them for a repeated PUT until the wait is over.
+        const wait = (...steps) => { waitingByKey.set(paymentKey, { streams, steps }); for (const [type, data] of steps) send(type, data); };
         const complete = actions => {
             const { methodId, amount, currencyCode } = dto;
             resultsByKey.set(paymentKey, { processorsId: sessionId, methodId, amount, currencyCode, transactions: [bank.settle(sessionId, actions)] });
@@ -188,22 +197,23 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             case "03": {
                 const cancel = window_(waitMs);
                 pendingCancels.set(paymentKey, cancel.release);
-                send("Cancellable", { cancellationToken: paymentKey });
                 // The POS shows the cancel button on the waiting dialog only: a Cancellable step
                 // alone shows the cashier nothing.
-                send("Wait", { message: "Waiting for the bank. Cancel from the till to stop." });
+                wait(["Cancellable", { cancellationToken: paymentKey }], ["Wait", { message: "Waiting for the bank. Cancel from the till to stop." }]);
                 const cancelled = await cancel.promise;
+                waitingByKey.delete(paymentKey);
                 pendingCancels.delete(paymentKey);
                 endedCancels.add(paymentKey);
                 if (cancelled) { close("cancelled"); send("Cancel"); } else complete(saleActions);
                 break;
             }
             case "04": {
-                send("Wait", { message: "Waiting for the customer's phone", params: [sessionId] });
+                wait(["Wait", { message: "Waiting for the customer's phone", params: [sessionId] }]);
                 writeState(paymentKey, { sessionId, state: "waiting" });
                 const tap = window_(waitMs);
                 const tapped = await Promise.race([bank.waitForTap(sessionId), tap.promise]);
                 tap.release();
+                waitingByKey.delete(paymentKey);
                 log(`session ${sessionId} ${tapped ? "tapped" : "tapped by itself"}`);
                 complete(saleActions);
                 writeState(paymentKey, { sessionId, state: "settled" });
@@ -212,7 +222,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             default:
                 complete(saleActions);
         }
-        response.end();
+        for (const stream of streams) stream.end();
     }
 
     async function handle(request, response) {

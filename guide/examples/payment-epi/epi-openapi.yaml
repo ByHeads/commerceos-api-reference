@@ -515,19 +515,6 @@ components:
         walletPin:
           type: "string"
           description: "For wallet payments: the PIN the customer entered."
-        cardAcquisitionReference:
-          type: "object"
-          properties:
-            poiTransactionId:
-              type: "string"
-              description: "The POI transaction id of the earlier tap."
-            timestamp:
-              type: "string"
-              description: "Its timestamp, ISO 8601."
-          required:
-            - "poiTransactionId"
-            - "timestamp"
-          description: "Reuse an earlier card tap instead of asking the customer again."
       required:
         - "methodId"
         - "amount"

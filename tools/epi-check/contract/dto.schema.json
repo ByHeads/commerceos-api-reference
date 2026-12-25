@@ -139,16 +139,7 @@
         "localProxy": { "$ref": "#/$defs/LocalProxyDto", "description": "The proxy through which a local terminal is reached, when isLocalTerminal is true." },
         "isLocalTerminal": { "type": "boolean", "description": "true when the terminal sits on the store network and the call must go through localProxy." },
         "walletCode": { "type": "string", "description": "For wallet payments such as gift cards: the code the customer presented." },
-        "walletPin": { "type": "string", "description": "For wallet payments: the PIN the customer entered." },
-        "cardAcquisitionReference": {
-          "type": "object",
-          "properties": {
-            "poiTransactionId": { "type": "string", "description": "The POI transaction id of the earlier tap." },
-            "timestamp": { "type": "string", "description": "Its timestamp, ISO 8601." }
-          },
-          "required": ["poiTransactionId", "timestamp"],
-          "description": "Reuse an earlier card tap instead of asking the customer again."
-        }
+        "walletPin": { "type": "string", "description": "For wallet payments: the PIN the customer entered." }
       },
       "required": ["methodId", "amount", "currencyCode", "direction", "payer", "payee", "token", "locale", "specification"],
       "description": "The body of PUT /payments/{paymentKey}. The paymentKey in the path is the key of the payment order that CommerceOS allocated before the call, and the key your integration uses to complete the payment asynchronously."
