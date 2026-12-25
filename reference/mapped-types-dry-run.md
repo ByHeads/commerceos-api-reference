@@ -75,7 +75,7 @@ The mapped type body to execute. Same JSON shape as the `body` field of an insta
   ]
   ```
 
-- **String** — a bare selector expression. Used when the output is a single computed value rather than a structured object. Example: a Norwegian phone-number normaliser that prepends `+47` when the input does not already start with `+`.
+- **String** — a bare selector expression. Used when the output is a single computed value rather than a structured object. Example: a Norwegian phone-number normalizer that prepends `+47` when the input does not already start with `+`.
 
   ```json
   "$this/0/==%2B ? $this : $this/-~%2B47"
@@ -141,7 +141,7 @@ A value is any JSON: `$tenantCode` reads the value as given, and a member of an 
 
 A COS API type name (`agent`, `trade order`, `product`, `discount coupon`, ...). The name is written as `@type` reads it, with spaces: `trade-order` answers the `400` of an unknown type. When supplied, the resolved output is validated against the named type with the same coercion a write of that type goes through. The response gains a `validation` object enumerating any errors and warnings.
 
-- A type name the schema doesn't recognise produces a 400 (`Unknown outputType ...`). The error message hints at known types.
+- A type name the schema doesn't recognize produces a 400 (`Unknown outputType ...`). The error message hints at known types.
 - A valid type name with a structurally-wrong output **does not** produce a 400. The response is still 200 with a non-empty `validation.errors[]` array. This mirrors how inbound writes surface coercion failures.
 - Unknown keys in the resolved output are silently accepted, matching inbound-write semantics for types without additionals.
 - An empty `outputType` is accepted: the answer is `200` with `resolved`.
@@ -157,7 +157,7 @@ The trace grows with the number of steps of the mapping. Use it on small mapping
 The field is accepted and nothing reads it.
 
 - Any `~renderTemplate(<name>)` in `mapping` answers `400`, whether or not `templates` holds the name. The fix is to resolve the rendered string upstream and pass it inline through `input` (or as a stub) instead.
-- If the mapping has no `~renderTemplate` references, the `templates` field is silently ignored — you can keep it in your request payloads without changing behaviour.
+- If the mapping has no `~renderTemplate` references, the `templates` field is silently ignored — you can keep it in your request payloads without changing behavior.
 
 ---
 

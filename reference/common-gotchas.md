@@ -731,7 +731,7 @@ GET /v1/products~with(tag:status %3F 'active'/upper : 'none')
 
 Two related surprises:
 
-- **A misspelled member on a literal resolves to `null`, not an error** — the same silent behaviour as [misspelled operators inside a selector](#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector). `'hello'/uppr` yields `null`.
+- **A misspelled member on a literal resolves to `null`, not an error** — the same silent behavior as [misspelled operators inside a selector](#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector). `'hello'/uppr` yields `null`.
 - **`+` concatenation splits before members are applied**, so `'PRE'/lower+name` is `"pre"` concatenated with `name` — the `/lower` does not reach `name`.
 
 ---
@@ -816,7 +816,7 @@ Inside an operator's argument list, `:` needs `%3A` as well. A `-` is written ba
 Two related points:
 
 - **A literal `~` in a *member* operand needs `%7E`** — `name/+=%7Ev2` appends `~v2`.
-- **`/=` divides numbers and splits strings.** One token, two behaviours, chosen by the type of the value it lands on: `price/amount//=2` halves a price, `name//=-` splits a name.
+- **`/=` divides numbers and splits strings.** One token, two behaviors, chosen by the type of the value it lands on: `price/amount//=2` halves a price, `name//=-` splits a name.
 
 Full rules: [Primitives → Splitting a String into an Array](primitives.md#splitting-a-string-into-an-array).
 
@@ -1090,7 +1090,7 @@ POST /v1/products
 → 200  {"identifiers": {"key": "3550a3df…", "com.example.orderId": "ORD-1"}, "name": "Widget", …}
 ```
 
-**The refusal is the safe outcome.** An upsert recognises an incoming record by its identifiers; a key that was silently dropped would leave nothing to match on, and every retry would create another record. Because the whole request fails instead, a retry with the corrected key creates exactly one.
+**The refusal is the safe outcome.** An upsert recognizes an incoming record by its identifiers; a key that was silently dropped would leave nothing to match on, and every retry would create another record. Because the whole request fails instead, a retry with the corrected key creates exactly one.
 
 Two related points:
 
@@ -1336,8 +1336,8 @@ The two in the reference land on opposite sides of that line:
 
 | Member | Marked | Actually |
 |---|---|---|
-| [`product package.manifest`](../guide/examples/product-packages.md#the-deprecated-manifest) | deprecated in favour of `product` and `size` | **works** — a one-entry facade; writing an entry writes the pair |
-| [`POS profile.functions`](../guide/examples/pos.md#pos-profiles) | deprecated in favour of `tileSets` | **inert** — always reads `[]`, and a write is accepted and discarded |
+| [`product package.manifest`](../guide/examples/product-packages.md#the-deprecated-manifest) | deprecated in favor of `product` and `size` | **works** — a one-entry facade; writing an entry writes the pair |
+| [`POS profile.functions`](../guide/examples/pos.md#pos-profiles) | deprecated in favor of `tileSets` | **inert** — always reads `[]`, and a write is accepted and discarded |
 
 The inert one is the expensive shape, because a configuration written through it is a `200` that lands nowhere:
 
@@ -1829,7 +1829,7 @@ Related: [Assortments → What Makes a Product Show Up and Sell](working-with/as
 
 ## 64. A Write to `assortmentRoots` Changes the Lists, Not What the Till Sells
 
-`POST`, `DELETE` and `PUT` on an agent's `assortmentRoots` are accepted. They change what the API and the back office list, and not what the till accepts. Current behaviour; it may change.
+`POST`, `DELETE` and `PUT` on an agent's `assortmentRoots` are accepted. They change what the API and the back office list, and not what the till accepts. Current behavior; it may change.
 
 ```bash
 # WRONG - listed everywhere afterwards, and the till refuses it
@@ -1924,7 +1924,7 @@ GET /v1/stores/com.example.storeId=N1/assortmentOwner
 # "@type": "agent" and no name: a new, empty agent, not the company you meant
 ```
 
-Read the owner back after the write, or `GET` it first. An identifier key that is not exactly three segments does not get there: the write is refused with `400 failed coercion` ([gotcha 40](#40-a-malformed-identifier-key-fails-the-whole-request)). With a key that cannot create agents, an unknown owner in `assortmentOwners` is a `400` `Found no matching 'agent' using this index.` instead. Current behaviour; it may change.
+Read the owner back after the write, or `GET` it first. An identifier key that is not exactly three segments does not get there: the write is refused with `400 failed coercion` ([gotcha 40](#40-a-malformed-identifier-key-fails-the-whole-request)). With a key that cannot create agents, an unknown owner in `assortmentOwners` is a `400` `Found no matching 'agent' using this index.` instead. Current behavior; it may change.
 
 Related: [Assortments → Naming the owners](working-with/assortments.md#naming-the-owners).
 
@@ -2238,7 +2238,7 @@ Related: [Sync Webhooks → Configuration for a webhook](sync-webhooks.md#config
 
 ## 91. A Client-Credentials Token Never Carries a Scope Its Client Does Not Hold
 
-The token endpoint narrows the request to the scopes the client holds. The response's `scope` says what was granted; a request naming only scopes the client lacks is still a `200` with an access token, and that token — `"scope": ""` — is `401` on every route, `/v1/me` included. A request without `scope` gets every scope the client holds. A name outside the catalogue (`kv`, a typo) is `400 invalid_scope`, with `error_details` naming it:
+The token endpoint narrows the request to the scopes the client holds. The response's `scope` says what was granted; a request naming only scopes the client lacks is still a `200` with an access token, and that token — `"scope": ""` — is `401` on every route, `/v1/me` included. A request without `scope` gets every scope the client holds. A name outside the catalog (`kv`, a typo) is `400 invalid_scope`, with `error_details` naming it:
 
 ```bash
 POST /oauth2/v1/token   grant_type=client_credentials&scope=me%20products:write     # client holds me products:read
@@ -2249,7 +2249,7 @@ POST /oauth2/v1/token   grant_type=client_credentials&scope=me%20kv
 → 400  {"error": "invalid_scope", "error_details": "Check the `kv` scope(s)"}
 ```
 
-Read `scope` in the token response before using the token. A scope cut from the client is cut from the tokens it has issued, at their next request, and from its next token. A client that itself holds a name outside the catalogue gets `400 invalid_scope` for a request with no `scope`. `/authorize` drops a scope the client lacks in the same way, without an error: the `scope` of the token answer after the exchange says what was granted.
+Read `scope` in the token response before using the token. A scope cut from the client is cut from the tokens it has issued, at their next request, and from its next token. A client that itself holds a name outside the catalog gets `400 invalid_scope` for a request with no `scope`. `/authorize` drops a scope the client lacks in the same way, without an error: the `scope` of the token answer after the exchange says what was granted.
 
 Related: [Credentials → OAuth2 clients](credentials.md#oauth2-clients), [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes).
 
@@ -4088,7 +4088,7 @@ Related: [Write and Read → Refusals](write-and-read.md#refusals).
 
 ## 192. `/v1/read` Answers a Collection Whole
 
-A path of a read that names a collection is answered with every element of it, in the one document: `{"all": "api/v1/products"}` holds the whole catalogue. No limit is applied for the caller. Take a part in the path, `api/v1/products~take(100)`, or name the members (`~just(…)`), as in a `GET`.
+A path of a read that names a collection is answered with every element of it, in the one document: `{"all": "api/v1/products"}` holds the whole catalog. No limit is applied for the caller. Take a part in the path, `api/v1/products~take(100)`, or name the members (`~just(…)`), as in a `GET`.
 
 Related: [Write and Read → Limits and Pitfalls](write-and-read.md#limits-and-pitfalls), [Pagination](pagination.md).
 
@@ -4291,7 +4291,7 @@ Related: [Sign-in and Audit](sign-in-and-audit.md), [Investigating Sign-in](../g
 <a id="208-a-post-of-local-credentials-with-an-address-that-exists-writes-the-existing-record"></a>
 ## 208. A `POST` of Local Credentials With an Address or a Name That Exists Writes the Existing Record
 
-`POST /v1/users/<another user>/localCredentials` with an `email` or a `username` that credentials of the tenant already hold answers `200`, puts those credentials on that user too and changes their password. The write takes `admin`. While two users hold them, nobody signs in with them. Read `/v1/local-credentials/email=<address>`, or `/v1/local-credentials/username=<name>`, before the `POST`. A `DELETE` of the credentials under the second user takes them off that user and does not put the first user's password back. Current behaviour, and it may change: do not build on it. A `username` equal to another record's `email`, and a `PATCH` of an `email` to another record's, are refused with `400` `A local credentials principal must be unique.`
+`POST /v1/users/<another user>/localCredentials` with an `email` or a `username` that credentials of the tenant already hold answers `200`, puts those credentials on that user too and changes their password. The write takes `admin`. While two users hold them, nobody signs in with them. Read `/v1/local-credentials/email=<address>`, or `/v1/local-credentials/username=<name>`, before the `POST`. A `DELETE` of the credentials under the second user takes them off that user and does not put the first user's password back. Current behavior, and it may change: do not build on it. A `username` equal to another record's `email`, and a `PATCH` of an `email` to another record's, are refused with `400` `A local credentials principal must be unique.`
 
 Related: [Credentials](credentials.md).
 

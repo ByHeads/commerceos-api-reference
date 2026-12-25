@@ -402,9 +402,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
   }'
 ```
 
-### A function carries behaviour, not presentation
+<a id="a-function-carries-behaviour-not-presentation"></a>
 
-A plain `POS function` read back carries three members and no more — `identifiers`, `name` and `requiredPermissions` — and `~withAll` adds nothing to that. A subtype adds the settings of its behaviour, listed in [What each subtype carries](#what-each-subtype-carries), and nothing about how the button looks:
+### A function carries behavior, not presentation
+
+A plain `POS function` read back carries three members and no more — `identifiers`, `name` and `requiredPermissions` — and `~withAll` adds nothing to that. A subtype adds the settings of its behavior, listed in [What each subtype carries](#what-each-subtype-carries), and nothing about how the button looks:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/posFunctionId=void-sale~withAll"
@@ -417,12 +419,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/pos
  "requiredPermissions": []}
 ```
 
-**How the button looks is decided by the tile that invokes it, not by the function.** A function is the behaviour; a [function tile](#pos-tile-sets) is where it appears on the grid and what it looks like there. So every presentation member is a member of the tile:
+**How the button looks is decided by the tile that invokes it, not by the function.** A function is the behavior; a [function tile](#pos-tile-sets) is where it appears on the grid and what it looks like there. So every presentation member is a member of the tile:
 
 | On the tile | What it does |
 |---|---|
 | `icon` | The icon shown on the button |
-| `color` | The button colour |
+| `color` | The button color |
 | `hotkey` | The keyboard shortcut that triggers it |
 | `order` | Position when the tile set auto-flows |
 | `visibility` | `Visible` or `Hidden` |
@@ -457,7 +459,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles" \
 
 All five come back on the tile, and the nested `function` is resolved alongside them, so one read gives you both halves of the button.
 
-**A presentation member sent to the function is dropped in silence.** `iconKey`, `hotkey`, `order`, `color`, `visibility` and `visibleInPos` are not members of `POS function`, so a `POST` or `PATCH` naming them is a `200` that stores nothing — the ordinary [unrecognised-member](../../reference/common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works) behaviour. Addressing one directly says so:
+**A presentation member sent to the function is dropped in silence.** `iconKey`, `hotkey`, `order`, `color`, `visibility` and `visibleInPos` are not members of `POS function`, so a `POST` or `PATCH` naming them is a `200` that stores nothing — the ordinary [unrecognized-member](../../reference/common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works) behavior. Addressing one directly says so:
 
 ```bash
 GET /v1/pos-functions/posFunctionId=void-sale/iconKey    # 404
@@ -488,7 +490,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/pos
 |---|---|
 | `shipToCustomerStores`, `collectInStoreStores` | The stores the cashier may order from under that delivery mode. Empty = every store in the till's company, with the till's own store preselected. One store listed = preselected outright |
 | `shipToCustomerCurrentStore`, `collectInStoreCurrentStore` | `true` admits the till's own store beside the listed ones; with nothing listed it is then the only choice. This is how a chain confines pickups to the ordering store while shipping from a central warehouse |
-| `defaultLabels` | Applied to every order the tile creates — where an e-commerce integration that syncs only labelled orders gets its label |
+| `defaultLabels` | Applied to every order the tile creates — where an e-commerce integration that syncs only labeled orders gets its label |
 | `pickableLabels` | Offered to the cashier to pick from |
 | `allowAllApplicableLabels` | Offers every label applicable to trade orders instead of only `pickableLabels` |
 | `fulfillmentMode` | Locks the tile to one delivery mode: `ShipToCustomer` or `CollectInStore`. Unset lets the cashier choose |
@@ -684,7 +686,7 @@ A profile's `tileSets` is what a terminal renders. A tile set is a grid holding 
 | `product tile` | Adds a product, or opens a category | `productNode`, `defaultDisplayMode` |
 | `POS tile set` | Opens a nested tile set (a sub-menu) | `layout`, `rows`, `columns`, `renderAllEmptyCells`, `tiles` |
 
-Every tile also takes `name`, `icon`, `imageUrl`, `color`, `hotkey`, `visibility` (`Visible` / `Hidden`), `requiredPermission` (only users holding that permission see the tile), and `inputMask` (a scanner pattern that triggers it). On a `function tile` those are the whole appearance of the button — the function it invokes carries none of them; see [A function carries behaviour, not presentation](#a-function-carries-behaviour-not-presentation). Placement is decided by the set's `layout`. In `Grid`, only tiles with an explicit `row` and `column` (both 1-indexed, with optional `rowSpan` / `columnSpan`) render, each at its cell inside the set's `rows` × `columns`. In `List` — the default when `layout` is unset — every tile renders in `order`, flowing across the panel and wrapping; `row`, `column`, `rowSpan`, `columnSpan`, `rows` and `columns` are stored and read back, and ignored. See [Layout, empty cells and a product tile's view](#layout-empty-cells-and-a-product-tiles-view).
+Every tile also takes `name`, `icon`, `imageUrl`, `color`, `hotkey`, `visibility` (`Visible` / `Hidden`), `requiredPermission` (only users holding that permission see the tile), and `inputMask` (a scanner pattern that triggers it). On a `function tile` those are the whole appearance of the button — the function it invokes carries none of them; see [A function carries behavior, not presentation](#a-function-carries-behavior-not-presentation). Placement is decided by the set's `layout`. In `Grid`, only tiles with an explicit `row` and `column` (both 1-indexed, with optional `rowSpan` / `columnSpan`) render, each at its cell inside the set's `rows` × `columns`. In `List` — the default when `layout` is unset — every tile renders in `order`, flowing across the panel and wrapping; `row`, `column`, `rowSpan`, `columnSpan`, `rows` and `columns` are stored and read back, and ignored. See [Layout, empty cells and a product tile's view](#layout-empty-cells-and-a-product-tiles-view).
 
 ### Create a profile with a tile set
 
@@ -1083,7 +1085,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-slips/{key}~j
 }
 ```
 
-**Why it matters.** Two lines of the same product produce two `Cancel` actions with identical `productName` and identical `quantity`. Nothing else in `actions[]` tells them apart, and matching on the name is fragile anyway: rename the product between order creation and cancellation and the name in the slip no longer matches the name in your catalogue. `tradeOrderItemEffects` is the member to key a line-addressed export on.
+**Why it matters.** Two lines of the same product produce two `Cancel` actions with identical `productName` and identical `quantity`. Nothing else in `actions[]` tells them apart, and matching on the name is fragile anyway: rename the product between order creation and cancellation and the name in the slip no longer matches the name in your catalog. `tradeOrderItemEffects` is the member to key a line-addressed export on.
 
 **It is a shortcut, not new information.** The same effects have always been reachable one level down, through the order's trade records: `tradeRecords/*items/*actions/*tradeOrderItemEffects/*affectedItem`. That path still works and returns the same data. The member on `actions[]` is the flat route to it — worth knowing if you read only `actions[]` and concluded the platform could not answer the question at all. See [Trade Records → Items, actions and effects](../../reference/trade-records.md#items-actions-and-effects).
 

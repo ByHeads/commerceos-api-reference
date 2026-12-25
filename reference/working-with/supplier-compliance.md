@@ -91,7 +91,7 @@ POST /v1/manufacturer-relationships
 }]
 ```
 
-**Labels** are written as on other labelled objects: `{"labels": {"add": […]}}` and `{"labels": {"remove": […]}}` in a `PATCH`, or the whole list with `PUT …/labels`.
+**Labels** are written as on other labeled objects: `{"labels": {"add": […]}}` and `{"labels": {"remove": […]}}` in a `PATCH`, or the whole list with `PUT …/labels`.
 
 ```bash
 PATCH /v1/manufacturer-relationships/com.example.manufacturerRelId=MR-1

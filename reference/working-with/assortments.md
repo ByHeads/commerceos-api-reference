@@ -159,7 +159,7 @@ PATCH /v1/stores/com.example.storeId=N2            # the store uses its own asso
 | When the agent is set to itself, the response to the write has no `assortmentOwner` member | Read it back with `~with(assortmentOwner)`; it reads `null` |
 | Changing the owner moves no products | See [Changing the owner of a store](#changing-the-owner-of-a-store) |
 
-> **Current behaviour.** `DELETE /v1/stores/{id}/assortmentOwner` on a store that names an owner answers `200 {"deletedCount": 1, "info": "Deleted 1 items"}` and does what `{"assortmentOwner": null}` does: the store becomes its own assortment owner (`assortmentOwner` reads `null`, the store is found by `~where(!assortmentOwner)`) and its tills stop reading the former owner's assortment. It does not put the store back to following its organization. The owner is also not validated: an identifier that matches nothing creates a nameless agent and makes it the owner, `200`. Read the owner back after every write. Both may change.
+> **Current behavior.** `DELETE /v1/stores/{id}/assortmentOwner` on a store that names an owner answers `200 {"deletedCount": 1, "info": "Deleted 1 items"}` and does what `{"assortmentOwner": null}` does: the store becomes its own assortment owner (`assortmentOwner` reads `null`, the store is found by `~where(!assortmentOwner)`) and its tills stop reading the former owner's assortment. It does not put the store back to following its organization. The owner is also not validated: an identifier that matches nothing creates a nameless agent and makes it the owner, `200`. Read the owner back after every write. Both may change.
 
 ### The tenant-wide default
 
@@ -300,7 +300,7 @@ POST  /v1/products/com.example.sku=P1/assortmentOwners             # add without
 
 `GET /v1/products/{id}/assortmentContexts/{agent}` for any agent that does not have the product answers `200 null`.
 
-> **Current behaviour.** An unknown owner identifier creates a nameless agent and assigns the product to it, `200`; given with `@type` and `name`, the agent is created with that name together with its relation. `GET` the owner first, or read the product's `assortmentOwners` back. [Scopes](#traps) has what a narrower key gets. This may change.
+> **Current behavior.** An unknown owner identifier creates a nameless agent and assigns the product to it, `200`; given with `@type` and `name`, the agent is created with that name together with its relation. `GET` the owner first, or read the product's `assortmentOwners` back. [Scopes](#traps) has what a narrower key gets. This may change.
 
 ### Groups, families, categories and brands
 
@@ -363,7 +363,7 @@ On an agent whose nodes all have their own entry, the two lists are the same len
 
 ### Do not write `assortmentRoots`
 
-> **Current behaviour.** It may change.
+> **Current behavior.** It may change.
 
 The API accepts `POST`, `DELETE` and `PUT` on `assortmentRoots`. What it changes is the list that the API and the back office show. It does not change what the till accepts.
 
@@ -395,7 +395,7 @@ None of the queries in [Reading assortments](#reading-assortments) can see the d
 
 ### Writes on `assortment`
 
-> **Current behaviour.** The `500` may change. Nothing is stored in any of these.
+> **Current behavior.** The `500` may change. Nothing is stored in any of these.
 
 | Request | Answer |
 |---|---|
@@ -742,7 +742,7 @@ Three of them read as success and matter most. With too narrow a key:
 - an empty assortment and "no products scope" look the same
 - a product can be created into no assortment at all
 
-The `500` is current behaviour and may change.
+The `500` is current behavior and may change.
 
 ---
 
@@ -773,7 +773,7 @@ The `500` is current behaviour and may change.
 | `400` | an unknown owner in `assortmentOwners`, for a key that cannot create agents; an owner in `assortmentContexts` that the key does not reach, such as another store of its company |
 | `404` | a company or agent by id under a read scope; `PATCH` on a product that does not exist; `/v1/us` under `read:api` |
 
-Both `500`s are current behaviour and may change. Do not match on the `details` text.
+Both `500`s are current behavior and may change. Do not match on the `details` text.
 
 ---
 

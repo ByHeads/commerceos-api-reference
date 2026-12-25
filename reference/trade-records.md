@@ -8,7 +8,7 @@ A trade record is the ledger's account of what actually *happened* to a trade or
 
 **Key characteristics:**
 
-- **Written by the ledger, not by clients.** Records appear as a side effect of order activity (an approval, a fulfilment, a return). `POST`, `PUT` and `DELETE` on the collection create and remove nothing.
+- **Written by the ledger, not by clients.** Records appear as a side effect of order activity (an approval, a fulfillment, a return). `POST`, `PUT` and `DELETE` on the collection create and remove nothing.
 - **The body is read-only.** `items`, `orders`, `timestamp` and `user` cannot be changed through the API — not even with the write scope.
 - **`user` is empty for what an integration does.** A record carries `user` (non-essential, `~with(user)`): "The user who made the record: who approved, delivered or cancelled. Empty for a record the system made, such as a reservation released by its time limit. Often empty for a record made by an action of this API. Needs a scope that reads users." The records of `tryApprove`, `tryFulfill` and the cancel actions run through the API read `"user": null`, also when the calling key is a user's. Where a record has a user, it reads under `trade-records:read` with a scope that reads users (`users:read`), and `null` under `trade-records:read` alone.
 - **Two surfaces are writable**, and only under [`trade-records:write`](#scopes): the record's external identifiers, and registered dynamic properties. That is enough to stamp your own ID or a sync marker on a record, and nothing more.

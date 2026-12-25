@@ -327,7 +327,7 @@ For a **net** unit-price column — what the customer actually paid per unit —
 `unitAmountAfterDiscountInclVat` rather than computing `totalAmount / quantity` in the warehouse.
 The API divides the recorded incl-VAT total, so `unitAmountAfterDiscountInclVat × quantity`
 reconstructs `totalAmount` to the cent, whereas a gross unit price scaled down by a discount
-percentage will not. Two caveats when modelling it: the value is a **positive magnitude even on
+percentage will not. Two caveats when modeling it: the value is a **positive magnitude even on
 return lines** (both `totalAmount` and `quantity` are negative there), so apply the credit sign from
 the line's `type` or the sign of `quantity`; and it reflects line **surcharges** as well as
 discounts, so `unitAmountInclVat − unitAmountAfterDiscountInclVat` is not a clean per-unit discount

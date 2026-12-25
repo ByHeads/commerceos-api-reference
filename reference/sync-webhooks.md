@@ -345,7 +345,7 @@ Set `fail` on the `out.http` request to declare what a status does: skip the ite
 
 **Values** are one of:
 
-| Value | Behaviour |
+| Value | Behavior |
 |-------|-----------|
 | `"skip"` | Log the failure and continue with the next item. The failed item is **not** delivered, and its `then.set` is **not** applied. |
 | `"stop"` | Abort the whole webhook run. This is the default. |
@@ -588,7 +588,7 @@ Strategy-specific fields:
 
 Each entry in `parameters`, `headers`, and `body` accepts one of three value shapes:
 
-| Value form                   | Example                                  | Behaviour                                                                                                                                |
+| Value form                   | Example                                  | Behavior                                                                                                                                 |
 |------------------------------|------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
 | **Number** (literal)         | `"limit": 100`                           | Sent as-is on **every** page request.                                                                                                    |
 | **String** (resolver)        | `"starting_after": "data~last/id"`       | Skipped on the first request (no previous response). On subsequent requests, evaluated against the previous page response. If it resolves to `null`/`undefined`, pagination stops. |
@@ -1303,7 +1303,7 @@ On success:
 
 ### Aborting a Run in Progress
 
-A long-running webhook — a full catalogue sync started by mistake, a paginated run walking far more pages than expected, a delivery loop hammering a target that is having a bad day — can be stopped mid-flight with the [`abort`](#operator-methods) method:
+A long-running webhook — a full catalog sync started by mistake, a paginated run walking far more pages than expected, a delivery loop hammering a target that is having a bad day — can be stopped mid-flight with the [`abort`](#operator-methods) method:
 
 ```bash
 curl -X PATCH -u ":banana" \

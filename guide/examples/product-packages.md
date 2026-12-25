@@ -40,7 +40,7 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 | `identifiers` | External identifiers for lookup. |
 | `manifest` | **Deprecated** — a one-entry facade over `product` and `size`. See [The deprecated `manifest`](#the-deprecated-manifest). |
 
-> **The member is `size`, and it is not `quantity`.** `quantity` is what the entries of the deprecated `manifest` call it, and it is not a member of the package itself — so a payload putting `quantity` next to `product` has its value dropped like any unknown member, and the create then fails for having no size. You get a `400` naming the size rather than the member you actually mistyped, which is the one thing to recognise about that message.
+> **The member is `size`, and it is not `quantity`.** `quantity` is what the entries of the deprecated `manifest` call it, and it is not a member of the package itself — so a payload putting `quantity` next to `product` has its value dropped like any unknown member, and the create then fails for having no size. You get a `400` naming the size rather than the member you actually mistyped, which is the one thing to recognize about that message.
 
 > **There is no such thing as a mixed package.** A package cannot hold two different products: "a pallet of 24 chips + 24 nuts" is not expressible. A manifest carrying more than one entry is rejected with a `400`. For a group of different products, use a [product set](#section-3-packages-vs-sets) instead.
 
@@ -159,7 +159,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages
   }'
 ```
 
-`product` here names a product *family*, so any variant (size, colour) of Levis 501 can be packed in this carton. It can equally name a single SKU or a whole product group — whichever level the packing rule actually applies at.
+`product` here names a product *family*, so any variant (size, color) of Levis 501 can be packed in this carton. It can equally name a single SKU or a whole product group — whichever level the packing rule actually applies at.
 
 ### Create a 6-pack of soda
 
@@ -176,11 +176,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages
   }'
 ```
 
-Both creates above set a `name`. That is optional, and what happens when you leave it out is worth knowing before you build a catalogue.
+Both creates above set a `name`. That is optional, and what happens when you leave it out is worth knowing before you build a catalog.
 
 ### A package class supplies a default name
 
-A package created without a `name` is given its class's name at that moment, so a catalogue built without names lists as "Carton" and "Shrink-wrap" rather than by what is in the box. Setting one in the create payload — alongside `packageClass`, which every create has to carry — is all it takes:
+A package created without a `name` is given its class's name at that moment, so a catalog built without names lists as "Carton" and "Shrink-wrap" rather than by what is in the box. Setting one in the create payload — alongside `packageClass`, which every create has to carry — is all it takes:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=6pack-cola~just(name)"
@@ -766,13 +766,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 - **Package class is required on create.** You cannot create a `product package` without a `packageClass`. Create or reference an existing class first. Omitting it will fail validation.
 
-- **A package's `product` can be a family, not just a SKU.** A "Carton of 10 Levis 501" can reference the product family, meaning any variant (size/colour) can be packed in it. Use product families for flexible packaging that accommodates multiple SKUs.
+- **A package's `product` can be a family, not just a SKU.** A "Carton of 10 Levis 501" can reference the product family, meaning any variant (size/color) can be packed in it. Use product families for flexible packaging that accommodates multiple SKUs.
 
 - **The size member is called `size`, not `quantity`.** All three of `packageClass`, `product` and `size` are enforced on create, so a payload that omits the size — or that spells it `quantity`, the deprecated manifest's name for it — is refused with `A package must have a size (or a legacy manifest entry with a quantity).` The message names the size rather than the member you mistyped, so read it as "nothing in this payload gave me one".
 
 - **Quantities are always in base units.** When specifying `moq` in supply relations or `quantity` in trade order items, always use base units (individual items), not package counts. 100 units in a carton of 10 = 10 cartons. The system converts by dividing by the package's `size`.
 
-- **Name every package.** `name` is optional, and a package created without one is given its class's name at that moment — so a catalogue loaded without names has every carton called "Carton". A name that differs from the class's also stays at a later reclassification, where a package named as its old class takes the new class's name. Renaming a class does not rename its packages.
+- **Name every package.** `name` is optional, and a package created without one is given its class's name at that moment — so a catalog loaded without names has every carton called "Carton". A name that differs from the class's also stays at a later reclassification, where a package named as its old class takes the new class's name. Renaming a class does not rename its packages.
 
 - **Don't confuse `package discount rule effect` with product packages.** The former is about pricing bundles ("2 for 55 SEK"), the latter is about physical packaging ("carton of 10"). They are completely unrelated concepts that unfortunately share the word "package".
 

@@ -1,6 +1,6 @@
 # Writes That Are Safe to Send Twice
 
-A sync that retries sends some requests twice: after a timeout, after a restart, after a batch that failed half way. This guide takes a small catalogue sync from its first request to its last and shows, request by request, how to write so that the second send changes nothing. At the end you have brands, products, labels and one stock adjustment that were each written twice and exist once, and you know what every refusal on the way means for a retry.
+A sync that retries sends some requests twice: after a timeout, after a restart, after a batch that failed half way. This guide takes a small catalog sync from its first request to its last and shows, request by request, how to write so that the second send changes nothing. At the end you have brands, products, labels and one stock adjustment that were each written twice and exist once, and you know what every refusal on the way means for a retry.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)

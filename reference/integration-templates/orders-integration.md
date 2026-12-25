@@ -45,7 +45,7 @@ This guide provides a production-ready integration template with copy-paste payl
 | Benefit | How CommerceOS Enables It |
 |---------|---------------------------|
 | **Reservations** | An order created with `reservedUntil` reserves its units until that time. The orders of this guide carry none |
-| **Faster fulfillment** | Unified order queue, with fulfilment read on the trade order's `status` |
+| **Faster fulfillment** | Unified order queue, with fulfillment read on the trade order's `status` |
 | **Payment accuracy** | Payment records linked to orders |
 | **Customer satisfaction** | Status webhooks enable proactive updates |
 | **Operational visibility** | Status progression and event timestamps |
@@ -101,7 +101,7 @@ Trade order status is a read-only string array that reflects the current state o
                                          └───────────┘
 ```
 
-> **Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own `status`, a list (`["Acquired"]` on one made when a store transfer is received, `[]` on one made by a `POST`), and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
+> **Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfills the order directly and creates no shipment order. A shipment order is a separate resource with its own `status`, a list (`["Acquired"]` on one made when a store transfer is received, `[]` on one made by a `POST`), and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
 
 ### Status Reference
 
@@ -120,7 +120,7 @@ Trade order status is a read-only string array that reflects the current state o
 > **Record payments on an approved or a reserved order.** On a `Reserved` order `createPayment` and `createWalletPayment` are settled against the order: the payment is in `payments`, `balanceAmount` goes to `"0"`, and both read the same after `tryApprove`. On a `New` order neither is. `createPayment` answers `200` and records a payment order, the order's `payments` stays `[]`, and after approval `balanceAmount` reads the full amount as owed. `createWalletPayment` answers `200` and takes the amount off the wallet, and the order's `payments` stays `[]` all the same: the customer's card is charged and the order is not paid. It does the same on an order that is `Unreserved` or `Cancelled`, and it takes an `amount` above what the order owes off the wallet whole: see [Working with Orders → `createWalletPayment` and the order's status](../working-with/orders.md#createwalletpayment-and-the-orders-status). Approve first, then pay. The table lists each action at its usual moment: a payment is also settled against an order that is `Fulfilled` and still owes. See [Phase 2: Payment Handling](#phase-2-payment-handling).
 
 **Item-Level Status:**
-Each item has `statusDetails`, one row per phase the line is split across, each carrying the quantity in that phase — so a line of 3 with 2 delivered reads `[{"quantity":"2","status":"Fulfilled"},{"quantity":"1","status":"Committed"}]`. This is what makes partial fulfilment measurable rather than just visible: the order-level `status` array tells you *which* phases are in play, and only `statusDetails` tells you how much is in each. See [Per-Line Status Breakdown](../working-with/orders.md#per-line-status-breakdown-statusdetails).
+Each item has `statusDetails`, one row per phase the line is split across, each carrying the quantity in that phase — so a line of 3 with 2 delivered reads `[{"quantity":"2","status":"Fulfilled"},{"quantity":"1","status":"Committed"}]`. This is what makes partial fulfillment measurable rather than just visible: the order-level `status` array tells you *which* phases are in play, and only `statusDetails` tells you how much is in each. See [Per-Line Status Breakdown](../working-with/orders.md#per-line-status-breakdown-statusdetails).
 
 **Actions Reference:**
 
@@ -264,7 +264,7 @@ External System                    CommerceOS
       │ ◄───────────────────────────────
 ```
 
-Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or a webhook that selects by time ([Pulling Changes Without Losing Any](../../guide/pulling-changes.md)); the [status webhook](#status-webhook-push-model) of this guide sends an order once, when it is `Committed`. A webshop order has no shipment order: an order fulfilled with `tryFulfill` reads `shipments` `[]`, and a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
+Track fulfillment on the trade order: its `status` and `statusDetails`, its trade records, or a webhook that selects by time ([Pulling Changes Without Losing Any](../../guide/pulling-changes.md)); the [status webhook](#status-webhook-push-model) of this guide sends an order once, when it is `Committed`. A webshop order has no shipment order: an order fulfilled with `tryFulfill` reads `shipments` `[]`, and a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
 
 ---
 
@@ -649,7 +649,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 
 ### Shipment Orders
 
-`tryFulfill` fulfils the order directly and raises no shipment order, and `POST /v1/shipment-orders` does not create a usable shipment: a body carrying `sender`, `receiver`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the members you sent. `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`.
+`tryFulfill` fulfills the order directly and raises no shipment order, and `POST /v1/shipment-orders` does not create a usable shipment: a body carrying `sender`, `receiver`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the members you sent. `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`.
 
 A shipment order that CommerceOS makes when a store transfer is received has `sender` and `receiver` (both the receiving store), `source` and `destination` (stock places), `items` and two records, reads `["Acquired"]` at once, and names no order: its `orders` is `[]`, and `GET /v1/trade-orders/{id}/shipments` answers `[]`.
 
@@ -854,7 +854,7 @@ Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-202
 
 `status` is a list: a partly fulfilled order reads `["Committed", "Fulfilled"]`, and an order with a return carries `ReturnCommitted`, `ReturnFulfilled` or `ReturnCancelled` beside or in place of `Fulfilled`. Map the list, not one value.
 
-`Unreserved`, and one way to `Reserved`, come from the till rather than from the API. A customer order the cashier places with **pay later** is `Reserved` — no expiry, no payment yet, `balanceAmount` negative — until the customer collects it at the line's `seller` store, when the till takes the payment and the order goes `Fulfilled`. The same order cancelled at the till reads `Unreserved`, not `Cancelled`; `tryCancel` from the API leaves a `Reserved` order untouched. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfils it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. Read the delivery mode off each line's `deliveryAddresses` (`[]` = collect in store, one address = ship to customer), and only `tryFulfill` the shipped ones. Every open cart at a till is also a `New` order, without a `suppliersId` — filter with `~where(identifiers/suppliersId)` before mapping `New` to "pending". See [Working with Orders → Orders Placed at the Till](../working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
+`Unreserved`, and one way to `Reserved`, come from the till rather than from the API. A customer order the cashier places with **pay later** is `Reserved` — no expiry, no payment yet, `balanceAmount` negative — until the customer collects it at the line's `seller` store, when the till takes the payment and the order goes `Fulfilled`. The same order cancelled at the till reads `Unreserved`, not `Cancelled`; `tryCancel` from the API leaves a `Reserved` order untouched. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfills it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. Read the delivery mode off each line's `deliveryAddresses` (`[]` = collect in store, one address = ship to customer), and only `tryFulfill` the shipped ones. Every open cart at a till is also a `New` order, without a `suppliersId` — filter with `~where(identifiers/suppliersId)` before mapping `New` to "pending". See [Working with Orders → Orders Placed at the Till](../working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
 
 ---
 
@@ -1062,7 +1062,7 @@ For high-traffic events (flash sales, Black Friday):
 - [ ] **Create order** — Basic order creation works
 - [ ] **Approve order** — Status transitions correctly
 - [ ] **Add payment** — Payment recording works
-- [ ] **Fulfil order** — `tryFulfill` fulfils eligible items; the sold units leave the seller's stock and its stock root's place
+- [ ] **Fulfill order** — `tryFulfill` fulfills eligible items; the sold units leave the seller's stock and its stock root's place
 - [ ] **Cancel order** — Cancellation works
 
 ### Go-Live

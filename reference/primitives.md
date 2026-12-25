@@ -144,7 +144,7 @@ The separator is everything after `/=`, taken literally — it can be more than 
 
 Two properties are worth stating explicitly:
 
-- **`/=` is one token with two behaviours, chosen by the type of the value it is applied to.** On a [number](#dynamic-members-arithmetic) or [decimal](#decimal-operations) it divides (`amount//=2` halves a price's amount); on a string it splits (`name//=-`). There is no separate split token to remember.
+- **`/=` is one token with two behaviors, chosen by the type of the value it is applied to.** On a [number](#dynamic-members-arithmetic) or [decimal](#decimal-operations) it divides (`amount//=2` halves a price's amount); on a string it splits (`name//=-`). There is no separate split token to remember.
 - **A separator that does not occur yields a one-element array** holding the whole string — not `null`, not an error. `"ABCD"//=-` returns `["ABCD"]`.
 
 #### Chaining array operators onto the result
@@ -301,7 +301,7 @@ Numbers (integers and floating-point) support arithmetic, comparisons, and round
 | `+={n}%` | number | Add n percent of value |
 | `-={n}%` | number | Subtract n percent of value |
 
-> **`/=` is shared with strings.** On a number or decimal `/={n}` divides; applied to a string the same token splits it into an array (`name//=-`). The type of the value decides which behaviour you get — see [Splitting a String into an Array](#splitting-a-string-into-an-array).
+> **`/=` is shared with strings.** On a number or decimal `/={n}` divides; applied to a string the same token splits it into an array (`name//=-`). The type of the value decides which behavior you get — see [Splitting a String into an Array](#splitting-a-string-into-an-array).
 
 ### Dynamic Members (Rounding)
 
@@ -610,7 +610,7 @@ uk.co.acme.customerId    # A co.uk domain reversed is already 3 segments
 |---|---|
 | A request **body** — `identifiers` on any resource, and on a reference inside it such as `brand: {"identifiers": {…}}` | `400 failed coercion` naming the key; **the whole request fails and nothing is stored** |
 | A **URL segment** (`/v1/key-value-stores/com.test`, `/v1/config-panels/com.test`, `/v1/products/com.a.b.c=X`) | `404` — the request does not route |
-| A config panel's or key-value store's **name**, and the `<name>:read` / `<name>:write` scope built from it | A two- or four-part name does not route (`404`); a scope built from one is not in the catalogue |
+| A config panel's or key-value store's **name**, and the `<name>:read` / `<name>:write` scope built from it | A two- or four-part name does not route (`404`); a scope built from one is not in the catalog |
 | `~orderBy(identifiers/…)` / `~distinctBy(identifiers/…)` | `400`, naming the key |
 | `~where(identifiers/…)` / `~just(identifiers/…)` | `200`, passed through untouched |
 

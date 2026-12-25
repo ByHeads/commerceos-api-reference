@@ -143,7 +143,7 @@ The diagram shows the usual path. `tryFulfill` also fulfills a `New`, `Reserved`
 |--------|-------------|----------------|
 | `New` | Just created, no reservations | Committed (via `tryApprove`), Fulfilled (via `tryFulfill`, which commits first), ReturnCommitted (via `commitReturn`) |
 | `Reserved` | Created with `reservedUntil`, or placed at the till with pay later; stock reserved for the order | Committed, Fulfilled (via `tryFulfill`), Unreserved |
-| `Unreserved` | Reservation released: a reservation that ran out, or a pay-later order cancelled at the till. `tryApprove` answers `200` and changes nothing; `tryFulfill` commits and fulfils the order in one call | Reserved, Fulfilled (via `tryFulfill`) |
+| `Unreserved` | Reservation released: a reservation that ran out, or a pay-later order cancelled at the till. `tryApprove` answers `200` and changes nothing; `tryFulfill` commits and fulfills the order in one call | Reserved, Fulfilled (via `tryFulfill`) |
 | `Committed` | Approved via `tryApprove` | Fulfilled, Cancelled |
 | `Fulfilled` | Fully delivered to customer | ReturnCommitted (via `commitReturn`) |
 | `Cancelled` | Order cancelled | (terminal) |
@@ -727,7 +727,7 @@ See the [Orders examples guide](../../guide/examples/orders.md#click-and-collect
 
 ### Orders Placed at the Till: Collect in Store and Ship to Customer
 
-A cashier can turn the lines in a cart into a customer order with the till's "Add to order" tile. The cashier picks a **delivery mode** — collect in store or ship to the customer — the **store** the goods come from, and a **payment mode** — pay now or pay later. The result is an ordinary trade order on `/v1/trade-orders`, so an order-management, warehouse or e-commerce integration reads it like any other. What differs is how you recognise one, how you tell the two delivery modes apart, which store hands the goods over, and what the till does to the order afterwards.
+A cashier can turn the lines in a cart into a customer order with the till's "Add to order" tile. The cashier picks a **delivery mode** — collect in store or ship to the customer — the **store** the goods come from, and a **payment mode** — pay now or pay later. The result is an ordinary trade order on `/v1/trade-orders`, so an order-management, warehouse or e-commerce integration reads it like any other. What differs is how you recognize one, how you tell the two delivery modes apart, which store hands the goods over, and what the till does to the order afterwards.
 
 The cart itself, before the cashier completes it, is readable and changeable at `/v1/pos-terminals/{id}/cart`; its `draftOrder` is the numberless `New` order described under [Finding and polling till orders](#finding-and-polling-till-orders). See [Working with POS Carts](pos-carts.md).
 
@@ -841,7 +841,7 @@ PATCH /v1/trade-orders/suppliersId=1000001/actions
 {"tryFulfill": true}
 ```
 
-`200 {"@type": "trade order actions"}`. Read back: `status ["Fulfilled"]`, line Fulfilled, `balanceAmount "0"`, a second trade record with one `Fulfill` action, `pickingOrders []`, `shipments []` — `tryFulfill` raises no shipment order (see [Where Shipment Orders Come From](#where-shipment-orders-come-from)). The units leave the line's `seller` stock and its stock root's place and land at the line's delivery address as a place, as for any order (see [Fulfill Order](#fulfill-order-tryfulfill)). This holds when the customer was attached to the till cart after the order was opened and has since returned goods over the till: the return is booked out of the customer's stock, so the later sale to the same customer fulfils.
+`200 {"@type": "trade order actions"}`. Read back: `status ["Fulfilled"]`, line Fulfilled, `balanceAmount "0"`, a second trade record with one `Fulfill` action, `pickingOrders []`, `shipments []` — `tryFulfill` raises no shipment order (see [Where Shipment Orders Come From](#where-shipment-orders-come-from)). The units leave the line's `seller` stock and its stock root's place and land at the line's delivery address as a place, as for any order (see [Fulfill Order](#fulfill-order-tryfulfill)). This holds when the customer was attached to the till cart after the order was opened and has since returned goods over the till: the return is booked out of the customer's stock, so the later sale to the same customer fulfills.
 
 Booking a delivery on `/v1/deliveries` is the alternative, described under [Where Shipment Orders Come From](#where-shipment-orders-come-from), and an order the till made takes it as any order does. For a pay-now order of one line, `POST /v1/deliveries` with `[{"order": {"identifiers": {"suppliersId": "1000001"}}}]` answers `200` with a delivery that reads `["New"]`, the line's `seller` store as `sender`, the customer as `receiver`, and one row with `quantity` `"0"` and `expectedQuantity` `"1"`. After `PATCH /v1/delivery-items/{key}` with `{"quantity": "1"}` and `PATCH /v1/deliveries/{id}/actions` with `{"approve": true}`, both `200`, the delivery reads `["Delivered"]` and the order `["Fulfilled"]` with `balanceAmount` `"0"`, a second trade record with one `Fulfill` action, `pickingOrders` `[]` and `shipments` `[]`; `physicalQuantity` at the store's stock root is down by the quantity.
 
@@ -854,7 +854,7 @@ Booking a delivery on `/v1/deliveries` is the alternative, described under [Wher
 | API `{"tryCancel": true}` | `Committed`, paid now, not yet shipped | **Refused**, `400`, nothing cancelled: the prepayment was taken in a till, and the refund has to be made where the payment was — `details` `The cancellation would refund a payment taken in a till (<method>); do it in the POS, where the refund is documented.` See [the refund gate](#cancel-order-trycancel) |
 | Till | `Committed`, paid now | The till cancels with a refund, referenced to the original payment where the method supports it and otherwise paid out, documented on a receipt (Sweden) or a `prepayment-refund` slip (Norway) |
 
-`Unreserved` is the status of a pay-later till order cancelled at the till. Map it to "cancelled" in an external system, alongside `Cancelled`. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfils it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. See [the orders integration template](../integration-templates/orders-integration.md#status-mapping-to-external-system).
+`Unreserved` is the status of a pay-later till order cancelled at the till. Map it to "cancelled" in an external system, alongside `Cancelled`. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfills it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. See [the orders integration template](../integration-templates/orders-integration.md#status-mapping-to-external-system).
 
 #### Finding and polling till orders
 
@@ -1580,7 +1580,7 @@ The <action> would refund a payment processed by a payment integration (<method>
 The <action> would refund a wallet payment (<method>); refund it onto the wallet first, with createWalletPayment and action Credit.
 ```
 
-The gate is about what can be recorded, not about the method's `supportsReversal` flag: a payment recorded from outside with every flag `false` is credited. Only the payments behind the released units are consulted — an order paid by a till payment and a cash-like one is refused only when the released units were paid by the till payment; cancelling unpaid units credits nothing and is not refused. A payment recorded before `tryApprove` is stranded on a `New` order and attached (and credited) on a `Reserved` one. A line is credited at its incl.-VAT amount, whatever its rate. A wallet-paid return is refused until `createWalletPayment` with action `Credit` has been recorded, and then fulfils without a second credit. `cancelReturn` and `commitReturn` move no money and are not gated.
+The gate is about what can be recorded, not about the method's `supportsReversal` flag: a payment recorded from outside with every flag `false` is credited. Only the payments behind the released units are consulted — an order paid by a till payment and a cash-like one is refused only when the released units were paid by the till payment; cancelling unpaid units credits nothing and is not refused. A payment recorded before `tryApprove` is stranded on a `New` order and attached (and credited) on a `Reserved` one. A line is credited at its incl.-VAT amount, whatever its rate. A wallet-paid return is refused until `createWalletPayment` with action `Credit` has been recorded, and then fulfills without a second credit. `cancelReturn` and `commitReturn` move no money and are not gated.
 
 ### Cancel the Remainder (cancelRemainder)
 
@@ -1806,7 +1806,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 **Effects:**
 - Fulfills every eligible item on the order, committing `New`, `Reserved` and `Unreserved` items first as needed
-- For physical product instances, moves the units from each item's source place to its destination place: the sold units leave the seller's stock **and its stock root's place**, and land on the buyer's place. Every line carries both places — an item inherits its order's `source` and `destination`, an item whose seller or buyer changes gets that party's place — and a party's place is its stock root, else the place of its main or delivery address, else a stock root created for it on the spot. A sale of 2 to a person with no address and no stock root therefore reads `physicalQuantity` 7 before and **5** after at the seller's stock root, and the person then has a stock root of their own. `availableQuantity` at the seller moves at approval (7 → 5 for the 2 units), `physicalQuantity` at fulfilment
+- For physical product instances, moves the units from each item's source place to its destination place: the sold units leave the seller's stock **and its stock root's place**, and land on the buyer's place. Every line carries both places — an item inherits its order's `source` and `destination`, an item whose seller or buyer changes gets that party's place — and a party's place is its stock root, else the place of its main or delivery address, else a stock root created for it on the spot. A sale of 2 to a person with no address and no stock root therefore reads `physicalQuantity` 7 before and **5** after at the seller's stock root, and the person then has a stock root of their own. `availableQuantity` at the seller moves at approval (7 → 5 for the 2 units), `physicalQuantity` at fulfillment
 - Lines that are not eligible are left where they are, so a partly fulfilled order keeps both statuses (see [Status Behavior](#status-behavior))
 - `Cancelled`, `Fulfilled` and returned units are left as they are. After one unit of a `Committed` line of two is cancelled with `cancelItems`, `tryFulfill` answers `200`, the line reads `Cancelled 1` and `Fulfilled 1` and the order `["Cancelled", "Fulfilled"]`; the same call again answers `200` and moves nothing
 - On a **purchase order** it receives everything ordered into the customer store's stock and onto its place with no delivery document — the shortcut for goods that arrived exactly as ordered. See [Working with Purchasing](purchasing.md#receive-everything-without-a-document-tryfulfill)
@@ -2248,7 +2248,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/shipments
 
 A shipment order is made by CommerceOS when a store transfer is received with `receiveInternal`. A sale, `tryFulfill` and the receipt of a purchase order make none, and a `POST` makes an identifier shell.
 
-**`tryFulfill` fulfils the order directly and raises no shipment order** — the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and `GET …/shipments` stays `[]` (see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers)) — and `POST /v1/shipment-orders` does not create a usable shipment: a body carrying `sender`, `receiver`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the members you sent.
+**`tryFulfill` fulfills the order directly and raises no shipment order** — the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and `GET …/shipments` stays `[]` (see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers)) — and `POST /v1/shipment-orders` does not create a usable shipment: a body carrying `sender`, `receiver`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the members you sent.
 
 `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`. A shipment order is read; `release` is its one action.
 
@@ -2517,7 +2517,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Each referenced item must currently be in `ReturnCommitted`.
 - Each item must belong to the order in the URL.
 
-The per-item shape supports the same optional `productInstance` selector as `commitReturn`, and `returnedQuantity` to fulfil a part of the committed return. `POST /v1/trade-orders/{id}/actions/fulfillReturn` answers `200` `null`.
+The per-item shape supports the same optional `productInstance` selector as `commitReturn`, and `returnedQuantity` to fulfill a part of the committed return. `POST /v1/trade-orders/{id}/actions/fulfillReturn` answers `200` `null`.
 
 ### Returning a Part of a Line
 
@@ -2609,9 +2609,11 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Each referenced item must currently be in `ReturnCommitted`.
 - Each item must belong to the order in the URL.
 
-The per-item shape supports the same optional `productInstance` selector as `commitReturn`; it takes no `returnedQuantity`. After the return of a whole line of two is cancelled, the line reads `statusDetails [{"status": "ReturnCancelled", "quantity": "2"}]` and the order `status ["ReturnCancelled"]`; a second `commitReturn` on it is `400` `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` The seller's place is untouched: the units left it at fulfilment and a cancelled return does not bring them back. `cancelReturn` moves no money. A line with `Fulfilled` units left beside the cancelled ones can be returned further: see [Returning a Part of a Line](#returning-a-part-of-a-line).
+The per-item shape supports the same optional `productInstance` selector as `commitReturn`; it takes no `returnedQuantity`. After the return of a whole line of two is cancelled, the line reads `statusDetails [{"status": "ReturnCancelled", "quantity": "2"}]` and the order `status ["ReturnCancelled"]`; a second `commitReturn` on it is `400` `Cannot commit return — item (or specified instance) is not in Fulfilled or New state.` The seller's place is untouched: the units left it at fulfillment and a cancelled return does not bring them back. `cancelReturn` moves no money. A line with `Fulfilled` units left beside the cancelled ones can be returned further: see [Returning a Part of a Line](#returning-a-part-of-a-line).
 
-### Validation and Error Behaviour
+<a id="validation-and-error-behaviour"></a>
+
+### Validation and Error Behavior
 
 All preflight checks happen before any state mutation. A bad item in a batch fails the whole call without partial commits. Common 400-class errors:
 
@@ -3400,7 +3402,7 @@ Lines are added, re-priced, replaced and removed while the order is unapproved: 
 
 1. **Create prices before orders:** Orders without matching prices have `0` amounts
 2. **Create products before orders:** A line that names a product that does not exist creates one, named `Unnamed product`, and the line's total is `0`
-3. **`tryFulfill` approves what is not approved:** it commits `New`, `Reserved` and `Unreserved` lines first and fulfils them in the same call. Do not send it to an order that must not ship unapproved.
+3. **`tryFulfill` approves what is not approved:** it commits `New`, `Reserved` and `Unreserved` lines first and fulfills them in the same call. Do not send it to an order that must not ship unapproved.
 4. **Pay an order that is approved or reserved:** a payment on an order that is still `New` is not settled against it
 
 ### Instance Tracking Edge Cases

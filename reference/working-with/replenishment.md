@@ -67,7 +67,7 @@ This page covers the purchasing plan: **replenishment rules** that say how a pro
 
 Under `supply-chains:read` alone a proposal reads `site`, `supplier` and the numbers. Under `read:api` it reads the product too, and not the route.
 
-**A rule's `product` condition is written with `products:read` beside `supply-chains:write`.** Under `supply-chains:write` alone a `POST` or `PATCH` that names products in `product.include` or `product.exclude` answers `200` and stores none of them. The answer reads `"product": {"include": [], "exclude": []}`, and a rule without an included product covers every product: a rule meant for one category then gives its policy to the whole catalogue, at every site it covers. A product that does not exist is not refused either. An exception sent under that key is refused, because its one product is dropped: `400` `An override names exactly one product and one site and excludes none.` Read `product` in the answer of every write of a rule.
+**A rule's `product` condition is written with `products:read` beside `supply-chains:write`.** Under `supply-chains:write` alone a `POST` or `PATCH` that names products in `product.include` or `product.exclude` answers `200` and stores none of them. The answer reads `"product": {"include": [], "exclude": []}`, and a rule without an included product covers every product: a rule meant for one category then gives its policy to the whole catalog, at every site it covers. A product that does not exist is not refused either. An exception sent under that key is refused, because its one product is dropped: `400` `An override names exactly one product and one site and excludes none.` Read `product` in the answer of every write of a rule.
 
 **The scope set for an integration that runs purchasing from proposals** is `supply-chains:write`, `products:read`, `logistics:read` and `orders.sales:read`. One that writes the rules needs `supply-chains:write` and `products:read`. A recalculation of one holding needs scopes that reach the product and the store it names: under `supply-chains:write` alone the product is not found.
 
@@ -83,7 +83,7 @@ Every member is part of a plain `GET`; an unset one is left out.
 |---|---|---|
 | `identifiers` | identifiers | The identifiers of the rule |
 | `name` | string | "The name of the rule. A rule needs one; an exception created without one is named after its product and site" |
-| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the supplier owner of the caller's organisation: the organisation itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule, and with it its priority, belongs to the company, not the store. For an exception it defaults to its site's company, and is not changed afterwards. A key without an organisation names it in the body |
+| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the supplier owner of the caller's organization: the organization itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule, and with it its priority, belongs to the company, not the store. For an exception it defaults to its site's company, and is not changed afterwards. A key without an organization names it in the body |
 | `override` | boolean | "Whether the rule is the exception for one product at one site … Set on creation only, with exactly one product and one site included and nothing excluded" |
 | `priority` | number | "The order in which rules are consulted, highest first; unique within the organisation. Left out or null, it is the organisation's highest priority plus 10. An exception has none" |
 | `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, at the site; empty for no start" |
@@ -235,8 +235,8 @@ Each is a `400` `bad request` with the text in `details`, unless said.
 | Request | `details` |
 |---|---|
 | A rule without a name | `A replenishment rule needs a name.` |
-| A key without an organisation, and no `organisation` in the body | `A replenishment rule needs an organisation: name one in "organisation", or call with a credential bound to an organization.` |
-| A `priority` another rule of the organisation holds | `Priority 10 is already used by Dairy, min/max.` |
+| A key without an organization, and no `organisation` in the body | `A replenishment rule needs an organisation: name one in "organisation", or call with a credential bound to an organization.` |
+| A `priority` another rule of the organization holds | `Priority 10 is already used by Dairy, min/max.` |
 | `PATCH {"organisation": {…}}` | `The organisation of a replenishment rule cannot be changed.` |
 | A policy without `method` | `A policy states its "method": MinMax, CoverDays, ServiceLevel or Optimized.` |
 | A policy with an unknown member | `"minStock" is not a member of a policy.` |

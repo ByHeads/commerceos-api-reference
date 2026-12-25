@@ -500,7 +500,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationshi
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 
-> **Default:** `modify` — and it is the **only** supported mode for trade relationships. Asking for `(create)` returns a 404 because trade relationships are not modelled as discrete events. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
+> **Default:** `modify` — and it is the **only** supported mode for trade relationships. Asking for `(create)` returns a 404 because trade relationships are not modeled as discrete events. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
 > **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade relationships — they are index-backed and the canonical pattern. A trade relationship has no `timestamp` member. To combine a time with another predicate, put the predicate after the time path: `/v1/trade-relationships/after/<time>~where(…)`.
 
@@ -791,7 +791,7 @@ What the same line refuses, each a `400` with nothing moved:
 
 ### Returning a Specific IMEI From a Multi-Unit Line
 
-To return one unit of a line that holds named units, name it in the optional `productInstance`. `serialNumber` finds a unit on a line of a product with serial number registration (`tracking.serialNumberRegistration` and `tracking.serialNumberProperty`), where each unit reads a `serialNumber`: a device's IMEI, an artifact's serial number. On a line of two such units, `"productInstance": {"serialNumber": "<one of them>"}` returns that one, and the line reads `ReturnCommitted` 1 and `Fulfilled` 1. A unit of a product without serial number registration reads no `serialNumber` and is not found by one, also not by its IMEI: `400` `Invalid productInstance — could not resolve to an instance on this item.`, the answer for any serial number no unit of the line has. Such a unit is named by its key, read with `GET /v1/trade-orders/{id}/items~with(instances)`: `"productInstance": {"identifiers": {"key": "{product-instance-key}"}}`. Omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of a line that is not serialised (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
+To return one unit of a line that holds named units, name it in the optional `productInstance`. `serialNumber` finds a unit on a line of a product with serial number registration (`tracking.serialNumberRegistration` and `tracking.serialNumberProperty`), where each unit reads a `serialNumber`: a device's IMEI, an artifact's serial number. On a line of two such units, `"productInstance": {"serialNumber": "<one of them>"}` returns that one, and the line reads `ReturnCommitted` 1 and `Fulfilled` 1. A unit of a product without serial number registration reads no `serialNumber` and is not found by one, also not by its IMEI: `400` `Invalid productInstance — could not resolve to an instance on this item.`, the answer for any serial number no unit of the line has. Such a unit is named by its key, read with `GET /v1/trade-orders/{id}/items~with(instances)`: `"productInstance": {"identifiers": {"key": "{product-instance-key}"}}`. Omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of a line that is not serialized (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
 
 ```bash
 curl -X PATCH -u ":banana" \
@@ -832,7 +832,7 @@ curl -X PATCH -u ":banana" \
   }'
 ```
 
-> **See also:** [Returns and Refunds reference](../../reference/working-with/orders.md#returns-and-refunds) for the full per-field breakdown, preconditions, and validation behaviour.
+> **See also:** [Returns and Refunds reference](../../reference/working-with/orders.md#returns-and-refunds) for the full per-field breakdown, preconditions, and validation behavior.
 
 ---
 

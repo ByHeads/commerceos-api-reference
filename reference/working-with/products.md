@@ -717,7 +717,7 @@ PATCH /v1/products/com.example.sku=TSHIRT-M-BLUE
 GET /v1/products/com.example.sku=TSHIRT-M-BLUE~with(attributes)
 ```
 
-A list attribute takes the **key** of one of its values, and a key the list does not have yet is added to the list as a new value — a catalogue feed can write a season it has not registered first. The member is distinct from `instanceProperties`, which are the properties of the product's instance type (`MobileDevice::storage`), not attributes of the product.
+A list attribute takes the **key** of one of its values, and a key the list does not have yet is added to the list as a new value — a catalog feed can write a season it has not registered first. The member is distinct from `instanceProperties`, which are the properties of the product's instance type (`MobileDevice::storage`), not attributes of the product.
 
 Refusals, all `400`, with the text under `details` unless said:
 

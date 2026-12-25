@@ -383,7 +383,7 @@ PATCH /v1/products
 # 200 — the three are written, whichever of the three already existed
 ```
 
-**At the root collection the body form answers the whole collection**, as it stands after the write, not the elements written: a `PATCH /v1/products {"add": […]}` of two products on a tenant with 167 products answers `200` with 167 products, and `PATCH /v1/people {"add": [{…}]}` with every person. On a full catalogue that is a very large answer. Use the sub-path form, `PATCH /v1/products/add` with the array as the body, which answers the elements written (two for two), or a selection.
+**At the root collection the body form answers the whole collection**, as it stands after the write, not the elements written: a `PATCH /v1/products {"add": […]}` of two products on a tenant with 167 products answers `200` with 167 products, and `PATCH /v1/people {"add": [{…}]}` with every person. On a full catalog that is a very large answer. Use the sub-path form, `PATCH /v1/products/add` with the array as the body, which answers the elements written (two for two), or a selection.
 
 The sub-path form writes the same way (`PATCH /v1/products/add` with the array as the body, and `PUT` there too) and answers the elements written. One difference from a member array: the single-object shorthand is only accepted on the sub-path. `{"add": {…one object…}}` on a root collection is a `400 Invalid data format. A value could not be coerced to the expected target type.` — wrap it in an array.
 
@@ -932,7 +932,7 @@ PATCH /v1/products/properties/dynamic
 → 200 {"@type": "dynamic properties"}          # registered nothing
 ```
 
-That is the ordinary read-only-scope behaviour — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) — and it means a deploy step that registers properties can stop working the day a key is re-scoped, with no error anywhere to notice.
+That is the ordinary read-only-scope behavior — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) — and it means a deploy step that registers properties can stop working the day a key is re-scoped, with no error anywhere to notice.
 
 **The response body is the check.** A `PATCH` on the registry answers with the registry as it stands, so a property that registered is in the response and one that was dropped is not — a deploy script can assert on that without a second request. The per-property URL behaves the same way: it answers with the definition as stored, so a refused re-registration comes back as the *old* definition.
 
@@ -973,7 +973,7 @@ The two bolded rows are the ones that bite an integration that already works: `r
 | re-register with a different `propertyType` | values stop reading: every record answers `null` |
 | remove it (`{"com.example.tracking": null}`) | values stop reading: every record answers `null` |
 
-The last two are dangerous across the whole concept at once: one `PATCH` retyping a property from `string` to `number` blanks it on every product in the catalogue, with a `200` and no warning. What a record answers afterwards is `"com.example.tracking": null` — the same shape as a property that was never registered and as a record that simply has no value, so the response does not say which of the three you are looking at ([gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). See [gotcha 44](common-gotchas.md#44-retyping-a-dynamic-property-blanks-it-on-every-record).
+The last two are dangerous across the whole concept at once: one `PATCH` retyping a property from `string` to `number` blanks it on every product in the catalog, with a `200` and no warning. What a record answers afterwards is `"com.example.tracking": null` — the same shape as a property that was never registered and as a record that simply has no value, so the response does not say which of the three you are looking at ([gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). See [gotcha 44](common-gotchas.md#44-retyping-a-dynamic-property-blanks-it-on-every-record).
 
 **It is a disappearance rather than a deletion, which is worth knowing before you reach for a backup.** A stored value is read through whatever `propertyType` is registered at the time, so restoring the original type under the same name makes the values read again. The recovery has one condition: there is a single value slot per property, so anything written while the other type was registered has replaced what was there. Put the type back before the next sync run writes to the property, not after.
 
@@ -1704,7 +1704,7 @@ The filter is on the time the relationship was made **and** on the agent's role.
 - `before(modify)/<ts>` / `after(modify)/<ts>` — explicit; for a trade relationship the time is that of its making, and a later `PATCH` does not move it.
 - `(create)` and `(status)` answer `404` with the `details` `Supported modes: modify`.
 
-See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behaviour.
+See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behavior.
 
 **Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by the time each relationship was made. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
 
@@ -2115,7 +2115,7 @@ GET /receipts~where(timestamp>=2024-12-01T00:00:00Z)~where(timestamp<=2024-12-31
 
 ## Shipments
 
-A shipment order is read over the API; `release` is its one action and changes nothing on the shipment orders that exist. `tryFulfill` on an order makes none; an order's fulfilment is read from its `status` and `statusDetails`.
+A shipment order is read over the API; `release` is its one action and changes nothing on the shipment orders that exist. `tryFulfill` on an order makes none; an order's fulfillment is read from its `status` and `statusDetails`.
 
 **Concept focus:** This section covers how shipments behave (orders, records, items, and delivery terms). Use your tenant's `/api-docs` for the canonical endpoint list.
 

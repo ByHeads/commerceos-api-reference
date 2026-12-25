@@ -188,7 +188,7 @@ The card type is `Active`. `providers` is still empty.
 
 ### 1c. Configure it for the company
 
-This request makes the wallet provider and the payment method. `node` is the company, or the organisation node the card type belongs to. Both `integration` and `node` can be named by any identifier.
+This request makes the wallet provider and the payment method. `node` is the company, or the organization node the card type belongs to. Both `integration` and `node` can be named by any identifier.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
@@ -596,7 +596,7 @@ The cashier takes the card in one of two ways. The labels below are the till's E
 
 **A. Scan the code at the basket.** With goods in the cart, the cashier scans a barcode of the whole code.
 
-1. The till recognises the code by its prefix. When the card holds more than what is owed, it opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
+1. The till recognizes the code by its prefix. When the card holds more than what is owed, it opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
 2. "Use cart amount" puts the card on the cart as a payment line for what is owed.
 3. The cashier finishes the sale. The card's balance goes down at that moment: a card of 100 reads `"80"` after a sale of 20.
 

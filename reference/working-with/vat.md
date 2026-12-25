@@ -444,7 +444,7 @@ A full rule, the Swedish food rate from 2026-04-01 to the end of 2027:
 {"@type":"VAT rule","identifiers":{"@type":"common identifiers","key":"df3bc66f25b8e3dbb0f60c00d1dc43d3","com.heads.cid":"vat-rule-se-food-2"},"vatArea":{"@type":"VAT area","identifiers":{"@type":"common identifiers","key":"814b3c04f2d7548f146a24af9cc072c0","com.heads.cid":"vat-area-se"},"name":"Sverige","taxingCountry":{"@type":"country","identifiers":{"@type":"country identifiers","key":"90eac72adf3cde16f9374812939519ab","countryCode":"SE"},"name":"Sweden"}},"vatClass":{"@type":"VAT class","identifiers":{"@type":"common identifiers","key":"93abae96630e756503938e82017a4e76","com.heads.cid":"vat-class-food"},"name":"Livsmedel och alkoholfria drycker"},"treatment":"Standard","percentage":"6","from":"2026-03-31T22:00:00.000Z","to":"2027-12-31T23:00:00.000Z"}
 ```
 
-The instants are the area's local midnights rendered in UTC. The three Swedish food rules in a row show how a rate change is modelled:
+The instants are the area's local midnights rendered in UTC. The three Swedish food rules in a row show how a rate change is modeled:
 
 | Rule | `percentage` | `from` | `to` |
 |------|-------------|--------|------|

@@ -238,7 +238,7 @@ GET /v1/products~either(status=Inactive,name=~Apple)~where(name=~Pro)
 **Edge cases:**
 
 - An empty predicate list (`~either()`) defaults to a truthy check on `$this` — keeps truthy values, drops falsy ones. Same default as `~where()`.
-- On a single-unit target (not a collection), `~either` either lets the unit through or answers `null` (`200`), matching the pass/drop gate behaviour of `~where`.
+- On a single-unit target (not a collection), `~either` either lets the unit through or answers `null` (`200`), matching the pass/drop gate behavior of `~where`.
 
 **When to use which:**
 
@@ -357,7 +357,7 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
   `~arr` alias: a misspelled operator is a `404` in the path of a request, and inside a selector it resolves
   silently to an empty value (see
   [gotcha 24](common-gotchas.md#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector)). See
-  [`~array`](operators-catalog.md#array) for argument positioning and behaviour over a collection.
+  [`~array`](operators-catalog.md#array) for argument positioning and behavior over a collection.
 - `~typeless` - Set context flag to strip `@type` from output.
 - `~join(separator)` - Join array elements to string; default separator is `,`. Inverse of the string split member `/={separator}`.
 - `~toLower` - Convert string to lowercase; answers `null` for a value that is not a text.
@@ -549,7 +549,7 @@ Standard query parameters are translated to operators:
 **`orderby`, `limit`, `offset`, `after` and `format` may each be given once.** A request repeating one of them is a
 `400` naming the parameter and the count. Repeated `fields` and repeated filters are unaffected and repeat — see [Repeated query parameters](pagination.md#repeated-query-parameters).
 
-**`format=` is reserved and not implemented.** It is not a way to choose a response format, and no value works — `?format=json`, `ndjson`, `csv`, `txt`, `html` and anything else are all **404**. Being reserved is what makes it a 404 rather than a filter: an unrecognised parameter falls through to a `~where` clause (see below), while `format=` is rewritten to `~format(...)`, an operator that does not exist. The rewrite is visible in the 404's own `url` field, which is the only thing distinguishing it from any other unknown-operator 404:
+**`format=` is reserved and not implemented.** It is not a way to choose a response format, and no value works — `?format=json`, `ndjson`, `csv`, `txt`, `html` and anything else are all **404**. Being reserved is what makes it a 404 rather than a filter: an unrecognized parameter falls through to a `~where` clause (see below), while `format=` is rewritten to `~format(...)`, an operator that does not exist. The rewrite is visible in the 404's own `url` field, which is the only thing distinguishing it from any other unknown-operator 404:
 
 ```jsonc
 GET /v1/products?format=csv&limit=1
@@ -657,7 +657,7 @@ GET /v1/people~orderBy(name)~skip(1000)~take(10)
 GET /v1/people~just(name)~skip(1000)~take(10)
 ```
 
-The first two exceptions are inherent, not incidental. `~skip` counts positions in whatever sequence reaches it, so after a `~where` it is counting *matches* — and establishing that an earlier record matches means reading that record. A `~orderBy` has to consume the whole collection before it can order it, which is the same [draining](#limiters-stop-the-scan-early) behaviour that stops a limiter after a sort from short-circuiting.
+The first two exceptions are inherent, not incidental. `~skip` counts positions in whatever sequence reaches it, so after a `~where` it is counting *matches* — and establishing that an earlier record matches means reading that record. A `~orderBy` has to consume the whole collection before it can order it, which is the same [draining](#limiters-stop-the-scan-early) behavior that stops a limiter after a sort from short-circuiting.
 
 The third is a matter of where you write the projection, and it is the one that costs people the win by accident. `~just(...)` fans out over every element that reaches it, so a projection ahead of the skip is applied to the records you are throwing away. Written after the skip it is applied to the ten you keep:
 

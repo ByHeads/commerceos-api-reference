@@ -1221,7 +1221,7 @@ Each action has an address of its own: `POST /v1/returns/{id}/actions/commit` wi
 - An action from the wrong state is a `409`, such as `Cannot fulfill a return unless its status is Committed.` on a `New` return.
 - Each action answers `200` and changes nothing when the return is already in its target state or past it: `commit` on a `Committed` and on a `Fulfilled` return, `fulfill` and `execute` on a `Fulfilled` one, `cancel` on a `Cancelled` one. `execute` on a `Committed` return and `cancel` on a `New` or a `Fulfilled` one answer `409`.
 
-**Restock behaviour**, with the returner holding 10 units before the return:
+**Restock behavior**, with the returner holding 10 units before the return:
 
 | Reason | `restock` | Returner after | Returnee after |
 |---|---|---|---|
@@ -1553,7 +1553,7 @@ A plain `GET` holds `identifiers`, `name`, `status`, `priority`, `seller`, `buye
 | `product` | product condition | `include` and `exclude`. "The products whose items the rule applies to; empty for the order itself" |
 | `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, in the buyer's time zone; empty for no start" |
 | `validTo` | string | "The last day the rule applies, inclusive, YYYY-MM-DD; empty for no end" |
-| `organisation` | agent, read-only | The organisation that owns the rule: the supplier owner of the organization of the key that created it. Where no supplier owner reaches that organization it is the key's own node, a store for a store's key; a rule created by a key without an organization reads `null` |
+| `organisation` | agent, read-only | The organization that owns the rule: the supplier owner of the organization of the key that created it. Where no supplier owner reaches that organization it is the key's own node, a store for a store's key; a rule created by a key without an organization reads `null` |
 | `currency` | currency | "The currency of the order" |
 | `paymentTerm` | payment term | "The payment term of the order, or of the items of the rule's products" |
 | `deliveryTerm` | delivery term | "The delivery term of the order, or of the items of the rule's products" |

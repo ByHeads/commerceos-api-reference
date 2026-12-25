@@ -140,7 +140,7 @@ Use reverse-domain notation based on your actual domain:
 | `retailcorp.se` | `se.retailcorp.` | `se.retailcorp.customer-id` |
 | `example-retail.io` | `io.example-retail.` | `io.example-retail.crm-customer` |
 
-> **Exactly three segments, and the count is worth checking before you commit.** `com.acme.crm-id` is recognised; `com.acme.crm.id` is not. Two shapes overshoot without looking wrong — nesting a namespace a level deeper (`com.acme.customers.id`), and reversing a country-code domain, where the domain alone uses all three (`acme.co.uk` → `uk.co.acme.` has no segment left for the identifier; use `uk.co-acme.crmId` or `com.acme.crmId`).
+> **Exactly three segments, and the count is worth checking before you commit.** `com.acme.crm-id` is recognized; `com.acme.crm.id` is not. Two shapes overshoot without looking wrong — nesting a namespace a level deeper (`com.acme.customers.id`), and reversing a country-code domain, where the domain alone uses all three (`acme.co.uk` → `uk.co.acme.` has no segment left for the identifier; use `uk.co-acme.crmId` or `com.acme.crmId`).
 >
 > A key outside the shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": "/identifiers/^com.acme.crm.id", "message": "The key 'com.acme.crm.id' is not a valid namespaced key", …}]` for a `PUT` at an identifier, with the path `:0/identifiers/^com.acme.crm.id` for a `POST` or a list body, and `/parent/identifiers/^com.acme.crm.id` for a key inside a reference such as `parent`. Treat that `400` as a configuration error, not a transient one. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
 

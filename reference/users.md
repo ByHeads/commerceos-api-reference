@@ -70,7 +70,7 @@ GET /v1/users/com.example.userId=U-1
 | `inactive` | `boolean?` | — | Not in a plain `GET`; `true` under `~with(inactive)` or `~withAll` on a deactivated user, never `false` |
 | `hidden` | `boolean?` | — | Advisory flag; collection reads do not filter on it |
 | `labels` | `label[]` | — | |
-| `config` | `user config?` | — | `darkModeActive`, `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`; and `favorites`, the user's favourite menu destinations in the back office. Stored on create and on a `PATCH` of a user that has none — see [Updating a user](#updating-a-user) |
+| `config` | `user config?` | — | `darkModeActive`, `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`; and `favorites`, the user's favorite menu destinations in the back office. Stored on create and on a `PATCH` of a user that has none — see [Updating a user](#updating-a-user) |
 | `posMode` | `boolean` | — | Whether the account is in POS mode |
 
 Every credential member is documented in [Credentials](credentials.md).
@@ -154,7 +154,7 @@ To change a display name, patch the linked person — not the user.
 
 `preferredLocale` is a locale tag: "The locale tag for the language that the user prefers, e.g. 'en-us' or 'sv-se'. A tag Intl.Locale rejects (such as 'sv_SE') is refused." The refusal is a `400 failed coercion` whose `failedCoercions[].path` is `/config/preferredLocale` (`:0/config/preferredLocale` in an array body), `targetType` `locale`, and nothing is stored. A `PATCH` of `config` on a user that has none stores it, as above — there is no member to create first.
 
-`config.favorites` is the user's favourite menu destinations, as back-office paths in the order the side menu shows them. It is written under `admin` and read under every scope that reads users. A list replaces the stored one, and `[]` or `null` clears it; a read then holds `"favorites": []`. A `PATCH` of `config` writes the members it names and keeps the others.
+`config.favorites` is the user's favorite menu destinations, as back-office paths in the order the side menu shows them. It is written under `admin` and read under every scope that reads users. A list replaces the stored one, and `[]` or `null` clears it; a read then holds `"favorites": []`. A `PATCH` of `config` writes the members it names and keeps the others.
 
 ```bash
 PATCH /v1/users/com.example.userId=U-1

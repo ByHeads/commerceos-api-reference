@@ -144,7 +144,7 @@ The answer is `200`:
 | Answer | When it was met |
 |---|---|
 | `401` `invalid_client`, `"error_details": "Client has been revoked or is invalid."` | A wrong secret. The client with `isConfidential` set to `false`. The client's user set `inactive` |
-| `400` `invalid_scope`, ``"error_details": "Check the `nope` scope(s)"`` | `scope=me nope`: a name outside the catalogue refuses the whole request |
+| `400` `invalid_scope`, ``"error_details": "Check the `nope` scope(s)"`` | `scope=me nope`: a name outside the catalog refuses the whole request |
 
 The three causes of the `401` read alike. The whole answer:
 
@@ -156,7 +156,7 @@ The three causes of the `401` read alike. The whole answer:
 }
 ```
 
-A scope of the catalogue that the client does not hold is not refused: it is dropped, and `scope` in the answer is shorter than what was asked for. See [Client Credentials](../reference/oauth2.md#client-credentials).
+A scope of the catalog that the client does not hold is not refused: it is dropped, and `scope` in the answer is shorter than what was asked for. See [Client Credentials](../reference/oauth2.md#client-credentials).
 
 ---
 
@@ -542,10 +542,10 @@ The refusals of this guide in one table. The server's errors are JSON objects wi
 |---|---|---|---|---|
 | `POST …/oauth2Clients` | `404` `not found` | | The key holds no `admin` | Write the client under a key with `admin` |
 | `token`, `introspect` | `401` `invalid_client` | `Client has been revoked or is invalid.` | A wrong secret; a client that is not confidential asking for client credentials; a client that does not hold the grant; a client whose user is `inactive`; a deleted client | Read the client at `/v1/oauth2-clients/clientID=<id>` and its user. Do not retry unchanged |
-| `token` | `400` `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalogue | Correct the name. `scopes_supported` of discovery lists them |
+| `token` | `400` `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalog | Correct the name. `scopes_supported` of discovery lists them |
 | `authorize` | `401` `invalid_client` | `Client has been revoked or is invalid.` | An unknown or deleted `client_id` | Correct the id |
 | `authorize` | `401` `invalid_client` | `Invalid redirect_uri` | An address that is not one of the client's `redirectURIs` | Register the address, or send a registered one |
-| `authorize`, by redirect | `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalogue | Correct the name |
+| `authorize`, by redirect | `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalog | Correct the name |
 | `authorize`, by redirect | `login_required` | | `prompt` with a value other than `login` | Leave `prompt` out |
 | `token`, code | `400` `invalid_request` | `Authorization code is expired or revoked` | The code was used, or is older than 60 seconds | Send the person through `/authorize` again |
 | `token`, code | `400` `invalid_grant` | `Failed to verify code challenge.` | The verifier is not the one of the challenge | Send the verifier kept with the session. The code is not used up |

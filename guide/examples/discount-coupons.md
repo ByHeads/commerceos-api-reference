@@ -119,7 +119,7 @@ Use literal codes for:
 > **Patterns match the whole code.** A pattern of `STUDENT` (no digits) would only match the exact code `STUDENT` — *not* `STUDENT1234`. If you want to match anywhere within the code, write the pattern explicitly: `.*STUDENT.*`.
 
 Use pattern codes for:
-- Verified-student or partner programmes that distribute many distinct codes
+- Verified-student or partner programs that distribute many distinct codes
 - Magazine/email partnerships that issue per-recipient codes
 - Any case where you want one coupon record to cover a family of codes
 
@@ -129,7 +129,7 @@ Use pattern codes for:
 
 `maxRedemptions` caps the total number of redemptions across **all carts, all customers, and (for pattern coupons) all matching codes**. The `redemptions` counter increments on each finalized order in which the coupon activated a rule. A coupon counts as **one redemption per finalized order**, regardless of how many discount lines it produced (see [Stackable](#stackable)).
 
-| `maxRedemptions` | Behaviour |
+| `maxRedemptions` | Behavior |
 |---|---|
 | `null` / omitted / `0` | Unlimited — the coupon never exhausts. A `0` is stored as no cap: after the write the coupon has no `maxRedemptions` member and `exhausted` reads `false`. |
 | Positive integer | The coupon stops activating rules once `redemptions >= maxRedemptions`. |
@@ -151,7 +151,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-coupons/
 
 The `stackable` flag controls how the rule engine handles a cart where the same coupon could activate the rule on multiple line items.
 
-| `stackable` | Behaviour |
+| `stackable` | Behavior |
 |---|---|
 | `false` (default) | The engine picks the **single most favorable** application per cart. The customer benefits once even if multiple lines would qualify. |
 | `true` | The rule fires on **every qualifying line** in the cart. |
@@ -267,7 +267,7 @@ A 3-item cart with `STACKABLE` produces three discount lines (one per item) but 
 
 ### Example D: Pattern Code, Uncapped (Regex, Every Match Fires)
 
-A pattern coupon with no redemption cap. Use case: a verified-student programme that issues codes like `STUDENT1234`, `STUDENT9999`, etc. — every code matching `STUDENT\d{4}` activates the rule.
+A pattern coupon with no redemption cap. Use case: a verified-student program that issues codes like `STUDENT1234`, `STUDENT9999`, etc. — every code matching `STUDENT\d{4}` activates the rule.
 
 ```bash
 curl -X PUT -u ":banana" \
@@ -553,7 +553,7 @@ All but the last are **coupon-level** failures and surface at code entry. The la
 ## Common Pitfalls
 
 - **Regex special chars in literal codes.** A code like `SUMMER+2026` (literal `+` from a marketing team) is fine if `pattern: false` — the engine treats the string as-is. But if someone flips `pattern: true` later, the `+` becomes a regex quantifier. Either escape it (`SUMMER\+2026`) or keep `pattern: false`.
-- **Unanchored intent on pattern codes.** Patterns are anchored at both ends — a pattern of `STUDENT` matches **only** the literal string `STUDENT`, not codes containing `STUDENT`. If you want substring behaviour, write the wildcards explicitly: `.*STUDENT.*`.
+- **Unanchored intent on pattern codes.** Patterns are anchored at both ends — a pattern of `STUDENT` matches **only** the literal string `STUDENT`, not codes containing `STUDENT`. If you want substring behavior, write the wildcards explicitly: `.*STUDENT.*`.
 - **Forgetting to put coupon-driven rules in a dedicated phase.** Without their own phase, coupon rules compete with automatic promotions in the same phase — the engine's "minimize total price" optimisation can let one suppress the other unexpectedly. Use a dedicated `discount phase` for coupon rules (for example priority 500). The phase can be deleted only when no rule and no manual discount names it; see [Where Coupon Rules Sit in the Discount Stack](#where-coupon-rules-sit-in-the-discount-stack).
 - **Reusing a coupon across multiple rules.** This is allowed — the same coupon can appear in many rules' `coupon.include`. The coupon still counts one redemption per finalized order, however many rules it activates.
 - **Writing `redemptions`, `exhausted`, `redeemedOn` or `lastRedeemedBy`.** The four are kept by the server. A `POST`, `PUT` or `PATCH` that names one is not refused: it answers `201` or `200` as it would without the member, and the member reads as before. Read the coupon back; no error says the value was dropped.

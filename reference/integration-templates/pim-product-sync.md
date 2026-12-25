@@ -153,7 +153,7 @@ Use reverse-domain notation based on your actual domain:
 | `acme.com` | `com.acme.` | `com.acme.pim-id` |
 | `retailcorp.se` | `se.retailcorp.` | `se.retailcorp.item-code` |
 
-> **Check the segment count before you commit to a namespace — this one is expensive to get wrong.** A key is recognised only if it is **exactly three** dot-separated segments, so `com.acme.pim-id` works and `com.acme.pim.id` does not. Two shapes reach four segments without looking wrong: nesting a namespace a level deeper (`com.acme.products.id`), and reversing a country-code domain, where the domain alone spends all three (`acme.co.uk` → `uk.co.acme.` leaves nothing to name the identifier with — use `uk.co-acme.pimId` or `com.acme.pimId`).
+> **Check the segment count before you commit to a namespace — this one is expensive to get wrong.** A key is recognized only if it is **exactly three** dot-separated segments, so `com.acme.pim-id` works and `com.acme.pim.id` does not. Two shapes reach four segments without looking wrong: nesting a namespace a level deeper (`com.acme.products.id`), and reversing a country-code domain, where the domain alone spends all three (`acme.co.uk` → `uk.co.acme.` leaves nothing to name the identifier with — use `uk.co-acme.pimId` or `com.acme.pimId`).
 >
 > A key outside that shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": ":0/identifiers/^com.acme.pim.id", "message": "The key 'com.acme.pim.id' is not a valid namespaced key", …}]`. Treat that `400` as a configuration error, not a transient one — it will not pass on retry. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
 
@@ -193,7 +193,7 @@ PUT /v1/products
 }]
 ```
 
-The product is afterwards reachable by both keys, and nothing else about it changes. The array form takes as many elements as the migration batch needs, so the whole catalogue can be re-keyed in bulk rather than one read-then-write round trip per product.
+The product is afterwards reachable by both keys, and nothing else about it changes. The array form takes as many elements as the migration batch needs, so the whole catalog can be re-keyed in bulk rather than one read-then-write round trip per product.
 
 Two properties worth planning the migration around:
 
@@ -447,7 +447,7 @@ Then set them as top-level keys on any product write, and read them back with `~
 **Three things to build into the deploy step:**
 
 - **It needs `products:write`.** Under `products:read` the request is a `200` that registers nothing, with no error anywhere. The `PATCH` answers with the registry as it stands, so assert that your properties are in that response body rather than trusting the status.
-- **Re-running the step is safe as long as the `propertyType` does not change.** Registering the same name with the same type again is a no-op for stored values. Changing a property's type — or removing it — makes it stop reading on every product in the catalogue at once.
+- **Re-running the step is safe as long as the `propertyType` does not change.** Registering the same name with the same type again is a no-op for stored values. Changing a property's type — or removing it — makes it stop reading on every product in the catalog at once.
 - **`~withAll` and `fields=all` do not include dynamic property values.** A reconciliation query that dumps "everything" about a product will not show them; name them.
 
 Full rules in [Dynamic Properties](../resource-patterns.md#dynamic-properties).
@@ -596,7 +596,7 @@ Each `PUT` answers `200` with the product, its `parentGroup` the family and its 
 >
 > This template creates each variant itself, because the PIM owns the SKUs. A family can also make its variants from its dimensions and values, named and numbered; [From a Family to Its Variants](../../guide/examples/product-variants.md) walks through that from the properties to the GTINs.
 
-**Sizes, colours and attributes the PIM owns.** The properties are defined once; their values are not. Two members take a value key the list does not have yet and add it to the list as a new value:
+**Sizes, colors and attributes the PIM owns.** The properties are defined once; their values are not. Two members take a value key the list does not have yet and add it to the list as a new value:
 
 - `variantValues` on the family (and on a group, for the families under it): which values the variants take in each dimension whose property takes its values from a list, as arrays of value keys — `{"Product::xSize": ["S", "M", "L", "XL"], "Product::xColour": ["Black", "White"]}`. Read, the lists in effect (its own, else the nearest group's); `null` or `[]` clears the family's own list for a dimension. A free-text dimension is refused: `400` `Property '<name>' does not take its values from a list.`
 - `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; a non-numeric string in a number attribute is a `failed coercion` without `details`, where `failedCoercions[0]` has `path` the attribute's name and `message` `The input value was not a valid number`.
@@ -1315,7 +1315,7 @@ A refusal names its kind in `@type`. A value that does not fit is a `failed coer
 }
 ```
 
-A rule of the catalogue that the request breaks is a `bad request`, `400`, with the reason in `details`:
+A rule of the catalog that the request breaks is a `bad request`, `400`, with the reason in `details`:
 
 ```json
 {

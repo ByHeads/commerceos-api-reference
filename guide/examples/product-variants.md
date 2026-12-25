@@ -1,6 +1,6 @@
 # From a Family to Its Variants
 
-Load a product that comes in several colours and sizes without posting each variant yourself: define the dimensions once, describe the family, and let CommerceOS make one product for each combination. At the end the family Tee has seven variants, each with a name and an article number made from the family and its values, your own SKU as an identifier, a GTIN from your GS1 series, and the instance types of its product group.
+Load a product that comes in several colors and sizes without posting each variant yourself: define the dimensions once, describe the family, and let CommerceOS make one product for each combination. At the end the family Tee has seven variants, each with a name and an article number made from the family and its values, your own SKU as an identifier, a GTIN from your GS1 series, and the instance types of its product group.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
@@ -48,7 +48,7 @@ The order of the steps follows from the table: codes and titles are read when a 
 
 ## Step 1: Define the Dimensions
 
-A dimension is a property of products that takes its values from a list. Define one with a `PUT` at its id, `Product::x<Name>`. The values are keys: the texts your feed sends for a colour or a size.
+A dimension is a property of products that takes its values from a list. Define one with a `PUT` at its id, `Product::x<Name>`. The values are keys: the texts your feed sends for a color or a size.
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xColour" \
@@ -201,7 +201,7 @@ Response `200`:
     "attributes": { "Product::xMaterial": "Cotton" } } ]
 ```
 
-- `variantDimensions` is one text, the qualified names separated by a comma and a space. The variants are named and numbered in this order: colour, then size.
+- `variantDimensions` is one text, the qualified names separated by a comma and a space. The variants are named and numbered in this order: color, then size.
 - `variantValues` holds keys of the lists' values. The family comes in these, whatever else the lists hold.
 - `assortmentOwners: []` with one context puts the family in the assortment of `COMPANY-A` and nowhere else: see [Working with Assortments](../../reference/working-with/assortments.md).
 
@@ -270,7 +270,7 @@ Response `200`, the first of six shown:
   … ]
 ```
 
-The article numbers are `TEE-1-NV-S`, `TEE-1-NV-M`, `TEE-1-NV-L`, `TEE-1-OW-S`, `TEE-1-OW-M` and `TEE-1-OW-L`: the family's number, the colour's code and the size's key. Each variant holds its two values and the family's material in `attributes`, and took the group's instance types as its own.
+The article numbers are `TEE-1-NV-S`, `TEE-1-NV-M`, `TEE-1-NV-L`, `TEE-1-OW-S`, `TEE-1-OW-M` and `TEE-1-OW-L`: the family's number, the color's code and the size's key. Each variant holds its two values and the family's material in `attributes`, and took the group's instance types as its own.
 
 **The call answers what it made.** Send it again and nothing is missing:
 

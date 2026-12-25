@@ -76,7 +76,7 @@ Every inventory document carries instance data alongside quantities, but the fie
 
 Whether instance fields appear in default responses depends on the document type:
 
-| Document type | Instance field | Default behaviour |
+| Document type | Instance field | Default behavior |
 |---|---|---|
 | Stock adjustment item | `productInstances` | Included by default |
 | Stock transfer item | `instances` | Included by default |

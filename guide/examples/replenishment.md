@@ -195,8 +195,8 @@ Response `200`:
    "profileScaling": "Verbatim", "adjustments": [] }]
 ```
 
-- `organisation` is the supplier owner of the key's organisation: the organisation itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule and its priority belong to the company, not the store. A key without an organisation names it in the body.
-- `priority` was left out and reads 10: the organisation's highest plus 10, and this is its first rule. A number that another rule of the organisation holds is refused: `400` `Priority 10 is already used by Dairy, min/max.`
+- `organisation` is the supplier owner of the key's organization: the organization itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule and its priority belong to the company, not the store. A key without an organization names it in the body.
+- `priority` was left out and reads 10: the organization's highest plus 10, and this is its first rule. A number that another rule of the organization holds is refused: `400` `Priority 10 is already used by Dairy, min/max.`
 - `site` has no `include`: the rule holds at every store. A rule without a `product` condition holds for every product in the same way: do not leave the condition out by accident.
 - **Read `product` in the answer.** If `include` reads `[]` although you sent the category, the key does not reach products: the request answered `200`, the condition was not stored, and the rule gives its policy to every product at every store. Delete the rule and send it again with a key that holds `products:read` beside `supply-chains:write`.
 
@@ -477,7 +477,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supplier-instruc
          "instructions": "Mark every parcel with our order number. Deliveries on weekdays 07-15." }]'
 ```
 
-Response `200`. `issuer` is the supplier owner of the key's organisation, the organisation itself where no supplier owner reaches it:
+Response `200`. `issuer` is the supplier owner of the key's organization, the organization itself where no supplier owner reaches it:
 
 ```json
 [{ "@type": "supplier instruction",
@@ -674,7 +674,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | Status | Message | Cause |
 |---|---|---|
 | `404` | `The requested resource was not found.` | A `PATCH` of an assortment context for an owner that does not have the product. Add the owner to `assortmentOwners` first (step 1) |
-| `400` | `Priority 10 is already used by Dairy, min/max.` | A rule sent with a `priority` that another rule of the organisation holds. Leave `priority` out, or pick a free one |
+| `400` | `Priority 10 is already used by Dairy, min/max.` | A rule sent with a `priority` that another rule of the organization holds. Leave `priority` out, or pick a free one |
 | `400` | `The product already has an override at the site.` | A second exception for one product at one store |
 | `400` | `An override names exactly one product and one site and excludes none.` | The exception names more or less than one product and one site, or the key does not reach products and its one product was dropped. Hold `products:read` beside `supply-chains:write` (step 5) |
 | `200`, the rule reads `"product": {"include": [], …}` | none | The key does not reach products. The rule covers every product: delete it and send it with `products:read` (step 4) |

@@ -1337,7 +1337,7 @@ A shipment order records goods moved from a source place to a destination place.
 
 The writes that look as if they made a shipment order make none:
 
-- **`tryFulfill` does not create one.** It fulfils the order directly: the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and the order's `shipments` stay empty. `physicalQuantity` at the seller's place goes down by the fulfilled quantity for every buyer — a person with no address included, since a buyer without a stock root or an address gets a stock root made for it — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers).
+- **`tryFulfill` does not create one.** It fulfills the order directly: the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and the order's `shipments` stay empty. `physicalQuantity` at the seller's place goes down by the fulfilled quantity for every buyer — a person with no address included, since a buyer without a stock root or an address gets a stock root made for it — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers).
 - **`POST /v1/shipment-orders` does not build a shipment from your body.** Posting explicit fields (`sender`, `receiver`, `source`, `items`, …) creates an identifier shell only — the body is dropped, and the resulting resource carries none of the values you sent.
 - **`createShipment` is not a trade order action.** Sending `{"createShipment": true}` is dropped: `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`.
 
@@ -1441,7 +1441,7 @@ PATCH /v1/shipment-orders/{id}/actions
 
 `release` on a shipment order made by a `POST` answers `200`: `status` stays `[]` and the shipment order's `records` stay empty. Each such call leaves a shipment record with `"actions": []` in `/v1/shipment-records`.
 
-> **Note:** Only `actions.release` is available on the shipment order resource. Actions like `ship`, `deliver`, and `cancel` are not supported. Release is also the only write a shipment order takes — no write to `/v1/shipment-orders` creates the shipment's content: a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order.
+> **Note:** Only `actions.release` is available on the shipment order resource. Actions like `ship`, `deliver`, and `cancel` are not supported. Release is also the only write a shipment order takes — no write to `/v1/shipment-orders` creates the shipment's content: a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfillment of an order with `tryFulfill` makes no shipment order.
 
 ### Stock Impact
 
@@ -1457,7 +1457,7 @@ PATCH /v1/shipment-orders/{id}/actions
 
 International Commercial Terms define when responsibility transfers. Delivery terms are managed as separate resources and are not wired into shipment creation at all.
 
-> **Note:** There is no way to pass a delivery term, `source` or `items` into the creation of a shipment order — a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order. A delivery term is named on a trade order and on its rows as `deliveryTerm`, and on a trade relationship as `defaultDeliveryTerm`. A new order takes its term from its trade relationship, and a row from its order.
+> **Note:** There is no way to pass a delivery term, `source` or `items` into the creation of a shipment order — a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfillment of an order with `tryFulfill` makes no shipment order. A delivery term is named on a trade order and on its rows as `deliveryTerm`, and on a trade relationship as `defaultDeliveryTerm`. A new order takes its term from its trade relationship, and a row from its order.
 
 ### The Eleven Codes, and a Collection for Each
 
@@ -1542,7 +1542,7 @@ POST /v1/incoterm-delivery-terms
 
 Omit the code there and you get a term that belongs to none of the eleven: it stays an `incoterm delivery term`, and `incotermCode` reads `null` — the member is absent from the response rather than carrying a placeholder, so a body read from one term and posted as another does not carry a code it should not have. Such a term appears in `/v1/incoterm-delivery-terms` and `/v1/delivery-terms` and in no code-specific collection; setting a code later moves it into one.
 
-`/v1/delivery-terms` has no `incotermCode` member, so a code sent there is dropped in silence and the term is created with none — the ordinary unrecognised-member behaviour ([gotcha 46](../common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works)).
+`/v1/delivery-terms` has no `incotermCode` member, so a code sent there is dropped in silence and the term is created with none — the ordinary unrecognized-member behavior ([gotcha 46](../common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works)).
 
 ### An Unusable Code Is a `400`
 
@@ -1712,7 +1712,7 @@ The queue is described in the [Stock & Inventory Guide, The Count Queue](../../g
 | Get records | GET | `/v1/shipment-orders/{id}/records` | Event log |
 | Find shipments | POST | `/v1/shipment-orders/@find` | Incremental sync (modifiedTag only) |
 
-> **There is no create row.** A `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
+> **There is no create row.** A `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfillment of an order with `tryFulfill` makes no shipment order — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
 
 ---
 
@@ -2099,23 +2099,25 @@ WH-RECEIVING (entry): physicalQuantity=0,  availableQuantity=49
 
 `availableQuantity` of an entry is the store's figure and reads the same at every place of the store; an entry has no reserved quantity.
 
-### Step 5: Fulfil the Order
+<a id="step-5-fulfil-the-order"></a>
+
+### Step 5: Fulfill the Order
 
 ```bash
 PATCH /v1/trade-orders/com.example.orderId=ORD-CUST-2024-001/actions
 {"tryFulfill": true}
 ```
 
-> **Note:** `tryFulfill` debits the seller's stock at fulfilment and creates no shipment order. There is no `createShipment`, and `POST /v1/shipment-orders` with explicit fields creates an identifier shell with the body dropped — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
+> **Note:** `tryFulfill` debits the seller's stock at fulfillment and creates no shipment order. There is no `createShipment`, and `POST /v1/shipment-orders` with explicit fields creates an identifier shell with the body dropped — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
 
-**Stock after fulfilment:** the fulfilment takes the unit out of the store's stock and books it on the store's stock root, not on the child place the goods lie at.
+**Stock after fulfillment:** the fulfillment takes the unit out of the store's stock and books it on the store's stock root, not on the child place the goods lie at.
 ```
 The store's stock (stockAccounts): totalQuantity=49, reservedQuantity=0, availableQuantity=49
 Stock root (entry):   physicalQuantity=-1, availableQuantity=49
 WH-STORAGE (entry):   physicalQuantity=50, availableQuantity=49
 ```
 
-Book the pick with an adjustment of your own: one row `TRANSFER-OUT` of 1 at `WH-STORAGE` and one row `TRANSFER-IN` of 1 at the stock root. The root then reads `physicalQuantity` 0 and `WH-STORAGE` 49. A store that keeps the goods it sells on its stock root needs no such row: there the entry reads 50 / 49 after the approval and 49 / 49 after the fulfilment.
+Book the pick with an adjustment of your own: one row `TRANSFER-OUT` of 1 at `WH-STORAGE` and one row `TRANSFER-IN` of 1 at the stock root. The root then reads `physicalQuantity` 0 and `WH-STORAGE` 49. A store that keeps the goods it sells on its stock root needs no such row: there the entry reads 50 / 49 after the approval and 49 / 49 after the fulfillment.
 
 > **Note:** A sale's delivery is booked as a delivery on `/v1/deliveries`.
 
@@ -2260,9 +2262,9 @@ POST /v1/stock-adjustments
 |----------|---------------|
 | 1 | Create trade order |
 | 2 | Approve order (takes its units out of `availableQuantity` and `totalQuantity`) |
-| 3 | Fulfil the order (`{"tryFulfill": true}`); there is no `createShipment`. This is where `physicalQuantity` goes down |
+| 3 | Fulfill the order (`{"tryFulfill": true}`); there is no `createShipment`. This is where `physicalQuantity` goes down |
 
-`tryFulfill` fulfils the order without a shipment order: the seller's stock and its stock root's place are debited at fulfilment, the units land on the buyer's place, and there is nothing to release — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers) and [Where Shipment Orders Come From](#where-shipment-orders-come-from). A delivery's `approve` and a return's `fulfill` move the physical units the same way, so a stock entry or a stocktake after a goods receipt books nothing: the place quantity follows fulfilments and returns.
+`tryFulfill` fulfills the order without a shipment order: the seller's stock and its stock root's place are debited at fulfillment, the units land on the buyer's place, and there is nothing to release — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers) and [Where Shipment Orders Come From](#where-shipment-orders-come-from). A delivery's `approve` and a return's `fulfill` move the physical units the same way, so a stock entry or a stocktake after a goods receipt books nothing: the place quantity follows fulfillments and returns.
 
 ### Instance Tracking
 

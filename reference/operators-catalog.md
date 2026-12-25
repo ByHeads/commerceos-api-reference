@@ -149,7 +149,7 @@ GET /v1/products~simpleJust(name,status,gtin)
 - Unlike `~just`, does not resolve selectors or nested paths
 - Faster for simple property name filtering
 - Operates on the output object's property names directly
-- A name that is not on the object is simply absent from the result — `~simpleJust(name,statuS)~take(1)` returns `name` and no `statuS`. It is not an error, but unlike [`~just`](#justselectors), which projects an unrecognised name as `null`, the mistake is at least visible
+- A name that is not on the object is simply absent from the result — `~simpleJust(name,statuS)~take(1)` returns `name` and no `statuS`. It is not an error, but unlike [`~just`](#justselectors), which projects an unrecognized name as `null`, the mistake is at least visible
 
 ---
 
@@ -516,7 +516,7 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
   }
   ```
   Over an empty collection nothing is checked: `products~where(name=__nope__)~distinctBy(nosuchfield)` is `200 []`.
-- **A member that holds one value on every item leaves one item.** `~distinctBy(status)` over a catalogue where every product is Active answers a single product. `~distinctBy` reads its selector without projecting it, so the item that survives is the one the same request returns without the operator. [`~without`](#withoutselectors) checks no name: `~without(nosuchfield)` is a `200` and removes nothing
+- **A member that holds one value on every item leaves one item.** `~distinctBy(status)` over a catalog where every product is Active answers a single product. `~distinctBy` reads its selector without projecting it, so the item that survives is the one the same request returns without the operator. [`~without`](#withoutselectors) checks no name: `~without(nosuchfield)` is a `200` and removes nothing
 
 ---
 

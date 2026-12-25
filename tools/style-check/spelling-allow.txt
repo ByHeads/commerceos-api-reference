@@ -1,0 +1,7 @@
+# Lines that were read and are fine for the `spelling` check. One entry a line:
+#   path: the text of the line, trimmed
+# The Swedish text of the till's dialog (Välj organisation), and a table cell that opens with the description of
+# `productInstance` as the API has it, word for word.
+
+guide/examples/payment-epi.md: and pick the organization if asked (*Välj organisation*). Then the cashier starts the till for the day (the *Starta kassa* dialog, button *Start*). To pay with your method: add an article (on the
+reference/working-with/orders.md: | `productInstance` | Restricts the cancellation to one product instance of a serialised line, in the shape the return actions take (`{identifiers, serialNumber?}`); `cancelledQuantity` is then ignored. "This is an exact request: the instance must be undelivered, uncancelled and Committed on this item. Received, returned, cancelled or foreign identities answer 400 for the entire request, with no partial cancellation." |

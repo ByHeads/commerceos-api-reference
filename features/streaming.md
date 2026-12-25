@@ -113,7 +113,7 @@ This is the one correctness property streaming gives up, and it is worth decidin
 
 In practice that means a record updated mid-export can appear with its new values while an earlier, related record in the same body still shows the old ones. Nothing is corrupted and nothing is lost — the body is just not a single instant.
 
-**Run an export buffered when it has to be internally consistent** — a reconciliation extract, a financial period close, anything where two records in the same file are compared against each other. Stream it when time-to-first-byte matters more than that, which is the usual case for a bulk catalogue or inventory pull.
+**Run an export buffered when it has to be internally consistent** — a reconciliation extract, a financial period close, anything where two records in the same file are compared against each other. Stream it when time-to-first-byte matters more than that, which is the usual case for a bulk catalog or inventory pull.
 
 > **Streaming responses carry no pagination headers.** The body starts before `Link`, `X-Cursor-Next` and `X-Has-More`
 > could be computed, so a streamed response never emits them — and neither do the line-oriented formats even when
@@ -369,7 +369,7 @@ The same read without `stream=true` answers `500` with the inner object as its b
 
 **It has a `@type` on every content type.** The marker of that read carries the same `innerError` as a line of `application/x-ndjson`, as a line of `text/csv` and as the last element of `application/json`, where `processedCount` stands beside it. A discriminated-union parser over `innerError`'s `@type` is safe to write. Only `details` is optional.
 
-The values you can switch on are the ordinary error types, listed in full at [Error types](../reference/overview.md#error-types) — and since `innerError` is an ordinary error body, that catalogue is the same one your top-level error handling already uses. Give the switch a default branch anyway: new types can be added, and the forward-compatible fallback reports `error`, the one member every type is guaranteed to have.
+The values you can switch on are the ordinary error types, listed in full at [Error types](../reference/overview.md#error-types) — and since `innerError` is an ordinary error body, that catalog is the same one your top-level error handling already uses. Give the switch a default branch anyway: new types can be added, and the forward-compatible fallback reports `error`, the one member every type is guaranteed to have.
 
 The generated OpenAPI spec reflects this: `innerError` is declared as the error model rather than as an untyped value, so `<base-uri>/openapi/spec.json` describes its members and a generated client types it like any other error.
 

@@ -94,7 +94,7 @@ Each element of `entries` is a **`stock entry target`**, declared as such in the
 
 > **Note for generated clients:** `availableQuantity` is optional (`nullable: true`).
 
-What an unrecognised key on an entry does is under [Entry validation](#entry-validation).
+What an unrecognized key on an entry does is under [Entry validation](#entry-validation).
 
 > **Heads up — duplicate `(product, place)` entries are not deduped.** A submission containing two or more entries that resolve to the same `(product, place)` pair processes each one independently. Each entry's delta is computed against the **pre-submission** current physical (not against any intermediate post-first-entry state), and each becomes a separate adjustment item on the underlying stock-adjustment record. The resulting final physical level is the sum of every delta applied — the last entry does **not** "win". If you intend a single target per pair, dedupe client-side before posting. See [Anti-Patterns](#anti-patterns).
 
@@ -104,7 +104,7 @@ The resource takes absolute targets and writes the delta needed to reach them. T
 
 - **One stock per place.** The number is the place's level, exactly as before. An owner set up this way sees no difference.
 - **Several logical stocks at one place.** The place's total is the **sum over the stocks living there**, and each stock is addressed by its own submission (its own `stock` value). Two submissions targeting the same place with different `stock` values do **not** correct each other: driving `(SKU-001, WH-001)` to 40 in the default stock and to 10 in a display stock leaves the place holding 50.
-- **Units held on open customer orders count as present.** Units reserved or committed to a customer order have left the *available* figure but are still on the shelf until the order fulfils, so the resource counts them. A store holding 7 with 2 committed on an open order reads 7 — a caller echoing the physical count 7 writes nothing. Once the order fulfils the level is 5, and an echo of 5 is a no-op. A cancelled order returns its units, and an echo of 7 is again a no-op. Open orders do not suppress the sync: a genuine shrink while an order is open still writes — 6 echoed against the held 7 writes −1.
+- **Units held on open customer orders count as present.** Units reserved or committed to a customer order have left the *available* figure but are still on the shelf until the order fulfills, so the resource counts them. A store holding 7 with 2 committed on an open order reads 7 — a caller echoing the physical count 7 writes nothing. Once the order fulfills the level is 5, and an echo of 5 is a no-op. A cancelled order returns its units, and an echo of 7 is again a no-op. Open orders do not suppress the sync: a genuine shrink while an order is open still writes — 6 echoed against the held 7 writes −1.
 - **Units on a committed supplier order do not count.** They are the mirror image — expected, but not on the shelf yet.
 - **Units received on an approved delivery, and units fulfilled through `tryFulfill`, are already on the place ledger.** Approving a delivery puts the received units into the receiver's stock *and* onto its stock root's place; `tryFulfill` on a sales order takes the sold units off the seller's place and onto the buyer's. A store that received 8 on a delivery reads `physicalQuantity "8"` at its stock root, and an echo of the shelf count 8 afterwards is a submission with `items: []` — nothing is written. The same for a purchase order received with `tryFulfill`, and for a sale: 7 on the shelf, 2 sold and fulfilled, the place reads 5 and an echo of 5 writes nothing.
 - **A stock transfer moves goods between two stocks of one agent and changes no place.** After a transfer the place reads what it read before, and the level of a submission is the part of it that is in the submission's `stock`. A store with 19 at a place moves 5 to a second stock: the place still reads 19, with 14 in the default stock and 5 in the other. An echo of 19 without `stock` then writes an increase of 5 into the default stock, and an echo of 19 that names the second stock writes an increase of 14 into that one. After a transfer, send each stock its own figure. `/v1/stock-transfers` refuses a transfer between different agents (`400` `Stock transfers between different agents are not supported.`) — see [Inter-Store Transfers](../guide/examples/stock-inventory-guide.md#54-inter-store-transfers).
@@ -237,7 +237,7 @@ Each element of `entries` is validated as a typed `stock entry target` before th
 
 No place is created by a `place` that matches none.
 
-Unrecognised keys on an entry (`direction`, a typo such as `physicalQty`) are **ignored, not rejected**. There is no unknown-field error, so a misspelt `physicalQuantity` surfaces only as `"physicalQuantity is required on each entry"`.
+Unrecognized keys on an entry (`direction`, a typo such as `physicalQty`) are **ignored, not rejected**. There is no unknown-field error, so a misspelt `physicalQuantity` surfaces only as `"physicalQuantity is required on each entry"`.
 
 ---
 

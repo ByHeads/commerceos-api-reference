@@ -290,7 +290,7 @@ PUT /people/com.example.userId=123 '{"givenName": "John"}'
 GET /people/com.example.userId=123
 ```
 
-**The shape of a namespaced key.** What the API recognises as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.example.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments in a request body is **refused**: the request answers `400` `failed coercion`, "The key 'com.example.orders.id' is not a valid namespaced key", and nothing is stored ([below](#a-malformed-identifier-key-is-refused)). Count the segments first.
+**The shape of a namespaced key.** What the API recognizes as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.example.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments in a request body is **refused**: the request answers `400` `failed coercion`, "The key 'com.example.orders.id' is not a valid namespaced key", and nothing is stored ([below](#a-malformed-identifier-key-is-refused)). Count the segments first.
 
 "Exactly three" is the part to check, because the natural way to overshoot it is to write something that looks *more* correct rather than less:
 
@@ -332,9 +332,9 @@ POST /v1/products
 
 The `path` follows the body's shape: `:0/…` is the first element of an array body, a single-object `PATCH` of one record reads `/identifiers/^com.example`, and a reference's key sits under the reference's member name. Branch on `targetType: "namespaced key"` and the `^`-prefixed key in `path` rather than on the message.
 
-**Why this is the right answer.** Identifiers are what an upsert matches an incoming record against. A write whose *only* identifier is malformed has nothing to recognise itself by on the next run — if it were stored without the key, a scheduled sync that retries would create a new record every time. Refusing the request keeps the retry idempotent: fix the key, send again, and the record is created once.
+**Why this is the right answer.** Identifiers are what an upsert matches an incoming record against. A write whose *only* identifier is malformed has nothing to recognize itself by on the next run — if it were stored without the key, a scheduled sync that retries would create a new record every time. Refusing the request keeps the retry idempotent: fix the key, send again, and the record is created once.
 
-**In a URL segment the same key does not route.** `PUT /v1/key-value-stores/com.test` and `GET /v1/products/com.example.orders.id=ORD-1` are `404` — the segment is not recognised as an identifier at all — where the identical key in a body is the `400` above. Position decides which you get; neither stores anything.
+**In a URL segment the same key does not route.** `PUT /v1/key-value-stores/com.test` and `GET /v1/products/com.example.orders.id=ORD-1` are `404` — the segment is not recognized as an identifier at all — where the identical key in a body is the `400` above. Position decides which you get; neither stores anything.
 
 **Not every string-keyed map is this strict.** Dynamic properties on a record, `localized text` and headers still drop a key outside their key type without a word. `identifiers` — on every resource, and on every reference — is the one that refuses. Full grammar: [namespaced key](primitives.md#namespaced-key).
 
@@ -713,7 +713,7 @@ The extensions are `.json`, `.ndjson`, `.csv`, `.sql`, `.txt` and `.html` — th
 
 **`text/plain` and `text/html` read parameters like every other format.** `;stream=true` is taken and changes nothing, since the answer is one text value; `;stream=1` is the same `400` any other format answers with — see [Accept parameter tolerance](#accept-parameter-tolerance).
 
-**An unrecognised suffix stays part of the name.** `/v1/products.xml` is a `404 not found` — nothing is stripped, and the request is read as asking for a resource with a dot in its name. `?format=` is reserved and answers `404`.
+**An unrecognized suffix stays part of the name.** `/v1/products.xml` is a `404 not found` — nothing is stripped, and the request is read as asking for a resource with a dot in its name. `?format=` is reserved and answers `404`.
 
 **Cursor pagination follows the suffix.** `/v1/products.json?orderby=name&limit=2` carries `X-Has-More` and `X-Cursor-Next`; a non-JSON suffix carries neither, exactly as a non-JSON `Accept` does — see [Pagination](pagination.md).
 
