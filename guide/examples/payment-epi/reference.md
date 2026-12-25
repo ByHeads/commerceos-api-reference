@@ -1,8 +1,8 @@
-# Payment EPI reference
+# Payment EPI Reference
 
 The payment EPI (External Partner Interface) is the contract between CommerceOS and a payment
 integration: the HTTP service that you build so that CommerceOS can take, capture, release and
-refund payments through your provider. The tutorial [Build a payment integration](../payment-epi.md) gets you started.
+refund payments through your provider. The tutorial [Build a Payment Integration](../payment-epi.md) gets you started.
 
 The contract is published as two OpenAPI 3.1 documents. They carry every route, every field and
 its meaning, and when CommerceOS makes each call.
@@ -23,7 +23,7 @@ names its file in [`scenarios/`](./scenarios/), and `{{name}}` is filled at run 
 **Base URL of the CommerceOS API:** `https://example.app.heads.com/api/v1`. The calls in section 8
 carry the bearer token of your integration's OAuth2 client.
 
-## 1. The two directions
+## 1. The Two Directions
 
 CommerceOS calls `{baseUrl}` plus a fixed path with JSON bodies, and one call answers with a
 stream (section 5). Those calls carry no credential, only the three context headers of section 3.
@@ -35,7 +35,7 @@ Your integration calls `{cosBaseUrl}/api/v1/...` with the OAuth2 client that it 
 install payload (section 2). That client is the only credential of your integration: it holds no
 API key. Section 8 lists what the client can do.
 
-## 2. Lifecycle endpoints
+## 2. Lifecycle Endpoints
 
 CommerceOS calls these endpoints outside a payment. *Bare* calls carry no context headers, because they run before any configuration exists. *Contextful* calls carry the headers of section 3.
 
@@ -115,7 +115,7 @@ is `true`. And the POS classifies methods as cash, card or mobile by a fixed lis
 values that Heads maintains, which steers refund and void handling; a new `methodId` is none of
 the three until Heads adds it. Ask Heads if your method should count as one of them.
 
-## 3. Context headers
+## 3. Context Headers
 
 Every contextful call carries three headers; CommerceOS always sends all three. Check at least `X-EPI-Context-Config-Id` and reject a call without it with a 400 and an error body (section 7). CommerceOS finds the EPI configuration for the organization node of the call, and a configuration on a parent node applies to the nodes below it.
 
@@ -216,7 +216,7 @@ Type your provider credentials `secret`. CommerceOS stores them, masks them for 
 the back office and on the administrative API, and shows them to your integration alone. A
 credential that must never be stored by CommerceOS stays in your integration's environment.
 
-## 5. The payment stream
+## 5. The Payment Stream
 
 A payment starts with `PUT {baseUrl}/payments/{paymentKey}` and a `PaymentInitDto` body. The `paymentKey`
 is the key of the payment order that CommerceOS allocates before the call. The organization node of the call is the payee for `direction: "Payment"` and the payer for `Payout`.
@@ -304,7 +304,7 @@ whose `type` is not in the table is ignored, and the POS keeps waiting for the n
 the transaction's `specification` verbatim as the item rows of the payment record; a transaction without
 it gives a record with no items in the back office.
 
-### When a real provider owns the outcome
+### When a Real Provider Owns the Outcome
 
 The sample decides its own outcomes. An integration in front of a real provider, a card terminal or a
 SoftPOS phone for example, only reports what the provider decided. Map every provider outcome to exactly
@@ -331,7 +331,7 @@ method with `requires.terminal: true` (`MethodDto` in `epi-openapi.yaml`): list 
 `GET /terminals` (section 2), and every payment then carries the `terminalId` of the till's payment
 terminal.
 
-## 6. Transactions, cancel, and reversal arguments
+## 6. Transactions, Cancel, and Reversal Arguments
 
 A `paymentKey` whose stream ended in `Decline`, `Cancel` or `Fail` has no payment order: treat a new `PUT` for it as a new payment, and answer a transactions call for it with `404` and an error body. An administrator who reads `GET /v1/payment-orders/key=<key>` for such a key gets `200` with the body `null`, the same as for any unknown key of 32 characters, never a 404. A key of another length fails to parse and answers `404 not found`, so the tool's own keys (`pay-<runId>-P1`) read as 404. CommerceOS never sends such a key.
 
@@ -407,7 +407,7 @@ answered a non-2xx. Scenario `H1` checks the 400 without context headers, on `GE
 A non-2xx answer without that body shows `Request failed: <status>.`, followed by a parse note when
 the body is not JSON.
 
-## 8. Calls from your integration to CommerceOS
+## 8. Calls From Your Integration to CommerceOS
 
 Every call goes to `{cosBaseUrl}/api{path}` with `Authorization: Bearer <token>`,
 `content-type: application/json` and `accept: application/json`. The routes and their request and
@@ -470,7 +470,7 @@ token must be able to read it (`payment-means:read`, in the client the back offi
 `400` `Could not establish an identity of type payment means from {...}` — also for a `payment card` that CommerceOS
 does not hold.
 
-## 9. Status, actions and decline reasons
+## 9. Status, Actions and Decline Reasons
 
 `status` on a payment order is a set of flags, recomputed from four running amounts whenever a record is added, so an order can carry several values. The order of the values carries no meaning.
 
@@ -524,11 +524,11 @@ unavailable), `UnreachableHost` (Cannot reach the payment service), `WrongPIN` (
 entered), `NoResponse` (No response from the terminal), `TerminalRequired` (A payment terminal is
 required), `UnknownState` (An unknown error occurred). Any other code shows `message` verbatim, after a prefix in the till's language, so write `message` in the request's `locale`, as for `Wait`.
 
-## 10. Test amounts
+## 10. Test Amounts
 
-The cents of the amount select the outcome: [Build a payment integration](../payment-epi.md#6-test-amounts).
+The cents of the amount select the outcome: [Build a Payment Integration](../payment-epi.md#6-test-amounts).
 
-## 11. What CommerceOS does on your side
+## 11. What CommerceOS Does on Your Side
 
 | Situation | What CommerceOS does | What you must do |
 |---|---|---|
@@ -544,7 +544,7 @@ The cents of the amount select the outcome: [Build a payment integration](../pay
 | A `Complete` whose `processorsId` equals that of an earlier payment order of the same method | Refuses it. The cashier sees `Error: Payment order '<id>' already exists.` and no payment record is created | Make `processorsId` unique per method for all time. A counter that restarts with your process collides with the orders it created before the restart |
 | The cashier presses cancel | Calls `POST /payments/{cancellationToken}/cancel` once per press. A non-2xx shows the cashier `Cancel failed: <code>: <message>` from your error body, with an OK button. The payment is not cancelled: the waiting dialog and its cancel button stay, the stream keeps running, and the cashier can press cancel again | Answer 2xx, then end the stream with `Cancel`, or with the real outcome if the provider can no longer cancel |
 
-## 12. Where every field is defined
+## 12. Where Every Field Is Defined
 
 Every DTO, every step of the stream and every CommerceOS-side type is defined with a description
 per field in the two OpenAPI documents named at the top of this page. `?` in this page marks an

@@ -11,7 +11,7 @@ One supplier taken from the first request to a register that is complete: the co
 
 ## Before You Start
 
-**The key.** Every request on this page was sent with one key that holds these scopes and has your company as its `node` (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**The key.** Every request on this page was sent with one key that holds these scopes and has your company as its `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|
@@ -1066,7 +1066,7 @@ The store and the company's relationship stay. See [Buyer Sub Trade Relationship
 | The trade relationship `MAKER-ACME` | Step 11 removed it |
 | The manufacturer relationship `NORDIC-MAKER` | Cannot be removed through the API. `DELETE /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the relationship stays: see [Manufacturer Relationships](../../reference/working-with/supplier-compliance.md#manufacturer-relationships) |
 | The label `audited` on the manufacturer relationship | `PATCH /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` with `{"labels": {"remove": [{"identifiers": {"com.example.labelId": "audited"}}]}}` (step 4c) |
-| The label `audited` itself | `DELETE /v1/labels/com.example.labelId=audited`. It also takes the label off everything that carries it: see [Delete a label](labels.md#delete-a-label) |
+| The label `audited` itself | `DELETE /v1/labels/com.example.labelId=audited`. It also takes the label off everything that carries it: see [Delete a Label](labels.md#delete-a-label) |
 | The certification standard `iso-9001` | Cannot be removed through the API. `DELETE /v1/certification-standards/com.example.standardId=iso-9001` answers `400` `A certification standard cannot be deleted.`: see [Certification Standards](../../reference/working-with/supplier-compliance.md#certification-standards) |
 | The certification `maker-iso-9001` | `DELETE /v1/certifications/com.example.certificationId=maker-iso-9001`. The standard and the factory stay: see [Certifications](../../reference/working-with/supplier-compliance.md#certifications) |
 | The certificate, the file `maker-iso-9001` | `DELETE /v1/companies/com.example.companyId=MAKER/attachments/com.example.fileId=maker-iso-9001`, as in the [Organization examples](organization.md) |

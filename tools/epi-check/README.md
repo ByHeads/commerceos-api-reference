@@ -13,9 +13,9 @@ It has two modes and one scenario path:
 | `--cos` | a partner with a test environment from Heads, after the tutorial's section 5; Heads runs the same command to certify | the real CommerceOS that installed the integration. The tool creates, installs and configures nothing |
 | `--local` | a partner building on a laptop with no CommerceOS | a stand-in the tool starts. It plays the administrator: installs the integration with its own client, saves the profile's configuration on a node `Local`, reads the methods. Then the run is exactly the `--cos` run against the stand-in |
 
-The contract it checks: [Payment EPI reference](../../guide/examples/payment-epi/reference.md).
+The contract it checks: [Payment EPI Reference](../../guide/examples/payment-epi/reference.md).
 
-## What it proves
+## What It Proves
 
 | Area | Passes when |
 |---|---|
@@ -39,7 +39,7 @@ leaves the keys that your integration wrote in its store for its scenario keys, 
 scenario. Delete them, or let your integration expire them. The tool calls your integration directly, so a
 run creates no payment order, payment record or receipt on the CommerceOS.
 
-## Run it against a CommerceOS (`--cos`)
+## Run It Against a CommerceOS (`--cos`)
 
 ```
 node tools/epi-check/run.mjs --cos https://<instance>.app.heads.com --key <apiKey> --integration <name>
@@ -61,7 +61,7 @@ set up and no install payload from the tool: the integration keeps the client an
 administrator's install gave it, and `L2` proves that its `/test` reads the configuration the administrator
 entered, through the CommerceOS that holds it.
 
-## Run it on a laptop (`--local`)
+## Run It on a Laptop (`--local`)
 
 ```
 node tools/epi-check/run.mjs --local http://127.0.0.1:8787/piggy --profile partner.json
@@ -92,7 +92,7 @@ C1's third step reads `assignedTerminals`, which answers 200 with the organizati
 configuration and the payment terminals stored for each. C1 expects that `200`: any other status, a 500
 included, fails the step and closes the gate.
 
-## The profile file
+## The Profile File
 
 Optional. What the integration's sandbox needs on top of the fixtures: `methodId` when the integration
 has several methods and the first one is not the one to test; `amounts` when the sandbox selects outcomes
@@ -103,7 +103,7 @@ With `--cos` a profile that carries `configuration` is refused: there the config
 CommerceOS, entered by the administrator. The keys and an example are in
 [scenarios/README.md](../../guide/examples/payment-epi/scenarios/README.md) § Profile file.
 
-## How to read the report
+## How to Read the Report
 
 The tool prints one table row per scenario and lists each failure under it: the step that
 failed, the JSON path in the response, and what was expected. The first failing step ends the
@@ -120,7 +120,7 @@ goes to `--out`:
 
 Send `report.md` to Heads with a question about a failure. The `path` column names the field.
 
-## The documentation trial
+## The Documentation Trial
 
 The acceptance test of the documents themselves: can a coding agent build a payment integration
 from the published documents alone, and does the tool pass it?
@@ -140,7 +140,7 @@ question for Heads. The run needs the `claude` CLI and Python 3, no CommerceOS, 
 per attempt, and writes everything under `epi-check-reports/trial-<date>/`. Run it after any change
 to the documents that a partner reads.
 
-## Test the tool itself
+## Test the Tool Itself
 
 ```
 node --test 'tools/epi-check/*.test.mjs'

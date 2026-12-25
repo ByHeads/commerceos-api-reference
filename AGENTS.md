@@ -44,7 +44,7 @@ commerceos-api-reference/
 │   │   ├── closing-the-till.md   # Guide: a till's cash from the float to the approved report
 │   │   ├── advanced.md           # Advanced query patterns
 │   │   ├── configuration.md      # System configuration examples
-│   │   ├── payment-epi.md        # Build a payment integration: tutorial
+│   │   ├── payment-epi.md        # Build a Payment Integration: tutorial
 │   │   ├── payment-epi/          # The payment EPI contract and its test material
 │   │   │   ├── reference.md      # Contract reference: every call, header, step and error
 │   │   │   ├── flows.md          # Decline, cancel, refund, asynchronous completion, troubleshooting

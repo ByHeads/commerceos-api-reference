@@ -582,7 +582,7 @@ The applied magnitude is always `|quantity|` — the sign is only ever read as a
 
 **`/v1/stock-entries` is target-based and has no direction at all.** `physicalQuantity` is an absolute level; the server computes the signed delta against current stock. Sending a `direction` on an entry does nothing, and the submission's `reason` is audit metadata whose `direction` does **not** steer the movement — a `Decrease` reason used to raise a level from 4 to 8 simply increases to 8. `physicalQuantity` may itself be negative (negative balances are permitted): `-5` drives the level to −5, and a later `5` recovers it to 5. It is not a "decrease by 5" instruction.
 
-Full rules: [Working with Stock → Direction and Sign Rules](working-with/stock.md#direction-and-sign-rules) and [Stock Entries → No direction on stock entries](stock-entries.md#no-direction-on-stock-entries).
+Full rules: [Working with Stock → Direction and Sign Rules](working-with/stock.md#direction-and-sign-rules) and [Stock Entries → No Direction on Stock Entries](stock-entries.md#no-direction-on-stock-entries).
 
 ---
 
@@ -664,7 +664,7 @@ Three related surprises in the same feature:
   `orderby=price` — or with `:desc` flipped — is a `400`, not a silently wrong page. The natural client bug is exactly
   this: a token kept in state and re-sent after the user changed the sort control.
 
-Full rules: [Pagination → Cursor pagination](pagination.md#cursor-pagination).
+Full rules: [Pagination → Cursor Pagination](pagination.md#cursor-pagination).
 
 ---
 
@@ -881,7 +881,7 @@ Three related points:
 - **`null` clears, the placeholder does not.** `{"pin": null}` removes the secret, and so does a `DELETE` or a `PUT` of `null` at the member's own path; `{"pin": "********"}` leaves it as it is.
 - **On a sync webhook `null` keeps the credential, as the mask does.** `"authorizationHeader": null` or `"password": null` inside `out.http.auth` answers `200` and the member still reads `"********"`; a `PUT` of `null` at the member's own path answers `204` and a `DELETE` there answers `deletedCount` `0`, and the credential stays. A credential is removed by writing `auth` without it, or `"auth": null`. `out` is written whole: a `PATCH` that holds only `auth` drops `url` and `method`, so send them with it.
 
-Full rules: [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
+Full rules: [Credentials → Secrets Go In, They Never Come Out](credentials.md#secrets-go-in-they-never-come-out).
 
 ---
 
@@ -1103,7 +1103,7 @@ Related: [gotcha 39](#39-a-null-in-a-response-does-not-prove-the-field-exists) (
 
 ## 41. A Write Under a Read-Only Scope Is a Silent `200`
 
-Every resource family comes as a pair: a read-only collection under `<area>:read` and a writable twin under `<area>:write`, both mounted at the same path. Which one a request lands on is decided by the scopes the token holds — and **being on the wrong one is not an error**. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin).
+Every resource family comes as a pair: a read-only collection under `<area>:read` and a writable twin under `<area>:write`, both mounted at the same path. Which one a request lands on is decided by the scopes the token holds — and **being on the wrong one is not an error**. See [Credentials → Every Write Scope Has a Read Twin](credentials.md#every-write-scope-has-a-read-twin).
 
 ```bash
 # The token holds trade-records:read only
@@ -1237,7 +1237,7 @@ Two related points:
 - **`.../description` and `.../requiredOnCreate` answer `204`** when the write is dropped, which makes them the one part of this surface where the status alone tells you. Every other refusal here is a `200`.
 - **Some concepts cannot be registered on at all.** `z-reports`, `x-reports`, `payment-cards`, `payment-means`, `singleton-payment-means`, `picking-records` and `trade-record-items` have no writable collection anywhere, so a registration there is a `200` that registers nothing, even under `write:api`. A registration on `cash-register-reports` is the same `200` that registers nothing, although the reports themselves are written under `retail:write`: their notes, their counts and their actions ([Cash → Cash Register Reports](cash.md#cash-register-reports)).
 
-Related: [Dynamic Properties](resource-patterns.md#dynamic-properties), [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 44](#44-retyping-a-dynamic-property-blanks-it-on-every-record), [Credentials → Scope names](credentials.md#scope-names).
+Related: [Dynamic Properties](resource-patterns.md#dynamic-properties), [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 44](#44-retyping-a-dynamic-property-blanks-it-on-every-record), [Credentials → Scope Names](credentials.md#scope-names).
 
 ---
 
@@ -1355,10 +1355,10 @@ GET /v1/pos-profiles/posProfileId=standard/functions
 Three related points:
 
 - **This is not a scope problem, so `/v1/scopes` will not find it.** The member is inert for every token, including one holding `write:api`. Gotcha 41's symptom, a different cause.
-- **A member the type does not declare has the same shape, and `~just()` cannot tell you.** A write naming a member the schema does not have is a `200` that stores nothing, and `~just(member)` answers `{"@type": "POS profile", "member": null}` — the same body a declared-but-unset member gives, so a read-back check that looks only at the member you named passes. The one read that tells the two apart is `~withAll`: a declared member is a key in that body, an undeclared one is absent. The settings a back-office POS profile editor shows are on the API, with two exceptions: `benchTiles`, the tile editor's pool of unassigned tiles (never rendered, so never on the wire), and a device permission as a tile's `requiredPermission` (the API takes user permissions only). Before concluding a setting is missing, check the OpenAPI document's `POS profile` schema or the `~withAll` body rather than a `~just()` of the name. See [The profile's settings](../guide/examples/pos.md#the-profiles-settings).
+- **A member the type does not declare has the same shape, and `~just()` cannot tell you.** A write naming a member the schema does not have is a `200` that stores nothing, and `~just(member)` answers `{"@type": "POS profile", "member": null}` — the same body a declared-but-unset member gives, so a read-back check that looks only at the member you named passes. The one read that tells the two apart is `~withAll`: a declared member is a key in that body, an undeclared one is absent. The settings a back-office POS profile editor shows are on the API, with two exceptions: `benchTiles`, the tile editor's pool of unassigned tiles (never rendered, so never on the wire), and a device permission as a tile's `requiredPermission` (the API takes user permissions only). Before concluding a setting is missing, check the OpenAPI document's `POS profile` schema or the `~withAll` body rather than a `~just()` of the name. See [The Profile's Settings](../guide/examples/pos.md#the-profiles-settings).
 - **A `DELETE` on the inert member does report the truth.** `DELETE /v1/pos-profiles/{id}/functions` answers `{"deletedCount": 0}`, because a `DELETE` that removes nothing reports `0` — see [What a `DELETE` reports](overview.md#what-a-delete-reports). It is the one response on this member that is not a flat `200`.
 
-Related: [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 47](#47-a-declared-type-key-is-not-always-one-you-can-write) — the same "the schema says it exists" trap one level up, on a type rather than a member, [POS profiles](../guide/examples/pos.md#the-profiles-settings), [POS tile sets](../guide/examples/pos.md#pos-tile-sets), [The deprecated `manifest`](../guide/examples/product-packages.md#the-deprecated-manifest).
+Related: [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 47](#47-a-declared-type-key-is-not-always-one-you-can-write) — the same "the schema says it exists" trap one level up, on a type rather than a member, [POS profiles](../guide/examples/pos.md#the-profiles-settings), [POS tile sets](../guide/examples/pos.md#pos-tile-sets), [The Deprecated `manifest`](../guide/examples/product-packages.md#the-deprecated-manifest).
 
 ---
 
@@ -1802,7 +1802,7 @@ GET /v1/products~where(assortmentOwners~count=0)~just(name)
 
 The default applies only when the request creates the node (`POST`, `PUT`). A later `PATCH` adds nothing. Measured with a key on a company: the four bodies above landed as commented.
 
-Related: [Assortments → The default owner on create](working-with/assortments.md#the-default-owner-on-create), [Credentials → API-key credentials](credentials.md#api-key-credentials).
+Related: [Assortments → The default owner on create](working-with/assortments.md#the-default-owner-on-create), [Credentials → API-Key Credentials](credentials.md#api-key-credentials).
 
 ---
 
@@ -2068,7 +2068,7 @@ Related: [POS Carts → What a POST answers](working-with/pos-carts.md#what-a-po
 
 `PATCH …/parkedCarts/{key}`, `POST …/parkedCarts/{key}/items`, and `PATCH` and `DELETE` on its lines all answer `409` `The cart is parked; resume it at a terminal before changing it.` with `info.state: "Parked"`. Resume the cart at a terminal with `{"resumeCart": {…}}`, change it there as that terminal's `cart`, and park it again.
 
-Related: [POS Carts → A parked cart is read-only](working-with/pos-carts.md#a-parked-cart-is-read-only).
+Related: [POS Carts → A Parked Cart Is Read-Only](working-with/pos-carts.md#a-parked-cart-is-read-only).
 
 ---
 
@@ -2147,7 +2147,7 @@ Related: [POS Carts → Supervisor Control](working-with/pos-carts.md#supervisor
 
 Both answer `200` and clear the lock or the age control. The payment that was under way when the lane locked does not continue: the customer presses Pay again at the lane. Do not wait for a receipt after an `unlock`.
 
-Related: [POS Carts → Age control](working-with/pos-carts.md#age-control).
+Related: [POS Carts → Age Control](working-with/pos-carts.md#age-control).
 
 ---
 
@@ -2163,7 +2163,7 @@ Related: [POS Carts → Overview](working-with/pos-carts.md#overview), [Receipts
 
 While a self-checkout lane is locked, adding, changing and removing lines and changing the cart's customer or note answer `409` `The terminal is locked by a supervisor.` But `parkCart`, `resumeCart`, `discardCart` and `resetSession` go through. A lock is therefore not a guarantee that the cart is still there when you unlock.
 
-Related: [POS Carts → What a lock blocks](working-with/pos-carts.md#what-a-lock-blocks).
+Related: [POS Carts → What a Lock Blocks](working-with/pos-carts.md#what-a-lock-blocks).
 
 ---
 
@@ -2251,7 +2251,7 @@ POST /oauth2/v1/token   grant_type=client_credentials&scope=me%20kv
 
 Read `scope` in the token response before using the token. A scope cut from the client is cut from the tokens it has issued, at their next request, and from its next token. A client that itself holds a name outside the catalog gets `400 invalid_scope` for a request with no `scope`. `/authorize` drops a scope the client lacks in the same way, without an error: the `scope` of the token answer after the exchange says what was granted.
 
-Related: [Credentials → OAuth2 clients](credentials.md#oauth2-clients), [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes).
+Related: [Credentials → OAuth2 Clients](credentials.md#oauth2-clients), [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes).
 
 ---
 
@@ -2293,7 +2293,7 @@ Related: [Orders → Create Payment](working-with/orders.md#create-payment), [Or
 
 Approval of a delivery moves the received units into the receiver's stock **and** onto the receiver's place, and `tryFulfill` moves sold units off the seller's place. A stock entry or a stocktake that then reports the shelf as it is finds the place already at that figure, and books nothing: the submission answers with `items: []`. Do not re-enter received goods to "make the count match" — it already does. A stock entry is for what the ledger does not know about: shrinkage, found goods, a recount that differs.
 
-Related: [Stock Entries → What `physicalQuantity` is measured against](stock-entries.md#what-physicalquantity-is-measured-against), [gotcha 57](#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers), [Working with Purchasing → Safe Receiving](working-with/purchasing.md#safe-receiving).
+Related: [Stock Entries → What `physicalQuantity` Is Measured Against](stock-entries.md#what-physicalquantity-is-measured-against), [gotcha 57](#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers), [Working with Purchasing → Safe Receiving](working-with/purchasing.md#safe-receiving).
 
 ---
 
@@ -2376,7 +2376,7 @@ GET /v1/context/ab1-~just(configuration)   → 404   # the id is read as "ab1-~j
 GET /v1/context/ab1-                        → 200   # the whole element; take configuration from it
 ```
 
-Related: [Working with the Configuration Store](working-with/configuration-store.md), [Payment EPI reference § 8](../guide/examples/payment-epi/reference.md#8-calls-from-your-integration-to-commerceos).
+Related: [Working with the Configuration Store](working-with/configuration-store.md), [Payment EPI Reference § 8](../guide/examples/payment-epi/reference.md#8-calls-from-your-integration-to-commerceos).
 
 ---
 
@@ -2493,7 +2493,7 @@ POST /v1/x-reports                [{"identifiers": {"com.example.reportId": "X1"
 
 A `null` where the answer should hold an object means that nothing was made, whatever the status. Two more requests answer that way: a `POST /v1/manual-costs` without identifiers (`201` `null`, and no cost is listed), and an element whose identifier value is the text `"null"`, which names nothing: `PUT /v1/labels` with `[{"identifiers": {"com.example.labelId": "null"}, "title": "…"}]` answers `200` `[null]` and creates no label. Check each element of a list answer for `null` before counting it as written.
 
-Related: [Cash](cash.md), [The Audit File of a Till](../guide/examples/pos-audit-reports.md), [Writes That Are Safe to Send Twice → What can go wrong](../guide/idempotent-writes.md#what-can-go-wrong).
+Related: [Cash](cash.md), [The Audit File of a Till](../guide/examples/pos-audit-reports.md), [Writes That Are Safe to Send Twice → What Can Go Wrong](../guide/idempotent-writes.md#what-can-go-wrong).
 
 ---
 
@@ -2560,7 +2560,7 @@ A member that points into another area takes that area's scope beside the scope 
 
 The list case is the costly one: a reason that was limited to two product groups is written by a narrower key and comes back limited to none. After the first write of each such member under a new key, read it back with a key that reaches both sides.
 
-Related: [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin) (the table of members that point into another area), [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-supply-routes.md#pitfalls), [Run a Campaign → Before You Start](../guide/examples/campaigns.md#before-you-start), [gotcha 101](#101-without-mediawrite-an-image-or-file-write-under-a-product-is-a-silent-200).
+Related: [Credentials → Every Write Scope Has a Read Twin](credentials.md#every-write-scope-has-a-read-twin) (the table of members that point into another area), [Calendars and Supply Routes → Pitfalls](working-with/calendars-and-supply-routes.md#pitfalls), [Run a Campaign → Before You Start](../guide/examples/campaigns.md#before-you-start), [gotcha 101](#101-without-mediawrite-an-image-or-file-write-under-a-product-is-a-silent-200).
 
 ---
 
@@ -2667,7 +2667,7 @@ The `PUT` also replaces the list. Every placement the list held is removed, and 
 
 Write placements in the profile's own `PATCH` or at `/v1/pos-tile-set-placements`, where a slot the surface lacks is refused and nothing is stored. The slots are `section` on `Manned desktop`, `home` and `cart` on `Manned mobile`, `tab` on `Self-checkout`.
 
-Related: [POS examples → Lay out the till's screens: tile set placements](../guide/examples/pos.md#lay-out-the-tills-screens-tile-set-placements).
+Related: [POS examples → Lay Out the Till's Screens: Tile Set Placements](../guide/examples/pos.md#lay-out-the-tills-screens-tile-set-placements).
 
 ---
 
@@ -2689,7 +2689,7 @@ The status differs from one document to the next and says nothing: `/v1/config/c
 
 The other end of a document's life has its own trap: a document nobody has written reads `200` `null`, defaults included, and a `PATCH` of it answers `404` `The requested resource was not found.` The first write is a `PUT`, of the document (`{}` is enough) or of one member at its path. A deployment script that patches settings works on the tenant it was written against and fails on a new one.
 
-Related: [Configuration examples → Config API (System Settings)](../guide/examples/configuration.md#config-api-system-settings), [Configuration as Files → A tenant setting](../guide/configuration-as-files.md#step-7--a-tenant-setting).
+Related: [Configuration examples → Config API (System Settings)](../guide/examples/configuration.md#config-api-system-settings), [Configuration as Files → A Tenant Setting](../guide/configuration-as-files.md#step-7--a-tenant-setting).
 
 ---
 
@@ -2725,9 +2725,9 @@ Related: [Working with the Configuration Store → Secrets](working-with/configu
 
 An empty text is a value. `""` written to a secret member of a config panel answers `200` `"********"` on the administrator's route and `200` `""` at `/v1/context/<panel>`, in a body and at the member's own path. The integration then reads `""`, and the secret counts as set: an assertion `"is not": null` holds for it. A deployment pipeline whose secret variable is empty therefore replaces a working credential with an empty one and reports success. Stop the pipeline before the request when the variable is empty, and send `null` when the secret is to be removed: after `null` the member is left out on both routes and its own path reads `null`.
 
-This is the secret of a config panel. The secret of a credential behaves the other way: `""` written to a `password`, a `pin`, a `token`, an `apiKey` or an OAuth2 client's `secret` clears it, as `null` does, and the member is left out of the next read. See [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
+This is the secret of a config panel. The secret of a credential behaves the other way: `""` written to a `password`, a `pin`, a `token`, an `apiKey` or an OAuth2 client's `secret` clears it, as `null` does, and the member is left out of the next read. See [Credentials → Secrets Go In, They Never Come Out](credentials.md#secrets-go-in-they-never-come-out).
 
-Related: [Configuration as Files → A secret written once, and the mask after](../guide/configuration-as-files.md#step-4--a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
+Related: [Configuration as Files → A Secret Written Once, and the Mask After](../guide/configuration-as-files.md#step-4--a-secret-written-once-and-the-mask-after), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 
@@ -2755,7 +2755,7 @@ A pull of `/after/<time>` that takes the time of the last record read, or the st
 
 Two more ways the same pull goes quiet without an error. A walk sorted on a value two records share, `timestamp` for one, stops with `X-Has-More: true` and no `X-Cursor-Next` ([gotcha 26](#26-cursor-pagination-stops-early-on-a-non-unique-sort-field)). And a sync webhook whose client holds none of `me`, `admin:read`, `admin` and the scope of a config panel or of a key-value store resolves its `lastStart` placeholder to the text `null`: the runs succeed, `error` reads `null`, and nothing is sent.
 
-Related: [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-5--the-next-pull-starts-60-seconds-before-the-last-start), [Pulling Changes Without Losing Any → What can go wrong](../guide/pulling-changes.md#what-can-go-wrong), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
+Related: [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-5--the-next-pull-starts-60-seconds-before-the-last-start), [Pulling Changes Without Losing Any → What Can Go Wrong](../guide/pulling-changes.md#what-can-go-wrong), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
 
 ---
 
@@ -2800,7 +2800,7 @@ A scope opens the route. A few writes also ask who the caller is, and a key that
 
 The status is `409`, not `403`, so it reads as a conflict with the record's state. Give the key a user and the user a role that carries the permission, or leave these writes to the back office. For `approve` and `revise` of a cash register report that is not enough: the key also needs a `node`, and the user's role assignment must be at that node or at the root organization above it.
 
-Related: [Cash → Report, Approve, Revise](cash.md#report-approve-revise), [Operations → Changing a task](operations.md#changing-a-task), [User Roles → Role assignments](user-roles.md#role-assignments).
+Related: [Cash → Report, Approve, Revise](cash.md#report-approve-revise), [Operations → Changing a task](operations.md#changing-a-task), [User Roles → Role Assignments](user-roles.md#role-assignments).
 
 ---
 
@@ -2851,7 +2851,7 @@ GET /v1/trade-orders/after/<a time before the PATCH>~just(identifiers)
 
 A system that follows purchase orders by time never learns that the supplier confirmed or moved a date. Do not build on it: a pull that needs these members reads the open orders in full at an interval, paged on `identifiers/key`, and compares them with its copy.
 
-Related: [Pulling Changes Without Losing Any → Pick the route and its mode](../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode), [Operators → Mode parameter](operators.md#mode-parameter), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
+Related: [Pulling Changes Without Losing Any → Pick the Route and Its Mode](../guide/pulling-changes.md#step-1--pick-the-route-and-its-mode), [Operators → Mode parameter](operators.md#mode-parameter), [gotcha 114](#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
 
 ---
 
@@ -3042,7 +3042,7 @@ GET /v1/oauth2-clients/clientID=erp-integration~just(identifiers,scopes)
 
 The client is taken off the user and is not removed. It is not stopped either: the token endpoint still answers `200` to it, and the API answers `401` to its tokens, those issued before the `DELETE` included. A sync webhook that names it stops with `Webhook's oauth2Client is not bound to a user. …`. Delete it at `/v1/oauth2-clients/clientID=…`, and read that address afterwards: `200` `null` says it is gone. To keep it, name it in a `POST` under a user (`[{"identifiers": {"clientID": "erp-integration"}}]`): its tokens work again.
 
-Related: [Credentials → Removing a credential](credentials.md#removing-a-credential), [OAuth2 → The Client Record](oauth2.md#the-client-record).
+Related: [Credentials → Removing a Credential](credentials.md#removing-a-credential), [OAuth2 → The Client Record](oauth2.md#the-client-record).
 
 ---
 
@@ -3108,7 +3108,7 @@ POST /v1/stock-places
 
 With the store's company as its `node`, the same key reads the store, and the same `POST` answers `200` with the store as the place's owner. `supply-chains:read`, `suppliers:read` or `customers:read` beside `stock:write` resolve the owner without a node, though `GET /v1/stores` is a `404` under `supply-chains:read`. Give a key that holds `org:read` a node, or name owners under one of those scopes. The node is the company: a key whose node is the root organization reads no store either.
 
-Related: [Organization Examples → The Root Organization](../guide/examples/organization.md#the-root-organization), [Credentials → A read scope on the org or geo side resolves, it does not list](credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
+Related: [Organization Examples → The Root Organization](../guide/examples/organization.md#the-root-organization), [Credentials → A Read Scope on the Org or Geo Side Resolves, It Does Not List](credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list), [gotcha 110](#110-a-missing-scope-can-answer-400-about-an-identifier-not-403).
 
 ---
 
@@ -3136,7 +3136,7 @@ Create the person first and the user with its `agent`. When a new key or a new t
 
 The token endpoint does not check what the API checks, so a `200` there is not a token the API takes. Two more tokens are issued and then refused: the token of a client that no user holds ([gotcha 137](#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients)), and a token whose request named only scopes the client lacks ([gotcha 91](#91-a-client-credentials-token-never-carries-a-scope-its-client-does-not-hold)). Read `scope` in the token answer, and call `GET /v1/scopes` once with a new token.
 
-Related: [Provisioning Users and Access](../guide/provisioning-users.md), [Users → Creating a user](users.md#creating-a-user), [OAuth2 → Access Tokens](oauth2.md#access-tokens).
+Related: [Provisioning Users and Access](../guide/provisioning-users.md), [Users → Creating a User](users.md#creating-a-user), [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 
 ---
 
@@ -3640,7 +3640,7 @@ PUT /v1/local-credentials/username=anna/passwordHash  # the same key
 
 Under `users:read`, `admin:read` and `read:api` both writes answer as a write that worked, and neither stores a password: the old password still signs in, and a reset code issued before stays active. No read shows `passwordHash`, so the answer cannot be checked against the value. Write it with a key that holds `admin` or `write:api`, and call `GET /v1/scopes` once with the key that a provisioning script runs under.
 
-Related: [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash).
+Related: [Credentials → A Stored Password: `passwordHash`](credentials.md#a-stored-password-passwordhash).
 
 ---
 
@@ -3657,7 +3657,7 @@ GET /v1/local-credentials/username=anna/password
 
 `null` on `passwordHash` changes nothing: the credentials keep their password, and no link or code is revoked. To remove a password, write `{"password": null}`.
 
-Related: [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
+Related: [Credentials → A Stored Password: `passwordHash`](credentials.md#a-stored-password-passwordhash), [gotcha 33](#33-the-mask-written-back-to-a-secret-changes-nothing).
 
 ---
 
@@ -3680,7 +3680,7 @@ GET /v1/local-credentials/username=anna/bindingGrants~just(active,purpose)
 
 A stored password that differs from the one held is a new password: the user's sessions end, and the invitations, reset links and codes not yet used are revoked. The text that is already stored changes nothing. So a script that writes a stored password to a user who was already invited takes the invitation away, and a script that "puts the password back" twice signs the user out once. Write `passwordHash` before the user is invited, not after.
 
-Related: [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash), [Credentials → Revoking links and codes](credentials.md#revoking-links-and-codes).
+Related: [Credentials → A Stored Password: `passwordHash`](credentials.md#a-stored-password-passwordhash), [Credentials → Revoking Links and Codes](credentials.md#revoking-links-and-codes).
 
 ---
 
@@ -3784,7 +3784,7 @@ PUT /v1/payment-integrations
 
 `install` is what makes an integration active. A `status` in a body is taken as written, so an integration copied from another installation with its read arrives `Active` before any install was sent to it. Leave `status` out of a body, or write `Inactive` and send the install.
 
-Related: [Config Import/Export → Import Flow](../features/config-import-export.md#import-flow), [Build a Payment Integration → Connect it to CommerceOS](../guide/examples/payment-epi.md#5-connect-it-to-commerceos).
+Related: [Config Import/Export → Import Flow](../features/config-import-export.md#import-flow), [Build a Payment Integration → Connect It to CommerceOS](../guide/examples/payment-epi.md#5-connect-it-to-commerceos).
 
 ---
 
@@ -3804,7 +3804,7 @@ GET /v1/users/com.example.userId=U-PAY
 
 The user is made and is not the integration's: it has no `agent`, so its client's tokens answer `401` ([gotcha 141](#141-an-api-key-or-a-token-of-a-user-without-an-agent-answers-401)), and the integration's `users` stays empty. Write the user at `/v1/users` with the integration as its `agent`.
 
-Related: [Build a Payment Integration → Connect it to CommerceOS](../guide/examples/payment-epi.md#5-connect-it-to-commerceos).
+Related: [Build a Payment Integration → Connect It to CommerceOS](../guide/examples/payment-epi.md#5-connect-it-to-commerceos).
 
 ---
 

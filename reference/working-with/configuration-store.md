@@ -360,7 +360,7 @@ The second request answers `403`:
 }
 ```
 
-The lifecycle around it — the schema the integration declares, install, configure — is in [Build a payment integration](../../guide/examples/payment-epi.md).
+The lifecycle around it — the schema the integration declares, install, configure — is in [Build a Payment Integration](../../guide/examples/payment-epi.md).
 
 ---
 
@@ -570,6 +570,6 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 - [Configuration examples → Config Panels](../../guide/examples/configuration.md#config-panels) - Config panels in curl
 - [Configuration examples → Key-Value Stores](../../guide/examples/configuration.md#key-value-stores) - Key-value stores in curl
 - [Sync Webhooks](../sync-webhooks.md) - Configuration for a webhook and its template variables
-- [Build a payment integration](../../guide/examples/payment-epi.md) - The tutorial of a payment integration
-- [Credentials → Scope names](../credentials.md#scope-names) - Scopes
+- [Build a Payment Integration](../../guide/examples/payment-epi.md) - The tutorial of a payment integration
+- [Credentials → Scope Names](../credentials.md#scope-names) - Scopes
 - [Overview → Scope map](../overview.md#scope-map-concepts-not-endpoints) - The areas of the API and their scopes

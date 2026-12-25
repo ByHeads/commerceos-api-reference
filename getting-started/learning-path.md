@@ -2,18 +2,18 @@
 
 Use this as a structured path for building API proficiency.
 
-## 1) Orientation (why + where)
+## 1) Orientation (Why + Where)
 
 - Read [`../reference/overview.md`](../reference/overview.md) for the API graph and resource model.
 - Read [`../reference/platform-takeaways.md`](../reference/platform-takeaways.md) for key API patterns.
 
-## 2) Core operator fluency (how to query)
+## 2) Core Operator Fluency (How to Query)
 
 - Study [`../reference/operators.md`](../reference/operators.md).
 - Practice with [`../guide/examples.md`](../guide/examples.md).
 - Exercise: reproduce a `~where` query using both `~where(...)` and query params to compare behavior.
 
-## 3) Mapped types and transforms (how to reshape)
+## 3) Mapped Types and Transforms (How to Reshape)
 
 - Read [`../reference/mapped-types.md`](../reference/mapped-types.md).
 - Exercise: create a mapped type with variables and null coalescing, then `~map(...)` it on `receipts`.
@@ -42,22 +42,22 @@ This creates a mapped type that:
 
 **Note on `$this` vs `$root`:** When mapping a collection, `$this` resolves to the current item being mapped (e.g., the individual receipt), while `$root` is the collection being mapped. Use `$root` when you need aggregate data from the collection (e.g., `$root~count`). See [Mapped Types → Aggregation with $root](../reference/mapped-types.md#aggregation-with-root).
 
-## 4) Resource patterns (how to navigate)
+## 4) Resource Patterns (How to Navigate)
 
 - Read [`../reference/resource-patterns.md`](../reference/resource-patterns.md).
 - Exercise: pick 3 resources and list their typical sub-collections (members, relations, labels).
 
-## 5) Cross-cutting behaviors
+## 5) Cross-Cutting Behaviors
 
 - Read [`../reference/common-gotchas.md`](../reference/common-gotchas.md) for the pitfalls, and [`../reference/pagination.md`](../reference/pagination.md) before you read a large collection.
 
-## 5b) Identity and access (when you need to provision, not just query)
+## 5b) Identity and Access (When You Need to Provision, Not Just Query)
 
 - Walk [`../guide/provisioning-users.md`](../guide/provisioning-users.md) end to end: person → user → credentials → permissions → role → assignment.
 - Reference: [`../reference/users.md`](../reference/users.md), [`../reference/credentials.md`](../reference/credentials.md), [`../reference/user-roles.md`](../reference/user-roles.md).
 - Note before you start: every write in this area needs the `admin` scope (`users:read` reads users and the four credential collections below, and writes nothing), and the OpenAPI document has only part of it. It describes `/v1/users` and four credential collections (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`); for the other credential collections, roles, permissions and role assignments this documentation is the contract.
 
-## 5c) Writing and reading for real (when the client goes to production)
+## 5c) Writing and Reading for Real (When the Client Goes to Production)
 
 - [`../guide/idempotent-writes.md`](../guide/idempotent-writes.md): writes a retry can send twice.
 - [`../guide/pulling-changes.md`](../guide/pulling-changes.md): a pull that loses no record.
@@ -71,7 +71,7 @@ This creates a mapped type that:
 - [`../guide/investigating-sign-in.md`](../guide/investigating-sign-in.md): what a sign-in problem leaves behind, from the attempts to the audit log.
 - [`../guide/gdpr-access-request.md`](../guide/gdpr-access-request.md): answering a GDPR access request.
 
-## 6) Targeted practice
+## 6) Targeted Practice
 
 - Create new examples in [`../guide/examples.md`](../guide/examples.md) when you learn a new pattern.
 - Explore the features in [`../features/`](../features/) for advanced use cases.

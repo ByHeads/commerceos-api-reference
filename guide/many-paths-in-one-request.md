@@ -9,7 +9,7 @@ How to read a set of values in one request and write a set of values that must l
 
 ---
 
-## Before you start
+## Before You Start
 
 **Scopes.** `/v1/read`, `/v1/write` and `/v1/assert` have no scope of their own. The key needs what each path needs, as for a `GET` or a `PUT` of the path alone:
 
@@ -58,7 +58,7 @@ Both answer `200`. How a panel and its schema are made is in [Configuration as F
 
 ---
 
-## Step 1 — One screen, one request
+## Step 1 — One Screen, One Request
 
 A screen needs the kiosk's name, the number of products and one person. `PUT /v1/read` takes an object that gives each path a name, and answers under the names:
 
@@ -100,7 +100,7 @@ Where one path cannot be read, no value is answered, also not the one of the pat
 
 ---
 
-## Step 2 — The same as a list
+## Step 2 — The Same as a List
 
 With an array of paths the answer is keyed by the paths as written:
 
@@ -133,7 +133,7 @@ The secret read as its mask and was written as its mask, and it holds its value:
 
 ---
 
-## Step 3 — One value only
+## Step 3 — One Value Only
 
 A path after the method reads on its answer. The body belongs to the method, so mark the method with `@`:
 
@@ -151,7 +151,7 @@ Every path of the body is still read. More forms are in [Write and Read → A Pa
 
 ---
 
-## Step 4 — A set that must land together
+## Step 4 — A Set That Must Land Together
 
 The kiosk moves, Anna takes a new family name and Bo is new. `PUT /v1/write` takes a map of path to value and writes all of it in one transaction:
 
@@ -222,7 +222,7 @@ PUT /v1/read
 
 ---
 
-## Step 5 — Order matters
+## Step 5 — Order Matters
 
 The paths are written in the order of the body, and a path reads what a path above it wrote. Here the first path gives Bo a new family name, and the second sets the kiosk's contact from Bo's full name with a [`@resolveValue`](../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value):
 
@@ -254,7 +254,7 @@ The contact is `Bo Ek`, the name the first path wrote, not the `Bo Lind` that wa
 
 ---
 
-## Step 6 — Guard it
+## Step 6 — Guard It
 
 A client read Anna's family name as `Berg` and wants to change it, unless somebody else changed it meanwhile. Put `api/v1/assert` first among the paths, with the value that was read:
 
@@ -297,7 +297,7 @@ The assertion held: its path answers `null`, and the name is written. Send the s
 
 ---
 
-## Step 7 — Check before, without writing
+## Step 7 — Check Before, Without Writing
 
 `PUT /v1/assert` alone checks and writes nothing. The assertion of step 6, on its own, answers `409` with the same entry:
 
@@ -378,7 +378,7 @@ See [Assert → A Default](../reference/assert.md#a-default) and [Assert → A P
 
 ---
 
-## Step 8 — When `PATCH /v1` is the better form
+## Step 8 — When `PATCH /v1` Is the Better Form
 
 Whole elements of several collections, each with its own identifiers, go in `PATCH /v1`. The body is keyed by the names of the root collections, and each value is the body the collection takes. It is one transaction. Here both people get their names back and the panel a new mode, and the return path narrows the answer to the panel's values:
 
@@ -411,7 +411,7 @@ Both people read the family name `Lind` afterwards.
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 | Left on the tenant | How to remove it |
 |---|---|
@@ -422,7 +422,7 @@ The reads and the asserts of the guide write nothing. The two refused writes (st
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause |
 |---|---|---|

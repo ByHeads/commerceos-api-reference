@@ -1,6 +1,6 @@
-# Payment EPI: four more flows
+# Payment EPI: Four More Flows
 
-The tutorial [Build a payment integration](../payment-epi.md) draws the sale that completes. These are the other
+The tutorial [Build a Payment Integration](../payment-epi.md) draws the sale that completes. These are the other
 four outcomes that every payment integration meets, then a troubleshooting table. The Piggy Bank sample plays each one by its amount.
 
 ## 1. Decline (`10.01`)
@@ -26,7 +26,7 @@ language when the `reason` is in the translated list (reference, section 9), and
 for any other code. `params` fill the `{0}`, `{1}` of that sentence: `InsufficientFunds` needs two.
 The sale stays open on the till, and the cashier chooses another method or cancels the sale. No payment record is created.
 
-## 2. Cancel from the till (`10.03`)
+## 2. Cancel From the Till (`10.03`)
 
 ```mermaid
 sequenceDiagram
@@ -65,7 +65,7 @@ On a self-checkout till, a payment that sent `Cancellable` and then `ShowImage` 
 CommerceOS after 60 seconds: your integration gets `POST /payments/{cancellationToken}/cancel` and
 must end the stream with `Cancel`; the customer then sees "Payment timed out". A manned till sets no timeout.
 
-## 3. Refund of a completed sale
+## 3. Refund of a Completed Sale
 
 ```mermaid
 sequenceDiagram
@@ -121,7 +121,7 @@ allows refunds without the card. The *Refund* action on such a receipt starts a 
 `supports.reversal` and the provider refuses a `Credit`, answer an error body whose message tells the
 cashier to refund from the pay screen: the cashier reads it as `<code>: <message>`.
 
-## 4. Asynchronous completion
+## 4. Asynchronous Completion
 
 ```mermaid
 sequenceDiagram
@@ -155,7 +155,7 @@ every payment. The `Complete` after it must carry the same `processorsId`: Comme
 with "The payment processor ID of the payment has changed." A `Decline`, `Cancel` or `Fail` after `Create` is
 allowed too. The payment order then exists with no records.
 
-## What the cashier sees
+## What the Cashier Sees
 
 What CommerceOS records for a manned till with Piggy Bank installed: one line of 15.00, paid in part with the test amounts.
 
@@ -180,7 +180,7 @@ What CommerceOS records for a manned till with Piggy Bank installed: one line of
 | The cashier sees `Payment declined: MyCode` in English on a Swedish till | The `reason` is not in the translated list | Use a code from reference, section 9, or accept the generic text |
 | The waiting dialog never ends | The stream sent no final step | Give every provider call a timeout, and end the stream with `Fail` on it |
 | The stream stops after about five minutes | The HTTP runtime of CommerceOS closes a stream with no bytes for that long | Send a `Wait` step at intervals while you wait |
-| A cancel on the provider's device, or a device fault, shows `Betalningen tog för lång tid` | Your integration maps every stop at the provider to `Decline` `Timeout` | Read the provider's reason and send `Cancel`, `Decline` or `Fail` per cause (reference, section 5, "When a real provider owns the outcome") |
+| A cancel on the provider's device, or a device fault, shows `Betalningen tog för lång tid` | Your integration maps every stop at the provider to `Decline` `Timeout` | Read the provider's reason and send `Cancel`, `Decline` or `Fail` per cause (reference, section 5, "When a Real Provider Owns the Outcome") |
 | `Recovered an earlier unrecorded payment of <amount> and added it to the cart. Check the remaining balance and tender it separately.` | An earlier attempt on this sale was debited after its stream dropped, for example by your recovery after a restart. CommerceOS attached it and failed the current attempt | Expected. The cashier tenders the rest again. The text is English on every till |
 | `POST /payments/{key}/transactions` answers 404 from your integration | Your integration lost the session behind `paymentKey` after a restart | Keep the session in your key-value store (reference, section 8) or your database, not only in memory |
 | `PATCH /v1/payment-orders/{key}` answers `404` `not found` | No payment order has that key: the stream sent no `Create` or `Complete` step before it dropped | Send `Create` as the first step of an asynchronous payment |

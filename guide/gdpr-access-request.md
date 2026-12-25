@@ -9,9 +9,9 @@ A customer asks what you hold about them. This guide takes a customer service to
 
 ---
 
-## Before you start
+## Before You Start
 
-**The key.** Steps 1 to 3 were sent with one key that holds these five scopes and has your company as its `node` (see [API-key credentials](../reference/credentials.md#api-key-credentials)):
+**The key.** Steps 1 to 3 were sent with one key that holds these five scopes and has your company as its `node` (see [API-Key Credentials](../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|
@@ -38,7 +38,7 @@ On this page the customer has two e-mail addresses, a mobile number, a home addr
 
 ---
 
-## Step 1 — Find the customer
+## Step 1 — Find the Customer
 
 `/v1/customers` lists the trade relationships in which the agent that acts as supplier for your organization is the supplier: your company itself, or its customer owner where one is set (see [Relationships Created Implicitly by a Trade Order](../reference/resource-patterns.md#relationships-created-implicitly-by-a-trade-order)). Where a customer owner is set, a relationship that names your company as its supplier is not in the list: `~where(customerId=…)` answers `200` `[]` for it, a `GET` of `/v1/customers/{id}/customerAgent` answers `200` `null` and the export at `/v1/customers/{id}/customerAgent/gdprExportData` answers `404`. The customer is then found through the relationship with the customer owner, which an order of the customer creates.
 
@@ -76,7 +76,7 @@ Both answer `200` with the same relationship. A filter that matches nobody answe
 
 ---
 
-## Step 2 — Read who it is
+## Step 2 — Read Who It Is
 
 Before you hand anything out, compare what the customer told you with what the register holds. The person is at `customerAgent` of the relationship. The three contact lists hold every e-mail address, phone number and postal address of the person; they are not in a plain read.
 
@@ -108,7 +108,7 @@ Read the lists, not the slots. `contactMethods` and `addresses` read one value o
 
 ---
 
-## Step 3 — Ask for the export
+## Step 3 — Ask for the Export
 
 The export is the member `gdprExportData` of the person. It is run by writing `true` to it:
 
@@ -171,7 +171,7 @@ There is no partial export: add the scopes to the key and send the request again
 
 **A relationship that is not there** answers `404`: `PATCH /v1/customers/com.example.relId=NO-SUCH/customerAgent/gdprExportData`.
 
-### The other addresses of the export
+### The Other Addresses of the Export
 
 The same member answers at three more addresses, for a key that reaches the person there and holds the four families:
 
@@ -185,7 +185,7 @@ A company has no such member: the export is a person's.
 
 ---
 
-## Step 4 — The person's own export
+## Step 4 — The Person's Own Export
 
 A person who is signed in asks for their own data at `/v1/me`. The request needs the scope `me` and none of the four families: a customer app or a self-service page sends it with the person's own credentials.
 
@@ -207,7 +207,7 @@ The service desk key of steps 1 to 3 does not hold `me`: `PATCH /v1/me/gdprExpor
 
 ---
 
-## What follows: erasure
+## What Follows: Erasure
 
 An access request is often followed by a request to be forgotten. The erasure is `gdprForgotten` on the person, it is final, and it is refused silently for a person who takes part in a trade order whose status is anything other than only `New` or only `Unreserved`: see [GDPR Considerations](../reference/working-with/customers.md#gdpr-considerations). It is written at `/v1/people/{id}`, which the key of this guide does not reach: a `PATCH` there under the five scopes answers `404`.
 
@@ -223,7 +223,7 @@ After the erasure there is nothing to export. The request of step 3 for a person
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 Nothing. Steps 1 and 2 read. The export of steps 3 and 4 is asked for with a `PATCH` and stores nothing, and the requests that were refused changed nothing.
 
@@ -235,7 +235,7 @@ The erasure is not sent in this guide.
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause |
 |---|---|---|

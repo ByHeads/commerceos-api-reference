@@ -1,0 +1,9 @@
+# Headings that `headings` would print and that are right as they stand. One entry a line:
+# path: the text of the line, trimmed
+
+# "Working with …" is the title form of a working-with page (STYLE.md, part 7)
+guide/examples/labels.md: # Working with Labels
+reference/working-with/pos-carts.md: # Working with POS Carts, Sessions and Supervisor Control
+
+# the name of a resource, as the API writes it
+reference/stock-entries.md: ### Relationship to stock-adjustments

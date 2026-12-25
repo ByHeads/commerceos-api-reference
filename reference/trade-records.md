@@ -63,7 +63,7 @@ GET /v1/trade-records/{key}~with(orders)
 
 ## Reading Trade Records
 
-### The collection and a single record
+### The Collection and a Single Record
 
 ```
 GET /v1/trade-records~take(20)
@@ -78,7 +78,7 @@ GET /v1/trade-records/{key}~with(timestamp,orders)
 GET /v1/trade-records/{key}~withAll
 ```
 
-### Items, actions and effects
+### Items, Actions and Effects
 
 A record holds one item per order line it touched, and each item holds the actions taken on that line. Ask for the actions explicitly on the collection form:
 
@@ -155,7 +155,7 @@ The flip side is that there is no "records changed since" query on this collecti
 
 Both writable surfaces are ordinary `PATCH`es against a single record, and both need `trade-records:write`.
 
-### Stamping an external identifier
+### Stamping an External Identifier
 
 ```
 PATCH /v1/trade-records/{key}
@@ -170,7 +170,7 @@ GET /v1/trade-records/com.example.recordId=TR-X1
 
 Identifiers add rather than replace, so an earlier one keeps resolving. Keys must be well-formed — see [External Identifiers](overview.md#external-identifiers), and [gotcha 40](common-gotchas.md#40-a-malformed-identifier-key-fails-the-whole-request) for what a malformed one costs.
 
-### Sync markers
+### Sync Markers
 
 A namespaced marker has to be **registered on the type first**; an unregistered key is not a member and a write to it is ignored. Register once, at deploy time:
 
@@ -206,7 +206,7 @@ GET /v1/trade-records~where(!com.example.synced)~count      # N - 1
 
 `!field` is the falsy check, so it matches records where the marker is absent as well as ones where it is `false` — an unmarked record and a cleared one are both picked up again. See [Operators → Filtering](operators.md#filtering).
 
-### What is not writable
+### What Is Not Writable
 
 > **A write to a read-only member is a silent `200`.** The record body is not writable and does not say so — the request succeeds and the member is unchanged.
 >
@@ -225,7 +225,7 @@ The collection is not creatable either: `POST /v1/trade-records` leaves the coun
 
 ## Member Reference
 
-### Trade record
+### Trade Record
 
 | Member | Type | Notes |
 |---|---|---|
@@ -237,14 +237,14 @@ The collection is not creatable either: `POST /v1/trade-records` leaves the coun
 
 Plus any registered dynamic properties, addressed as top-level namespaced keys.
 
-### Trade record item
+### Trade Record Item
 
 | Member | Type | Notes |
 |---|---|---|
 | `identifiers` | common identifiers | Essential. Read-only — items are not writable under either scope. |
 | `actions` | trade record item action[] | Essential. |
 
-### Trade record item action
+### Trade Record Item Action
 
 | Member | Type | Notes |
 |---|---|---|

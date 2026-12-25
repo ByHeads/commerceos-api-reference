@@ -51,7 +51,7 @@ only `Request failed: <status>.`; a `Cancellable` step is followed by a `Wait` o
 is where the POS shows the cancel button; and a `Complete` under `debitSynchronously: true` captured. Across
 the run, a `processorsId` that a later scenario repeats fails that scenario: CommerceOS refuses a reused id.
 
-## File shape
+## File Shape
 
 ```json
 {
@@ -66,10 +66,10 @@ the run, a `processorsId` that a later scenario repeats fails that scenario: Com
 |---|---|
 | `id` | The scenario id. It names the file, and the profile overrides amounts by it |
 | `title` | One line for the report |
-| `amount` | The payment amount. The cents select the outcome, see the tutorial section *Test amounts* |
+| `amount` | The payment amount. The cents select the outcome, see the tutorial section *Test Amounts* |
 | `steps` | Run in order. The first failure ends the scenario; a warning does not |
 
-## Step shape
+## Step Shape
 
 | Key | Meaning |
 |---|---|
@@ -121,7 +121,7 @@ inside a longer string is replaced by its text.
 | `{{lastTransaction.<field>}}` | A field of the last transaction the scenario collected |
 | `{{transactions.<n>.<field>}}` | A field of the n-th transaction the scenario collected, counted from 0. P12 names the sale's transaction in both `Credit` requests, so they are identical |
 
-## Profile file
+## Profile File
 
 Optional, given with `--profile`. It holds what your sandbox needs on top of the fixtures:
 
@@ -143,7 +143,7 @@ Optional, given with `--profile`. It holds what your sandbox needs on top of the
 | `currencyCode` | Replaces the fixture currency in every request |
 | `configuration` | Local mode only: the values the stand-in saves on node `Local`, which your `/test` reads. Default `{}`. With `--cos` the tool refuses a profile that carries it: the configuration lives on CommerceOS, entered by the administrator |
 
-## Adding a scenario
+## Adding a Scenario
 
 Heads owns the scenario set. If your provider needs a scenario that is missing, describe it to
 Heads: the amount, the calls in order, and what must hold after each one.

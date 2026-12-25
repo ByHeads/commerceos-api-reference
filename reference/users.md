@@ -6,7 +6,7 @@ A **user** is an account that can sign in. It holds credentials (email/password,
 
 ---
 
-## Access requirements
+## Access Requirements
 
 Read the [scope story](#scopes) before you start — it determines what a given API key can do here, and it is the first thing that goes wrong.
 
@@ -18,13 +18,13 @@ Read the [scope story](#scopes) before you start — it determines what a given 
 | Write a member that names an agent that exists: a user's `agent`, the `node` of a key, a client or an assignment | `admin` and a scope that reads agents, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well) |
 | Create the person a user points at, on its own or inside the user's body | `admin` and `supply-chains:write` |
 
-**`admin` alone does not make a user that can sign in.** Under a key that holds `admin` and no scope that reads agents, a `POST /v1/users` with an `agent` is not refused (`201` for one object, `200` for a list) and the user is stored without the agent. See [Creating a user](#creating-a-user).
+**`admin` alone does not make a user that can sign in.** Under a key that holds `admin` and no scope that reads agents, a `POST /v1/users` with an `agent` is not refused (`201` for one object, `200` for a list) and the user is stored without the agent. See [Creating a User](#creating-a-user).
 
 **There is no `users:write` scope.** User provisioning is an administrative operation, not something an ordinary integration key can do. A key scoped to `products:write` and `orders.sales:write` cannot create a user: its `POST /v1/users` answers `404`, as for a collection that is not there. Under `users:read` or `admin:read` the `POST` answers `400` `Found no matching 'user' using this index. Check identifiers.` Neither is a validation error — check the scope before you debug the request body.
 
 ---
 
-## The user object
+## The User Object
 
 ```bash
 GET /v1/users/com.example.userId=U-1
@@ -70,7 +70,7 @@ GET /v1/users/com.example.userId=U-1
 | `inactive` | `boolean?` | — | Not in a plain `GET`; `true` under `~with(inactive)` or `~withAll` on a deactivated user, never `false` |
 | `hidden` | `boolean?` | — | Advisory flag; collection reads do not filter on it |
 | `labels` | `label[]` | — | |
-| `config` | `user config?` | — | `darkModeActive`, `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`; and `favorites`, the user's favorite menu destinations in the back office. Stored on create and on a `PATCH` of a user that has none — see [Updating a user](#updating-a-user) |
+| `config` | `user config?` | — | `darkModeActive`, `preferredLocale`, a locale tag such as `sv-se` or `en-US`; a tag that is not one (`sv_SE`) is `400`; and `favorites`, the user's favorite menu destinations in the back office. Stored on create and on a `PATCH` of a user that has none — see [Updating a User](#updating-a-user) |
 | `posMode` | `boolean` | — | Whether the account is in POS mode |
 
 Every credential member is documented in [Credentials](credentials.md).
@@ -86,7 +86,7 @@ Every credential member is documented in [Credentials](credentials.md).
 
 ---
 
-## Creating a user
+## Creating a User
 
 Two requests: the agent, then the account that points at it.
 
@@ -112,7 +112,7 @@ POST /v1/users
 
 - The first needs `supply-chains:write` beside `admin`. Under `admin` alone it answers `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/agents"}`, and it is still `404` with `users:read` beside `admin`.
 - The second needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). Under `admin` alone it answers `200` (`201` for a body of one object), the user in the answer has no `agent` member, and the user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: read `agent` in the answer.
-- A user without an agent cannot sign in, and its API keys and tokens answer `401` ([Anti-patterns](#anti-patterns)).
+- A user without an agent cannot sign in, and its API keys and tokens answer `401` ([Anti-Patterns](#anti-patterns)).
 - With `admin` and `users:read`, the second request answers `200` with the agent, and it is stored. With `admin` and `supply-chains:write`, the first answers `200` with the person, and the user written with that `agent` has it.
 - The same rule holds for every member that names an agent: the `node` of an API key, an OAuth2 client or a role assignment.
 
@@ -122,7 +122,7 @@ The account's preferences go in the same request when you have them: `"config": 
 
 Credentials and role assignments are attached afterwards, as sub-collections of the user. The whole flow end to end — person, user, credentials, role, permissions, assignment — is walked through in [Provisioning Users and Access](../guide/provisioning-users.md).
 
-### `identifiers.userId` is assigned by the system
+### `identifiers.userId` Is Assigned by the System
 
 Every user gets a sequential `userId` (`U00001`, `U00002`, …) when it is created, whether or not you supply your own external identifier. It is read-only: you can address a user by it, but you cannot choose it. Every scope that reads users reads it: a user read under `users:read` or `admin:read` carries `identifiers.userId` as one read under `admin` does.
 
@@ -134,7 +134,7 @@ Use your own namespaced identifier (`com.example.userId`) as the stable handle f
 
 ---
 
-## Updating a user
+## Updating a User
 
 ```bash
 # Re-point the account at a different person
@@ -168,7 +168,7 @@ GET /v1/users/com.example.userId=U-1~just(config)
 
 ---
 
-## Deactivating a user
+## Deactivating a User
 
 `DELETE` on a user **deactivates** it. The record is not purged, and a subsequent `GET` by the same key still resolves.
 
@@ -197,7 +197,7 @@ GET /v1/users~where(!inactive)~take(100)
 GET /v1/users~where(inactive)~take(100)
 ```
 
-**A deactivated user's credentials stop working at once, and they are not removed.** Its API keys answer `401`; the token endpoint answers `401 invalid_client` (`"Client authentication failed"`, `"Client has been revoked or is invalid."`) for its OAuth2 clients; and a token issued before the deactivation answers `401` on every request, introspects `{"active": false}` and is not refreshed (`400`, `Token has been revoked`). The user cannot sign in through the authorization code flow, and a code issued before the deactivation is refused at the exchange; see [OAuth2](oauth2.md). Setting `inactive` back to `false` brings all of them back, since the records are still there. `hidden` changes nothing about credentials. To stop one login for good while the account stays active, delete that credentials record — see [Credentials → Removing a credential](credentials.md#removing-a-credential).
+**A deactivated user's credentials stop working at once, and they are not removed.** Its API keys answer `401`; the token endpoint answers `401 invalid_client` (`"Client authentication failed"`, `"Client has been revoked or is invalid."`) for its OAuth2 clients; and a token issued before the deactivation answers `401` on every request, introspects `{"active": false}` and is not refreshed (`400`, `Token has been revoked`). The user cannot sign in through the authorization code flow, and a code issued before the deactivation is refused at the exchange; see [OAuth2](oauth2.md). Setting `inactive` back to `false` brings all of them back, since the records are still there. `hidden` changes nothing about credentials. To stop one login for good while the account stays active, delete that credentials record — see [Credentials → Removing a Credential](credentials.md#removing-a-credential).
 
 ---
 
@@ -212,15 +212,15 @@ The API authorizes a request from the **scopes carried by the credential that ma
 |---|---|
 | `users:read` | `GET` on `/v1/users`, `/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`. The `agent` of a user reads inside the user; `/v1/agents`, `/v1/people`, `/v1/companies` and `/v1/stores` answer `404` |
 | `admin:read` | `GET` on `/v1/users`, `/v1/systems`, `/v1/oauth2-clients` and all nine credential collections, secrets masked; on `/v1/local-credentials-binding-grants`, `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/system-tasks`; and every config panel and key-value store under `/v1/context`, secrets masked `********`. No roles, permissions, role assignments or auth providers, and no writes. The OpenAPI description: "Read access to users, systems, OAuth2 clients, credential sets, and every config panel and key-value store under /v1/context; secrets stay masked (restricted)." See [Credentials → The two restricted twins](credentials.md#the-two-restricted-twins-integrationsread-and-adminread) and [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes) |
-| `admin` | Everything in this area, read and write, except that a member naming an agent (`agent`, `node`) is stored only when the key also holds a scope that reads agents, and a person is created only with `supply-chains:write` beside it ([Creating a user](#creating-a-user)); and every config panel and key-value store under `/v1/context`, in clear and writable — "Administrative access to system management, and read and write access to every config panel and key-value store under /v1/context, secrets in clear; creating or deleting a panel or store needs config (restricted)." |
+| `admin` | Everything in this area, read and write, except that a member naming an agent (`agent`, `node`) is stored only when the key also holds a scope that reads agents, and a person is created only with `supply-chains:write` beside it ([Creating a User](#creating-a-user)); and every config panel and key-value store under `/v1/context`, in clear and writable — "Administrative access to system management, and read and write access to every config panel and key-value store under /v1/context, secrets in clear; creating or deleting a panel or store needs config (restricted)." |
 | `read:api` (legacy, broad) | Expands to a fixed set of read scopes, `users:read` among them — but not `admin:read`, and it does not reach `/v1/context` at all |
 | `write:api` (legacy, broad) | Expands to every fine-grained scope, `admin` included |
 
-> **The OpenAPI document has part of this area.** `/openapi/spec.json` and your tenant's `/api-docs` describe `/v1/users` and the four credential collections a `users:read` key reads (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`), each with its `GET`, `POST`, `PUT` and `PATCH`. They do not have the other credential collections, `/v1/oauth2-clients`, roles, permissions, role assignments or auth providers: this documentation is the contract for them. Five more collections are among no OpenAPI document's paths, so a generated client has no operation for them (the document's models hold their types): `/v1/local-credentials-binding-grants` ([Credentials → The links and codes](credentials.md#the-links-and-codes)), `/v1/authn-attempts`, `/v1/authn-lockouts` and `/v1/audit-log-entries` ([Sign-in and Audit](sign-in-and-audit.md)) and `/v1/system-tasks` ([Operations](operations.md#system-tasks)).
+> **The OpenAPI document has part of this area.** `/openapi/spec.json` and your tenant's `/api-docs` describe `/v1/users` and the four credential collections a `users:read` key reads (`/v1/local-credentials`, `/v1/retail-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials`), each with its `GET`, `POST`, `PUT` and `PATCH`. They do not have the other credential collections, `/v1/oauth2-clients`, roles, permissions, role assignments or auth providers: this documentation is the contract for them. Five more collections are among no OpenAPI document's paths, so a generated client has no operation for them (the document's models hold their types): `/v1/local-credentials-binding-grants` ([Credentials → The Links and Codes](credentials.md#the-links-and-codes)), `/v1/authn-attempts`, `/v1/authn-lockouts` and `/v1/audit-log-entries` ([Sign-in and Audit](sign-in-and-audit.md)) and `/v1/system-tasks` ([Operations](operations.md#system-tasks)).
 
 ---
 
-## Anti-patterns
+## Anti-Patterns
 
 - **Don't create a user without an agent.** The account has no name of its own; a user with an empty `agent` cannot be displayed sensibly, and authorization rejects a credential whose user has no holder: its API key answers `401`, and so does a token of its OAuth2 client, which the token endpoint still issues with `200`. See [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 - **Don't expect a copied user to carry its secrets.** Credential secrets read back as a `********` placeholder, and that placeholder written back changes nothing: a secret that is set stays as it is, and one created with the placeholder is empty. So a user read and written back whole keeps its secrets, and a user copied elsewhere by its read has none — see [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).

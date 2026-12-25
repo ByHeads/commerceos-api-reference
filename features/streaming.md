@@ -120,7 +120,7 @@ In practice that means a record updated mid-export can appear with its new value
 > buffered. An `after` cursor token is
 > still honored — the response holds at most `limit` items starting after that token — but there is no next cursor to
 > continue from, so a page walk must use buffered JSON.
-> See [Cursor pagination](../reference/pagination.md#cursor-pagination).
+> See [Cursor Pagination](../reference/pagination.md#cursor-pagination).
 >
 > The rule follows the format, not how it was asked for: `/v1/products.json?orderby=name&limit=2` carries the
 > headers and `.csv`, `.ndjson` or any other non-JSON suffix does not — see [Format by path suffix](../reference/overview.md#format-by-path-suffix).
@@ -452,7 +452,7 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 - **Clients keyed on `204`:** an empty streamed collection is `200` with an empty body (see [Two response differences](#two-response-differences-when-you-switch-to-streamtrue)).
 - **Snapshot consistency:** streaming reads use batched transactions, so one response can mix two states of the data. For a consistent point-in-time view — a reconciliation extract, a period close — use the default buffered mode (see [A streamed response is not a point-in-time snapshot](#a-streamed-response-is-not-a-point-in-time-snapshot)).
 - **Client libraries that don't support NDJSON:** a standard JSON parser expects a complete array, so NDJSON needs a line-by-line reader. This is a reason to prefer `application/json;stream=true` over NDJSON — not a reason to avoid streaming: the JSON form still parses in one go, it just cannot be parsed incrementally.
-- **Cursor-paginated walks:** streamed responses never emit `Link` / `X-Cursor-Next` / `X-Has-More`, so there is no token to follow — and neither do NDJSON, CSV or SQL responses even when buffered. Walk the pages with buffered JSON (see [Cursor pagination](../reference/pagination.md#cursor-pagination)).
+- **Cursor-paginated walks:** streamed responses never emit `Link` / `X-Cursor-Next` / `X-Has-More`, so there is no token to follow — and neither do NDJSON, CSV or SQL responses even when buffered. Walk the pages with buffered JSON (see [Cursor Pagination](../reference/pagination.md#cursor-pagination)).
 
 ### Decision Guide
 

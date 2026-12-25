@@ -565,7 +565,7 @@ Send it with `PUT /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export`
 
 Check a webhook after its first run with `GET /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export~just(error,lastSuccess,lastFailed)`. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing.
 
-This selection sends the latest fifty receipts on every run. For a selection of what is new since the last run, see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook).
+This selection sends the latest fifty receipts on every run. For a selection of what is new since the last run, see [Pulling Changes Without Losing Any → The Same Pull as a Sync Webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook).
 
 ---
 
@@ -694,7 +694,7 @@ Be aware of required fields for key resources:
 | Invalid scope | On a collection a `404`, or a silent `200` that persists nothing | Check the key with `GET /v1/scopes`, and read back after a write ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
 | Missing `instanceType` | IMEI/instance tracking fails | Set `instanceType: "MobileDevice"` or `"MobilePlan"` on products |
 | Missing required fields | `400` | Check required fields for each resource type |
-| A reference by an identifier that names nothing | The write answers `200` or `201` and creates an empty object with that identifier (a POS profile, an adjustment reason) | Load what is referenced first; see [Writes That Are Safe to Send Twice → What a write creates](../../guide/idempotent-writes.md#what-a-write-creates) |
+| A reference by an identifier that names nothing | The write answers `200` or `201` and creates an empty object with that identifier (a POS profile, an adjustment reason) | Load what is referenced first; see [Writes That Are Safe to Send Twice → What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates) |
 | Filtering on `updatedAt` | `400` `Invalid where key 'updatedAt': field not found` | No type declares it; read changes by time with the `/after/<time>` routes |
 
 ### Query Layer: Canonical Normalization Order

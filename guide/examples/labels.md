@@ -20,7 +20,7 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 3. [Supported Entity Types](#supported-entity-types)
 4. [Assigning Labels to Entities](#assigning-labels-to-entities)
 5. [Filtering and Querying by Labels](#filtering-and-querying-by-labels)
-6. [Type Restrictions with applicableOnlyTo](#type-restrictions-with-applicableonlyto)
+6. [Type Restrictions With `applicableOnlyTo`](#type-restrictions-with-applicableonlyto)
 7. [Integration Patterns](#integration-patterns)
 8. [Tips and Best Practices](#tips-and-best-practices)
 
@@ -46,7 +46,7 @@ A label has no `owner`: a write that sends one answers `200` and stores nothing.
 
 ## Creating and Managing Labels
 
-### Create a label
+### Create a Label
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
@@ -59,7 +59,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   }'
 ```
 
-### Upsert a label by external identifier
+### Upsert a Label by External Identifier
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent" \
@@ -71,7 +71,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.exampl
   }'
 ```
 
-### Create a type-restricted label
+### Create a Type-Restricted Label
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
@@ -84,7 +84,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   }'
 ```
 
-### List all labels
+### List All Labels
 
 ```bash
 # Basic list
@@ -96,13 +96,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels~orderBy(ti
 
 The type restrictions (`applicableOnlyTo`) and the applied count (`appliedToCount`) are in the plain list: no `~with(…)` is needed.
 
-### Get a single label
+### Get a Single Label
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent"
 ```
 
-### Update a label
+### Update a Label
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent" \
@@ -110,7 +110,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.exam
   -d '{"color": "#CC0000", "description": "Updated description"}'
 ```
 
-### Delete a label
+### Delete a Label
 
 ```bash
 # Check usage before deleting: appliedToCount is in the plain read
@@ -185,7 +185,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.exa
   -d '{"identifiers": {"com.example.labelId": "seasonal"}}'
 ```
 
-### Reading labels
+### Reading Labels
 
 ```bash
 # Get order labels
@@ -198,7 +198,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~with(labels)~take(50)"
 ```
 
-### Removing labels
+### Removing Labels
 
 Single label, by external ID:
 
@@ -236,7 +236,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 
 See [Array Write Operations](../../reference/resource-patterns.md#array-write-operations) for how `add`, `replace`, and `remove` relate.
 
-### Swapping labels in one call
+### Swapping Labels in One Call
 
 `add` and `remove` can be combined in a single `PATCH` body and are applied together in one transaction — the natural way to move an entity from one state label to another:
 
@@ -256,7 +256,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 >
 > This is the `PATCH` envelope form. A `POST` to `/v1/{resource}/{id}/labels` only adds ([Assigning Labels to Entities](#assigning-labels-to-entities)).
 
-### Clearing all labels
+### Clearing All Labels
 
 Use `PUT` with an empty array or `PATCH` with `replace`:
 
@@ -327,7 +327,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/companies~with(labels)~take(20)"
 ```
 
-### Reading labels on a single entity
+### Reading Labels on a Single Entity
 
 ```bash
 # Get labels for a specific order
@@ -341,18 +341,18 @@ curl -X GET -u ":banana" \
 
 ---
 
-## Type Restrictions with `applicableOnlyTo`
+## Type Restrictions With `applicableOnlyTo`
 
 Labels can be restricted to specific entity types using `applicableOnlyTo`. When set, the API rejects attempts to assign the label to unsupported types.
 
-### How it works
+### How It Works
 
 - **Set to type names:** Only entities of those types (or subtypes) can receive the label
 - **Absent:** The label applies to **every** entity type — a label created without the member reads `["TraitInstance"]`, the root type every entity descends from; naming `TraitInstance` yourself means the same
 - **An explicit `[]`:** stored as given, and the label then applies to **nothing**. Do not send an empty list; leave the member out instead
 - **Error on mismatch:** `"Label 'X' is not applicable for objects of this type"`
 
-### Type names
+### Type Names
 
 `applicableOnlyTo` takes these type names:
 
@@ -401,7 +401,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.exa
 # → 400: Label 'Fulfillment Hold' is not applicable for objects of this type
 ```
 
-### Managing type restrictions after creation
+### Managing Type Restrictions After Creation
 
 `applicableOnlyTo` is an add/remove array. Add or remove type restrictions individually with `PATCH` and `add` or `remove`:
 
@@ -439,7 +439,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.exam
 
 ## Integration Patterns
 
-### Order routing
+### Order Routing
 
 Assign labels based on business rules, then let downstream systems poll for orders with specific labels:
 
@@ -449,7 +449,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.example.labelId=high-value))~with(labels)~take(100)"
 ```
 
-### Sync status tracking
+### Sync Status Tracking
 
 Track integration sync state using labels — assign "pending-sync" on creation, replace with "synced" or "sync-failed":
 
@@ -472,7 +472,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.example.sync=sync-failed))~with(labels)~take(100)"
 ```
 
-### Data segmentation for exports
+### Data Segmentation for Exports
 
 Label entities for targeted exports, then combine with `~map()` for custom formats:
 
@@ -482,7 +482,7 @@ curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.example.labelId=export-ready))~with(labels)~map(com.example.product-export)~take(100)"
 ```
 
-### Webhook-based workflows
+### Webhook-Based Workflows
 
 When configuring sync webhooks with `~with(labels)` expansion, downstream systems receive label data in the payload without re-querying:
 
@@ -510,7 +510,7 @@ When configuring sync webhooks with `~with(labels)` expansion, downstream system
 
 5. **Labels are lightweight** — Prefer many specific labels over few overloaded generic ones. "sync-pending" + "sync-complete" + "sync-failed" is better than a single "sync-status" label.
 
-6. **Single-label-per-state pattern** — For state tracking, drop the old state label as you add the new one. A single `PATCH` with both `add` and `remove` does this in one transaction, so the entity is never observed with two state labels or none (see [Swapping labels in one call](#swapping-labels-in-one-call)).
+6. **Single-label-per-state pattern** — For state tracking, drop the old state label as you add the new one. A single `PATCH` with both `add` and `remove` does this in one transaction, so the entity is never observed with two state labels or none (see [Swapping Labels in One Call](#swapping-labels-in-one-call)).
 
 7. **Prefer `remove` over `replace` for partial detach** — `replace` sets the whole array, so it silently drops any label added by another system between your read and your write. `remove` only touches the labels you name, and is idempotent if they are already gone.
 

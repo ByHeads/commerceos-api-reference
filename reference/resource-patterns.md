@@ -97,7 +97,7 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 | `audit-log-entries` | `admin:read` | It has none. `timestampFrom` and `timestampTo` bound the period | `participant`, `subject`, `timestampFrom`, `timestampTo` |
 
 - **The write scope of each collection reaches its finder too**: `orders.sales:write`, `deliveries:write`, `orders.payments:write`, `logistics:write`, `retail:write` and `receipts:write`, and `admin` for the last two. Under a scope of another area (`stock:read`, `products:read`) each of the nine is a `404`.
-- **Under the read scope alone a result lacks the members that point into another area.** A trade order is answered without `supplier`, `customer`, `currency` and the `product` of its lines; a delivery without `sender`, `receiver`, `currency` and the `product` of its lines; a payment order without `payer`, `payee`, `method` and `currency`; a receipt without `seller`, `buyer` and the `product` of its lines; a sign-in attempt without `provider`. Add the scope of the other area to read them ([Credentials → What each read twin opens](credentials.md#what-each-read-twin-opens)).
+- **Under the read scope alone a result lacks the members that point into another area.** A trade order is answered without `supplier`, `customer`, `currency` and the `product` of its lines; a delivery without `sender`, `receiver`, `currency` and the `product` of its lines; a payment order without `payer`, `payee`, `method` and `currency`; a receipt without `seller`, `buyer` and the `product` of its lines; a sign-in attempt without `provider`. Add the scope of the other area to read them ([Credentials → What Each Read Twin Opens](credentials.md#what-each-read-twin-opens)).
 - **A filter by an agent needs a scope that reaches agents**: `customers:read`, `suppliers:read` or `supply-chains:read` beside the finder's own. Without one the receipt finder answers `400` `The filter 'seller' cannot be used: the caller's scopes reach no agents.`, and the trade order finder and the delivery finder answer `200` with no results. The delivery finder's `order` needs `orders.sales:read` in the same way: without it the answer is `200` with no results.
 - **`modifiedTag` is a date-time written as a text**, the one the last answer held. An object (`{"modifiedTag": {"tag": "…"}}`) answers `400 failed coercion` with `path` `find/modifiedTag`.
 
@@ -2182,7 +2182,7 @@ Sub-collection: `/payment-orders/{id}/records`
 
 POS resources include terminals, profiles, functions, devices, and printers. Use your tenant's `/api-docs` for the canonical endpoint list.
 
-Device roles, device permissions and device role assignments are collections of their own under the `admin` scope — `/v1/device-roles`, `/v1/device-permissions`, `/v1/device-role-assignments` — mirroring the user-role resources; see [POS Examples → Device roles](../guide/examples/pos.md#device-roles). Reports are collections of their own too: `/v1/z-reports`, `/v1/x-reports` and `/v1/pos-audit-reports` ([POS Audit](pos-audit.md)), `/v1/cash-register-reports` ([Cash](cash.md#cash-register-reports)) and `/v1/period-reports` ([Sales Reports](sales-reports.md#period-reports)).
+Device roles, device permissions and device role assignments are collections of their own under the `admin` scope — `/v1/device-roles`, `/v1/device-permissions`, `/v1/device-role-assignments` — mirroring the user-role resources; see [POS Examples → Device Roles](../guide/examples/pos.md#device-roles). Reports are collections of their own too: `/v1/z-reports`, `/v1/x-reports` and `/v1/pos-audit-reports` ([POS Audit](pos-audit.md)), `/v1/cash-register-reports` ([Cash](cash.md#cash-register-reports)) and `/v1/period-reports` ([Sales Reports](sales-reports.md#period-reports)).
 
 ---
 
@@ -2221,7 +2221,7 @@ GET /users/key={userKey}~withAll
 
 ### Credentials Sub-Collections
 
-Each is also a root collection in its own right, addressable directly — `/v1/local-credentials/email=ada@example.com`. The root collection reads, changes and deletes a record that exists; it does not create one. A new record written at a root credential collection is refused with `400` `… are created under their user: PUT /v1/users/<user>/<sub-collection>/<identifier>.` — see [Credentials → Addressing a credential](credentials.md#addressing-a-credential).
+Each is also a root collection in its own right, addressable directly — `/v1/local-credentials/email=ada@example.com`. The root collection reads, changes and deletes a record that exists; it does not create one. A new record written at a root credential collection is refused with `400` `… are created under their user: PUT /v1/users/<user>/<sub-collection>/<identifier>.` — see [Credentials → Addressing a Credential](credentials.md#addressing-a-credential).
 
 | Sub-Collection | Root collection | Identified by | Secret |
 |----------------|-----------------|---------------|--------|

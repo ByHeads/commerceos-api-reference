@@ -1245,7 +1245,7 @@ A value that is no boolean is `400` `Invalid data format. A value could not be c
 
 ## EPI Integrations & Configurations
 
-To build the integration behind `baseUrl`, read [Build a payment integration](./payment-epi.md).
+To build the integration behind `baseUrl`, read [Build a Payment Integration](./payment-epi.md).
 
 ### OAuth2 Client Prerequisites
 
@@ -1267,7 +1267,7 @@ Installing an EPI integration requires a **confidential OAuth2 client** associat
 | **Refresh Token Lifetime** | 2592000 seconds (30 days) |
 | **Confidential** | `true` (client secret required) |
 
-> **Where these defaults come from:** the Heads sample data creates each EPI user with an embedded OAuth2 client that has the scopes and grants listed above. On your own CommerceOS, create the user and client yourself, as step 2 of [Build a payment integration](./payment-epi.md#5-connect-it-to-commerceos) shows.
+> **Where these defaults come from:** the Heads sample data creates each EPI user with an embedded OAuth2 client that has the scopes and grants listed above. On your own CommerceOS, create the user and client yourself, as step 2 of [Build a Payment Integration](./payment-epi.md#5-connect-it-to-commerceos) shows.
 
 ### Installation Flow
 

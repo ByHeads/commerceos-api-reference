@@ -61,7 +61,7 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 
 ### G3. Requests and writes
 
-- **`passwordHash` on local credentials is a write.** A body that named `passwordHash` was ignored with `200`. It gives the credentials the password the text stands for, or answers `400` for a text that is no stored password. A client that sent the name by accident changes passwords: take it out of the body. See [Credentials → A stored password: `passwordHash`](credentials.md#a-stored-password-passwordhash).
+- **`passwordHash` on local credentials is a write.** A body that named `passwordHash` was ignored with `200`. It gives the credentials the password the text stands for, or answers `400` for a text that is no stored password. A client that sent the name by accident changes passwords: take it out of the body. See [Credentials → A Stored Password: `passwordHash`](credentials.md#a-stored-password-passwordhash).
 - **A write through a star segment on an object is `400`.** A path with `*<segment>` on an object answered `404` to a read and to a write, and `200` to a `DELETE`. A read answers `200` with an object, and `PUT`, `PATCH`, `POST` and `DELETE` answer `400`. A client that took the `404` for "no such member" looks at the values. See [Operators → Star Segments, On an object](operators.md#on-an-object).
 - **`default` in an assertion of `/v1/assert` is read.** It was ignored. Beside `is`, `is in`, `same as` or `not same as` the request answers `400`, also where the assertion would hold. Take `default` out of such an assertion. See [Assert → A Default](assert.md#a-default).
 - **A JSON string as the body of `/v1/assert` is an assertion.** It answered `400`. It is a path written alone, and answers `200` or `409`. Four refusal texts of `/v1/assert` changed with it: the text for a body that is no object, the text for an element of an array body, the text for a key that begins with `@` (it names `'default'` among the places a directive stands), and `an object` where a text said `a object`. A client that matched the texts reads the status and `@type`. See [Assert → A Path Written Alone](assert.md#a-path-written-alone) and [Refusals](assert.md#refusals).
@@ -148,7 +148,7 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 - **A finder called with a list of bodies and a path after it answers a list**, one entry for each body. It answered `null`. See [Methods and Actions → A List of Bodies](methods-and-actions.md#a-list-of-bodies).
 - **A filter on a value of more than sixteen digits matches that value only.** It matched every value with the same first sixteen digits, so a filter on a long number or a long numeric identifier can answer fewer rows than it did.
 - **`~where(toString=…)` is `400`**, and so is a filter on any other name every object has (`hasOwnProperty`, `constructor`, `valueOf`, `__proto__`). See [Operators Catalog → `~where`](operators-catalog.md#wherepredicates).
-- **Under a read scope, more than forty members read their value where they read `null`.** A client that took the `null` of a read-only key for "not set" reads values. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin).
+- **Under a read scope, more than forty members read their value where they read `null`.** A client that took the `null` of a read-only key for "not set" reads values. See [Credentials → Every Write Scope Has a Read Twin](credentials.md#every-write-scope-has-a-read-twin).
 - **`text/csv` prints dates, decimals and objects as their values.** A date is its ISO text (it printed `""`), a decimal its number (it printed `value=…`), and an object in a list `key=value` pairs (it printed `[object Object]`). An empty list prints `""`. A loader that worked around the old output is changed. See [Response Formats → What a Value Prints](overview.md#what-a-value-prints).
 - **A product without a warning reads `"warning": null`** where the member is named, and has no `warning` in `~withAll`, under the read scopes as under `products:write`. Under the read scopes it read `""`. A client that tested for the empty text tests for `null`. See [Working with Products → Optional Fields](working-with/products.md#optional-fields-require-with-to-include).
 
@@ -218,10 +218,10 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 
 ### F10. POS
 
-- **A profile's `functions` write does not make a POS function.** The member reads empty and a write to it is accepted and discarded. Create functions at `/v1/pos-functions` and place them with tiles. See [POS Examples → The profile's settings](../guide/examples/pos.md#the-profiles-settings).
-- **POS function members that were dropped in silence are stored and read back**, and a `pos:read` key reads all of them. A client that sent settings a function did not keep now sets them. See [POS Examples → What each subtype carries](../guide/examples/pos.md#what-each-subtype-carries).
+- **A profile's `functions` write does not make a POS function.** The member reads empty and a write to it is accepted and discarded. Create functions at `/v1/pos-functions` and place them with tiles. See [POS Examples → The Profile's Settings](../guide/examples/pos.md#the-profiles-settings).
+- **POS function members that were dropped in silence are stored and read back**, and a `pos:read` key reads all of them. A client that sent settings a function did not keep now sets them. See [POS Examples → What Each Subtype Carries](../guide/examples/pos.md#what-each-subtype-carries).
 - **A serial barcode scanner created without its serial members reads `baudRate` 9600, `dataBits` 8, `stopBits` 1, `parity` `None` and `hostProtocol` `Generic`.** They read `null` (see [A19](#a19-devices-and-peripherals)). See [POS Examples → Scanners](../guide/examples/pos.md#scanners-and-the-read-only-device-collections).
-- **A `DELETE` of a payment terminal or a device role removes it.** It answered `Nothing happened`. A payment terminal in use answers `409`. See [POS Examples → Payment Terminals](../guide/examples/pos.md#payment-terminals) and [Device roles](../guide/examples/pos.md#device-roles).
+- **A `DELETE` of a payment terminal or a device role removes it.** It answered `Nothing happened`. A payment terminal in use answers `409`. See [POS Examples → Payment Terminals](../guide/examples/pos.md#payment-terminals) and [Device Roles](../guide/examples/pos.md#device-roles).
 
 ### F11. Retail money and reports
 
@@ -237,10 +237,10 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 
 ### F13. Credentials and users
 
-- **Writing `password` through the API revokes every outstanding invitation, reset link and code** of those credentials. Set the password after the user has used the link, or send a new invitation after the write. See [Credentials → Revoking links and codes](credentials.md#revoking-links-and-codes).
-- **A PIN that other PIN credentials hold is `409`** `Another PIN already holds this value.` It was stored. See [Credentials → PIN credentials](credentials.md#pin-credentials).
-- **`DELETE /v1/user-roles/{id}` removes the role and every assignment of it, and `DELETE /v1/user-role-assignments/{id}` removes the assignment.** Both answered `Nothing happened`, so a client that sent them as a no-op removes data. See [Roles → Removing a role](user-roles.md#removing-a-role) and [Listing and removing assignments](user-roles.md#listing-and-removing-assignments).
-- **A `name` sent on an API key is stored**, and a read carries it. It was dropped. See [Credentials → API-key credentials](credentials.md#api-key-credentials).
+- **Writing `password` through the API revokes every outstanding invitation, reset link and code** of those credentials. Set the password after the user has used the link, or send a new invitation after the write. See [Credentials → Revoking Links and Codes](credentials.md#revoking-links-and-codes).
+- **A PIN that other PIN credentials hold is `409`** `Another PIN already holds this value.` It was stored. See [Credentials → PIN Credentials](credentials.md#pin-credentials).
+- **`DELETE /v1/user-roles/{id}` removes the role and every assignment of it, and `DELETE /v1/user-role-assignments/{id}` removes the assignment.** Both answered `Nothing happened`, so a client that sent them as a no-op removes data. See [Roles → Removing a Role](user-roles.md#removing-a-role) and [Listing and Removing Assignments](user-roles.md#listing-and-removing-assignments).
+- **A `name` sent on an API key is stored**, and a read carries it. It was dropped. See [Credentials → API-Key Credentials](credentials.md#api-key-credentials).
 
 ### F14. Sync webhooks
 
@@ -317,7 +317,7 @@ A consumer that rejects unknown members updates its schema. That holds for every
 
 - **Below a panel's values, a key the schema does not declare is `404`**: for a `GET` (it was `200` `null`), for a `PUT` (it was `400` `Unknown config panel member`) and for a `PUT` of `null` (it was `204`). A member of a declared group that holds nothing reads `200` `null`; it was `404`. See [Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
 - **A write of one member of an EPI configuration answers `200` with the value and stores it.** It answered `204`.
-- **`********` written where a secret holds nothing stores nothing.** Local credentials created with `"password": "********"` have no password, and a required secret of a panel created with the mask is `400`. A client that restored a configuration from a `GET` sends the real values. See [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out).
+- **`********` written where a secret holds nothing stores nothing.** Local credentials created with `"password": "********"` have no password, and a required secret of a panel created with the mask is `400`. A client that restored a configuration from a `GET` sends the real values. See [Credentials → Secrets Go In, They Never Come Out](credentials.md#secrets-go-in-they-never-come-out).
 
 ### E4. Order actions
 
@@ -332,7 +332,7 @@ Nothing here: the transport stock of a store is an addition, see [E8](#e8-additi
 ### E6. POS
 
 - **`renderRootTilesetPanel` is gone from a POS profile.** A write of it is a `200` that stores nothing. Place tile sets with `tileSetPlacements`. See [POS Examples → Tile set placements](../guide/examples/pos.md#lay-out-the-tills-screens-tile-set-placements).
-- **`hasPayments` on a cart is also `true` when store credit was issued**, and such a cart cannot be discarded. See [POS Carts → The cart](working-with/pos-carts.md#the-cart).
+- **`hasPayments` on a cart is also `true` when store credit was issued**, and such a cart cannot be discarded. See [POS Carts → The Cart](working-with/pos-carts.md#the-cart).
 
 ### E7. Sync webhooks
 
@@ -341,7 +341,7 @@ Nothing here: the transport stock of a store is an addition, see [E8](#e8-additi
 
 ### E8. Additive members, for strict consumers
 
-Local credentials read `"actions": {"@type": "local credentials actions"}` under `admin` and `write:api`: a client that round-trips the record sends the member back harmlessly, but an action set to `true` sends an e-mail each time. `posted` on a stock adjustment. `diningOption` and `storeTransfer` on an order; `transportStock` on a store and `transportPlace` on a stock; `tileSetPlacements` on a POS profile; `diningOption` on a receipt and `parentItem` and `option` on a receipt row. `diningOption` on a POS profile and a POS cart, and `emailReceiptToCustomer`, `confirmAlertHotkey`, `dismissAlertHotkey` and `backHotkey` on a POS profile, all read with `~with`. `optionGroups` on every product node; `asService` on a VAT class. `defaultSupplierInstruction` on a trade relationship. The collections `/v1/supplier-instructions` and `/v1/order-rules`, under `supply-chains:read` and `supply-chains:write` and so readable under `read:api`, and `/v1/pos-tile-set-placements` under `pos:read` and `pos:write`. The endpoint `PUT /v1/assert` ([Assert](assert.md)), the operator `~metadata`, the action `fetchTerminals` of a payment integration and the action `receiveInternal` on an order. In the OpenAPI document the secret members reference the type `secret`, and a `failed coercion` on one says `"targetType": "secret"`. See [Credentials → Local credentials](credentials.md#local-credentials), [Working with Products → Option Groups](working-with/products.md#option-groups) and [Working with Purchasing → Order Rules and Supplier Instructions](working-with/purchasing.md#order-rules-and-supplier-instructions).
+Local credentials read `"actions": {"@type": "local credentials actions"}` under `admin` and `write:api`: a client that round-trips the record sends the member back harmlessly, but an action set to `true` sends an e-mail each time. `posted` on a stock adjustment. `diningOption` and `storeTransfer` on an order; `transportStock` on a store and `transportPlace` on a stock; `tileSetPlacements` on a POS profile; `diningOption` on a receipt and `parentItem` and `option` on a receipt row. `diningOption` on a POS profile and a POS cart, and `emailReceiptToCustomer`, `confirmAlertHotkey`, `dismissAlertHotkey` and `backHotkey` on a POS profile, all read with `~with`. `optionGroups` on every product node; `asService` on a VAT class. `defaultSupplierInstruction` on a trade relationship. The collections `/v1/supplier-instructions` and `/v1/order-rules`, under `supply-chains:read` and `supply-chains:write` and so readable under `read:api`, and `/v1/pos-tile-set-placements` under `pos:read` and `pos:write`. The endpoint `PUT /v1/assert` ([Assert](assert.md)), the operator `~metadata`, the action `fetchTerminals` of a payment integration and the action `receiveInternal` on an order. In the OpenAPI document the secret members reference the type `secret`, and a `failed coercion` on one says `"targetType": "secret"`. See [Credentials → Local Credentials](credentials.md#local-credentials), [Working with Products → Option Groups](working-with/products.md#option-groups) and [Working with Purchasing → Order Rules and Supplier Instructions](working-with/purchasing.md#order-rules-and-supplier-instructions).
 
 **What the new members do and refuse.** `diningOption` on an order re-prices its lines. See [Working with Orders → Dining Option and Store Transfer](working-with/orders.md#dining-option-and-store-transfer). `storeTransfer: true` makes the approval require two stores of one organization. Goods on their way to a store that has a transport stock count in that store's `totalQuantity` and not in its `availableQuantity`: a tenant that sets a transport stock on a store reads `totalQuantity` as "here or on the way" and uses `availableQuantity` for what can be sold. See [Working with Purchasing → Store Transfers](working-with/purchasing.md#store-transfers). A tile set placement in a slot its surface lacks is `400`, and so is every later write of a profile that holds one; a placement whose tile set leaves the profile is dropped at the next profile write, and a self-checkout orders its tabs by placement. See [gotcha 116](common-gotchas.md#116-a-tile-set-placement-in-a-slot-its-surface-lacks-blocks-every-write-of-the-profile).
 
@@ -350,7 +350,7 @@ Local credentials read `"actions": {"@type": "local credentials actions"}` under
 - A label whose `applicableOnlyTo` or `requiredProperties` names nothing answers `400`; it answered `500`.
 - A category made by a `PUT` at `<product>/categories/<new id>` holds the product. See [Working with Products → Assigning Products to Categories](working-with/products.md#assigning-products-to-categories).
 - A `GET` of `purchaseWindow` or `salesWindow` below a period that does not exist answers `200` `null`; it answered `500`.
-- `assignedTerminals` of a payment integration lists terminals and answers `200`; it answered `500`, also under `~withAll` on `/v1/agents`, `/v1/systems` and the integration collections. A read does not call the integration. See [Payment EPI → The terminals an integration serves](../guide/examples/payment-epi.md#the-terminals-an-integration-serves).
+- `assignedTerminals` of a payment integration lists terminals and answers `200`; it answered `500`, also under `~withAll` on `/v1/agents`, `/v1/systems` and the integration collections. A read does not call the integration. See [Payment EPI → The Terminals an Integration Serves](../guide/examples/payment-epi.md#the-terminals-an-integration-serves).
 
 ---
 
@@ -370,9 +370,9 @@ Local credentials read `"actions": {"@type": "local credentials actions"}` under
 
 ### D2. POS
 
-- **A preset discount function reads as `preset discount function`.** It read as `manual discount function`, and the preset row note and receipt note functions read under their own `@type` too. A client that picked functions out by `@type` adds the three types. See [POS Examples → The preset discount function](../guide/examples/pos.md#the-preset-discount-function).
+- **A preset discount function reads as `preset discount function`.** It read as `manual discount function`, and the preset row note and receipt note functions read under their own `@type` too. A client that picked functions out by `@type` adds the three types. See [POS Examples → The Preset Discount Function](../guide/examples/pos.md#the-preset-discount-function).
 - **The write that creates a POS function answers the members of the function's own type.** See [POS Examples → POS Functions](../guide/examples/pos.md#pos-functions).
-- **The membership consent settings of a POS profile are checked together.** A profile write that leaves them inconsistent answers `400`: send them in one body. See [POS Examples → The create-customer form](../guide/examples/pos.md#the-create-customer-form).
+- **The membership consent settings of a POS profile are checked together.** A profile write that leaves them inconsistent answers `400`: send them in one body. See [POS Examples → The Create-Customer Form](../guide/examples/pos.md#the-create-customer-form).
 - **`{"customer": null}` on a cart with a loyalty session is `409`.** It detached the customer. The customer is removed at the till, which cancels the session. See [POS Carts → The Cart's Customer, Note and Visibility](working-with/pos-carts.md#the-carts-customer-note-and-visibility).
 
 ### D3. Fixed
@@ -384,7 +384,7 @@ Local credentials read `"actions": {"@type": "local credentials actions"}` under
 - **`code` and `validThru` in a `wallets/issue` request are read.** They were ignored: the request answered `200` with a generated code and the card type's validity. The card gets that code and that expiry, or the request answers `400`. A client that sent either member gets another card than before, or a refusal. See [Wallets → Cards the Customers Already Hold](../guide/examples/wallets.md#cards-the-customers-already-hold).
 
 <a id="d4-additive-for-strict-consumers"></a>
-### D5. Additive members, for strict consumers
+### D5. Additive Members, for Strict Consumers
 
 `membershipConsentMandatory`, `sparLookupVisibility` and `memberLookupOnSearchMiss` on a POS profile, and `barcodePattern` on a wallet provider. All four are read with `~with`; none is in a plain `GET`.
 
@@ -419,8 +419,8 @@ Local credentials read `"actions": {"@type": "local credentials actions"}` under
 
 ### C3. POS
 
-- **The supervisor's `denyAgeRestriction` on a lane whose profile has `cancelOnAgeDenial` discards the cart and ends the session.** It kept the cart. With moved money it answers `409`. See [POS Carts → An age-restricted sale on a self-checkout lane](working-with/pos-carts.md#an-age-restricted-sale-on-a-self-checkout-lane).
-- **`projectReferenceRequired` on a cart is `true` only when the till's default payment method requires a project reference**, and attaching a customer clears a project reference that is not valid for that customer. See [POS Carts → The cart](working-with/pos-carts.md#the-cart).
+- **The supervisor's `denyAgeRestriction` on a lane whose profile has `cancelOnAgeDenial` discards the cart and ends the session.** It kept the cart. With moved money it answers `409`. See [POS Carts → An Age-Restricted Sale on a Self-Checkout Lane](working-with/pos-carts.md#an-age-restricted-sale-on-a-self-checkout-lane).
+- **`projectReferenceRequired` on a cart is `true` only when the till's default payment method requires a project reference**, and attaching a customer clears a project reference that is not valid for that customer. See [POS Carts → The Cart](working-with/pos-carts.md#the-cart).
 
 ### C4. Wallets and payments
 
@@ -448,7 +448,7 @@ What follows came in builds of the 26.2.3 line made after [Part A](#part-a-new-i
 **Reads and filters**
 
 - **A `~where`, `~either` or `~neither` key, or a query parameter, that no type of the collection declares is `400`** `Invalid where key '<key>': field not found`. It answered `200` with nothing, or with everything. Check the member's name and the collection. See [gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists).
-- **`/v1/fx-rates/after|before/…` and `/v1/cash-register-reports/after|before/…` are gone.** They never listed anything. `/v1/x-reports/after|before/…` lists where it answered `null`. See [Pagination → Time-relative endpoints](pagination.md#time-relative-endpoints).
+- **`/v1/fx-rates/after|before/…` and `/v1/cash-register-reports/after|before/…` are gone.** They never listed anything. `/v1/x-reports/after|before/…` lists where it answered `null`. See [Pagination → Time-Relative Endpoints](pagination.md#time-relative-endpoints).
 - **Mapped types have `$root`.** A `$prior` chain past the root answers nothing (it answered `500`), and `{$this/…}` and `{$index}` resolve inside a placeholder (they spliced the text `null`). See [Mapped Types → `$root`](mapped-types.md#root-the-input-of-the-map).
 
 **Order actions**
@@ -466,7 +466,7 @@ What follows came in builds of the 26.2.3 line made after [Part A](#part-a-new-i
     |-----------|-------|
     | `POST /v1/local-credentials` with the user in the body | `PUT /v1/users/<user>/localCredentials/<identifier>` |
 
-    See [Credentials → Addressing a credential](credentials.md#addressing-a-credential).
+    See [Credentials → Addressing a Credential](credentials.md#addressing-a-credential).
 
 **Sync webhooks**
 
@@ -495,7 +495,7 @@ A write naming either is a `200` that stores nothing, and `~with(secrets,variabl
 
 ### A3. A client-credentials token is capped to the client's scopes
 
-The token endpoint narrows the request to the scopes the client holds; the response's `scope` says what was granted, and a token granted `scope ""` is `401` everywhere. A client that minted scopes it did not hold loses them at its next token request: grant it what it needs. `POST /oauth2/v1/introspect` works. See [Credentials → OAuth2 clients](credentials.md#oauth2-clients).
+The token endpoint narrows the request to the scopes the client holds; the response's `scope` says what was granted, and a token granted `scope ""` is `401` everywhere. A client that minted scopes it did not hold loses them at its next token request: grant it what it needs. `POST /oauth2/v1/introspect` works. See [Credentials → OAuth2 Clients](credentials.md#oauth2-clients).
 
 ### A4. Order actions
 
@@ -582,7 +582,7 @@ A `then.set` write drops members whose value resolves to `undefined`, at any dep
 - `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` (it used to create a row of the abstract type that nothing could drive). See [POS Examples → Scanners](../guide/examples/pos.md#scanners-and-the-read-only-device-collections).
 - `baudRate`, `dataBits` and `stopBits` of a serial printer or a serial barcode scanner created without them read `null` until set (they read `0`), on the `pos:read` twins too. A client that read `0` as "unset" sees `null`. A serial barcode scanner reads 9600, 8 and 1 instead from 26.2.6 on: see [F10](#f10-pos).
 - `posPrefix` on a POS terminal is set once, on create, and a `PATCH` with another value is `409`. See [POS Examples → The register id](../guide/examples/pos.md#the-register-id-posprefix).
-- Device roles, device permissions and device role assignments are collections under `admin`, so a till's hardware and roles can be collected through the API and restored through it. See [POS Examples → Device roles](../guide/examples/pos.md#device-roles).
+- Device roles, device permissions and device role assignments are collections under `admin`, so a till's hardware and roles can be collected through the API and restored through it. See [POS Examples → Device Roles](../guide/examples/pos.md#device-roles).
 
 ### A20. Fixed
 
@@ -593,7 +593,7 @@ A `then.set` write drops members whose value resolves to `undefined`, at any dep
 
 ### A21. Loyalty EPI
 
-Two capability flags in a provider's `supports`, `search` and `onIdentify`, and the two calls they announce, `POST {baseUrl}/member-search` and `POST {baseUrl}/on-identify`. An integration that declares neither is called as before. See [Loyalty EPI reference](../guide/examples/loyalty-epi.md).
+Two capability flags in a provider's `supports`, `search` and `onIdentify`, and the two calls they announce, `POST {baseUrl}/member-search` and `POST {baseUrl}/on-identify`. An integration that declares neither is called as before. See [Loyalty EPI Reference](../guide/examples/loyalty-epi.md).
 
 ---
 

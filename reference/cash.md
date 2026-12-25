@@ -579,4 +579,4 @@ The delivery's `regarding` holds the key of the report. The `recipient` is an ag
 - [Pricing Examples → Currency Denominations](../guide/examples/pricing.md#currency-denominations) — the notes and coins a count names
 - [Operations → The Message Log](operations.md#the-message-log) — how an e-mailed report went
 - [User Roles](user-roles.md) — the permissions of `approve` and `revise`
-- [Credentials → Scope names](credentials.md#scope-names)
+- [Credentials → Scope Names](credentials.md#scope-names)

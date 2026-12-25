@@ -12,11 +12,11 @@ user role assignment   gives a user that role at a node     Ada is Manager at St
 
 A permission is a capability. A role bundles permissions. An assignment gives one user one role, optionally scoped to one organizational node — so the same person can be a Manager at one store and a Cashier at another.
 
-> **All three collections are `admin`-scoped, read *and* write.** Unlike users and their credentials, there is no read-only variant: a `users:read` key cannot list roles, permissions or assignments at all, nor can `admin:read`. An assignment's `node` names an agent: the key that writes it needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). See [Users → Scopes](users.md#scopes) and [Users → Creating a user](users.md#creating-a-user).
+> **All three collections are `admin`-scoped, read *and* write.** Unlike users and their credentials, there is no read-only variant: a `users:read` key cannot list roles, permissions or assignments at all, nor can `admin:read`. An assignment's `node` names an agent: the key that writes it needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). See [Users → Scopes](users.md#scopes) and [Users → Creating a User](users.md#creating-a-user).
 
 ---
 
-## What roles do *not* control
+## What Roles Do *Not* Control
 
 **Roles and permissions do not govern API access.** They govern what a signed-in user can do inside the CommerceOS applications — which POS functions appear on a terminal, what the back office exposes.
 
@@ -24,11 +24,11 @@ What an API request may reach is decided by the **scopes on the credential that 
 
 To restrict an integration, edit its [credential's scope list](credentials.md#scope-names). To restrict a person using the applications, edit their roles.
 
-The same holds for **device roles**: `/v1/device-roles`, `/v1/device-permissions` and `/v1/device-role-assignments` govern what a till or kiosk device may do at its organizational node, not what any credential may reach. They mirror the three resources on this page; see [POS Examples → Device roles](../guide/examples/pos.md#device-roles).
+The same holds for **device roles**: `/v1/device-roles`, `/v1/device-permissions` and `/v1/device-role-assignments` govern what a till or kiosk device may do at its organizational node, not what any credential may reach. They mirror the three resources on this page; see [POS Examples → Device Roles](../guide/examples/pos.md#device-roles).
 
 ---
 
-## User permissions
+## User Permissions
 
 A permission is little more than a name.
 
@@ -60,7 +60,7 @@ The name has no meaning to the API itself: it is a token that the applications i
 
 ---
 
-## User roles
+## User Roles
 
 The server makes one role itself: `cos.heads`, which holds every permission the applications make. The other roles depend on how the tenant was set up. The default roles, `cos.cashier` among them, are there where a POS is in use. `GET /v1/user-roles` lists the roles of a tenant.
 
@@ -98,7 +98,7 @@ PATCH /v1/user-roles/userRoleID=cashier
 { "name": "Senior Cashier" }
 ```
 
-### Changing a role's permissions
+### Changing a Role's Permissions
 
 `permissions` is an array, so the [array write operations](resource-patterns.md#array-write-operations) apply. A bare `permissions` array in a `PATCH` or `PUT` of the role adds the permissions it names and drops none. To set the exact set send `{"permissions": {"replace": […]}}`, or `PUT` the list at `/v1/user-roles/{id}/permissions`.
 
@@ -128,7 +128,7 @@ PUT /v1/user-roles/userRoleID=cashier/permissions
 
 A `POST` of a role that names a permission nobody has made creates that permission. The answer is therefore no proof that a name is one an application reads: check the names against `/v1/user-permissions` first.
 
-### Removing a role
+### Removing a Role
 
 `DELETE` on a role removes the role **and every assignment of it**: each user who held the role loses it in the same request.
 
@@ -142,7 +142,7 @@ GET /v1/user-roles/userRoleID=cashier
 
 ---
 
-## Role assignments
+## Role Assignments
 
 An assignment is the join: it gives one user one role.
 
@@ -184,7 +184,7 @@ GET /v1/users/com.example.userId=U-1/roleAssignments
 
 > **`roleAssignments` is not in a user's default representation.** `GET /v1/users/{id}` says nothing about roles — ask with `~with(roleAssignments)` or `~withAll`. See [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
 
-### The `node` scopes the assignment
+### The `node` Scopes the Assignment
 
 "Role assignment" on its own suggests a plain user↔role pair; `node` is what makes it more than that. It names the agent — usually a store or a company — that the role's permissions apply at.
 
@@ -212,7 +212,7 @@ To name the top of the organization explicitly rather than by omission, `/v1/roo
 
 `node` is an agent reference like any other, so it needs the nested `identifiers` form — see [gotcha 8](common-gotchas.md#8-agent-references-require-nested-identifiers).
 
-### Listing and removing assignments
+### Listing and Removing Assignments
 
 ```bash
 # Every assignment in the tenant
@@ -230,13 +230,13 @@ DELETE /v1/user-role-assignments/key=6a76af1c…
 → 200 { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
 
-The two are not the same. `DELETE /v1/users/{user}/roleAssignments/key=…` takes the assignment off the user: the user no longer has the role, and the assignment is no longer listed at `/v1/user-role-assignments`, but it stays as an object and still answers at `/v1/user-role-assignments/key=…`, with its `role` and no user. `DELETE /v1/user-role-assignments/key=…` removes it, on a user or off one: an assignment still on a user leaves the user too, and a `GET` of the same address answers `200` `null`. The same holds for credentials: see [Credentials → Removing a credential](credentials.md#removing-a-credential). To withdraw a role from everyone at once, delete the role ([Removing a role](#removing-a-role)).
+The two are not the same. `DELETE /v1/users/{user}/roleAssignments/key=…` takes the assignment off the user: the user no longer has the role, and the assignment is no longer listed at `/v1/user-role-assignments`, but it stays as an object and still answers at `/v1/user-role-assignments/key=…`, with its `role` and no user. `DELETE /v1/user-role-assignments/key=…` removes it, on a user or off one: an assignment still on a user leaves the user too, and a `GET` of the same address answers `200` `null`. The same holds for credentials: see [Credentials → Removing a Credential](credentials.md#removing-a-credential). To withdraw a role from everyone at once, delete the role ([Removing a Role](#removing-a-role)).
 
 Give assignments your own namespaced identifier when you create them if an integration will need to remove them later — otherwise the database `key` from the read-back is the only handle you have.
 
 ---
 
-## Anti-patterns
+## Anti-Patterns
 
 - **Don't use roles to restrict an API key.** They constrain the applications, not API scopes. The key's `scopes` array is the control.
 - **Don't send permission names as strings.** `permissions` takes user-permission objects.
@@ -255,4 +255,4 @@ Give assignments your own namespaced identifier when you create them if an integ
 - [Provisioning Users and Access](../guide/provisioning-users.md) — the end-to-end walkthrough
 - [Users & Authentication Examples](../guide/examples/users.md) — runnable curl
 - [Array Write Operations](resource-patterns.md#array-write-operations) — `add` / `replace` / `remove` on `permissions`
-- [POS Examples → Device roles](../guide/examples/pos.md#device-roles) — the device-side mirror: device roles, device permissions and device role assignments
+- [POS Examples → Device Roles](../guide/examples/pos.md#device-roles) — the device-side mirror: device roles, device permissions and device role assignments

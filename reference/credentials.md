@@ -8,7 +8,7 @@ There are ten credential types. They differ in what identifies the record and wh
 
 ---
 
-## Secrets go in, they never come out
+## Secrets Go In, They Never Come Out
 
 This one contract explains most of the surprising behavior in this area, so it is worth reading before the type tables.
 
@@ -28,7 +28,7 @@ GET /v1/local-credentials/email=ada@example.com
 
 This is the standard write-only-field contract, and it applies to five members: `password` (local), `pin` (PIN), `token` (scan token), `apiKey` (API key) and `secret` (OAuth2 client).
 
-**One member is write-only in another way.** `passwordHash` of local credentials takes a password in its stored form and is in no answer at all: no read holds the name, under any scope, and its own path reads `null`. It writes a stored password; no request hands one out. See [A stored password: `passwordHash`](#a-stored-password-passwordhash).
+**One member is write-only in another way.** `passwordHash` of local credentials takes a password in its stored form and is in no answer at all: no read holds the name, under any scope, and its own path reads `null`. It writes a stored password; no request hands one out. See [A Stored Password: `passwordHash`](#a-stored-password-passwordhash).
 
 **The placeholder written back changes nothing.** `"********"` is not a value: sent where a secret is expected, it leaves the secret as it is. That holds beside other members, for a whole record read and written back, and at the member's own path. Where the secret holds nothing, nothing is stored, and a record created with the placeholder has no secret.
 
@@ -85,7 +85,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 
 ---
 
-## Addressing a credential
+## Addressing a Credential
 
 Every credential type is reachable two ways:
 
@@ -111,11 +111,11 @@ POST /v1/local-credentials
 → 400 { "@type": "bad request", "error": "The request was invalid and could not be processed.", "details": "Local credentials are created under their user: PUT /v1/users/<user>/localCredentials/<identifier>." }
 ```
 
-The same refusal answers at `/v1/retail-credentials`, `/v1/pin-credentials`, `/v1/scan-token-credentials`, `/v1/bankid-credentials`, `/v1/mobile-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials` and `/v1/apikey-credentials`, each with its own label and sub-collection: `PIN credentials are created under their user: PUT /v1/users/<user>/pinCredentials/<identifier>.`, `API key credentials are created under their user: PUT /v1/users/<user>/apikeyCredentials/<identifier>.`, `OIDC generic credentials are created under their user: PUT /v1/users/<user>/oidcGenericCredentials/<identifier>.` A record that exists is read, changed and deleted at its root collection as before. `/v1/oauth2-clients` does not refuse: a new client written there is stored (`201` for one object, `200` for a list) and no user holds it ([Removing a credential](#removing-a-credential)).
+The same refusal answers at `/v1/retail-credentials`, `/v1/pin-credentials`, `/v1/scan-token-credentials`, `/v1/bankid-credentials`, `/v1/mobile-credentials`, `/v1/entraid-credentials`, `/v1/oidc-generic-credentials` and `/v1/apikey-credentials`, each with its own label and sub-collection: `PIN credentials are created under their user: PUT /v1/users/<user>/pinCredentials/<identifier>.`, `API key credentials are created under their user: PUT /v1/users/<user>/apikeyCredentials/<identifier>.`, `OIDC generic credentials are created under their user: PUT /v1/users/<user>/oidcGenericCredentials/<identifier>.` A record that exists is read, changed and deleted at its root collection as before. `/v1/oauth2-clients` does not refuse: a new client written there is stored (`201` for one object, `200` for a list) and no user holds it ([Removing a Credential](#removing-a-credential)).
 
 ---
 
-## The ten types
+## The Ten Types
 
 | Sub-collection on a user | Root collection | Identified by | Other writable members |
 |---|---|---|---|
@@ -136,7 +136,7 @@ The same refusal answers at `/v1/retail-credentials`, `/v1/pin-credentials`, `/v
 
 ---
 
-### Local credentials
+### Local Credentials
 
 Email or username plus a password — the ordinary sign-in.
 
@@ -164,15 +164,15 @@ PATCH /v1/local-credentials/email=ada@example.com
 |---|---|---|
 | `identifiers` | ✓ | `key`, `email`, `username`, plus your own namespaced identifiers |
 | `password` | ✓ where one is set | The password. Reads `********` |
-| `passwordHash` | — | Write-only. A password in its stored form. In no read. See [A stored password: `passwordHash`](#a-stored-password-passwordhash) |
-| `passwordResetRequired` | ✓ | `true` sends the user to the password reset page at the next login, to choose a new password. See [A new password at the next login](#a-new-password-at-the-next-login) |
+| `passwordHash` | — | Write-only. A password in its stored form. In no read. See [A Stored Password: `passwordHash`](#a-stored-password-passwordhash) |
+| `passwordResetRequired` | ✓ | `true` sends the user to the password reset page at the next login, to choose a new password. See [A New Password at the Next Login](#a-new-password-at-the-next-login) |
 | `actions` | ✓ under `admin` | `sendInvitationEmail`, `sendResetEmail`, `revokeLinksAndCodes`. A read shows the member empty: `{"@type": "local credentials actions"}` |
-| `issueInvitationCode`, `issueResetCode` | — | Two methods, each called at its own address. See [A code instead of a link](#a-code-instead-of-a-link) |
-| `bindingGrants` | — | The links and codes issued for these credentials. Request with `~with(bindingGrants)`. See [The links and codes](#the-links-and-codes) |
+| `issueInvitationCode`, `issueResetCode` | — | Two methods, each called at its own address. See [A Code Instead of a Link](#a-code-instead-of-a-link) |
+| `bindingGrants` | — | The links and codes issued for these credentials. Request with `~with(bindingGrants)`. See [The Links and Codes](#the-links-and-codes) |
 
 You do not have to set a password yourself. Create the credentials without one and let the user choose it, through a link sent by e-mail or a code you hand over. Every write below needs `admin`.
 
-#### Inviting a user by e-mail
+#### Inviting a User by E-mail
 
 `actions.sendInvitationEmail` set to `true` queues one e-mail to the credentials' `email` identifier, with a link for choosing a first password. The link is valid for seven days. The answer is `200` with the credentials:
 
@@ -190,7 +190,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 
 An invitation is for credentials that have an e-mail address and no password, held by one user that has an agent. The refusals are in [the table below](#refusals-on-local-credentials).
 
-#### A reset link
+#### A Reset Link
 
 `actions.sendResetEmail` set to `true` queues an e-mail with a link for choosing a new password. The link is valid for one hour. It is for credentials that have a password; the answer is `200` with the credentials, as for the invitation.
 
@@ -202,7 +202,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 
 As with invitations, a new reset link does not end an earlier one.
 
-#### A code instead of a link
+#### A Code Instead of a Link
 
 `issueInvitationCode` and `issueResetCode` answer a code of eight letters and digits that you give to the user by other means. The user types it on the sign-in page, under "Activate account" for an invitation and under "I forgot my password" for a reset. Each is called at its own address with the body `true`, by `POST` or `PUT`, and answers `200`:
 
@@ -219,7 +219,7 @@ true
 - A body of `false` issues nothing and answers `200` `null`.
 - A code issuer named in a body of the credentials is refused with `400` and nothing of that request is stored. Named inside `actions` (`{"actions": {"issueInvitationCode": true}}`) it is not refused: the answer is `200` with the credentials, and no code is issued. Call it at its own address.
 
-#### Revoking links and codes
+#### Revoking Links and Codes
 
 `actions.revokeLinksAndCodes` set to `true` revokes every link and code of the credentials that has not been used. Each one then reads `active: false`, `revokedAt` and `revokedBy`, the agent of the calling key's user when the key belongs to a user. With nothing outstanding the answer is `200` and nothing changes.
 
@@ -231,9 +231,9 @@ PATCH /v1/local-credentials/email=ada@example.com
 
 **Writing `password` revokes them too.** A `PATCH` that sets a password ends every outstanding link and code of those credentials: each reads `active: false` with `revokedAt` set.
 
-#### A new password at the next login
+#### A New Password at the Next Login
 
-While `passwordResetRequired` reads `true`, the right password does not sign the user in. The sign-in page opens its password reset page instead, which asks for the user name and offers to request a password reset or to type a reset code ([The links and codes](#the-links-and-codes)). With a reset code the user chooses the new password there; `passwordResetRequired` then reads `false`, and the new password signs in. The login that was sent to the reset page writes no row in `/v1/authn-attempts`; a wrong password is refused and written there as a failed attempt. It can be set on credentials that have a password, or that get one in the same request. `null` is stored as `false`.
+While `passwordResetRequired` reads `true`, the right password does not sign the user in. The sign-in page opens its password reset page instead, which asks for the user name and offers to request a password reset or to type a reset code ([The Links and Codes](#the-links-and-codes)). With a reset code the user chooses the new password there; `passwordResetRequired` then reads `false`, and the new password signs in. The login that was sent to the reset page writes no row in `/v1/authn-attempts`; a wrong password is refused and written there as a failed attempt. It can be set on credentials that have a password, or that get one in the same request. `null` is stored as `false`.
 
 ```bash
 PATCH /v1/local-credentials/email=ada@example.com
@@ -241,7 +241,7 @@ PATCH /v1/local-credentials/email=ada@example.com
 → 200 { "@type": "local credentials", "identifiers": { … }, "passwordResetRequired": true, "password": "********", "actions": { "@type": "local credentials actions" } }
 ```
 
-#### A stored password: `passwordHash`
+#### A Stored Password: `passwordHash`
 
 `passwordHash` gives credentials a password without the password being sent. Its value is the password as an installation stores it: one text of three parts with a colon between each, the word `scrypt-16384-8-1-64`, a salt of 32 lower-case hex digits and a hash of 128 lower-case hex digits. Nothing stands before or after it. The operator of an installation can supply the text for a user's password; the API does not read it out.
 
@@ -273,7 +273,7 @@ PUT /v1/users/com.example.userId=U-1
 
 The refusals are in [the table below](#refusals-on-local-credentials).
 
-#### The links and codes
+#### The Links and Codes
 
 Every link and code is readable: as `bindingGrants` on the credentials (`~with(bindingGrants)`, or `GET …/bindingGrants`), and for the whole tenant at `/v1/local-credentials-binding-grants`. The collection is read under `admin` and `admin:read`, answers `404` under `users:read`, and is among no OpenAPI document's paths (the document's models hold its type, `local credentials binding grant`). Nothing in it can be written: a `PATCH` answers `200` and changes nothing, and a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
 
@@ -329,7 +329,7 @@ GET /v1/local-credentials-binding-grants
 
 `~where` goes by `purpose`, `proofType`, `active`, `revokedAt` and by a member of the credentials, written as a path: `~where(credentials/identifiers/username=ada)` or `~where(credentials/identifiers/email=ada@example.com)`. `credentials=<key>` matches nothing and answers `200` `[]`. `revokedAt` is filtered as set or not set: `~where(revokedAt)`, `~where(!revokedAt)`. `~orderBy` goes by `from` and `until`: `GET /v1/local-credentials-binding-grants~where(active=true)~orderBy(from:desc)` lists what can still be used, newest first.
 
-#### Refusals on local credentials
+#### Refusals on Local Credentials
 
 Nothing of a refused request is stored.
 
@@ -355,11 +355,11 @@ Nothing of a refused request is stored.
 
 **A `POST` under a user with an `email` or a `username` that exists is not refused.** Current behavior, and it may change: do not build on it. The write takes `admin`, as every write here does. It writes the record that holds the address: `POST /v1/users/com.example.userId=U-2/localCredentials` with `[{"identifiers": {"email": "jane.smith@example.com"}, "password": "…"}]`, where the credentials of that address belong to another user, answers `200`, puts those credentials on `U-2` as well and changes their password. A `username` that another user's credentials carry answers the same. While two users hold the credentials the sign-in page refuses them, with the new password and with the old. Read `/v1/local-credentials/email=<address>`, or `/v1/local-credentials/username=<name>`, before you create credentials, and write an address or a name to one user only. `DELETE /v1/users/<user>/localCredentials/email=<address>` takes the credentials off a user they were put on by mistake. It does not put the password back: the first user's password is the one the `POST` sent, until it is written again.
 
-Under `admin:read` and `users:read` a read of the credentials carries no `actions`, and a write there is the silent answer of every read scope ([What a request under a read twin answers](#what-a-request-under-a-read-twin-answers)): a `PATCH` with an action answers `200` and sends nothing, a code issuer answers `204` and issues nothing, and a `PATCH` with `passwordHash` answers `200` and stores no password.
+Under `admin:read` and `users:read` a read of the credentials carries no `actions`, and a write there is the silent answer of every read scope ([What a Request Under a Read Twin Answers](#what-a-request-under-a-read-twin-answers)): a `PATCH` with an action answers `200` and sends nothing, a code issuer answers `204` and issues nothing, and a `PATCH` with `passwordHash` answers `200` and stores no password.
 
 ---
 
-### Retail credentials
+### Retail Credentials
 
 **Retail credentials carry no password.** The type has identifiers and nothing else. The record exists to *identify* a user to Heads Retail, which holds the secret and performs the authentication — so there is no password member to set.
 
@@ -372,7 +372,7 @@ A `password` sent here is not an error — it is simply not a member of the type
 
 ---
 
-### PIN credentials
+### PIN Credentials
 
 Used to unlock a POS terminal.
 
@@ -402,7 +402,7 @@ POST /v1/users/com.example.userId=U-2/pinCredentials
 
 ---
 
-### Scan-token credentials
+### Scan-Token Credentials
 
 The opaque token encoded on a QR card, scanned at a self-checkout terminal.
 
@@ -418,7 +418,7 @@ POST /v1/users/com.example.userId=U-1/scanTokenCredentials
 
 ---
 
-### API-key credentials
+### API-Key Credentials
 
 An API key is a credential on a user, not a free-standing object. That is why an API request is attributable to someone: the key resolves to its credentials record, the record resolves to the user, and the user's linked agent is who the request acts as.
 
@@ -454,9 +454,9 @@ POST /v1/users/com.example.userId=U-2/apikeyCredentials
 
 **Unknown or malformed scope names on a key are dropped at use.** The record stores `scopes` as written, `GET /v1/scopes` under that key answers the names the API knows and nothing else, and a key whose list holds only unknown names is refused as unauthorized — the same `401` as a bad value. `["enrollment:read", "nonsense:read"]` reads back as written and answers `["enrollment:read"]` at `/v1/scopes`; `["nonsense:read"]` alone is a `401` on every request.
 
-**A deactivated user's keys answer `401`.** The key stays on the record and works again when the user is reactivated — see [Users → Deactivating a user](users.md#deactivating-a-user).
+**A deactivated user's keys answer `401`.** The key stays on the record and works again when the user is reactivated — see [Users → Deactivating a User](users.md#deactivating-a-user).
 
-#### Scope names
+#### Scope Names
 
 `scopes` takes fine-grained scope names. These are the ones an integration will want:
 
@@ -466,7 +466,7 @@ POST /v1/users/com.example.userId=U-2/apikeyCredentials
 | Write | `geo:write`, `calendars:write`, `supply-chains:write`, `products:write`, `prices:write`, `discounts.system:write`, `discounts.manual:write`, `surcharges:write`, `pos:write`, `pos.carts:write`, `pos.supervisor:write`, `retail:write`, `receipts:write`, `pos-slips:write`, `logistics:write`, `payment-records:write`, `shipment-records:write`, `trade-records:write`, `orders.sales:write`, `orders.payments:write`, `labels:write`, `stock:write`, `periods:write`, `media:write`, `wallet:write`, `links:write`, `deliveries:write`, `returns:write`, `enrollment:write` |
 | Other | `me`, `advanced`, `config`, `elements`, `integrations`, `admin`; `<name>:read` and `<name>:write` for one config panel or key-value store by name |
 
-`orders.sales:read` and `orders.payments:read` read trade orders, order items and payment orders without opening any write: see [Every write scope has a read twin](#every-write-scope-has-a-read-twin). `deliveries:*` and `returns:*` are not part of `logistics:*` or `read:api`.
+`orders.sales:read` and `orders.payments:read` read trade orders, order items and payment orders without opening any write: see [Every Write Scope Has a Read Twin](#every-write-scope-has-a-read-twin). `deliveries:*` and `returns:*` are not part of `logistics:*` or `read:api`.
 
 `pos.carts:read`, `pos.carts:write` and `pos.supervisor:write` open a terminal's session, its active and parked carts and the supervisor's control of a self-checkout lane: see [Working with POS Carts → Scopes](working-with/pos-carts.md#scopes).
 
@@ -489,14 +489,14 @@ Grant the narrowest set that works. A key that only reads the catalog should car
 
 **Ask the key what it holds rather than inferring it.** `GET /v1/scopes` returns this credential's fine-grained scopes, legacy groups already expanded, so you can check a new key in one request instead of exercising endpoints and reading statuses — which cannot tell a read-only resource from its writable twin anyway. See [Checking what a key can do](overview.md#checking-what-a-key-can-do-v1scopes).
 
-#### Every write scope has a read twin
+#### Every Write Scope Has a Read Twin
 
 A `:write` scope has a `:read` twin that exposes the same collections read-only, with three exceptions in the table: `calendars:write` and `pos.supervisor:write` have no twin, and `geo:read` does not reach the time zones that `geo:write` lists.
 
 | Write scope | Read twin | |
 |---|---|---|
 | `geo:write` | `geo:read` | references only, see [Listing and resolving](#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list). Time zones are the exception: `/v1/time-zones` and an agent's `timeZone` read under `geo:write` only |
-| `supply-chains:write` | `supply-chains:read` | agents, people, companies, stores and systems as references only. Both open `supplier-instructions`, `order-rules`, `replenishment-rules` and `order-proposals`; `/v1/order-proposal-recalculation` answers under `supply-chains:write` only. Every collection of the pair is in [What the broad read scopes cover](#what-the-broad-read-scopes-cover) |
+| `supply-chains:write` | `supply-chains:read` | agents, people, companies, stores and systems as references only. Both open `supplier-instructions`, `order-rules`, `replenishment-rules` and `order-proposals`; `/v1/order-proposal-recalculation` answers under `supply-chains:write` only. Every collection of the pair is in [What the Broad Read Scopes Cover](#what-the-broad-read-scopes-cover) |
 | `calendars:write` | none | `calendars` and `calendar-rules` are read and written under it; see [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md#scopes) |
 | `products:write` | `products:read` | |
 | `prices:write` | `prices:read` | `prices.sales:read` is the narrower choice; `prices.purchase:read` is the buyer-side counterpart. `/v1/price-change-reasons` reads under `prices:read` and is written under `prices:write`; under `prices.sales:read` or `prices.purchase:read` it answers `404` |
@@ -558,7 +558,7 @@ One thing a read twin never gets is the member of a write scope that is not a co
 
 Under `retail:read` or `retail:write` a receipt row asked for `orderItems` answers the order lines when the caller also holds a scope that reads sales orders (`orders.sales:read` or `orders.sales:write`), and `[]` without one. Not read under a read scope: every `actions` member, the `configuration` of an EPI configuration and of its assignment, the `data` of a file and of an image, and the `code` of a wallet.
 
-##### What each read twin opens
+##### What Each Read Twin Opens
 
 Each opens the collections below at their usual paths. The `find` methods work as under the write scope: `POST /v1/trade-orders/@find` and `POST /v1/payment-orders/@find` answer under the read twin.
 
@@ -580,7 +580,7 @@ Each opens the collections below at their usual paths. The `find` methods work a
 
 The OpenAPI document groups the collections of these scopes under the name of the write twin: Sales Orders, Payment Orders, System Discounts, Manual Discounts, Trade Periods, Payment Records, Shipment Records, Links, Integrations.
 
-##### What the broad read scopes cover
+##### What the Broad Read Scopes Cover
 
 | Scope | Collections |
 |---|---|
@@ -604,7 +604,7 @@ The OpenAPI document groups the collections of these scopes under the name of th
 | `media:read` | `images` |
 | `retail:read` | `receipts`, `pos-slips`, `payment-methods`, `payment-cards`, `payment-means`, `singleton-payment-means`, `return-reasons`, `mobile-devices`, `mobile-plans`, `x-reports`, `z-reports`, `cash-register-reports`, `cash-transfers`, `cash-float-slips`, `period-reports`, `pos-audit-events`, `pos-audit-reports`, and the methods of `sales-statistics`. `retail:write` writes cash transfers, period reports and a cash register report's notes, counts and actions, and makes POS audit reports: see [Cash](cash.md#scopes), [POS Audit](pos-audit.md#scopes) and [Sales Reports](sales-reports.md#scopes). The `description` of a POS audit event can name the customer and the cashier, and it is read under `retail:read`, so under `read:api` too |
 
-##### What a request under a read twin answers
+##### What a Request Under a Read Twin Answers
 
 | Request | Answer | Effect |
 |---|---|---|
@@ -620,11 +620,11 @@ These are the three shapes of [gotcha 41](common-gotchas.md#41-a-write-under-a-r
 Four rules complete the picture:
 
 - **References outside the key's scopes are absent.** Under `orders.sales:read` alone a trade order carries `identifiers`, `timestamp`, `status`, `totalAmount`, `balanceAmount`, the addresses and `items`, but no `supplier`, `customer` or `currency`, and its items have no `product`. [Reading orders without write access](../guide/examples/orders.md#reading-orders-without-write-access) shows which scope brings each back.
-- **`read:api` does not carry them.** Of the scopes in [What each read twin opens](#what-each-read-twin-opens) it expands to `pos.carts:read` alone. `write:api` expands to every scope.
+- **`read:api` does not carry them.** Of the scopes in [What Each Read Twin Opens](#what-each-read-twin-opens) it expands to `pos.carts:read` alone. `write:api` expands to every scope.
 - **Scopes only add.** A read scope next to a write scope never narrows what the key can write: `supply-chains:write` with `logistics:read` still creates delivery terms. Where two read scopes carry the same collection at different widths the broader listing wins: `prices:read` with `prices.purchase:read` lists every price rule, `prices.sales:read` with `prices.purchase:read` lists the organization's sales and purchase prices together, and `customers:read` with `supply-chains:read` lists every customer group.
 - **Registering a dynamic property still needs the `:write` scope.** Under any read twin it is the silent `200` of [gotcha 43](common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
 
-#### The two restricted twins: `integrations:read` and `admin:read`
+#### The Two Restricted Twins: `integrations:read` and `admin:read`
 
 **`integrations:read`** lists the nine integration collections. An integration reads its `identifiers`, `status`, `baseUrl`, `configurations`, `users`, and `methods`, `providers` or `assignedTerminals` where the type has them.
 
@@ -654,7 +654,7 @@ GET /v1/apikey-credentials~take(1)~just(identifiers,apiKey,scopes)
 → [{"identifiers": {…}, "apiKey": "********", "scopes": ["read:api", "write:api"]}]
 ```
 
-#### A read scope on the org or geo side resolves, it does not list
+#### A Read Scope on the Org or Geo Side Resolves, It Does Not List
 
 `geo:read`, `supply-chains:read`, `suppliers:read`, `customers:read` and `users:read` make countries, currencies, agents, people, companies and stores readable where another resource refers to them: a product's `countryOfOrigin`, an order's `customer` and `sellers`, a payment terminal's `store`. They do not open the collections themselves. A time zone is not among them: an agent's `timeZone` reads `null` under `geo:read` and takes `geo:write` beside the scope that reaches the agent.
 
@@ -677,7 +677,7 @@ A key whose `node` is a company lists that company's stores under `org:read`. Ad
 
 ---
 
-### BankID and mobile credentials
+### BankID and Mobile Credentials
 
 Both are identifier-only: the record says which BankID personal number or which phone number belongs to this user, and the authentication happens elsewhere.
 
@@ -691,7 +691,7 @@ POST /v1/users/com.example.userId=U-1/mobileCredentials
 
 ---
 
-### Entra ID credentials
+### Entra ID Credentials
 
 Links a user to a Microsoft Entra ID (formerly Azure AD) principal.
 
@@ -720,7 +720,7 @@ No secret is stored: Entra ID authenticates the user and CommerceOS matches the 
 
 ---
 
-### Generic OIDC credentials
+### Generic OIDC Credentials
 
 The identity of a user at a generic OIDC provider (one configured at [`/v1/oidc-generic-auth-providers`](#auth-providers)). The first sign-in through the provider creates the record. Write it beforehand to bind the provider's identity to a user that already exists, so that the first sign-in lands on that account.
 
@@ -768,7 +768,7 @@ From then on the subject addresses neither record: `GET /v1/oidc-generic-credent
 
 ---
 
-### OAuth2 clients
+### OAuth2 Clients
 
 An OAuth2 client is how an integration obtains a token instead of presenting a static key. It is attached to a user like any other credential. A client-credentials token acts as that user; a token of the authorization code flow acts as the user who signed in. What a client does with the record (the grants, the token endpoint, what the API checks) is in [OAuth2](oauth2.md).
 
@@ -797,15 +797,15 @@ POST /v1/users/com.example.userId=U-1/oauth2Clients
 
 Using the resulting token is covered in [OAuth2](oauth2.md) and, in short, in [Overview → Authentication](overview.md#authentication). External Payment Integrations have their own client requirements — see [EPI Integrations & Configurations](../guide/examples/configuration.md#epi-integrations--configurations).
 
-#### Tokens, scopes and introspection
+#### Tokens, Scopes and Introspection
 
 The token endpoint, the table of `scope` against the answer, `expires_in` and introspection are in [OAuth2](oauth2.md): [Client Credentials](oauth2.md#client-credentials) for the token request and its scopes, [Introspection](oauth2.md#introspection) for who may ask and what reads `{"active": false}`, [Access Tokens](oauth2.md#access-tokens) for what the API checks at each request.
 
-Three things of it decide how a client is written. A client-credentials token carries only the scopes its client holds, and a scope cut from the client is cut from the tokens it has issued at the next request. Only a confidential client that holds `client_credentials` may introspect, and it may ask about any token of the server. A client under a deactivated user gets no token — `401 invalid_client`, `"Client has been revoked or is invalid."` — and a token it issued before answers `401` and introspects `{"active": false}`; see [Users → Deactivating a user](users.md#deactivating-a-user).
+Three things of it decide how a client is written. A client-credentials token carries only the scopes its client holds, and a scope cut from the client is cut from the tokens it has issued at the next request. Only a confidential client that holds `client_credentials` may introspect, and it may ask about any token of the server. A client under a deactivated user gets no token — `401 invalid_client`, `"Client has been revoked or is invalid."` — and a token it issued before answers `401` and introspects `{"active": false}`; see [Users → Deactivating a User](users.md#deactivating-a-user).
 
 ---
 
-## Removing a credential
+## Removing a Credential
 
 `DELETE` on a credentials record **purges** it. This is the opposite of `DELETE` on a user, which merely deactivates.
 
@@ -817,7 +817,7 @@ That is the way to stop one specific login working while leaving the account and
 
 Under the user, a `DELETE` takes the record off the user and leaves it in the root collection. An OAuth2 client deleted at `/v1/users/{id}/oauth2Clients/clientID=…` answers `deletedCount: 1`, the user's list reads `[]`, and `/v1/oauth2-clients/clientID=…` still reads the client; `DELETE /v1/oauth2-clients/clientID=…` removes it. A client taken off its user this way still gets tokens from the token endpoint, and the API answers `401` to every one of them: see [OAuth2 → The Client Record](oauth2.md#the-client-record). An API key deleted under its user answers `401` from then on, and its record still reads at `/v1/apikey-credentials` until it is deleted there.
 
-A record that was removed is made again under its user, not at the root collection: a new record written there is refused with `400`. OAuth2 clients are the exception: a new client written at `/v1/oauth2-clients` is stored (`201` for one object, `200` for a list), and no user holds it, so the API takes none of its tokens. Make a client under its user. See [Addressing a credential](#addressing-a-credential).
+A record that was removed is made again under its user, not at the root collection: a new record written there is refused with `400`. OAuth2 clients are the exception: a new client written at `/v1/oauth2-clients` is stored (`201` for one object, `200` for a list), and no user holds it, so the API takes none of its tokens. Make a client under its user. See [Addressing a Credential](#addressing-a-credential).
 
 To swap a user's whole set of one type in a single call, use `replace` on the sub-collection:
 
@@ -834,7 +834,7 @@ PATCH /v1/users/com.example.userId=U-1
 
 ---
 
-## Auth providers
+## Auth Providers
 
 Credentials say *who someone is*. **Auth providers** say *which sign-in methods the login screen offers* and how an external identity provider is reached. They are separate resources, all under the `admin` scope:
 
@@ -858,7 +858,7 @@ GET /v1/entra-id-auth-providers~withAll
 
 ---
 
-## Anti-patterns
+## Anti-Patterns
 
 - **Don't copy a credentials record by its read.** Reads return `********` for every secret, and `********` written to a new record sets no secret: the copy has none, with a `200` and nothing in the answer but a missing member. Written back to the record it was read from, the placeholder changes nothing.
 - **Don't expect to recover a key or secret.** Capture it when you write it. There is no read path that returns it.

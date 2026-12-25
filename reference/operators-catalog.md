@@ -1119,7 +1119,7 @@ GET /v1/products?orderby=name&limit=10
 ```
 Both produce identical results because `orderBy` is applied before `take` in the canonical pipeline.
 
-**Each of `orderby`, `limit`, `offset`, `after` and `format` may be given once.** A request repeating one of them answers `400`. Repeated `fields` and repeated filters are unaffected — see [Repeated query parameters](pagination.md#repeated-query-parameters).
+**Each of `orderby`, `limit`, `offset`, `after` and `format` may be given once.** A request repeating one of them answers `400`. Repeated `fields` and repeated filters are unaffected — see [Repeated Query Parameters](pagination.md#repeated-query-parameters).
 
 **Best practice:** For maximum clarity, prefer explicit operators when order matters:
 ```

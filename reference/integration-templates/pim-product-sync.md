@@ -742,7 +742,7 @@ POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 }]
 ```
 
-`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The company must exist before this request: create it first, as [Phase 5](#create-product-with-assortment-contexts) describes. A `node` whose identifier no company carries is accepted with `200`, and the client is bound to a new agent with that identifier, no type and no name ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)): a client bound to such an agent is bound to no company. The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
+`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The company must exist before this request: create it first, as [Phase 5](#create-product-with-assortment-contexts) describes. A `node` whose identifier no company carries is accepted with `200`, and the client is bound to a new agent with that identifier, no type and no name ([What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates)): a client bound to such an agent is bound to no company. The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
 
 A webhook takes four things from its client:
 
@@ -1263,7 +1263,7 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 
 **Three things answer `200` and are not errors, so look for them after a load:**
 
-- **A reference to an identifier nothing holds creates the object it names.** A product whose `parentGroup` names a group that was never loaded gets a group called `Unnamed product group node`; an assortment context whose `owner` names a company that is not there gets an agent with that identifier and no name; a price in a `currencyCode` that does not exist creates the currency. Load in the order of this guide, or search for the unnamed objects afterwards. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
+- **A reference to an identifier nothing holds creates the object it names.** A product whose `parentGroup` names a group that was never loaded gets a group called `Unnamed product group node`; an assortment context whose `owner` names a company that is not there gets an agent with that identifier and no name; a price in a `currencyCode` that does not exist creates the currency. Load in the order of this guide, or search for the unnamed objects afterwards. See [What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates).
 - **A GTIN that another product already has is accepted.** Both products then carry it. Check with `GET /v1/products~where(gtin~any(=…))` before the write if the PIM does not guarantee uniqueness.
 - **A `GET` at an identifier nothing holds answers `200` with `null`**, not `404`.
 

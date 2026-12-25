@@ -85,7 +85,7 @@ Prices  ↔  Products (prices apply to one or more products)
 
 Reading the `period` of a price takes `periods:read` beside the price scope: see [The Period of a Price](#the-period-of-a-price). Under `prices.sales:read` or `prices.purchase:read` `/v1/price-change-reasons` answers `404`.
 
-A write under a read scope does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
+A write under a read scope does not land, and most answer `200`: see [Credentials → What a Request Under a Read Twin Answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 

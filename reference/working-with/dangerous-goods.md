@@ -43,7 +43,7 @@ All five are read under `products:read` and written under `products:write`. Refe
 | `/v1/trade-orders` | `orders.sales:read`, `orders.sales:write` | `orders.sales:write` |
 | `/v1/replenishment-rules`, `/v1/order-proposals` | `supply-chains:read`, `supply-chains:write` | `supply-chains:write` |
 
-The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
+The names of all scopes are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 

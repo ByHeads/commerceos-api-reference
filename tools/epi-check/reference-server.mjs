@@ -2,7 +2,7 @@
 // integration that Heads hosts and adds what the Mock leaves out: terminals, cancel, decline, fail, wait,
 // resume, and the context header check that every hosted integration performs.
 //
-// The cents of `amount` select the outcome (tutorial, section 6, *Test amounts*):
+// The cents of `amount` select the outcome (tutorial, section 6, *Test Amounts*):
 //   .00 Complete ["Authorize","Debit"]   .01 Decline   .02 Fail
 //   .03 Cancellable, Wait, then Cancel   .04 Wait, then Complete   .05 Complete ["Authorize"]
 // Direction "Payout" gives ["Authorize"], and `debitSynchronously: true` (what a till sends on every

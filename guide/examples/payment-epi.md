@@ -1,10 +1,10 @@
-# Build a payment integration
+# Build a Payment Integration
 
 A payment integration is the HTTP service that you build so that CommerceOS can take, capture,
 release and refund payments through your provider. It follows the payment EPI (External Partner
 Interface), which is the Heads specification of the calls between CommerceOS and your service.
 This page gets you from nothing to a working integration in one sitting. The contract is in
-[Payment EPI reference](./payment-epi/reference.md).
+[Payment EPI Reference](./payment-epi/reference.md).
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
@@ -26,7 +26,7 @@ contact at Heads for one, or send the public URL of your integration and Heads r
 
 ---
 
-## 1. The picture
+## 1. The Picture
 
 One sale, paid with a phone tap, from the cashier to the receipt.
 
@@ -57,7 +57,7 @@ It is a stream of steps, one per line of progress. A `Wait` step tells the cashi
 step into a payment record on the payment order. The receipt then closes. Your integration never calls the
 POS, and the POS never calls your integration. Everything goes through CommerceOS, and your integration talks to your own provider in between. Four more flows: [flows](./payment-epi/flows.md).
 
-## 2. Ten minutes
+## 2. Ten Minutes
 
 Piggy Bank is a sample integration in four files, Node 22, no dependencies. Clone the repository and
 start it.
@@ -136,7 +136,7 @@ received at install, reads the configuration behind the context id, checks it ag
 `config-schema`, and answers `true` to `/test`. The element behind that read, its scopes and the
 key-value route are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#epi-configurations).
 
-## 3. What you build
+## 3. What You Build
 
 Ten routes under one base URL. CommerceOS holds that base URL on a *payment integration* record
 and appends a fixed path per call. A *bare* call carries no context headers. A *contextful* call
@@ -178,7 +178,7 @@ can carry a new one: always store the client that the latest install sent.
 everything in the table. The three context headers identify the configuration, and nothing
 identifies the caller. Protect the endpoint at the network level. How you do that is your choice.
 
-## 4. A tour of the sample
+## 4. A Tour of the Sample
 
 | File | Role |
 |---|---|
@@ -277,7 +277,7 @@ if ((match = /^POST \/payments\/([^/]+)\/transactions$/.exec(route))) {
 }
 ```
 
-## 5. Connect it to CommerceOS
+## 5. Connect It to CommerceOS
 
 Run these seven steps yourself, against your test environment from Heads, with your administrator
 key in place of `banana`. Each step is one curl, and the order is load-bearing: step 3 fails without
@@ -447,7 +447,7 @@ the chain has an API resource, see [POS examples](./pos.md). Create these record
 environment with your administrator key, or ask Heads for a payment terminal when your method
 requires one and you have no environment. CommerceOS reads `GET /terminals/{terminalId}` on your integration when it creates its record.
 
-### The terminals an integration serves
+### The Terminals an Integration Serves
 
 A payment integration has two members for terminals. `assignedTerminals` lists the payment terminals
 that CommerceOS has stored, and a read of it calls nothing. `fetchTerminals` asks your integration
@@ -532,7 +532,7 @@ answer the same on `/v1/epi-integrations`.
 
 A stored payment terminal gets its `store` when it is created: see [Connect a Till's Hardware → The Payment Terminal](till-hardware.md#step-5-the-payment-terminal).
 
-## 6. Test amounts
+## 6. Test Amounts
 
 The conformance tool `epi-check` that Heads runs against your endpoint expects the cents of the
 amount to select the outcome, for a `Payment` and a `Payout` alike. The sample follows the same table.
@@ -566,7 +566,7 @@ refund with the card, a restart during a payment) are then certified on a till w
 
 Heads certifies your installed integration with the tool in `--cos` mode, through the CommerceOS. A profile file is needed only when your sandbox selects outcomes by other amounts, or when the method to test is not the first on your integration record. Tell Heads both.
 
-## 7. Go live
+## 7. Go Live
 
 - [ ] Your endpoint passes [`epi-check`](../../tools/epi-check/README.md), every scenario. While you build, run it on your laptop: `node tools/epi-check/run.mjs --local <your integration base url> --profile <your profile>`, with the values your `/test` checks under `configuration`. Local mode starts a stand-in CommerceOS and installs your integration on it, so point it at a laptop instance, never at the one a CommerceOS installed. Once section 5 is done on your environment, run `node tools/epi-check/run.mjs --cos <your environment> --key <your administrator key> --integration <name>` yourself: it is the exact command Heads certifies with, against the installed instance. Give `--timeout` at least your longest wait window: the default is thirty seconds.
 - [ ] A contextful call without the three context headers gets a 400 and an error body. The conformance tool checks it on `GET /methods`.
@@ -575,7 +575,7 @@ Heads certifies your installed integration with the tool in `--cos` mode, throug
 - [ ] `POST /test` answers per node: it reads the configuration of the context id and checks it.
 - [ ] State lives in your key-value store on CommerceOS, under `/v1/context/kv/<store>`, or in your database, never only in memory.
 - [ ] A restart never loses a charge: you keep a list of the payments that have a provider session and no outcome, and on start you stop each open one at the provider and complete each charged one with `PATCH /v1/payment-orders/{key}` (reference § 11).
-- [ ] Each provider outcome maps to one step, and two causes never share a step (reference § 5, "When a real provider owns the outcome").
+- [ ] Each provider outcome maps to one step, and two causes never share a step (reference § 5, "When a Real Provider Owns the Outcome").
 - [ ] You know which refunds your provider allows for each merchant. Where it cannot refund without the card, your method declares `supports.reversal: false` with `supports.outgoing: true`, and the *Refund* action becomes a refund with the card (flows § 3).
 - [ ] Your provider credentials are typed `secret` in your configuration schema: administrators see them masked in the back office and on the administrative API, and only your integration reads them (reference § 4). A credential that must never be stored by CommerceOS stays in your integration's environment. A key that your schema does not declare is typed from its name and its value, and one whose name holds `secret`, `password`, `token`, `apiKey`, `privateKey` or `certificate` reads `********` for the administrator: see [reference § 4](payment-epi/reference.md#4-configuration) and [Configuration Store → Secrets](../../reference/working-with/configuration-store.md#secrets).
 - [ ] `POST /payments/{paymentKey}/transactions` treats every call as a new transaction. CommerceOS never retries it, and two equal partial refunds of one line arrive with the same token and body: both must be paid. Refuse a call that asks for more than the payment has left, with a non-2xx and an error body: the cashier sees `<code>: <message>`.
@@ -585,7 +585,7 @@ Heads certifies your installed integration with the tool in `--cos` mode, throug
 - [ ] The base URL is `https://`, and the endpoint is protected at the network level (section 3).
 - [ ] Your `Decline` reasons are in the translated list (reference § 9), or you accept the generic text.
 
-## 8. One family, two paths
+## 8. One Family, Two Paths
 
 A payment integration is one kind of EPI integration. Shipment, loyalty and wallet integrations are
 the others ([the loyalty contract](loyalty-epi.md) has a page of its own), and they share the same base: a `baseUrl`, `install`, `uninstall`, and configurations on

@@ -4,11 +4,11 @@ How to carry a tenant's settings, its users and the master data they stand on fr
 
 **The two installations.** On this page the old one is `https://old.example.app.heads.com/api/v1` and the new one is `https://new.example.app.heads.com/api/v1`. Each has a key of its own. Both are printed as `banana` (Basic Auth with an empty username: `-u ":banana"`).
 
-> **See also:** [Assert](../reference/assert.md) | [What reads in clear, and what does not](../reference/working-with/configuration-store.md#what-reads-in-clear-and-what-does-not) | [A stored password: `passwordHash`](../reference/credentials.md#a-stored-password-passwordhash) | [Configuration as Files](configuration-as-files.md)
+> **See also:** [Assert](../reference/assert.md) | [What reads in clear, and what does not](../reference/working-with/configuration-store.md#what-reads-in-clear-and-what-does-not) | [A Stored Password: `passwordHash`](../reference/credentials.md#a-stored-password-passwordhash) | [Configuration as Files](configuration-as-files.md)
 
 ---
 
-## Before you start
+## Before You Start
 
 **The API does not carry everything.** Read this list first: it decides who you need beside you.
 
@@ -46,7 +46,7 @@ Everything is addressed by identifiers of your own. Keys (`identifiers.key`) bel
 
 ---
 
-## Step 1 — The countries and languages
+## Step 1 — The Countries and Languages
 
 The panel `com.heads.i18n` says which countries the tenant is used in and which languages in each. The new installation has it, with no values:
 
@@ -79,7 +79,7 @@ The answer is `200` with the map. Where the new installation answers `404` too, 
 
 ---
 
-## Step 2 — Read the settings
+## Step 2 — Read the Settings
 
 All of this step is read on the old installation.
 
@@ -159,7 +159,7 @@ curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/epi-configura
 }
 ```
 
-**The sign-in methods.** `GET /v1/auth-providers~withAll` answers what the login screen offers ([Auth providers](../reference/credentials.md#auth-providers)):
+**The sign-in methods.** `GET /v1/auth-providers~withAll` answers what the login screen offers ([Auth Providers](../reference/credentials.md#auth-providers)):
 
 ```json
 [{ "@type": "local auth provider", "identifiers": { "@type": "common identifiers", "key": "…", "com.example.providerId": "local" }, "active": true, "displayName": "CommerceOS Login", "rank": 1 }]
@@ -169,7 +169,7 @@ Every secret in these answers reads `********`.
 
 ---
 
-## Step 3 — Read what a secret holds, where the API hands it out
+## Step 3 — Read What a Secret Holds, Where the API Hands It Out
 
 Two kinds of secret read in clear under `admin`, on the context route.
 
@@ -195,7 +195,7 @@ These answers hold secrets. Keep them out of the repository, and out of a pipeli
 
 ---
 
-## Step 4 — List the secrets the API does not hand out
+## Step 4 — List the Secrets the API Does Not Hand Out
 
 Every other secret reads `********` at its own address where it is set, and `null` where it is not, under `admin` as under any scope:
 
@@ -225,7 +225,7 @@ The masks of step 2 are the list of what to fetch elsewhere. Here it has four li
 
 ---
 
-## Step 5 — Read the master data
+## Step 5 — Read the Master Data
 
 Master data is read by the pages that own each kind: [organization](examples/organization.md), [products](../reference/working-with/products.md), [prices](../reference/working-with/prices.md), [customers](../reference/working-with/customers.md). This guide carries what its settings and its user refer to: one company, one role, one user.
 
@@ -268,7 +268,7 @@ curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/config/tax-re
 
 ---
 
-## Step 6 — Apply in an order that works
+## Step 6 — Apply in an Order That Works
 
 From here every request goes to the new installation. What a body refers to exists before the body, or is made in the same request. An order that works:
 
@@ -294,7 +294,7 @@ From here every request goes to the new installation. What a body refers to exis
 
 Other members the installation gives are left out too: a user's `userId` (the new installation gave Ada `U00003`), and every member that reads `********`. The answer of the write that makes a user does not show the `userId`; a `GET` of the user does. A `userId` sent in the `PUT` at a user's address, as [step 7](#step-7--users-and-their-passwords) writes it, answers `200` and is not stored: the installation gives the next number of its own. A `PUT` or `POST` of an array at `/v1/users` that makes a user stores the `userId` it names only when `userId` is the first identifier in `identifiers`, or the only one: `{"userId": "U09005", "com.example.userId": "U-F"}` stores `U09005`, and `{"com.example.userId": "U-B", "userId": "U09002"}` does not: the user gets the installation's next number. Name `userId` first. On a user that exists a `userId` in the body changes nothing.
 
-### A `/v1/config` document
+### A `/v1/config` Document
 
 A document the new installation never held is written with `PUT`. A `PATCH` answers `404` `The requested resource was not found.` there. The body is the read of step 2, mask and all:
 
@@ -312,7 +312,7 @@ The answer is `200`, and it has no `password`:
 
 **The mask carried nothing, and the answer does not say so.** `GET /v1/config/retail/password` answers `null`. The password is written in [step 8](#step-8--write-the-secrets-the-api-did-not-hand-out).
 
-### The sign-in methods
+### The Sign-In Methods
 
 The new installation has no auth provider: `GET /v1/auth-providers` answers `[]`, and its login screen shows no user name and no password field. Write what step 2 read:
 
@@ -324,7 +324,7 @@ curl -X POST -u ":banana" "https://new.example.app.heads.com/api/v1/local-auth-p
 
 The answer is `200` with the provider, and the login screen has its form.
 
-### The company
+### The Company
 
 The top company's `parent` is the root organization ([The Root Organization](examples/organization.md#the-root-organization)). The root is the installation's own and the new one has another key, so read it there:
 
@@ -347,7 +347,7 @@ curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/companies/com
 
 The body of the old read, sent as it is, names the old root by its key and is `400` `failed indexing` with `Found no matching 'agent' using this index. Check identifiers.`
 
-### The role
+### The Role
 
 ```bash
 curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/user-roles" \
@@ -358,7 +358,7 @@ curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/user-roles" \
 
 The answer is `200` with the role and its permission. The permission was on the new installation already; one of your own is written to `/v1/user-permissions` first ([Provisioning Users → Permissions](provisioning-users.md#step-4--permissions)).
 
-### The VAT areas
+### The VAT Areas
 
 An area of the pack is added by its id under `com.heads.cid`, and by nothing else:
 
@@ -382,9 +382,9 @@ The answer is `200` with the five areas, each with its name and country:
 
 `GET /v1/config/tax-reference` then reads as on the old installation, and the classes and rules are there: `GET /v1/vat-rules~where(vatArea/identifiers/com.heads.cid=vat-area-se)~count` answers `15`. An id posted a second time answers `200` with the same area. See [VAT Areas and the Reference Pack](../reference/working-with/vat.md#vat-areas-and-the-reference-pack).
 
-### The integration and its EPI configuration
+### The Integration and Its EPI Configuration
 
-The integration first. This guide does not install it: an install calls the integration's own server ([Build a payment integration](examples/payment-epi.md)).
+The integration first. This guide does not install it: an install calls the integration's own server ([Build a Payment Integration](examples/payment-epi.md)).
 
 ```bash
 curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/payment-integrations" \
@@ -418,7 +418,7 @@ curl -X GET -u ":banana" "https://new.example.app.heads.com/api/v1/epi-configura
 
 So the integration reads its configuration at the address it knows, `GET /v1/context/Ab_9/configuration`, which answers `{"merchantId": "m-1", "apiKey": "pk-456"}` on the new installation as on the old. A configuration written without `contextConfigId` is given one by the installation.
 
-### The panel and the store
+### The Panel and the Store
 
 A panel is written whole: title, schema, `configurationType` and the values. **The values are those of step 3, not those of step 2.** The read of step 2 has the mask where the secret is, and `apiKey` is a required member, so that body is `400`:
 
@@ -480,7 +480,7 @@ The answer is `200` with the store, and `GET …/key-value-stores/com.example.fr
 
 ---
 
-## Step 7 — Users and their passwords
+## Step 7 — Users and Their Passwords
 
 A user is written with its person and its credentials in one body. The password comes in one of three ways, by what you have:
 
@@ -574,11 +574,11 @@ An API key whose value another key of the new installation holds, the key you ru
 }
 ```
 
-After either, the user reads `null`: nothing of the request was stored. What a stored password does to credentials that exist is in [Provisioning Users → A user made with a stored password](provisioning-users.md#a-user-made-with-a-stored-password).
+After either, the user reads `null`: nothing of the request was stored. What a stored password does to credentials that exist is in [Provisioning Users → A User Made With a Stored Password](provisioning-users.md#a-user-made-with-a-stored-password).
 
 ---
 
-## Step 8 — Write the secrets the API did not hand out
+## Step 8 — Write the Secrets the API Did Not Hand Out
 
 Each secret of step 4 that was not written with its record is written from the secret store, at its member's own path:
 
@@ -598,7 +598,7 @@ The answer is `200` with the mask:
 
 ---
 
-## Step 9 — Assert the result
+## Step 9 — Assert the Result
 
 `PUT /v1/assert` says what the new installation holds. One file, an array with one object for each part of the move:
 
@@ -683,7 +683,7 @@ null
 
 ---
 
-## What is not carried
+## What Is Not Carried
 
 - **A stored password, by the API alone.** Without the operator's text the user chooses a new password.
 - **The secrets of `/v1/config`, of webhooks and of credentials**, unless you hold their values.
@@ -697,7 +697,7 @@ null
 
 ---
 
-## What this leaves on the two installations
+## What This Leaves on the Two Installations
 
 **On the old installation: nothing.** Every request there was a `GET`, or the `PUT /v1/assert` of step 9, which writes nothing.
 
@@ -721,7 +721,7 @@ The assert of step 9 leaves nothing.
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause |
 |---|---|---|
@@ -743,7 +743,7 @@ The assert of step 9 leaves nothing.
 
 - [Assert](../reference/assert.md) — the expectations, the failure document, asserting a secret
 - [Working with the Configuration Store → What reads in clear, and what does not](../reference/working-with/configuration-store.md#what-reads-in-clear-and-what-does-not) — every kind of secret and how it is carried
-- [Credentials → A stored password: `passwordHash`](../reference/credentials.md#a-stored-password-passwordhash) — the form of the text, its rules and its refusals
+- [Credentials → A Stored Password: `passwordHash`](../reference/credentials.md#a-stored-password-passwordhash) — the form of the text, its rules and its refusals
 - [Provisioning Users](provisioning-users.md) — people, users, credentials, roles and assignments, and inviting a user
 - [Configuration examples](examples/configuration.md#config-api-system-settings) — the documents of `/v1/config`, panels, stores, EPI configurations
 - [Configuration as Files](configuration-as-files.md) — keeping the moved configuration in a repository afterwards

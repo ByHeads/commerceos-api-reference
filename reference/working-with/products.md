@@ -96,7 +96,7 @@ A write under `products:read` alone answers `200` and stores nothing ([gotcha 41
 
 A member of a product that points into another area takes that area's scope as well: an option's `currency` reads with `geo:read`, a group's `receiptReturnDefaultReason` with `retail:read`, the `owner` of a copy template with a scope that reads companies. The sections below name each where it applies.
 
-The stock adjustments and orders that the examples of this page name take the scopes of their own pages: [Stock → Scopes](stock.md#scopes), [Orders → Scopes](orders.md#scopes). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
+The stock adjustments and orders that the examples of this page name take the scopes of their own pages: [Stock → Scopes](stock.md#scopes), [Orders → Scopes](orders.md#scopes). The names of all scopes are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 
@@ -1801,7 +1801,7 @@ A plain `GET` holds every member that has a value. `null` clears a mode. `DELETE
 
 ## Age Restrictions
 
-An age restriction is "Age restriction category for purchasing products (e.g., Alcohol, Tobacco). Defines default minimum/maximum ages that apply unless overridden for a specific jurisdiction." A product group node names one in `ageRestriction` ([Product Group Nodes](#product-group-nodes)); what a lane does with a restricted line is in [POS Carts → Age control](pos-carts.md#age-control). The restrictions are at `/v1/age-restrictions`, read under `products:read` and written under `products:write`.
+An age restriction is "Age restriction category for purchasing products (e.g., Alcohol, Tobacco). Defines default minimum/maximum ages that apply unless overridden for a specific jurisdiction." A product group node names one in `ageRestriction` ([Product Group Nodes](#product-group-nodes)); what a lane does with a restricted line is in [POS Carts → Age Control](pos-carts.md#age-control). The restrictions are at `/v1/age-restrictions`, read under `products:read` and written under `products:write`.
 
 | Member | Type | Description |
 |---|---|---|

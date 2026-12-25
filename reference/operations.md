@@ -206,7 +206,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliverie
 
 ## Related
 
-- [Credentials → Inviting a user by e-mail](credentials.md#inviting-a-user-by-e-mail) — the e-mails of an invitation and a reset
+- [Credentials → Inviting a User by E-mail](credentials.md#inviting-a-user-by-e-mail) — the e-mails of an invitation and a reset
 - [Email Integrations](email-integrations.md) — the providers that send
 - [Sync Webhooks](sync-webhooks.md) — the webhooks a `SyncWebHookTask` runs
 - [Sign-in and Audit](sign-in-and-audit.md) — sign-in attempts, lockouts, the audit log

@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with order-placing systems (e-commerce platforms, EDI systems, B2B portals). It covers order creation, payment attachment, shipment handling, status tracking, webhooks, idempotency patterns, and production operations.
 
-**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, and `retail:write` for the key that creates the integration's own payment method (`POST /v1/payment-methods`), `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `orders.sales:read`, `orders.sales:write`, `orders.payments:read` and `orders.payments:write` for orders and payments, `customers:read` for the supplier, customer and seller an order names, `products:read` for the products of its lines, `geo:read` for its currency, `deliveries:write` for receipts, `logistics:write` for shipment orders, `retail:read` for payment methods and the method of each payment, and `retail:write` for the key that creates the integration's own payment method (`POST /v1/payment-methods`), `advanced` for mapped types and sync webhooks, and `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)). The tables are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 
@@ -745,7 +745,7 @@ Content-Type: application/json
 ]
 ```
 
-`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the two clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
+`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the two clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
 
 A webhook takes four things from its client:
 
@@ -763,7 +763,7 @@ A webhook takes four things from its client:
 
 Under `orders.sales:read` alone, `order-status-push` sends the orders, reports success and writes no marker, so every run sends them again. A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read` beside `advanced`: under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
 
-None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ### Status Webhook (Push Model)
 

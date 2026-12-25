@@ -3,17 +3,17 @@
 Pagination keeps responses fast and predictable when working with large collections. CommerceOS supports offset
 pagination (limit/offset query parameters or `~skip`/`~take` operators) and cursor pagination (an opaque `after` token).
 
-## Choose a pagination approach
+## Choose a Pagination Approach
 - **Query parameters (basic):** `?limit=N&offset=N&orderby=selector`
 - **Operators (pipe-friendly):** `~orderBy(selector[:desc])~skip(N)~take(N)`
 - **Cursor (stable under concurrent writes):** `?limit=N&orderby=selector&after=<token>` — see
-  [Cursor pagination](#cursor-pagination)
+  [Cursor Pagination](#cursor-pagination)
 
 Use query parameters for simple, familiar pagination. Use operators when you need explicit control over evaluation order
 or need to chain with other operators like `~where` or `~with`. Use a cursor when the collection is being written to
 while you walk it, or when growing offsets are making pages slow.
 
-## Query parameter normalization
+## Query Parameter Normalization
 
 Query parameters are internally translated to operators in a **canonical order** regardless of how you write them in the URL:
 
@@ -40,7 +40,7 @@ GET /v1/products~where(status=Active)?orderby=name&limit=50
 # ~where(status=Active)~orderBy(name)~take(50)
 ```
 
-## Query parameters: limit/offset
+## Query Parameters: limit/offset
 
 ```bash
 # Page 1 (sorted for stability)
@@ -85,7 +85,7 @@ GET /v1/people?fields=name&offset=1000&limit=10
 GET /v1/people~skip(1000)~take(10)~just(name)
 ```
 
-## Cursor pagination
+## Cursor Pagination
 
 Cursor pagination marks your position in a result set with an opaque token instead of a numeric offset. Because the
 token encodes *where you left off* rather than *how many rows to skip*, pages stay stable when items are inserted or
@@ -94,7 +94,7 @@ removed while you are walking the collection, and page cost does not grow as you
 `limit` and `orderby` are both required on every request of a walk. The cursor is passed back as the `after` query
 parameter.
 
-### Walking a collection
+### Walking a Collection
 
 **1. First request** — send `limit` **and** `orderby`, no `after`. Both are required: with `orderby` alone the
 response is the whole collection and carries no pagination headers at all, so there is nothing to walk from.
@@ -158,7 +158,7 @@ usual, as long as every request in the walk uses the *same* query apart from `af
 leave the sort field out, nested or not, and a projection written as a path operator has to reach it — see
 [`fields` and the sort field](#requirements-and-notes) below.
 
-### Requirements and notes
+### Requirements and Notes
 
 **Sort on a field with unique values.** The cursor tracks position by sort value alone — the next page is fetched with
 a strict `field > lastValue` filter, with no secondary tiebreaker — so it cannot resume *inside* a run of items that
@@ -447,7 +447,7 @@ carries `"organizationNumber": null`. The member's presence is the point; its va
 - **Cursors are stateless.** They encode a position, not a server-side session, and stay valid indefinitely as long as
   the sort field still exists.
 
-### Repeated query parameters
+### Repeated Query Parameters
 
 **`orderby`, `limit`, `offset`, `after` and `format` may each be given once.** Each of them names one thing, so a
 request carrying any of them twice is refused with a `400` whose `details` name the parameter and the count:
@@ -496,7 +496,7 @@ done ([the stalled-walk state](#walking-a-collection)); and a descending sort ov
 items holding no value and still reports completion
 ([gotcha 26](common-gotchas.md#26-cursor-pagination-stops-early-on-a-non-unique-sort-field)).
 
-## Resuming from the last sort key (without a cursor token)
+## Resuming From the Last Sort Key (Without a Cursor Token)
 
 Cursor pagination is query-parameter based. When you are working with the operator pipeline instead, you can get the
 same "no growing offsets" effect by filtering on the last value you saw:
@@ -515,7 +515,7 @@ that carries the last value and was not on the page. For a walk by time, read
 `/after/{timestamp}` ([below](#time-relative-endpoints)) and page it on `identifiers/key`, as
 [Pulling Changes Without Losing Any](../guide/pulling-changes.md) does.
 
-## Time-relative endpoints
+## Time-Relative Endpoints
 
 **For time-window reads, these are the recommended endpoints — use them in preference to `~where(timestamp...)` whenever the query has no non-time predicate.**
 
@@ -552,7 +552,7 @@ The same walk applies to the other collections: substitute `/v1/trade-orders/aft
 
 A time that does not parse answers `200 null` (`GET /v1/receipts/after/not-a-time`), not an error. A mode the collection does not accept answers `404` with `details` naming the modes it has (`Supported modes: create`), and a collection without the routes answers a plain `404`. `/v1/trade-records/after(modify)/…` and `before(modify)` answer the plain `404` too, without `details`.
 
-## Every key at once: `/keys`
+## Every Key at Once: `/keys`
 
 Every top-level collection answers `GET /v1/{collection}/keys` with a JSON array of the database keys of all its objects — "The database keys of all product objects in the set." — in the same order as the listing, so it agrees with `/count` and with `GET /v1/{collection}`, and every key resolves back as `GET /v1/{collection}/{key}`.
 
@@ -570,7 +570,7 @@ GET /v1/products/keys~take(100)     # an ordinary array: ~take, ~skip, /0, /-1, 
 - Member arrays that are collections in their own right have it too (`/v1/seasons/{id}/subperiods/keys`); ordinary member arrays (`/v1/products/{id}/categories/keys`) and the `before`/`after` windows do not (`404`).
 - `Accept: application/x-ndjson` gives one quoted key per line; `text/csv` is not available for an array of plain values.
 
-## Performance tips for large exports
+## Performance Tips for Large Exports
 
 - Favor smaller, consistent page sizes (e.g., 100–500 items) and iterate until the last page is smaller than your page size.
 - Prefer date-window filtering (`timestamp` ranges) over very large offsets. An unfiltered, unsorted `~skip(N)` steps over the skipped records cheaply, but it still steps over N of them — a deep offset is still proportional to its depth ([details](operators.md#a-skip-is-only-cheap-while-nothing-filters-sorts-or-projects-before-it)).
@@ -582,7 +582,7 @@ GET /v1/products/keys~take(100)     # an ordinary array: ~take, ~skip, /0, /-1, 
   response, never returns the cursor headers ([details](#cursor-pagination)).
 - **Use `/after/{timestamp}` and `/before/{timestamp}` for any time-sliced export** — they are the recommended pattern on every collection that supports them ([list](operators.md#time-relative-queries-before-and-after)). They use the collection's time index, stay linear in returned rows, and produce stable cursor boundaries between pages. `~where(timestamp>...)` works but is a predicate scan that gets slower as page offsets grow; reach for it only when you need to combine the time filter with a non-time condition.
 
-## Copy-paste recipes
+## Copy-Paste Recipes
 
 ```bash
 # Full catalog sync (operators)

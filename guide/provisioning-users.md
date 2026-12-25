@@ -9,7 +9,7 @@ How to create an account someone (or something) can sign in with, and give it th
 
 ---
 
-## Before you start
+## Before You Start
 
 **You need the `admin` scope, and `supply-chains:write` beside it to create the person.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
 
@@ -32,7 +32,7 @@ That is worth checking first, because the answer does not name the scope, and it
 
 ---
 
-## The shape of the model
+## The Shape of the Model
 
 Six objects, in the order you create them:
 
@@ -54,7 +54,7 @@ The single most common mistake is treating the user *as* the person. It is not: 
 
 ---
 
-## Step 1 — The person
+## Step 1 — The Person
 
 Create the agent the account will represent, or find the one that already exists. Creating a person takes `supply-chains:write` beside `admin`: under `admin` alone this request answers `404`.
 
@@ -73,7 +73,7 @@ For a service account — an ERP integration, a self-checkout terminal — a sto
 
 ---
 
-## Step 2 — The user account
+## Step 2 — The User Account
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
@@ -106,7 +106,7 @@ curl -X POST -u ":banana" \
   }]'
 ```
 
-**Or no password at all.** Leave `password` out and let the user choose it, through a link sent by e-mail or a code you hand over: see [Invite a user and let them choose a password](#invite-a-user-and-let-them-choose-a-password).
+**Or no password at all.** Leave `password` out and let the user choose it, through a link sent by e-mail or a code you hand over: see [Invite a User and Let Them Choose a Password](#invite-a-user-and-let-them-choose-a-password).
 
 **A PIN**, for someone unlocking a POS terminal:
 
@@ -136,11 +136,11 @@ curl -X POST -u ":banana" \
 
 The value of an API key belongs to one record: a value that another key already holds is refused with `409` and `details` `Another API key already holds this value.`, on the user's sub-collection and on `/v1/apikey-credentials` alike. Generate a fresh value per key. A PIN is held by one record in the same way: `409` `Another PIN already holds this value.`
 
-**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists. An OAuth2 client is the exception: a new one written at `/v1/oauth2-clients` is stored (`201` for one object, `200` for a list) under no user, and the API takes none of its tokens ([Credentials → Removing a credential](../reference/credentials.md#removing-a-credential)).
+**Credentials are created here, under the user.** A new record posted to a root collection such as `/v1/local-credentials` or `/v1/apikey-credentials` is refused with `400`; the root collection is for a record that exists. An OAuth2 client is the exception: a new one written at `/v1/oauth2-clients` is stored (`201` for one object, `200` for a list) under no user, and the API takes none of its tokens ([Credentials → Removing a Credential](../reference/credentials.md#removing-a-credential)).
 
 The full set of ten types, and what identifies each one, is in the [Credentials reference](../reference/credentials.md#the-ten-types).
 
-### Two things to get right the first time
+### Two Things to Get Right the First Time
 
 **Secrets go in and never come out.** A read returns the fixed placeholder `"********"` where a secret is set, and omits the member where none is. There is no read path that returns the real value — so **capture an API key or client secret at the moment you write it**, because if it is lost the credential has to be replaced.
 
@@ -181,7 +181,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-permissions
 
 ---
 
-## Step 5 — The role
+## Step 5 — The Role
 
 A role bundles permissions under a name.
 
@@ -202,7 +202,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-roles" \
 
 ---
 
-## Step 6 — The assignment
+## Step 6 — The Assignment
 
 The assignment joins the user to the role, and `node` scopes it to a part of the organization.
 
@@ -224,7 +224,7 @@ Omit `node` and the role is not tied to a particular store or company. The same 
 
 ---
 
-## Verify what you built
+## Verify What You Built
 
 ```bash
 # Everything on the account, including roles and PIN credentials
@@ -251,11 +251,11 @@ See [Checking what a key can do](../reference/overview.md#checking-what-a-key-ca
 
 ---
 
-## Invite a user and let them choose a password
+## Invite a User and Let Them Choose a Password
 
 An account for a person should not start with a password that you chose and had to pass on. Create the local credentials without one and send an invitation: the user gets an e-mail with a link, valid for seven days, and chooses the password on the sign-in page.
 
-### One request
+### One Request
 
 The person, the user, the credentials and the invitation can go in one `POST`. This is for an account that does not exist yet: it is another way than steps 1 to 3, not a continuation of them. Sent for the user of those steps while its credentials are at that address and have a password, it answers `409` `These credentials already have a password. An invitation is for credentials without one.`; after the e-mail change of step 3 it is not refused and adds second credentials, without a password, at the old address. The key needs `supply-chains:write` beside `admin` to create the person in the same request. For a person that exists, `agent` is the reference of [Step 2](#step-2--the-user-account).
 
@@ -305,7 +305,7 @@ curl -X PATCH -u ":banana" \
 
 An invitation is for credentials that have an e-mail address and no password. With a password in place the answer is `409` `These credentials already have a password. An invitation is for credentials without one.`; that is a [reset](#let-the-user-choose-a-new-password).
 
-### Was it sent?
+### Was It Sent?
 
 **`200` means the e-mail was queued, not that it arrived.** The sending is in the message log, `/v1/message-deliveries`, which is under `supply-chains:read` and not under `admin`. Read it with a key that holds both and you get the delivery straight from the link:
 
@@ -335,7 +335,7 @@ curl -X GET -u ":banana" \
 
 `status` goes from `Pending` to `Delivered` or `Failed`, by way of `Retrying` after a failed attempt. A key with `admin` alone reads `"message": null` here and `404` at `/v1/message-deliveries`. See [Operations → The message log](../reference/operations.md#the-message-log).
 
-### Has the user chosen a password?
+### Has the User Chosen a Password?
 
 Each link is one entry of `bindingGrants` on the credentials. While the link can be used it reads `active: true`; once the user has chosen a password with it, it reads `completedAt` and `active: false`, and the credentials read `"password": "********"`.
 
@@ -345,7 +345,7 @@ curl -X GET -u ":banana" \
 # 200 [{"@type":"local credentials binding grant","purpose":"Invitation","proofType":"Token","from":"2026-12-22T01:28:52.696Z","until":"2026-12-29T01:28:52.696Z","active":true,"completedAt":null}]
 ```
 
-### Send again, or take it back
+### Send Again, or Take It Back
 
 **A new invitation does not end the earlier link.** Every `sendInvitationEmail` sends a new e-mail with a new link, and both links work until one is used, revoked or expired. When the first e-mail went to the wrong place, revoke before you send again:
 
@@ -358,7 +358,7 @@ curl -X PATCH -u ":banana" \
 
 `200`, and every link and code of the credentials that was not used reads `active: false` with `revokedAt`. Correct the address with a `PATCH` of `identifiers.email`, then send the invitation again.
 
-### A user without e-mail: a code
+### A User Without E-mail: A Code
 
 Staff who sign in with a `username` have no address to send a link to: `sendInvitationEmail` answers `409` `These credentials have no email address to send the invitation to.` Issue a code instead and hand it over yourself. The user types it on the sign-in page under "Activate account".
 
@@ -384,7 +384,7 @@ curl -X POST -u ":banana" \
 
 ---
 
-## Binding an external identity provider before the first sign-in
+## Binding an External Identity Provider Before the First Sign-In
 
 When staff sign in through your organization's OIDC provider, the first sign-in of a person creates their OIDC credentials. To have that first sign-in land on an account you provisioned (with its roles in place), write the provider's identity on the user beforehand: the provider's `issuer` and the person's `subject` there. A sign-in is matched on the two together.
 
@@ -411,14 +411,14 @@ curl -X POST -u ":banana" \
 ```
 
 - `issuer` is the provider's issuer URL, the `iss` claim of its tokens, and `subject` the `sub` claim: the provider's own identifier of the person, not their e-mail address. `email` is shown beside the user and plays no part in the match.
-- The provider itself is configured at `/v1/oidc-generic-auth-providers`: see [Credentials → Auth providers](../reference/credentials.md#auth-providers).
+- The provider itself is configured at `/v1/oidc-generic-auth-providers`: see [Credentials → Auth Providers](../reference/credentials.md#auth-providers).
 - No two records hold the same `issuer` and `subject`: `409` `Other OIDC credentials already hold this issuer and subject.` A record that another user holds cannot be put on this one: `409` `These OIDC generic credentials belong to another user.`
 - `oidcGenericCredentials` is not in a plain `GET` of the user: ask with `~with(oidcGenericCredentials)`.
-- With two providers, one person can have the same subject under both issuers. That takes two writes, and the subject then addresses neither record: see [Credentials → Generic OIDC credentials](../reference/credentials.md#generic-oidc-credentials).
+- With two providers, one person can have the same subject under both issuers. That takes two writes, and the subject then addresses neither record: see [Credentials → Generic OIDC Credentials](../reference/credentials.md#generic-oidc-credentials).
 
 ---
 
-## Day-two operations
+## Day-Two Operations
 
 **Reset a password:**
 
@@ -431,7 +431,7 @@ curl -X PATCH -u ":banana" \
 
 Setting a password this way also revokes every invitation or reset link and code of those credentials that was not used.
 
-### Let the user choose a new password
+### Let the User Choose a New Password
 
 Three ways, from the least to the most hands-on. All are for credentials that have a password.
 
@@ -461,9 +461,9 @@ curl -X POST -u ":banana" \
 
 A temporary password is the first form with a password in the same request: `{"password": "Temp-4711!", "passwordResetRequired": true}` answers `200`, and the user replaces it through the reset page at the first login. A password and a reset link in one request are refused: `409` `A password and a reset link cannot be written in the same request.`
 
-The reset e-mail is followed as the invitation is ([Was it sent?](#was-it-sent)), and `revokeLinksAndCodes` takes back a reset link or code as well. Every refusal is in [Credentials → Refusals on local credentials](../reference/credentials.md#refusals-on-local-credentials).
+The reset e-mail is followed as the invitation is ([Was It Sent?](#was-it-sent)), and `revokeLinksAndCodes` takes back a reset link or code as well. Every refusal is in [Credentials → Refusals on Local Credentials](../reference/credentials.md#refusals-on-local-credentials).
 
-### A user made with a stored password
+### A User Made With a Stored Password
 
 A user moved from another installation can keep the password they had. The operator of that installation supplies the password in its stored form, one text that begins `scrypt-16384-8-1-64:`, and `passwordHash` writes it. The password itself is never sent, and no request reads the text back. The user and the credentials are made in one request:
 
@@ -529,7 +529,7 @@ Deactivating refuses every credential of the account at once without removing an
 
 ---
 
-## Doing it in fewer requests
+## Doing It in Fewer Requests
 
 A user and its credentials can be created or updated in one `PATCH` against the collection — matched on identifiers, so it works as an upsert and is safe to re-run:
 

@@ -99,7 +99,7 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 
 Under `orders.sales:read` alone an order reads without these members: [Reading Orders Without Write Access](../../guide/examples/orders.md#reading-orders-without-write-access) shows which scope brings each back. A line added under `orders.sales:write` without `products:read` answers `400`: see [Adding, Replacing and Removing Lines](#adding-replacing-and-removing-lines).
 
-`read:api` carries none of the order scopes: `GET /v1/trade-orders` under it answers `404`. A write under a read scope does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
+`read:api` carries none of the order scopes: `GET /v1/trade-orders` under it answers `404`. A write under a read scope does not land, and most answer `200`: see [Credentials → What a Request Under a Read Twin Answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 
@@ -733,7 +733,7 @@ The cart itself, before the cashier completes it, is readable and changeable at 
 
 This is a different thing from the [click-and-collect order](#click-and-collect-order) above, which an integration **creates** through the API with `reservedUntil`. A till order is created by the till, has no expiry, and is finished either at the till or by the integration, depending on its delivery mode.
 
-Whether a till order can share its checkout with an ordinary sale is the POS profile's `separateOrderCheckout`: with it on, a cart that puts lines on an order cannot sell or return other lines in the same checkout, so the order and the sale never share a receipt, and a receipt feed never has to split a mixed basket from an order feed. See [POS Profiles → The profile's settings](../../guide/examples/pos.md#the-profiles-settings) and [Receipts of One Checkout](../receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
+Whether a till order can share its checkout with an ordinary sale is the POS profile's `separateOrderCheckout`: with it on, a cart that puts lines on an order cannot sell or return other lines in the same checkout, so the order and the sale never share a receipt, and a receipt feed never has to split a mixed basket from an order feed. See [POS Profiles → The Profile's Settings](../../guide/examples/pos.md#the-profiles-settings) and [Receipts of One Checkout](../receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
 
 #### What the till writes
 

@@ -85,11 +85,11 @@ Under `customers:read`, `suppliers:read`, `supply-chains:read`, `users:read` and
 
 `supply-chains:write` does not open `/v1/customers`: without `customers:read` that collection answers `404`.
 
-The read scopes of the first paragraph make an agent readable where another object names it: see [Credentials → A read scope on the org or geo side resolves, it does not list](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
+The read scopes of the first paragraph make an agent readable where another object names it: see [Credentials → A Read Scope on the Org or Geo Side Resolves, It Does Not List](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
 
-A write under a read scope does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers).
+A write under a read scope does not land, and most answer `200`: see [Credentials → What a Request Under a Read Twin Answers](../credentials.md#what-a-request-under-a-read-twin-answers).
 
-The orders and prices that the examples of this page name take the scopes of their own pages: [Orders → Scopes](orders.md#scopes), [Prices → Scopes](prices.md#scopes). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
+The orders and prices that the examples of this page name take the scopes of their own pages: [Orders → Scopes](orders.md#scopes), [Prices → Scopes](prices.md#scopes). The names of all scopes are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 

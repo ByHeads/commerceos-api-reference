@@ -2119,7 +2119,7 @@ Where a store transfer does not fit — the two agents are not two stores of one
 
 Both items can go on a single stock adjustment when the two places share an owner, which makes the movement atomic; across owners, post one adjustment per owner.
 
-> **Do not follow a cross-agent movement with a stock-entry echo of the receiving store's new balance.** A logical transfer puts nothing at the receiving agent's place, so the echo writes the full quantity in a second time. See [What `physicalQuantity` is measured against](../../reference/stock-entries.md#what-physicalquantity-is-measured-against).
+> **Do not follow a cross-agent movement with a stock-entry echo of the receiving store's new balance.** A logical transfer puts nothing at the receiving agent's place, so the echo writes the full quantity in a second time. See [What `physicalQuantity` Is Measured Against](../../reference/stock-entries.md#what-physicalquantity-is-measured-against).
 
 ---
 

@@ -11,7 +11,7 @@ Goods moved from one store of a chain to another, from the first request to stoc
 
 ## Before You Start
 
-**Three keys.** A transfer looks at the store of the key: the pick and the send are for the sending store, the receipt is for the receiving store, and a key bound to another store or to none is refused. The requests on this page were sent with three keys, each with a `node` (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**Three keys.** A transfer looks at the store of the key: the pick and the send are for the sending store, the receipt is for the receiving store, and a key bound to another store or to none is refused. The requests on this page were sent with three keys, each with a `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Key | `node` | Scopes | What it does here |
 |---|---|---|---|

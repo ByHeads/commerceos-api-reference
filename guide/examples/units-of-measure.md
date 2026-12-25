@@ -15,7 +15,7 @@ Curl examples for setting and using the `unit` property on products, product gro
 
 The `unit` property is a string field on `product group node` — the shared parent of product groups, product families, and individual products. Set it when creating or updating any of these.
 
-### Create a weight-based product
+### Create a Weight-Based Product
 
 The group `deli-meats` exists before this request ([Section 4](#create-a-product-group-with-a-unit) creates it). A `parentGroup` that names a group nobody created makes a group called `Unnamed product group node` with that identifier, and a group created afterwards under the same identifier is a second one: a request that names the group then answers `409` `More than one 'product group node' carries the used identifier, so it names none of them.`
 
@@ -32,7 +32,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Update the unit on an existing product
+### Update the Unit on an Existing Product
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=DELI-SALAMI-001" \
@@ -40,7 +40,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.ex
   -d '{ "unit": "Kilogram" }'
 ```
 
-### Create a discrete item
+### Create a Discrete Item
 
 Most products are sold by the piece. A product with no `unit` of its own, in a group that has none, reads `"unit": null`: nothing is filled in. Send `"Piece"`, or set it on the group. The group `smartphones` exists before this request, as `deli-meats` above:
 
@@ -65,7 +65,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 All valid `unit` values, organized by system. Values are **case-sensitive PascalCase** strings.
 
-### Occurrence (discrete count)
+### Occurrence (Discrete Count)
 
 | Value | Symbol (en) | Use case |
 |-------|-------------|----------|
@@ -165,7 +165,7 @@ All valid `unit` values, organized by system. Values are **case-sensitive Pascal
 
 > **Total: 48 unit values** across 10 systems. For typical retail, focus on Occurrence, Mass, Length, Area, Volume, and Time.
 
-### A wrong value is a `400` that names every unit there is
+### A Wrong Value Is a `400` That Names Every Unit There Is
 
 You do not have to trust the table above: a value outside the vocabulary is refused with the whole vocabulary in the message, so one deliberately wrong request returns the current list.
 
@@ -204,7 +204,7 @@ Note that string arrives under `error` rather than `details` — this refusal is
 
 Each group named in these examples exists beforehand (`POST /v1/product-groups`, as in [Section 4](#create-a-product-group-with-a-unit)); a `parentGroup` that names none makes a group called `Unnamed product group node`.
 
-### Discrete items (most products)
+### Discrete Items (Most Products)
 
 The vast majority of retail products use `"Piece"`. A packaged bottle of soda is `"Piece"`, not `"Liter"` — the unit describes how you **sell** the item, not what's inside.
 
@@ -221,7 +221,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Weight-based deli/produce
+### Weight-Based Deli/Produce
 
 Deli counters selling sliced salami or loose vegetables by weight. Quantities are decimal (e.g., `"0.350"` for 350g):
 
@@ -248,7 +248,7 @@ When ordering 350g of brie, the trade order item quantity is `"0.350"`:
 }
 ```
 
-### Fabric/cable by length
+### Fabric/Cable by Length
 
 Fabric rolls, electrical cable, rope — sold by the meter:
 
@@ -265,7 +265,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Flooring/tiles by area
+### Flooring/Tiles by Area
 
 Tiles, laminate, carpet — sold by the square meter:
 
@@ -282,7 +282,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Beverages by volume
+### Beverages by Volume
 
 Fountain drinks or bulk liquids sold by the liter. Note: pre-packaged bottles are `"Piece"` — use `"Liter"` only for measured dispensing:
 
@@ -299,7 +299,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Time-based services
+### Time-Based Services
 
 Consulting, repair services, parking — sold by the hour:
 
@@ -316,7 +316,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Electricity sales
+### Electricity Sales
 
 Energy sold by the kilowatt-hour:
 
@@ -339,7 +339,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 The `unit` is typically set on the **product group** and inherited by all descendants. This keeps data consistent and reduces maintenance.
 
-### Create a product group with a unit
+### Create a Product Group With a Unit
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
@@ -355,7 +355,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" 
 
 All products created under this group inherit `"unit": "Kilogram"`. You don't need to set `unit` on each product.
 
-### Inheritance hierarchy
+### Inheritance Hierarchy
 
 ```
 Product Group (unit: "Kilogram")     ← set here
@@ -363,7 +363,7 @@ Product Group (unit: "Kilogram")     ← set here
         └── Product (inherits)        ← reads as "Kilogram"
 ```
 
-### Setting unit on a product family
+### Setting Unit on a Product Family
 
 Product families can also have a unit that overrides the parent group:
 
@@ -379,7 +379,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families
   }'
 ```
 
-### Overriding at the product level
+### Overriding at the Product Level
 
 Individual products can override the inherited unit, but this is uncommon and should be done deliberately:
 
@@ -416,7 +416,7 @@ The system provides localized unit symbols for display on receipts and POS termi
 | French | fr | pc |
 | Spanish | es | ud |
 
-### How this affects receipts
+### How This Affects Receipts
 
 A receipt item for 350g of salami displays as `0.350 kg`: the symbol `kg` does not change with the language.
 

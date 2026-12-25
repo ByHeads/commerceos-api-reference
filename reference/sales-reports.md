@@ -653,4 +653,4 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-rep
 - [POS Audit](pos-audit.md) — X and Z reports, the sums a till makes of its day
 - [Cash](cash.md) — cash transfers and cash register reports
 - [Methods and Actions](methods-and-actions.md) — how a method is called
-- [Credentials → Scope names](credentials.md#scope-names)
+- [Credentials → Scope Names](credentials.md#scope-names)

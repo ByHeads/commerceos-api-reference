@@ -11,7 +11,7 @@ One till, from its journal to the export file in the format of SKVFS 2021:16. At
 
 ## Before You Start
 
-**The key.** These scopes (see [Credentials → Scope names](../../reference/credentials.md#scope-names)):
+**The key.** These scopes (see [Credentials → Scope Names](../../reference/credentials.md#scope-names)):
 
 | Scope | What it is for here |
 |---|---|
@@ -28,7 +28,7 @@ One till, from its journal to the export file in the format of SKVFS 2021:16. At
 |---|---|---|
 | The company | Greenfield Hardware AB | Its `parent` is the root organization: see [Organization Examples](organization.md) |
 | The store | Market Square | Its `owner` is the company. An X report is made for a till whose store is under a company of the organization |
-| The till | `posTerminalName=Market Square 1`, register id `MSA` | A store that sells from a VAT area whose `taxingCountry` is Sweden or Norway: the area of the store's stock root, else of its `main` address, else of its `delivery` address. The store's owner is not read. See [The register id, `posPrefix`](pos.md#the-register-id-posprefix) |
+| The till | `posTerminalName=Market Square 1`, register id `MSA` | A store that sells from a VAT area whose `taxingCountry` is Sweden or Norway: the area of the store's stock root, else of its `main` address, else of its `delivery` address. The store's owner is not read. See [The Register Id, `posPrefix`](pos.md#the-register-id-posprefix) |
 
 The journal is written by the tills: sales, receipt prints, cash withdrawals, log-ins. Nothing in this guide writes a sale. The till of the example has rung up nothing today; a cashier made one X report on it in the morning.
 
@@ -400,4 +400,4 @@ A `POST` to `/v1/pos-audit-events` or `/v1/x-reports` answers `200` `[null]` and
 - [Cash](../../reference/cash.md) — cash transfers, cash float slips and cash register reports
 - [Sales Figures for a Dashboard](sales-statistics.md) — what the tills sold, by store, till, product and day
 - [Working with VAT → VAT in Receipts and Z Reports](../../reference/working-with/vat.md#vat-in-receipts-and-z-reports)
-- [Credentials → Scope names](../../reference/credentials.md#scope-names)
+- [Credentials → Scope Names](../../reference/credentials.md#scope-names)

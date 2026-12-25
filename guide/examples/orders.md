@@ -445,7 +445,7 @@ curl -X DELETE -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-or
 curl -X GET -u ":readonly-key" "https://example.app.heads.com/api/v1/payment-orders"
 ```
 
-> **Read the value before you conclude anything from a `PATCH`.** `supplierNotifications` and `customerNotifications` are `true` on a new order, so a `PATCH` that sets one to `true` looks as if it landed under any scope. None of these answers is a permission error; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) and [Credentials → Every write scope has a read twin](../../reference/credentials.md#every-write-scope-has-a-read-twin).
+> **Read the value before you conclude anything from a `PATCH`.** `supplierNotifications` and `customerNotifications` are `true` on a new order, so a `PATCH` that sets one to `true` looks as if it landed under any scope. None of these answers is a permission error; see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) and [Credentials → Every Write Scope Has a Read Twin](../../reference/credentials.md#every-write-scope-has-a-read-twin).
 
 ---
 

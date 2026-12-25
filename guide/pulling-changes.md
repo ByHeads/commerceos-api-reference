@@ -5,11 +5,11 @@ An integration that polls asks the same question again and again: what changed a
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)
 
-> **See also:** [Operators → Time-relative queries](../reference/operators.md#time-relative-queries-before-and-after) | [Pagination → Cursor pagination](../reference/pagination.md#cursor-pagination) | [Sync Webhooks](../reference/sync-webhooks.md)
+> **See also:** [Operators → Time-relative queries](../reference/operators.md#time-relative-queries-before-and-after) | [Pagination → Cursor Pagination](../reference/pagination.md#cursor-pagination) | [Sync Webhooks](../reference/sync-webhooks.md)
 
 ---
 
-## Before you start
+## Before You Start
 
 **Scopes.**
 
@@ -18,10 +18,10 @@ An integration that polls asks the same question again and again: what changed a
 | `orders.sales:read` | The key that pulls (steps 1 to 6), and the webhook's OAuth2 client (steps 7 to 10) | `GET /v1/trade-orders` and its `after` route |
 | `org:read` | Whoever sets the guide up, on a key bound to the company | `GET /v1/company`, for the identifier of your own company that the examples write as `com.heads.id=ourcompany` |
 | `me` | The webhook's OAuth2 client | The placeholder `{api/v1/context/webhook/lastStart}` in the webhook's own request. Without it, or one of the other scopes that step 7 names, the placeholder resolves to the text `null` ([step 7](#step-7--the-same-pull-as-a-sync-webhook)) |
-| `admin` | Whoever sets the webhook up | Creating the OAuth2 client ([Credentials → OAuth2 clients](../reference/credentials.md#oauth2-clients)) |
+| `admin` | Whoever sets the webhook up | Creating the OAuth2 client ([Credentials → OAuth2 Clients](../reference/credentials.md#oauth2-clients)) |
 | `advanced` | Whoever sets the webhook up | Creating and running the sync webhook |
 
-`GET /v1/now` answers under `orders.sales:read` alone. Under that scope alone an order reads without `supplier`, `customer`, `currency` and the `product` of its lines: give the key the read scopes of those collections too if your feed needs them ([Credentials → Every write scope has a read twin](../reference/credentials.md#every-write-scope-has-a-read-twin)).
+`GET /v1/now` answers under `orders.sales:read` alone. Under that scope alone an order reads without `supplier`, `customer`, `currency` and the `product` of its lines: give the key the read scopes of those collections too if your feed needs them ([Credentials → Every Write Scope Has a Read Twin](../reference/credentials.md#every-write-scope-has-a-read-twin)).
 
 **What must exist.** Orders. The guide follows the orders of one store, and these requests make the store, a customer, a product and three orders: `SO-1001` on its own, then `SO-1002` and `SO-1003` in one request. They are not part of the pull: send them with a key that writes orders, products and parties, and skip them if you have orders of your own.
 
@@ -61,7 +61,7 @@ In this guide the integration goes live at `2026-12-22T02:41:10.782Z`, and the t
 
 ---
 
-## Step 1 — Pick the route and its mode
+## Step 1 — Pick the Route and Its Mode
 
 A collection that can be read by time has two routes, `/after/<time>` and `/before/<time>`. `after` answers the records whose time is after the one you give. A record stamped at exactly that time can be left out of the answer, and on some collections one stamped a millisecond after it too, so never rely on the boundary: the overlap of step 5 covers it.
 
@@ -109,7 +109,7 @@ Treat `null` from an `after` route as a failed pull. A poller that reads it as "
 
 ---
 
-## Step 2 — Note the start time before you pull
+## Step 2 — Note the Start Time Before You Pull
 
 Every pull begins by noting the time, before its first request for records. The next pull's window is counted from this value, not from the time the pull ended and not from the last record it read.
 
@@ -129,7 +129,7 @@ Hold the value in memory for the length of the pull. It is saved in [step 4](#st
 
 ---
 
-## Step 3 — Page the window to its end
+## Step 3 — Page the Window to Its End
 
 The first pull has no earlier start to count from, so its window begins where the feed begins: here the go-live time, or a time before your oldest order when you want the whole history. Page the window with `limit` and `orderby`, and sort on `identifiers/key`.
 
@@ -171,11 +171,11 @@ curl -i -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/20
 X-Has-More: true
 ```
 
-There is more (`SO-1003`, which carries the time of `SO-1002`) and no `X-Cursor-Next` to reach it with. Repeating the request changes nothing. `identifiers/key` is unique and always there, so a walk sorted on it does not stop this way, except in the rare case of a key of digits only: change `limit` and pull again. A sort value of digits only (a key, or a text member that holds only digits) can also end the walk early, with `X-Has-More: false` while records remain, not only stop it without a cursor. If a page ever does answer `X-Has-More: true` without a cursor, the pull has failed: do not save its start time. See [Pagination → Walking a collection](../reference/pagination.md#walking-a-collection).
+There is more (`SO-1003`, which carries the time of `SO-1002`) and no `X-Cursor-Next` to reach it with. Repeating the request changes nothing. `identifiers/key` is unique and always there, so a walk sorted on it does not stop this way, except in the rare case of a key of digits only: change `limit` and pull again. A sort value of digits only (a key, or a text member that holds only digits) can also end the walk early, with `X-Has-More: false` while records remain, not only stop it without a cursor. If a page ever does answer `X-Has-More: true` without a cursor, the pull has failed: do not save its start time. See [Pagination → Walking a Collection](../reference/pagination.md#walking-a-collection).
 
 ---
 
-## Step 4 — Save the start time when the walk has ended
+## Step 4 — Save the Start Time When the Walk Has Ended
 
 Write every order of every page to your store first. When the last page has answered `X-Has-More: false` and all of it is stored, save the start time of step 2 as the last start: `2026-12-22T02:41:13.964Z`.
 
@@ -183,7 +183,7 @@ A pull that stopped half way (a timeout, a `5xx`, a page without a cursor, a `nu
 
 ---
 
-## Step 5 — The next pull starts 60 seconds before the last start
+## Step 5 — The Next Pull Starts 60 Seconds Before the Last Start
 
 Two things happen in the store before the next pull: a line is added to `SO-1001`, and a fourth order, `SO-1004`, is placed.
 
@@ -239,7 +239,7 @@ Save `2026-12-22T02:41:16.084Z` as the last start when this walk has ended, as i
 
 ---
 
-## Step 6 — Write by key, and a record read twice is stored once
+## Step 6 — Write by Key, and a Record Read Twice Is Stored Once
 
 The overlap makes doubles a part of every pull: each one reads the last minute of the pull before it again. Make the write to your own store an upsert on `identifiers/key`, the one identifier every record has and no two records share. Then the second copy of `SO-1002` replaces the first with the same content, and nothing is counted twice.
 
@@ -260,7 +260,7 @@ The loop, whole:
 
 ---
 
-## Step 7 — The same pull as a sync webhook
+## Step 7 — The Same Pull as a Sync Webhook
 
 A [sync webhook](../reference/sync-webhooks.md) runs the loop on the server: on a schedule it reads a selection (`in`), sends each element to an address of yours (`out`), and keeps the start of its last successful run in `lastStart`. The window is written into the selection.
 
@@ -335,7 +335,7 @@ After the first run that should have sent something, check at the receiver that 
 
 ---
 
-## Step 8 — The first run sends nothing
+## Step 8 — The First Run Sends Nothing
 
 Do not wait five minutes for the first run:
 
@@ -369,7 +369,7 @@ The run succeeded and the receiver got no request. Before the first run `lastSta
 
 ---
 
-## Step 9 — A change, and the run that sends it
+## Step 9 — A Change, and the Run That Sends It
 
 A line is added to `SO-1002` and a fifth order, `SO-1005` (one unit), is placed, with the two requests of [step 5](#step-5--the-next-pull-starts-60-seconds-before-the-last-start) (`POST /v1/trade-orders/com.example.orderId=SO-1002/items`, then `POST /v1/trade-orders`); each answers `201`. The next run (again `{"runOnce": true}`, or the schedule) starts at `02:41:31.228` and asks from the last start minus a minute, `02:40:25.440`. The receiver gets five requests, one for each order, each a `POST` with the order as its body:
 
@@ -406,7 +406,7 @@ The webhook reads `"lastStart": "2026-12-22T02:41:31.228Z"` after this run. Each
 
 ---
 
-## Step 10 — A run that fails keeps its window
+## Step 10 — A Run That Fails Keeps Its Window
 
 The receiver is down and answers `500`. A line is added to `SO-1003` (`POST /v1/trade-orders/com.example.orderId=SO-1003/items`, as in step 5), and the next run starts.
 
@@ -459,7 +459,7 @@ To end the feed, pause it with `{"when": "never"}` (`200`), or remove it: `DELET
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 | What | How to remove it |
 |---|---|
@@ -472,11 +472,11 @@ To end the feed, pause it with `{"when": "never"}` (`200`), or remove it: `DELET
 
 A `DELETE` answers `200` for nearly every address, whatever it did: see [Common Gotchas → 105](../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
-The user `U-1` is not made by this guide: see [Users → Deactivating a user](../reference/users.md#deactivating-a-user).
+The user `U-1` is not made by this guide: see [Users → Deactivating a User](../reference/users.md#deactivating-a-user).
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause, and what the pull should do |
 |---|---|---|
@@ -497,10 +497,10 @@ The user `U-1` is not made by this guide: see [Users → Deactivating a user](..
 
 - [Operators → Time-relative queries](../reference/operators.md#time-relative-queries-before-and-after) — the routes, relative times, the modes of every collection
 - [Operators → Polling efficiently](../reference/operators.md#polling-efficiently) — why a tight window costs less than a generous one
-- [Pagination → Cursor pagination](../reference/pagination.md#cursor-pagination) — the headers, the sort field, the walk that stops
-- [Pagination → Time-relative endpoints](../reference/pagination.md#time-relative-endpoints) — paging a window that lies in the past
+- [Pagination → Cursor Pagination](../reference/pagination.md#cursor-pagination) — the headers, the sort field, the walk that stops
+- [Pagination → Time-Relative Endpoints](../reference/pagination.md#time-relative-endpoints) — paging a window that lies in the past
 - [Sync Webhooks](../reference/sync-webhooks.md) — `lastStart` and the other placeholders, `runOnce`, `reset` and `catchUp`, retries, `errorDetails`
-- [Credentials → OAuth2 clients](../reference/credentials.md#oauth2-clients) — the webhook's client and its scopes
+- [Credentials → OAuth2 Clients](../reference/credentials.md#oauth2-clients) — the webhook's client and its scopes
 - [Working with the Configuration Store → Scopes](../reference/working-with/configuration-store.md#scopes) — what `me` and `admin:read` reach under `/v1/context`
 - [Orders examples → Time-relative queries](examples/orders.md#time-relative-queries) — the order routes in curl
 - [Writes That Are Safe to Send Twice](idempotent-writes.md) — the other half of a sync: writes a retry can repeat

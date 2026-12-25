@@ -196,7 +196,7 @@ it (`~just(name)` alone) the cursor is minted only if the sort value can be read
 
 One more thing about the request itself: `limit`, `orderby`, `offset`, `after` and `format` may each be given only
 once. A repeat is a `400` naming the parameter — see
-[Repeated query parameters](../reference/pagination.md#repeated-query-parameters). Repeated `fields` and repeated
+[Repeated Query Parameters](../reference/pagination.md#repeated-query-parameters). Repeated `fields` and repeated
 filters are fine.
 
 **Important:** There is no `totalCount` in list responses. To count items:
@@ -539,7 +539,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
 
 **Assign Role to User:**
 
-The role `cashier` and the store `com.heads.id=store1` exist before the request: an assignment that names a role or a store that does not exist creates it, a role without a name and permissions or an agent without a name (see [Role assignments](../reference/user-roles.md#role-assignments)).
+The role `cashier` and the store `com.heads.id=store1` exist before the request: an assignment that names a role or a store that does not exist creates it, a role without a name and permissions or an agent without a name (see [Role Assignments](../reference/user-roles.md#role-assignments)).
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments" \

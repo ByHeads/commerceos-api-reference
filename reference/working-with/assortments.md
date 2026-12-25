@@ -713,7 +713,7 @@ GET /v1/products/com.example.sku=BOOT/assortmentOwners~just(name)
 | the same, key on store `N1` | `GET /v1/stores/{S1}` | `200 null` |
 | the same plus `products:read`, key on store `N1` | `GET /v1/stores/{S1}/assortmentOwner/assortment` | `200 null` |
 
-A key on a store reads its own store and the assortment it uses at `/v1/store` and `/v1/store/assortmentOwner/assortment`, and any store resolves where another resource refers to it. Listing or addressing every store takes `supply-chains:write`. See [Credentials → A read scope on the org or geo side resolves, it does not list](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
+A key on a store reads its own store and the assortment it uses at `/v1/store` and `/v1/store/assortmentOwner/assortment`, and any store resolves where another resource refers to it. Listing or addressing every store takes `supply-chains:write`. See [Credentials → A Read Scope on the Org or Geo Side Resolves, It Does Not List](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
 
 ### Traps
 

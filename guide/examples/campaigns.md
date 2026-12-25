@@ -11,7 +11,7 @@ A campaign pushed from a merchandising system, from its first request to its end
 
 ## Before You Start
 
-**The key.** Every request on this page was sent with one key that holds these scopes (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**The key.** Every request on this page was sent with one key that holds these scopes (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|

@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with a Customer Relationship Management (CRM) system. It covers bidirectional customer data sync, identifier strategies, conflict resolution, GDPR compliance, and operational patterns for production deployments.
 
-**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 
@@ -384,7 +384,7 @@ Content-Type: application/json
 
 The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time, with the same identifier, answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`. A `POST` for the same pair under another identifier is not refused: it answers `201` with the relationship that is there, puts its statuses and delivery policies back to those of a new one, moves `intervalStart` to now and gives it the identifier of the body. Look the pair up before a `POST` ([One Relationship for a Supplier and a Customer](../working-with/customers.md#one-relationship-for-a-supplier-and-a-customer)). The `409` is the answer of a `POST` of one object; a list is create-or-update ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)).
 
-> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier and no name, which reads `"@type": "agent"`: it is no company, and `/v1/companies` does not list it. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
+> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier and no name, which reads `"@type": "agent"`: it is no company, and `/v1/companies` does not list it. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates).
 
 > **Name the agent that actually owns the relationship.** `POST /v1/trade-relationships` uses exactly the two agents in the payload — it does not resolve either of them to a parent. In a chain or franchise setup where individual stores trade on the parent company's account, `supplierAgent` must be that parent; a relationship created against a store is not the one a trade order will find, and you end up maintaining a record nobody trades on. See [Resource Patterns → Relationships created implicitly by a trade order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
 
@@ -530,7 +530,7 @@ Content-Type: application/json
 ]
 ```
 
-`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
+`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
 
 A webhook takes four things from its client:
 
@@ -550,7 +550,7 @@ A webhook takes four things from its client:
 
 A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read` beside `advanced`. Under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
 
-None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ### CommerceOS → CRM: Transaction Events
 
@@ -986,7 +986,7 @@ GET /v1/people?orderby=identifiers/key&limit=500&after=<X-Cursor-Next>
 # X-Has-More: true without X-Cursor-Next is a walk that stopped before the end.
 ```
 
-The sort is on `identifiers/key` because it is unique and always present. See [Walking a collection](../pagination.md#walking-a-collection).
+The sort is on `identifiers/key` because it is unique and always present. See [Walking a Collection](../pagination.md#walking-a-collection).
 
 ### Delta Sync Using Timestamp
 

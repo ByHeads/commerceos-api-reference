@@ -1,8 +1,8 @@
-# OAuth2: clients, tokens and the server
+# OAuth2: Clients, Tokens and the Server
 
 An integration that does not send a static API key asks the OAuth2 server of its tenant for a token and sends that. This page says what the server answers: its routes, the client record, the three grants, what the API checks when a token arrives, revocation, introspection, userinfo, discovery and the signing keys.
 
-Who writes a client, and how its secret reads, is in [Credentials → OAuth2 clients](credentials.md#oauth2-clients).
+Who writes a client, and how its secret reads, is in [Credentials → OAuth2 Clients](credentials.md#oauth2-clients).
 
 ---
 
@@ -806,7 +806,7 @@ A [sync webhook](sync-webhooks.md#authorized-scopes) names an OAuth2 client as i
 
 ## Related
 
-- [Credentials → OAuth2 clients](credentials.md#oauth2-clients): the client among the ten credential types, and how its secret reads
-- [Users → Deactivating a user](users.md#deactivating-a-user): what stops with the user
+- [Credentials → OAuth2 Clients](credentials.md#oauth2-clients): the client among the ten credential types, and how its secret reads
+- [Users → Deactivating a User](users.md#deactivating-a-user): what stops with the user
 - [Sync Webhooks → Authorized Scopes](sync-webhooks.md#authorized-scopes): the client of a webhook
 - [Overview → Authentication](overview.md#authentication): an API key and a bearer token side by side

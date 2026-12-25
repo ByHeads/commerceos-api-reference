@@ -260,7 +260,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/x-reports/after/2
 
 ## X and Z Reports
 
-`/v1/x-reports` lists X reports only, and `/v1/z-reports` Z reports. Both are read-only: a `POST` answers `200` `[null]` and makes nothing. Both have `/after/{timestamp}` and `/before/{timestamp}`, in the mode `create` only; see [Z Reports — Time-relative queries](../guide/examples/pos.md#z-reports--time-relative-queries).
+`/v1/x-reports` lists X reports only, and `/v1/z-reports` Z reports. Both are read-only: a `POST` answers `200` `[null]` and makes nothing. Both have `/after/{timestamp}` and `/before/{timestamp}`, in the mode `create` only; see [Z Reports — Time-Relative Queries](../guide/examples/pos.md#z-reports--time-relative-queries).
 
 **The server makes the Z reports, at night.** A report day runs from 01:00 to 01:00 on the server's clock, whatever the store's `timeZone`. A Z report says its report day in `intervalStart` and `intervalEnd`: on a server whose clock is in Stockholm both read `00:00:00.000Z` in winter and `23:00:00.000Z` in summer. The end is the same clock time on the next calendar day, so the day that holds a clock change is 23 or 25 hours long. Between 01:00 and 04:00 on the server's clock the server makes each terminal's Z report for the day that just ended, in a run every quarter of an hour. A terminal that lacks earlier days gets them first, oldest first, three in a run, and the rest the next night. No request asks for a Z report, and the Z report of today does not exist until the next night: read an X report for the day so far. A terminal created between 01:00 and 04:00 on the server's clock gets its first Z report within seconds: an empty report for the report day before (`"serialNumber": 1`, `"empty": true`, `"receiptCount": "0"`). A terminal created at any other hour gets its first Z report in the night that follows, for the report day it was created in, with what it sold that day. From 00:30 on the server's clock, the open and the parked carts of the terminal are discarded, so that they fall in the day that ends; a cart that has taken a payment is kept.
 
@@ -316,4 +316,4 @@ A CSV export of the reports (`Accept: text/csv`) has a column for each figure.
 - [Receipts Data Guide](receipts.md) — the receipts the events and the reports refer to
 - [POS Examples → POS Terminals](../guide/examples/pos.md#pos-terminals) — the terminal, its `posPrefix` and `makeXReport`
 - [Working with VAT → VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports)
-- [Credentials → Scope names](credentials.md#scope-names)
+- [Credentials → Scope Names](credentials.md#scope-names)

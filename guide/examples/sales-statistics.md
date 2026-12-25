@@ -11,13 +11,13 @@ A reporting integration reads what a chain sold in a month without summing recei
 
 ## Before You Start
 
-**The key.** These scopes (see [Credentials → Scope names](../../reference/credentials.md#scope-names)):
+**The key.** These scopes (see [Credentials → Scope Names](../../reference/credentials.md#scope-names)):
 
 | Scope | What it is for here |
 |---|---|
 | `retail:read` | The sales statistics, steps 1 to 9. Nothing is written: each method is called with a `PUT` of its parameters |
 | `retail:write` | The period report of step 10. A dashboard that stores no period report does not need it |
-| `org:read` | The store that the period report of step 10 names. The key's node is the company of the store: see [A read scope on the org or geo side resolves, it does not list](../../reference/credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list) |
+| `org:read` | The store that the period report of step 10 names. The key's node is the company of the store: see [A Read Scope on the Org or Geo Side Resolves, It Does Not List](../../reference/credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list) |
 
 `read:api` carries `retail:read` and `org:read`.
 
@@ -742,4 +742,4 @@ Two more things to know:
 - [The Audit File of a Till](pos-audit-reports.md) — the journal of a till and its X reports
 - [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports) — the sums a till makes of its day
 - [Methods and Actions](../../reference/methods-and-actions.md) — how a method is called
-- [Credentials → Scope names](../../reference/credentials.md#scope-names)
+- [Credentials → Scope Names](../../reference/credentials.md#scope-names)

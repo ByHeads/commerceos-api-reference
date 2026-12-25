@@ -310,7 +310,7 @@ When importing resources:
 
 ## EPI Integration Flow (Required Ordering)
 
-EPI integrations and configurations are set up in this order ([Build a payment integration](../guide/examples/payment-epi.md) has every step with its request):
+EPI integrations and configurations are set up in this order ([Build a Payment Integration](../guide/examples/payment-epi.md) has every step with its request):
 
 1. **Create integrations** (payment + shipment) with `identifiers.name` and `baseUrl`.
 2. **Create OAuth2 clients/users** for those integrations.

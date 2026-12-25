@@ -11,7 +11,7 @@ Two purchase orders to one supplier, taken from the first request to stock on th
 
 ## Before You Start
 
-**The key.** Every request on this page was sent with one key that holds these scopes and has the receiving store as its `node` (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**The key.** Every request on this page was sent with one key that holds these scopes and has the receiving store as its `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|

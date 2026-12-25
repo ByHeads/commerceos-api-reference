@@ -91,7 +91,7 @@ Agents (vatId) ─ VAT registrations
 
 Under `products:write` alone `/v1/countries` and `/v1/receipts` answer `404`. A country's `vatArea` reads with `products:read` beside `geo:write`.
 
-The [Endpoint Matrix](#endpoint-matrix) names the scope of each request. The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
+The [Endpoint Matrix](#endpoint-matrix) names the scope of each request. The names of all scopes are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 

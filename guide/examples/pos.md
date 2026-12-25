@@ -72,7 +72,7 @@ A `pos:read` key reads every one of these, printers and templates included, exac
 
 A terminal also has an `actions` member with one action, `makeXReport`: `PATCH /v1/pos-terminals/{id}` with `{"actions": {"makeXReport": true}}` makes an X report of the terminal from the start of its report day until the moment of the request, recorded as made by the terminal's assigned device and the caller. It needs `pos:write`, and the report reads at `/v1/x-reports`. See [POS Audit → An X Report on Request](../../reference/pos-audit.md#an-x-report-on-request).
 
-### The register id, `posPrefix`
+### The Register Id, `posPrefix`
 
 `posPrefix` is the register's id: three upper-case letters no other terminal holds, which prefix its receipt numbers and name it in audit files (the SAF-T `registerID`). It is in the default read and on the `pos:read` twin. Set once, on create, and issued at random when omitted; a later change answers `409`. A terminal restored with its old prefix after a reset continues the old register's receipt series.
 
@@ -216,7 +216,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posP
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=quick-service/scoUpsellProducts/com.example.sku=BAG-S"
 ```
 
-### The profile's settings
+### The Profile's Settings
 
 A profile holds well over a hundred settings; the ones below are the ones a back-office editor shows under the profile's main topic, product families, cart, search and self-checkout. None of them is essential, so a plain `GET` shows none of them: ask with `~with(...)`, `~just(...)` or `~withAll`. A `string` member whose description names its values accepts those values and nothing else: any other value is a `400` naming the vocabulary — see [A Refused Value Names the Values It Would Have Accepted](#a-refused-value-names-the-values-it-would-have-accepted).
 
@@ -243,7 +243,7 @@ A profile holds well over a hundred settings; the ones below are the ones a back
 
 > **`functions` is inert — use `tileSets`.** The `functions` member is retained on `POS profile` for backwards compatibility only. It **always reads as an empty array**, whatever the profile is configured with, and a write to it is accepted and discarded: `POST`ing a profile with `functions`, or `PUT`ting the collection directly, returns `200` and stores nothing. There is no configuration under which it returns anything. What decides the buttons a terminal shows is [`tileSets`](#pos-tile-sets). (`DELETE .../functions` is the one request that says so, reporting `deletedCount: 0`.) See [gotcha 46](../../reference/common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works).
 
-### The create-customer form
+### The Create-Customer Form
 
 Seven settings configure the form a cashier fills in to create a customer at the till: a membership consent checkbox, a lookup in the Swedish population register (SPAR), and a member lookup when a customer search finds nobody. None is in a plain `GET`.
 
@@ -307,7 +307,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
 | `membershipTermsLinkUrl: "http://example.com/terms"`, or any value that is not an absolute `https` URL | `400` `membershipTermsLinkUrl must be an absolute https URL.` |
 | a visibility outside its values | `400` `Invalid value 'Bogus' for enum 'Visibility'. Expected 'Hidden' or 'Visible'.` |
 
-### Receipts, alert keys, self-checkout and the deals panel
+### Receipts, Alert Keys, Self-Checkout and the Deals Panel
 
 Eleven more settings, none of them in a plain `GET`.
 
@@ -343,7 +343,7 @@ A `scoMemberButtonVisibility` outside its values is `400` `Invalid value 'Bogus'
 
 `scanLoginInputMask`, the pattern that opts a self-checkout profile into scan-login with a QR card, is checked before any barcode lookup and a match never falls through, so a mask that fits product codes takes those scans too.
 
-### The dining option
+### The Dining Option
 
 `diningOption` on a profile is the dining option a new cart starts with: `EatIn` or `TakeAway`, or `Ask` for a self-checkout customer to choose on the start screen. Unset leaves carts without one. Like the other settings it is outside a plain `GET`.
 
@@ -356,7 +356,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
 
 Any other value is `400` `Invalid value 'Bogus' for 'diningOption'. Expected 'Ask', 'EatIn' or 'TakeAway'.`
 
-A cart opened on a terminal with this profile reads `diningOption: "TakeAway"`; on a self-checkout profile with `Ask` it reads `null` until the customer has chosen. The cart's own member, and how to change it for one sale, is in [Working with POS Carts → The cart's dining option](../../reference/working-with/pos-carts.md#the-carts-dining-option). A [dining option function](#what-each-subtype-carries) puts the choice on a button.
+A cart opened on a terminal with this profile reads `diningOption: "TakeAway"`; on a self-checkout profile with `Ask` it reads `null` until the customer has chosen. The cart's own member, and how to change it for one sale, is in [Working with POS Carts → The Cart's Dining Option](../../reference/working-with/pos-carts.md#the-carts-dining-option). A [dining option function](#what-each-subtype-carries) puts the choice on a button.
 
 ---
 
@@ -404,9 +404,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
 
 <a id="a-function-carries-behaviour-not-presentation"></a>
 
-### A function carries behavior, not presentation
+### A Function Carries Behavior, Not Presentation
 
-A plain `POS function` read back carries three members and no more — `identifiers`, `name` and `requiredPermissions` — and `~withAll` adds nothing to that. A subtype adds the settings of its behavior, listed in [What each subtype carries](#what-each-subtype-carries), and nothing about how the button looks:
+A plain `POS function` read back carries three members and no more — `identifiers`, `name` and `requiredPermissions` — and `~withAll` adds nothing to that. A subtype adds the settings of its behavior, listed in [What Each Subtype Carries](#what-each-subtype-carries), and nothing about how the button looks:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-functions/posFunctionId=void-sale~withAll"
@@ -469,7 +469,7 @@ GET /v1/pos-functions/posFunctionId=void-sale/name       # 200  "Void Sale"
 
 > **A `404` on a leaf means "no such member"; a `200 null` does not.** The four members a subtype narrows are declared on every function: `cartVisibility` (park and get parked), `reason` (manual discount and preset discount), `returnReason` and `paymentMethod` are carried by their own subtypes only. On a function that is not one of those subtypes they answer `200 null` rather than `404`. Reading `null` there tells you this function does not carry the member; reading `404` tells you nothing does. (`DELETE` distinguishes neither — it never answers `404`, so it is not a probe; see [What a `DELETE` reports](../../reference/overview.md#what-a-delete-reports).)
 
-### The order function: collect in store and ship to customer
+### The Order Function: Collect in Store and Ship to Customer
 
 The "Add to order" tile invokes a function of subtype `order function`. It is what lets a cashier turn cart lines into a customer order — collected in a store or shipped to the customer, paid now or later — and its members decide which stores the cashier may order from and which labels the order gets. What the resulting order looks like through the API is in [Working with Orders → Orders Placed at the Till](../../reference/working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
 
@@ -518,7 +518,7 @@ Send these writes without a projection, with the list projected whole (`~just(co
 
 With `collectInStoreStores` = one other store and `collectInStoreCurrentStore: true`, the store picker on a till offers exactly that store and the till's own, the till's own preselected.
 
-### What each subtype carries
+### What Each Subtype Carries
 
 The settings a back-office editor shows on a function are members of its subtype. Apart from the four references named above (`cartVisibility`, `reason`, `returnReason`, `paymentMethod`), each is served on its subtype only: on a function of another type, a write naming it is a `200` that stores nothing, and its address (`/v1/pos-functions/{id}/url`) is a `404`.
 
@@ -538,9 +538,9 @@ The settings a back-office editor shows on a function are members of its subtype
 | `preset row notes function` | `note` | The selected row's note |
 | `browse label products function` | `label` | A label reference |
 | `xref display function` | `xrefType` | `Compatibles`, `Alternatives`, `Upsales`, `Accessories` or `All`; unset lists all |
-| `preset discount function` | `discountValue`, `discountType`, `applyToAll`, `reason`, `phase` | See [The preset discount function](#the-preset-discount-function) |
+| `preset discount function` | `discountValue`, `discountType`, `applyToAll`, `reason`, `phase` | See [The Preset Discount Function](#the-preset-discount-function) |
 
-The table holds the subtypes a deployment with the POS application installs; which of them yours has is read as [The subtype vocabulary is per deployment](#the-subtype-vocabulary-is-per-deployment) describes.
+The table holds the subtypes a deployment with the POS application installs; which of them yours has is read as [The Subtype Vocabulary Is per Deployment](#the-subtype-vocabulary-is-per-deployment) describes.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
@@ -583,7 +583,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-functions" \
 
 **A `pos:read` key reads every one of these settings, as a `pos:write` key does.** The exception is a reference into a collection outside the `pos:*` scopes: `reason`, `phase`, `returnReason`, `paymentMethod`, `product`, the labels and the stores read only when the key also reaches the collection they live in (`discounts.manual:read` or `discounts.system:read`, `retail:read`, `products:read`, `labels:read`, `org:read`), under `pos:read` and `pos:write` alike. Without that scope the member is left out of the body.
 
-### The preset discount function
+### The Preset Discount Function
 
 A `preset discount function` is a discount button that applies its discount when pressed, without a dialog.
 
@@ -637,7 +637,7 @@ What a key reads and writes of a preset discount function:
 | `pos:write` + `discounts.manual:read` | read and written | read and written | not read |
 | `pos:write` + `discounts.system:read` | read and written | read and written | read and written |
 
-### The subtype vocabulary is per deployment
+### The Subtype Vocabulary Is per Deployment
 
 A POS function's `@type` names a subtype the deployment installed — `lock function`, `pay function`, `open drawer function` and so on. The ones named in the comment above are examples, and so are the extra members listed beside them — neither is a fixed list. The set is whatever functions the POS application registered, so read it off the deployment rather than hard-coding it. Two places to read it:
 
@@ -686,9 +686,9 @@ A profile's `tileSets` is what a terminal renders. A tile set is a grid holding 
 | `product tile` | Adds a product, or opens a category | `productNode`, `defaultDisplayMode` |
 | `POS tile set` | Opens a nested tile set (a sub-menu) | `layout`, `rows`, `columns`, `renderAllEmptyCells`, `tiles` |
 
-Every tile also takes `name`, `icon`, `imageUrl`, `color`, `hotkey`, `visibility` (`Visible` / `Hidden`), `requiredPermission` (only users holding that permission see the tile), and `inputMask` (a scanner pattern that triggers it). On a `function tile` those are the whole appearance of the button — the function it invokes carries none of them; see [A function carries behavior, not presentation](#a-function-carries-behavior-not-presentation). Placement is decided by the set's `layout`. In `Grid`, only tiles with an explicit `row` and `column` (both 1-indexed, with optional `rowSpan` / `columnSpan`) render, each at its cell inside the set's `rows` × `columns`. In `List` — the default when `layout` is unset — every tile renders in `order`, flowing across the panel and wrapping; `row`, `column`, `rowSpan`, `columnSpan`, `rows` and `columns` are stored and read back, and ignored. See [Layout, empty cells and a product tile's view](#layout-empty-cells-and-a-product-tiles-view).
+Every tile also takes `name`, `icon`, `imageUrl`, `color`, `hotkey`, `visibility` (`Visible` / `Hidden`), `requiredPermission` (only users holding that permission see the tile), and `inputMask` (a scanner pattern that triggers it). On a `function tile` those are the whole appearance of the button — the function it invokes carries none of them; see [A Function Carries Behavior, Not Presentation](#a-function-carries-behavior-not-presentation). Placement is decided by the set's `layout`. In `Grid`, only tiles with an explicit `row` and `column` (both 1-indexed, with optional `rowSpan` / `columnSpan`) render, each at its cell inside the set's `rows` × `columns`. In `List` — the default when `layout` is unset — every tile renders in `order`, flowing across the panel and wrapping; `row`, `column`, `rowSpan`, `columnSpan`, `rows` and `columns` are stored and read back, and ignored. See [Layout, Empty Cells and a Product Tile's View](#layout-empty-cells-and-a-product-tiles-view).
 
-### Create a profile with a tile set
+### Create a Profile With a Tile Set
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles" \
@@ -720,9 +720,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles" \
   }'
 ```
 
-> **The `@type` on a tile is load-bearing.** `tiles` holds the abstract `POS tile`, so the discriminator is what selects which subtype is being written — a tile sent without one carries neither `function` nor `productNode`. (`"@type": "POS tile set"` on the set itself is harmless to include and worth keeping for symmetry.) A tile's `function` needs no `@type` of its own: reference an existing function by `identifiers` alone and the response resolves it, subtype and all. Naming the subtype (`"@type": "lock function"`) works too — see [The subtype vocabulary is per deployment](#the-subtype-vocabulary-is-per-deployment) for which names a deployment accepts, and for the one that is refused. A wrong-but-plausible `@type` has a quieter failure mode elsewhere in the API, where the object is built as the target type and the members you sent on top of it are dropped — see [gotcha 47](../../reference/common-gotchas.md#47-a-declared-type-key-is-not-always-one-you-can-write).
+> **The `@type` on a tile is load-bearing.** `tiles` holds the abstract `POS tile`, so the discriminator is what selects which subtype is being written — a tile sent without one carries neither `function` nor `productNode`. (`"@type": "POS tile set"` on the set itself is harmless to include and worth keeping for symmetry.) A tile's `function` needs no `@type` of its own: reference an existing function by `identifiers` alone and the response resolves it, subtype and all. Naming the subtype (`"@type": "lock function"`) works too — see [The Subtype Vocabulary Is per Deployment](#the-subtype-vocabulary-is-per-deployment) for which names a deployment accepts, and for the one that is refused. A wrong-but-plausible `@type` has a quieter failure mode elsewhere in the API, where the object is built as the target type and the members you sent on top of it are dropped — see [gotcha 47](../../reference/common-gotchas.md#47-a-declared-type-key-is-not-always-one-you-can-write).
 
-### Read the tile sets back
+### Read the Tile Sets Back
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=standard/tileSets"
@@ -730,7 +730,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posP
 
 The nested `function` on each function tile is resolved in the response, so one request gives you the whole button layout.
 
-### A product tile and a nested set
+### A Product Tile and a Nested Set
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles" \
@@ -775,7 +775,7 @@ This set has no `layout`, so it is a `List`: its tiles render in `order`, flowin
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=kiosk/tileSets/tileId=drinks/tiles~with(order)"
 ```
 
-### The featured row, external availability and rank
+### The Featured Row, External Availability and Rank
 
 | Member | On | Type | Meaning |
 |---|---|---|---|
@@ -799,7 +799,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-product-til
 
 `showsFeaturedRow` is not in a tile set's default body and reads `false` until set: name it with `~just(...)` or `~with(...)`. A tile's default body holds `featured` and `ignoresExternalAvailability`, on a function tile too; a product tile also `externalRank` once it has one. A function tile takes `featured` and reads `externalRank` as `null`. All four are on the standalone collections `/v1/pos-tile-sets`, `/v1/pos-product-tiles` and `/v1/pos-function-tiles` as well as on a profile's nested `tileSets`.
 
-### Layout, empty cells and a product tile's view
+### Layout, Empty Cells and a Product Tile's View
 
 | Member | On | Type | Meaning |
 |---|---|---|---|
@@ -826,7 +826,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-sets/til
 
 The three are on the standalone collections `/v1/pos-tile-sets`, `/v1/pos-product-tiles` and `/v1/pos-function-tiles` as well as on a profile's nested `tileSets`, and a `pos:read` key reads them. `defaultDisplayMode` is declared on every tile "only applicable to product tiles": a function tile takes it without a `400`, and it does nothing there — a `POST` drops it (the tile reads back `null`), a `PATCH` stores it, and the till reads it on product tiles only. A value outside the vocabulary is a `400` that names it: `Invalid value 'Nonsense' for enum 'PosTileSetLayout'. Expected 'Grid' or 'List'.` on a tile set, `… for enum 'ProductDisplayMode'. Expected 'Grid' or 'List'.` on a product tile.
 
-### Lay out the till's screens: tile set placements
+### Lay Out the Till's Screens: Tile Set Placements
 
 The tile sets directly on the profile are its library of top-level panels. Where each of them appears is decided per screen, by the profile's `tileSetPlacements`: a **placement** puts one of the profile's top-level tile sets in one slot of one POS surface. The tile set is referenced, not owned, so the same tile set can be placed on several surfaces.
 
@@ -947,7 +947,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
 
 A key holding only `pos:read` reads a profile's `tileSetPlacements` and the collection.
 
-#### Pills and sibling panels
+#### Pills and Sibling Panels
 
 Two more members on the **profile** — not on the tile set — decide how the panels are presented:
 
@@ -1054,7 +1054,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-slips/{key}~j
 
 A slip carries a read-only `checkoutId`: "The identifier of the checkout that produced this slip, shared with the receipts and slips of the same POS finalize. Null on slips created before the member existed." It is the same value as `checkoutId` on the receipts of that finalize, so a slip and the receipt rung up in the same basket can be matched on it. The receipt side — `checkoutId` in a till receipt's default body (left out on imported receipts), `checkoutSiblings` for the other receipts of the checkout — is in [Receipts of One Checkout](../../reference/receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
 
-### Which order line an action moved (`tradeOrderItemEffects`)
+### Which Order Line an Action Moved (`tradeOrderItemEffects`)
 
 Each entry in `actions[]` carries `tradeOrderItemEffects` — an array of effects, each naming an `affectedItem` (a trade order item) together with `affectedQuantity` and `affectedAmount`. It is the member that says *which line* an action moved, and by how much.
 
@@ -1087,7 +1087,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-slips/{key}~j
 
 **Why it matters.** Two lines of the same product produce two `Cancel` actions with identical `productName` and identical `quantity`. Nothing else in `actions[]` tells them apart, and matching on the name is fragile anyway: rename the product between order creation and cancellation and the name in the slip no longer matches the name in your catalog. `tradeOrderItemEffects` is the member to key a line-addressed export on.
 
-**It is a shortcut, not new information.** The same effects have always been reachable one level down, through the order's trade records: `tradeRecords/*items/*actions/*tradeOrderItemEffects/*affectedItem`. That path still works and returns the same data. The member on `actions[]` is the flat route to it — worth knowing if you read only `actions[]` and concluded the platform could not answer the question at all. See [Trade Records → Items, actions and effects](../../reference/trade-records.md#items-actions-and-effects).
+**It is a shortcut, not new information.** The same effects have always been reachable one level down, through the order's trade records: `tradeRecords/*items/*actions/*tradeOrderItemEffects/*affectedItem`. That path still works and returns the same data. The member on `actions[]` is the flat route to it — worth knowing if you read only `actions[]` and concluded the platform could not answer the question at all. See [Trade Records → Items, Actions and Effects](../../reference/trade-records.md#items-actions-and-effects).
 
 > **Scope caveat.** `affectedItem` resolves through the trade order items collection. A token that does not reach that collection reads **every** `affectedItem` as absent rather than failing — the response is a `200` with the effects present and their `affectedItem` missing, which looks like "this action moved no line" rather than like a permission problem. Check the token's scopes before concluding the data is not there. See [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) for the same shape on the write side.
 
@@ -1219,7 +1219,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
   }'
 ```
 
-### Relative Date Syntax (for receipts)
+### Relative Date Syntax (for Receipts)
 
 | Pattern | Meaning |
 |---------|---------|
@@ -1232,7 +1232,7 @@ The same `/before/` and `/after/` pattern works for **many other collections** b
 
 ---
 
-## Z Reports — Time-relative queries
+## Z Reports — Time-Relative Queries
 
 A Z report holds the sums of one till's report day. The server makes it in the night after the day ends (see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports)). No end of shift makes one. The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
 
@@ -1345,7 +1345,7 @@ A serial scale created without them gets `baudRate` 9600, `dataBits` 8, `stopBit
 | a device's `scale` that names no existing scale | the same `400`; the device is unchanged and no scale is created |
 | a `parity` outside `None`, `Even`, `Odd` | `400` `failed coercion` |
 
-### Device roles
+### Device Roles
 
 A **device role** is a named collection of device permissions that defines what a device may do, such as "Webshop kiosk". A **device permission** is a single capability that can be granted to devices; permissions are grouped into roles, and a role is assigned to a device through a **device role assignment**, which also names the organizational node the role applies in: a kiosk tablet is a webshop kiosk in its own store and nowhere else. The three collections mirror the user-role resources ([Roles, Permissions and Assignments](../../reference/user-roles.md)) and, like them, need the `admin` scope; `admin:read` does not open them. A device role is not a user role, and a device permission is not a user permission, though a device permission also reads on `/v1/authz-permissions` as `@type: "device permission"`. A new installation has one device role, `deviceRoleID` `cos.webshopKiosk`, named "Webshop kiosk".
 
@@ -1399,7 +1399,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/device-roles/d
 
 Afterwards the role reads `null`, and so does each assignment that named it.
 
-### Scanners and the read-only device collections
+### Scanners and the Read-Only Device Collections
 
 Barcode scanners live in collections of their own, and a key holding only `pos:read` reads them, as it reads the printers. `/v1/barcode-scanners` lists every scanner; each of the six concrete kinds is created through it by `@type`, or through its own collection, and a device links any of them through `barcodeScanner`.
 
@@ -1434,7 +1434,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/esc-pos-usb-print
 
 A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: created without `baudRate`, `dataBits`, `stopBits` or `parity` it gets no default: the body leaves them out, and `~just(…)` reads them `null`, on the `pos:read` twin too. Send the four values.
 
-#### A prefix to remove from every scan
+#### A Prefix to Remove From Every Scan
 
 Every scanner kind has two members for a prefix the scanner puts in front of each code. A scanner's default body holds `prefixes`, and `prefixToRemove` once one is set:
 
@@ -1483,7 +1483,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanner
 
 A write under `pos:read` is a silent `200`, as for every read-only twin — see [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200). Each read twin declares the members its writable resource declares: the Zebra label USB printer's twin serves `device` (the lsusb hex pair) and `transport`, as the writable resource does.
 
-### Enrollment tokens
+### Enrollment Tokens
 
 An **enrollment token** is the credential a machine presents on first boot to claim its pre-registered POS terminal and receive a device identity. Its `secret` is write-only: at least 64 characters, stored hashed, never returned by any read. A token names the organization node it can claim terminals under (`orgNode`, the node itself or any descendant), must carry an `expiresAt` at most 30 days ahead, and can be capped with `maxUses` and stopped with `revoked`. A time that has passed is not refused.
 
@@ -1577,7 +1577,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/verifone-psdk-pr
 
 A serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` gets no default: the body leaves them out, and `~just(…)` reads them `null`. Send the four values. A device that drives a printer of its own rather than a shared one links it through `serialPrinter` (see [Devices](#devices)).
 
-### Label printers and Bluetooth printers
+### Label Printers and Bluetooth Printers
 
 Five more printer kinds, each with a collection of its own and each also listed and created by `@type` on `/v1/printers`. A key holding only `pos:read` reads them.
 
@@ -1703,4 +1703,4 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 
 Afterwards the terminal reads `null` at both collections. A terminal is kept while a till has a payment in progress on it: the `DELETE` answers `409`, `@type` `state conflict`, `details` `This terminal is currently in use by <POS terminal name>.`, and the terminal still reads. No request puts a terminal in use. Once the payment has ended the same `DELETE` answers `200`, and a terminal whose `connectedDevice` is the device of a POS terminal is removed like any other. Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
 
-Which stored terminals a payment integration serves is read from the integration: see [Build a payment integration → The terminals an integration serves](./payment-epi.md#the-terminals-an-integration-serves).
+Which stored terminals a payment integration serves is read from the integration: see [Build a Payment Integration → The Terminals an Integration Serves](./payment-epi.md#the-terminals-an-integration-serves).

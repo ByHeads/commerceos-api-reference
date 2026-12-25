@@ -497,7 +497,7 @@ Nothing here can be taken back with a `DELETE`.
 - Two bank bags with the `bagId` `BAG-1`, one on the report and one on its revision.
 - The three receipts of step 4.
 - One message delivery, and an agent that the server made for `finance@example.com`.
-- The two people, their users and keys, the role `cash-approver` and its assignment. Remove the keys and the assignment when the guide is done: see [Removing a credential](../../reference/credentials.md#removing-a-credential) and [Role assignments](../../reference/user-roles.md#role-assignments).
+- The two people, their users and keys, the role `cash-approver` and its assignment. Remove the keys and the assignment when the guide is done: see [Removing a Credential](../../reference/credentials.md#removing-a-credential) and [Role Assignments](../../reference/user-roles.md#role-assignments).
 - The till on the profile `cash`. Its next start of day opens `KASCRR0000000003` with `"incoming": "100"`: the amount the original report left, not the 120 of its revision. The cashier declares the 120 in the float, and the report reads `"declaredInItStart": "120"`.
 
 ---
