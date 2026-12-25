@@ -252,11 +252,11 @@ Resources support user-defined external identifiers using reverse-domain notatio
 
 ```bash
 # Lookup by external ID
-GET /v1/products/com.myapp.sku=WIDGET-001
+GET /v1/products/com.example.sku=WIDGET-001
 
 # Create with external ID
 PUT /v1/products
-[{ "identifiers": { "com.myapp.sku": "WIDGET-001" }, "name": "Widget" }]
+[{ "identifiers": { "com.example.sku": "WIDGET-001" }, "name": "Widget" }]
 ```
 
 ---

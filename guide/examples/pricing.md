@@ -39,7 +39,7 @@ A price keeps only the references the key reaches: `products:read` for its `prod
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices"
 
 # Get prices for a product
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/prices"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/prices"
 
 # Get prices with currency info
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~with(currency)~take(20)"
@@ -48,8 +48,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~with(curre
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.priceId": "PRICE-001"},
-    "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
+    "identifiers": {"com.example.priceId": "PRICE-001"},
+    "products": [{"identifiers": {"com.example.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": "199.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
@@ -60,8 +60,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.priceId": "PRICE-010"},
-    "products": [{"identifiers": {"com.myapp.sku": "SKU-010"}}],
+    "identifiers": {"com.example.priceId": "PRICE-010"},
+    "products": [{"identifiers": {"com.example.sku": "SKU-010"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": "199.00",
     "includesTax": true,
@@ -72,15 +72,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.priceId": "PRICE-011"},
-    "products": [{"identifiers": {"com.myapp.sku": "SKU-011"}}],
+    "identifiers": {"com.example.priceId": "PRICE-011"},
+    "products": [{"identifiers": {"com.example.sku": "SKU-011"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": "159.20",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
 
 # Switch an existing price to the gross basis: give the gross amount in the same request
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-011" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-011" \
   -H "Content-Type: application/json" \
   -d '{"amount": "199.00", "includesTax": true}'
 
@@ -91,8 +91,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~where(incl
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.priceId": "PRICE-002"},
-    "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
+    "identifiers": {"com.example.priceId": "PRICE-002"},
+    "products": [{"identifiers": {"com.example.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
     "amount": "149.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}},
@@ -104,10 +104,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.priceId": "PRICE-003"},
-    "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
+    "identifiers": {"com.example.priceId": "PRICE-003"},
+    "products": [{"identifiers": {"com.example.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
-    "buyers": [{"identifiers": {"com.myapp.customerId": "CUST-001"}}],
+    "buyers": [{"identifiers": {"com.example.customerId": "CUST-001"}}],
     "amount": "179.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
@@ -116,10 +116,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.priceId": "PRICE-004"},
-    "products": [{"identifiers": {"com.myapp.sku": "SKU-001"}}],
+    "identifiers": {"com.example.priceId": "PRICE-004"},
+    "products": [{"identifiers": {"com.example.sku": "SKU-001"}}],
     "sellers": [{"identifiers": {"com.heads.id": "ourcompany"}}],
-    "buyers": [{"identifiers": {"com.myapp.groupId": "wholesale-customers"}}],
+    "buyers": [{"identifiers": {"com.example.groupId": "wholesale-customers"}}],
     "amount": "150.00",
     "currency": {"identifiers": {"currencyCode": "SEK"}}
   }'
@@ -127,15 +127,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/prices" \
 # List a "price list": every price whose buyer is the group. The identifier goes directly
 # under buyers/ - buyers/identifiers/... matches nothing. Do not tag prices with a shared
 # identifier value: every identifier value names exactly one price
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~where(buyers/com.myapp.groupId=wholesale-customers)~with(products,buyers)~take(100)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices~where(buyers/com.example.groupId=wholesale-customers)~with(products,buyers)~take(100)"
 
 # Update price
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001" \
   -H "Content-Type: application/json" \
   -d '{"amount": "189.00"}'
 
 # Move a price's validity window (both bounds in one call, applied atomically)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-002" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-002" \
   -H "Content-Type: application/json" \
   -d '{
     "from": "2026-06-04T05:00:00Z",
@@ -143,12 +143,12 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myap
   }'
 
 # Lift the expiry; the price stays valid indefinitely from its existing start
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-002" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-002" \
   -H "Content-Type: application/json" \
   -d '{"to": null}'
 
 # End a price: a price that has started is ended, not removed (see "Ending and reopening a price" below)
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001"
 ```
 
 > **Net or gross.** A price is net unless `includesTax` is `true`; `includesTax` is in every price read and defaults to `false`. With it set, `amount` is the figure on the shelf and the net is derived from the product's VAT rate at sale time: a price of `125` with `includesTax: true` on a 25 % product reads `unitAmountExclVat: "100"`, `unitAmountInclVat: "125"` on the order line, the same as a net price of `100`. A gross amount sent without the flag is taxed again. See [Working with Prices → Prices That Include VAT](../../reference/working-with/prices.md#prices-that-include-vat).
@@ -175,7 +175,7 @@ One product each, sold by a store to a customer in an order of one row; "taken" 
 
 ```bash
 # Read which price each row of an order took
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/items~just(product,unitAmountExclVat,unitAmountInclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/items~just(product,unitAmountExclVat,unitAmountInclVat)"
 ```
 
 See [Working with Prices → Price Selection Logic](../../reference/working-with/prices.md#price-selection-logic).
@@ -192,18 +192,18 @@ A change of a price can carry a reason from `/v1/price-change-reasons`. The reas
 # Create the reasons once. "active" is false unless you send true
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.reasonId": "SUPPLIER"}, "name": "Supplier price change", "active": true}]'
+  -d '[{"identifiers": {"com.example.reasonId": "SUPPLIER"}, "name": "Supplier price change", "active": true}]'
 
 # List them
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons"
 
 # A new amount, with the reason beside it
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001" \
   -H "Content-Type: application/json" \
-  -d '{"amount": "120", "changeReason": {"identifiers": {"com.myapp.reasonId": "SUPPLIER"}}}'
+  -d '{"amount": "120", "changeReason": {"identifiers": {"com.example.reasonId": "SUPPLIER"}}}'
 
 # A reason is not deleted (DELETE answers "Nothing happened"): switch it off
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons/com.myapp.reasonId=SUPPLIER" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/price-change-reasons/com.example.reasonId=SUPPLIER" \
   -H "Content-Type: application/json" \
   -d '{"active": false}'
 ```
@@ -211,10 +211,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/price-change-re
 The `POST` answers `200`:
 
 ```json
-[{"@type": "price change reason", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.myapp.reasonId": "SUPPLIER"}, "name": "Supplier price change", "active": true}]
+[{"@type": "price change reason", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.reasonId": "SUPPLIER"}, "name": "Supplier price change", "active": true}]
 ```
 
-The `PATCH` of the price answers `200` with the price at `"amount": "120"`. `changeReason` is write-only: the answer does not echo it and `GET …/prices/com.myapp.priceId=PRICE-001/changeReason` answers `200` `null`.
+The `PATCH` of the price answers `200` with the price at `"amount": "120"`. `changeReason` is write-only: the answer does not echo it and `GET …/prices/com.example.priceId=PRICE-001/changeReason` answers `200` `null`.
 
 > **Check the reason's identifier.** A `changeReason` whose identifier names no reason creates one, with no name and `active` `false`, so a typo in a reason code passes unseen. Read `/v1/price-change-reasons` first, or name the reason by `key`: an unknown `key` is refused with `400` `Found no matching 'price change reason' using this index. Check identifiers.` and nothing of the request is written.
 
@@ -226,18 +226,18 @@ The reason is optional for the API, whatever the back office is set to ask for. 
 
 ```bash
 # End a price. A price that has started is kept, with "to" set to the time of the request
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001"
 
 # Read it: "from" and "to" are not in a plain read unless they are set
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001~with(from,to)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001~with(from,to)"
 
 # Writing an ended price keeps its end: the amount changes, the price still applies to no sale
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001" \
   -H "Content-Type: application/json" \
   -d '{"amount": "90"}'
 
 # Reopen it
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.myapp.priceId=PRICE-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/prices/com.example.priceId=PRICE-001" \
   -H "Content-Type: application/json" \
   -d '{"to": null}'
 
@@ -254,7 +254,7 @@ The `DELETE` answers `200`:
 and the read after it `200`:
 
 ```json
-{"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.myapp.priceId": "PRICE-001"}, "sellers": [], "buyers": [], "amount": "100", "includesTax": false, "currency": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}, "from": null, "to": "2026-12-22T01:50:45.785Z"}
+{"@type": "price", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.priceId": "PRICE-001"}, "sellers": [], "buyers": [], "amount": "100", "includesTax": false, "currency": {"@type": "currency", "identifiers": {"@type": "currency identifiers", "key": "<key>", "currencyCode": "SEK"}}, "from": null, "to": "2026-12-22T01:50:45.785Z"}
 ```
 
 - The answer of the `DELETE` is the same whether the price was ended, removed or already ended. A price that is yet to start (`from` in the future), and a price that is bound to a period, is removed: a `GET` of it answers `200` `null`.
@@ -301,17 +301,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/currency-denomina
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/currency-denominations" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.denomId": "SEK-20"},
+    "identifiers": {"com.example.denomId": "SEK-20"},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "name": "20 kr",
     "value": "20",
     "instanceType": "BankNote"
   }'
-# → 201 {"@type": "currency denomination", "identifiers": {…, "com.myapp.denomId": "SEK-20"}, "currency": {…}, "name": "20 kr",
+# → 201 {"@type": "currency denomination", "identifiers": {…, "com.example.denomId": "SEK-20"}, "currency": {…}, "name": "20 kr",
 #        "value": "20", "divisible": false, "instanceType": "BankNote", "actions": {"@type": "currency denomination actions"}}
 
 # Remove a denomination for good; a GET of it then answers 200 null
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/currency-denominations/com.myapp.denomId=SEK-20" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/currency-denominations/com.example.denomId=SEK-20" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"remove": true}}'
 ```
@@ -344,12 +344,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/vat-areas" \
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/vat-classes~with(supplyKind)"
 
 # Put a product in the standard-rate class
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001" \
   -H "Content-Type: application/json" \
   -d '{"vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}}'
 
 # The class in effect and the rate per area (neither is in the default read)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(vatClass,vatRates)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001~with(vatClass,vatRates)"
 ```
 
 The model, the rules and a rate-change recipe are in [Working with VAT](../../reference/working-with/vat.md).

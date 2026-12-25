@@ -1228,11 +1228,11 @@ Objects whose `identifiers` are `common identifiers` can be accessed by any exte
 
 ```bash
 # Access by namespace-qualified external ID
-GET /people/com.myapp.userId=123
+GET /people/com.example.userId=123
 
 # Multiple identifiers on same object work interchangeably
-GET /products/com.legacy.sku=ABC-001
-GET /products/com.newapp.productId=xyz789
+GET /products/com.example.sku=ABC-001
+GET /products/com.acme.productId=xyz789
 # Both resolve to the same product if it has both identifiers
 ```
 

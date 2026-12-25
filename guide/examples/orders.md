@@ -22,34 +22,34 @@ Curl examples for trade orders, trade relationships, shipments, and payments.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders"
 
 # Get trade order by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001"
 
 # The plain read holds identifiers, timestamp, supplier, customer, currency, the two address lists,
 # items, status, totalAmount and balanceAmount; ~with(…) adds the others, for example ~with(sellers,payments)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(sellers,payments)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001~with(sellers,payments)"
 
 # Get trade order items
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/items"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/items"
 
 # Get trade order payments
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/payments"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/payments"
 
 # Get trade order shipments
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/shipments"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/shipments"
 
 # Create a sales order (sellers REQUIRED, amounts are read-only)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "ORD-2024-001"},
+    "identifiers": {"com.example.orderId": "ORD-2024-001"},
     "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
-        "identifiers": {"com.myapp.itemId": "ORD-2024-001-1"},
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
+        "identifiers": {"com.example.itemId": "ORD-2024-001-1"},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
         "quantity": 2
       }
     ]
@@ -61,18 +61,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "PO-2024-001"},
-    "supplier": {"identifiers": {"com.myapp.supplierId": "SUPP-001"}},
+    "identifiers": {"com.example.orderId": "PO-2024-001"},
+    "supplier": {"identifiers": {"com.example.supplierId": "SUPP-001"}},
     "customer": {"identifiers": {"com.heads.id": "store1"}},
-    "sellers": [{"identifiers": {"com.myapp.supplierId": "SUPP-001"}}],
+    "sellers": [{"identifiers": {"com.example.supplierId": "SUPP-001"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "requestedArrivalTime": "2026-10-01T08:00:00.000Z",
     "expectedArrivalTime": "2026-10-02T08:00:00.000Z",
     "customersReference": "Autumn campaign",
     "items": [
       {
-        "identifiers": {"com.myapp.itemId": "PO-2024-001-1"},
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
+        "identifiers": {"com.example.itemId": "PO-2024-001-1"},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
         "quantity": "100",
         "unitAmountExclVat": "40.00"
       }
@@ -89,12 +89,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~wher
 
 # The supplier confirms another day: write it on the order (it is set on every row), or on one
 # row of its own; the order then reads the earliest of its rows' dates
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=PO-2024-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2024-001" \
   -H "Content-Type: application/json" \
   -d '{"confirmedArrivalTime": "2026-10-03T08:00:00.000Z", "expectedArrivalTime": "2026-10-03T08:00:00.000Z"}'
 
 # Approve first: a receipt is booked against the order's Committed units; on a New order it is a 400
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=PO-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{"tryApprove": true}'
 
@@ -103,12 +103,12 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/deliveries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.deliveryId": "GR-2024-001", "sendersId": "DN-1"},
-    "sender": {"identifiers": {"com.myapp.supplierId": "SUPP-001"}},
+    "identifiers": {"com.example.deliveryId": "GR-2024-001", "sendersId": "DN-1"},
+    "sender": {"identifiers": {"com.example.supplierId": "SUPP-001"}},
     "receiver": {"identifiers": {"com.heads.id": "store1"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
-      {"orderItem": {"identifiers": {"com.myapp.itemId": "PO-2024-001-1"}}, "quantity": "80"}
+      {"orderItem": {"identifiers": {"com.example.itemId": "PO-2024-001-1"}}, "quantity": "80"}
     ],
     "actions": {"approve": true}
   }]'
@@ -120,31 +120,31 @@ Each request below stands alone; they are not steps of one run: after `tryCancel
 
 ```bash
 # Order actions - approve order (use tryApprove, not confirm)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{"tryApprove": true}'
 
 # Order actions - cancel order (use tryCancel, not cancel). Only a wholly Committed order is
 # cancelled; on any other order, a partly fulfilled one included, this is a 400. The money paid towards the
 # cancelled units is credited back on its payments; 400 when that refund has to be made in the POS
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{"tryCancel": true}'
 
 # Order actions - cancel the open rest of a partly fulfilled or partly received order
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{"cancelRemainder": true}'
 
 # Order actions - cancel one line to a target: at least 1 unit of this line is Cancelled afterwards.
 # Idempotent and monotone; the same body again changes nothing
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
-  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.itemId": "ORD-2024-001-1"}, "cancelledQuantity": "1"}]}}'
+  -d '{"cancelItems": {"items": [{"identifiers": {"com.example.itemId": "ORD-2024-001-1"}, "cancelledQuantity": "1"}]}}'
 
 # Order actions - fulfill the order (commits eligible items first, then moves the goods off the
 # seller's stock and its place and onto the buyer's)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{"tryFulfill": true}'
 
@@ -153,7 +153,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 # and the order gets no payment. The same body again answers 200 and records
 # nothing: the call is idempotent on method and transactionId. A bare call with another transactionId
 # on a paid order is 400 "Nothing to pay: nothing is owed on the listed items."
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "createPayment": {
@@ -166,7 +166,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 
 # Order actions - reverse part of a payment, for units cancelled or returned without a credit.
 # Referenced to the payment by method + transactionId; amount defaults to everything reversible
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "reversePayment": {
@@ -179,7 +179,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 # Delete order: an order is not deleted. This answers 200 {"deletedCount": 0, "info": "Nothing happened"} and
 # the order reads as before, whether it is New, Reserved, Committed, Fulfilled or Cancelled, and also when
 # its picking order is Completed. To call an order off, cancel it with tryCancel or cancelRemainder, above
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001"
 ```
 
 ### Time-relative queries
@@ -206,15 +206,15 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/befo
 
 ```bash
 # The status of every line, split by phase
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(items~with(statusDetails))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001~with(items~with(statusDetails))"
 
 # One line's breakdown - reach the line with ~first, not with /0
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/items~first/statusDetails"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/items~first/statusDetails"
 # [{"@type":"trade order status detail","quantity":"2","status":"Fulfilled"},
 #  {"@type":"trade order status detail","quantity":"1","status":"Committed"}]
 
 # A single row, by position - statusDetails is an ordinary array, so /1 works here
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/items~first/statusDetails/1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/items~first/statusDetails/1"
 ```
 
 > **`items/0` is a `404`.** Order items are keyed by database key or common identifiers, so a number matches no element. Use `~first`, `~last` or the item's own key. See [Working with Orders → Per-Line Status Breakdown](../../reference/working-with/orders.md#per-line-status-breakdown-statusdetails).
@@ -227,43 +227,43 @@ The lines of an order are written through the order while it is unapproved: adde
 
 ```bash
 # 1. Add a line. One object answers 201 and the line; an array answers 200 and the lines added
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-003/items" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.itemId": "ORD-2024-003-2"},
-    "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
+    "identifiers": {"com.example.itemId": "ORD-2024-003-2"},
+    "product": {"identifiers": {"com.example.sku": "SKU-002"}},
     "quantity": "2",
     "unitAmountExclVat": "50"
   }'
-# 201 {"@type":"trade order item","identifiers":{"@type":"common identifiers","key":"22e9d420121bafb36207c2815e63cdfe","com.myapp.itemId":"ORD-2024-003-2"},
+# 201 {"@type":"trade order item","identifiers":{"@type":"common identifiers","key":"22e9d420121bafb36207c2815e63cdfe","com.example.itemId":"ORD-2024-003-2"},
 #      "product":{"@type":"product", … ,"name":"Product 2","gtin":[],"status":"Active"},"quantity":"2","classification":"Goods",
 #      "totalAmount":"125","unitAmountInclVat":"62.5","discountAmountInclVat":"0","vatPercentage":"25"}
 
 # 2. Re-price the first line and add a third in one request: an element that names a line
 #    writes it, an element without identifiers is a new line
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-003/items" \
   -H "Content-Type: application/json" \
   -d '[
-    {"identifiers": {"com.myapp.itemId": "ORD-2024-003-1"}, "unitAmountExclVat": "70"},
-    {"product": {"identifiers": {"com.myapp.sku": "SKU-002"}}, "quantity": "2", "unitAmountExclVat": "20"}
+    {"identifiers": {"com.example.itemId": "ORD-2024-003-1"}, "unitAmountExclVat": "70"},
+    {"product": {"identifiers": {"com.example.sku": "SKU-002"}}, "quantity": "2", "unitAmountExclVat": "20"}
   ]'
 # 200, the two lines: the first with totalAmount "87.5", the second new with totalAmount "50"
 
 # 3. Replace the list: the line it names stays, the new element is added, the other lines are removed
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-003/items" \
   -H "Content-Type: application/json" \
   -d '[
-    {"identifiers": {"com.myapp.itemId": "ORD-2024-003-1"}},
-    {"identifiers": {"com.myapp.itemId": "ORD-2024-003-4"}, "product": {"identifiers": {"com.myapp.sku": "SKU-003"}}, "quantity": "4", "unitAmountExclVat": "10"}
+    {"identifiers": {"com.example.itemId": "ORD-2024-003-1"}},
+    {"identifiers": {"com.example.itemId": "ORD-2024-003-4"}, "product": {"identifiers": {"com.example.sku": "SKU-003"}}, "quantity": "4", "unitAmountExclVat": "10"}
   ]'
 # 200. The order has lines 1 and 4 and reads totalAmount "137.5"
 
 # 4. Remove a line
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003/items/com.myapp.itemId=ORD-2024-003-4"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-003/items/com.example.itemId=ORD-2024-003-4"
 # 200 {"deletedCount": 1, "info": "Deleted 1 items"}
 
 # 5. Read the order back
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-003~just(status,totalAmount,items~just(identifiers,quantity,totalAmount))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-003~just(status,totalAmount,items~just(identifiers,quantity,totalAmount))"
 ```
 
 What changes as the order moves on:
@@ -293,30 +293,30 @@ The reference, with every refusal, is [Working with Orders → Adding, Replacing
 # A Committed order with two lines: ORD-2024-004-1 of one unit, ORD-2024-004-2 of four
 
 # 1. Cancel one unit of the second line. cancelledQuantity is a target for the line
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-004/actions" \
   -H "Content-Type: application/json" \
-  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.itemId": "ORD-2024-004-2"}, "cancelledQuantity": "1"}]}}'
+  -d '{"cancelItems": {"items": [{"identifiers": {"com.example.itemId": "ORD-2024-004-2"}, "cancelledQuantity": "1"}]}}'
 # 200 {"@type":"trade order actions"}; the line: Cancelled 1, Committed 3; the order ["Cancelled","Committed"]
 # The same request again: 200, nothing moves
 
 # 2. A target out of reach is clamped: 9 on a line of four cancels the three that are left
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-004/actions" \
   -H "Content-Type: application/json" \
-  -d '{"cancelItems": {"items": [{"identifiers": {"com.myapp.itemId": "ORD-2024-004-2"}, "cancelledQuantity": "9"}]}}'
+  -d '{"cancelItems": {"items": [{"identifiers": {"com.example.itemId": "ORD-2024-004-2"}, "cancelledQuantity": "9"}]}}'
 # 200; the line: Cancelled 4
 # The same request again:
 # 400 {"@type":"bad request","error":"The request was invalid and could not be processed.",
 #      "details":"There are no undelivered committed units to cancel."}
 
 # 3. The order is partly cancelled, so tryCancel refuses it
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-004/actions" \
   -H "Content-Type: application/json" \
   -d '{"tryCancel": true}'
 # 400 {"@type":"bad request","error":"The request was invalid and could not be processed.",
 #      "details":"Cannot cancel order: Only a wholly committed order can be cancelled as a whole."}
 
 # 4. cancelRemainder cancels what is left: the first line
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-004/actions" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-004/actions" \
   -H "Content-Type: application/json" \
   -d '{"cancelRemainder": true}'
 # 200; the order ["Cancelled"]
@@ -353,7 +353,7 @@ The ledger's log of what was actually done to an order. See [Trade Records](../.
 
 ```bash
 # What the ledger did to one order
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001~with(records)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001~with(records)"
 
 # Every action on the most recent record
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~orderBy(timestamp:desc)~first~with(items~with(actions))"
@@ -371,21 +371,21 @@ Under `trade-records:write` a record takes an external identifier and any regist
 # 1. Register the marker on the type, once, at deploy time
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-records/properties/dynamic" \
   -H "Content-Type: application/json" \
-  -d '{"com.myapp.synced": {"propertyType": "boolean", "description": "Pushed to the finance system"}}'
+  -d '{"com.example.synced": {"propertyType": "boolean", "description": "Pushed to the finance system"}}'
 
 # 2. Ask for the records still to push
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~where(!com.myapp.synced)~take(100)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records~where(!com.example.synced)~take(100)"
 
 # 3. Mark one as done, and stamp your own ID on it
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-records/{key}" \
   -H "Content-Type: application/json" \
-  -d '{"com.myapp.synced": true, "identifiers": {"com.myapp.recordId": "TR-X1"}}'
+  -d '{"com.example.synced": true, "identifiers": {"com.example.recordId": "TR-X1"}}'
 
 # 4. Verify by reading it back - the 200 above does not prove the write landed
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records/{key}~with(com.myapp.synced)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-records/{key}~with(com.example.synced)"
 ```
 
-> **Check the readback, not the status.** A token holding only `trade-records:read` answers `200` and persists nothing; a token holding neither trade-record scope answers `404`. Neither looks like a permission error. See [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200). **Step 1 has the same exposure:** registering the marker needs `trade-records:write` as well, and under the read scope it is a `200` that registers nothing — so check that `com.myapp.synced` is in that `PATCH`'s response body, which is the registry as it stands. See [Dynamic Properties](../../reference/resource-patterns.md#dynamic-properties) and [gotcha 43](../../reference/common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
+> **Check the readback, not the status.** A token holding only `trade-records:read` answers `200` and persists nothing; a token holding neither trade-record scope answers `404`. Neither looks like a permission error. See [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200). **Step 1 has the same exposure:** registering the marker needs `trade-records:write` as well, and under the read scope it is a `200` that registers nothing — so check that `com.example.synced` is in that `PATCH`'s response body, which is the registry as it stands. See [Dynamic Properties](../../reference/resource-patterns.md#dynamic-properties) and [gotcha 43](../../reference/common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
 
 ---
 
@@ -425,21 +425,21 @@ Every write under the read scope is refused or does nothing, which is the point 
 # Create: refused, nothing created
 curl -X POST -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.orderId": "ORD-NEW"}}]'
+  -d '[{"identifiers": {"com.example.orderId": "ORD-NEW"}}]'
 # 400 {"@type": "failed indexing", "error": "Found no matching 'trade order' using this index. Check identifiers.", ...}
 
 # Approve: 204, and the order stays ["New"]
-curl -X PUT -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions/tryApprove" \
+curl -X PUT -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions/tryApprove" \
   -H "Content-Type: application/json" \
   -d 'true'
 
 # Update: 200 with the order echoed, and nothing changed
-curl -X PATCH -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001" \
+curl -X PATCH -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001" \
   -H "Content-Type: application/json" \
   -d '{"customerNotifications": false}'
 
 # Delete: 200 {"deletedCount": 0, "info": "Nothing happened"}
-curl -X DELETE -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001"
+curl -X DELETE -u ":readonly-key" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001"
 
 # A collection outside the key's scopes: 404 (payment orders take orders.payments:read)
 curl -X GET -u ":readonly-key" "https://example.app.heads.com/api/v1/payment-orders"
@@ -465,9 +465,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationshi
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.relId": "REL-001"},
+    "identifiers": {"com.example.relId": "REL-001"},
     "supplierAgent": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customerAgent": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customerAgent": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}}
   }'
 
@@ -475,15 +475,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.relId": "REL-002"},
+    "identifiers": {"com.example.relId": "REL-002"},
     "supplierAgent": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customerAgent": {"identifiers": {"com.myapp.companyId": "COMP-001"}},
+    "customerAgent": {"identifiers": {"com.example.companyId": "COMP-001"}},
     "defaultCurrency": {"identifiers": {"currencyCode": "SEK"}},
     "creditAllowed": true
   }'
 
 # Update relationship
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.myapp.relId=REL-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=REL-001" \
   -H "Content-Type: application/json" \
   -d '{"creditAllowed": true}'
 ```
@@ -541,7 +541,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/<key>/records"
 
 # The shipment orders of a trade order ([] on an order fulfilled with tryFulfill)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/shipments"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/shipments"
 
 # Shipment finder (only modifiedTag filter is supported; {} answers every shipment order, no body answers 400)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/@find" \
@@ -579,7 +579,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shipment-orders/a
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/picking-orders"
 
 # The picking orders of one trade order, with their rows (takes an order scope)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-005/pickingOrders"
 ```
 
 A picking order has a number of its own and no key: it reads `"identifiers": {"@type": "picking order identifiers", "pickingOrderId": "1000003"}`, and its address is `/v1/picking-orders/pickingOrderId=1000003`. The bare number (`/v1/picking-orders/1000003`) answers `404`. The number comes from the issuing store's place under the [root organization](organization.md#the-root-organization), as an order's `suppliersId` does. A picking order issued by a store that is not under it is the exception: it reads `"identifiers": {"@type": "picking order identifiers"}`, without a number, and has no address. Its rows have keys. Reach the rows through the order, as above, or at `/v1/picking-order-items`.
@@ -590,7 +590,7 @@ A picking app lists the rows to pick, begins a row when the picker takes it, and
 
 ```bash
 # 1. The rows of the order's picking order. Each row has a key, a quantity, a status and its actions
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-005/pickingOrders"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-005/pickingOrders"
 # [{"@type":"picking order","identifiers":{"@type":"picking order identifiers","pickingOrderId":"1000003"},
 #   "issuer":{"@type":"store", … ,"name":"Downtown Store"},"status":["New"],
 #   "items":[{"@type":"picking order item","identifiers":{"@type":"common identifiers","key":"0061eda69ff79298c52826b0819b5c68"},
@@ -659,10 +659,10 @@ The actions' descriptions, the rows of a store transfer and every refusal are in
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders"
 
 # Get payment order by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/com.myapp.paymentOrderId=PAY-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-orders/com.example.paymentOrderId=PAY-001"
 
 # Get payment orders for a trade order
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/payments"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/payments"
 ```
 
 ### Payment Orders — Time-relative queries
@@ -688,14 +688,14 @@ Three actions drive a trade-order line through its return lifecycle: `commitRetu
 ```bash
 # 1. Commit a return on one line item of a fulfilled order
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "commitReturn": {
       "items": [{
         "identifiers": { "key": "{trade-order-item-key}" },
         "returnParameters": {
-          "reason": { "identifiers": { "com.myapp.id": "defective" } },
+          "reason": { "identifiers": { "com.example.id": "defective" } },
           "restock": true,
           "receiptNotes": "Returned per 30-day policy"
         }
@@ -705,7 +705,7 @@ curl -X PATCH -u ":banana" \
 
 # 2. Fulfill the committed return (restocks if restock=true at commit time)
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "fulfillReturn": {
@@ -715,7 +715,7 @@ curl -X PATCH -u ":banana" \
 
 # 3. Or, cancel the committed return (customer changed mind, item rejected at receiving, etc.)
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "cancelReturn": {
@@ -733,13 +733,13 @@ The order here has one fulfilled line of three at 125 including VAT and is not p
 ```bash
 # 1. Commit the return of one unit of the three
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-002/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "commitReturn": {
       "items": [{
-        "identifiers": { "com.myapp.itemId": "ORD-2024-002-1" },
-        "returnParameters": { "reason": { "identifiers": { "com.myapp.id": "defective" } }, "restock": false },
+        "identifiers": { "com.example.itemId": "ORD-2024-002-1" },
+        "returnParameters": { "reason": { "identifiers": { "com.example.id": "defective" } }, "restock": false },
         "returnedQuantity": "1"
       }]
     }
@@ -749,12 +749,12 @@ curl -X PATCH -u ":banana" \
 
 # 2. Fulfil that part
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-002/actions" \
   -H "Content-Type: application/json" \
-  -d '{"fulfillReturn": {"items": [{ "identifiers": { "com.myapp.itemId": "ORD-2024-002-1" }, "returnedQuantity": "1" }]}}'
+  -d '{"fulfillReturn": {"items": [{ "identifiers": { "com.example.itemId": "ORD-2024-002-1" }, "returnedQuantity": "1" }]}}'
 
 # 3. Read the line and the balance
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002~just(status,balanceAmount,items~just(statusDetails))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-002~just(status,balanceAmount,items~just(statusDetails))"
 # {"@type":"trade order","status":["Fulfilled","ReturnFulfilled"],"balanceAmount":"-250",
 #  "items":[{"@type":"trade order item","statusDetails":[
 #    {"@type":"trade order status detail","quantity":"1","status":"ReturnFulfilled"},
@@ -762,13 +762,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 # 4. A second unit comes back: the target is 2, not 1, and the return parameters are those of the first part
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-002/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-002/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "commitReturn": {
       "items": [{
-        "identifiers": { "com.myapp.itemId": "ORD-2024-002-1" },
-        "returnParameters": { "reason": { "identifiers": { "com.myapp.id": "defective" } }, "restock": false },
+        "identifiers": { "com.example.itemId": "ORD-2024-002-1" },
+        "returnParameters": { "reason": { "identifiers": { "com.example.id": "defective" } }, "restock": false },
         "returnedQuantity": "2"
       }]
     }
@@ -795,14 +795,14 @@ To return one unit of a line that holds named units, name it in the optional `pr
 
 ```bash
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "commitReturn": {
       "items": [{
         "identifiers": { "key": "{trade-order-item-key}" },
         "returnParameters": {
-          "reason": { "identifiers": { "com.myapp.id": "defective" } }
+          "reason": { "identifiers": { "com.example.id": "defective" } }
         },
         "productInstance": { "serialNumber": "987654321098765" }
       }]
@@ -816,16 +816,16 @@ curl -X PATCH -u ":banana" \
 
 ```bash
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-2024-001/actions" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2024-001/actions" \
   -H "Content-Type: application/json" \
   -d '{
     "commitReturn": {
       "items": [{
         "identifiers": { "key": "{trade-order-item-key}" },
         "returnParameters": {
-          "reason": { "identifiers": { "com.myapp.id": "wrong-size" } },
+          "reason": { "identifiers": { "com.example.id": "wrong-size" } },
           "restock": true,
-          "replacement": { "identifiers": { "com.myapp.sku": "SHIRT-L" } }
+          "replacement": { "identifiers": { "com.example.sku": "SHIRT-L" } }
         }
       }]
     }
@@ -845,14 +845,14 @@ Override computed pricing with manual unit amounts (excluding VAT):
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "ORD-MANUAL-001"},
+    "identifiers": {"com.example.orderId": "ORD-MANUAL-001"},
     "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SERVICE-INSTALL"}},
+        "product": {"identifiers": {"com.example.sku": "SERVICE-INSTALL"}},
         "quantity": 1,
         "unitAmountExclVat": "129.00"
       }
@@ -860,7 +860,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 
 # Update item unit amount (PATCH to item)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-MANUAL-001/items/{trade-order-item-key}" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-MANUAL-001/items/{trade-order-item-key}" \
   -H "Content-Type: application/json" \
   -d '{"unitAmountExclVat": "149.50"}'
 
@@ -868,18 +868,18 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "ORD-PROMO-001"},
+    "identifiers": {"com.example.orderId": "ORD-PROMO-001"},
     "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "MAIN-PRODUCT"}},
+        "product": {"identifiers": {"com.example.sku": "MAIN-PRODUCT"}},
         "quantity": 1
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "FREE-GIFT"}},
+        "product": {"identifiers": {"com.example.sku": "FREE-GIFT"}},
         "quantity": 1,
         "unitAmountExclVat": "0.00"
       }
@@ -1155,23 +1155,23 @@ Click-and-collect orders use the `reservedUntil` field to reserve stock for in-s
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "CC-2024-001"},
+    "identifiers": {"com.example.orderId": "CC-2024-001"},
     "supplier": {"@type": "company", "identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"@type": "person", "identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customer": {"@type": "person", "identifiers": {"com.example.customerId": "CUST-001"}},
     "currency": {"@type": "currency", "identifiers": {"currencyCode": "SEK"}},
     "sellers": [{"@type": "store", "identifiers": {"com.heads.id": "store-stockholm"}}],
     "reservedUntil": "<a time in the future, ISO 8601>",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "CASE-IPHONE-15"}},
+        "product": {"identifiers": {"com.example.sku": "CASE-IPHONE-15"}},
         "quantity": "1"
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "IPHONE-15-128-BLACK"}},
+        "product": {"identifiers": {"com.example.sku": "IPHONE-15-128-BLACK"}},
         "quantity": "1"
       }
     ],
-    "labels": [{"identifiers": {"com.myapp.labelId": "click-and-collect"}}]
+    "labels": [{"identifiers": {"com.example.labelId": "click-and-collect"}}]
   }'
 ```
 

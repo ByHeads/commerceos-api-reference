@@ -46,7 +46,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/p
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202" \
   -H "Content-Type: application/json" \
   -d '{
-    "documentPrinter": {"identifiers": {"com.myapp.printerId": "OFFICE-A4"}},
+    "documentPrinter": {"identifiers": {"com.example.printerId": "OFFICE-A4"}},
     "documentTemplate": {"identifiers": {"templateId": "<the templateId of one of your templates>"}},
     "secondaryScreenIndex": 2,
     "customerDisplayScale": 120
@@ -856,11 +856,11 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/po
       {"identifiers": {"tileId": "functions"}, "name": "Functions", "tiles": []}
     ],
     "tileSetPlacements": [
-      {"identifiers": {"com.myapp.placementId": "D1"}, "surface": "Manned desktop", "slot": "section",
+      {"identifiers": {"com.example.placementId": "D1"}, "surface": "Manned desktop", "slot": "section",
        "tileSet": {"identifiers": {"tileId": "products"}}, "order": 0, "size": 5},
-      {"identifiers": {"com.myapp.placementId": "D2"}, "surface": "Manned desktop", "slot": "section",
+      {"identifiers": {"com.example.placementId": "D2"}, "surface": "Manned desktop", "slot": "section",
        "tileSet": {"identifiers": {"tileId": "functions"}}, "order": 1, "size": 2},
-      {"identifiers": {"com.myapp.placementId": "M1"}, "surface": "Manned mobile", "slot": "cart",
+      {"identifiers": {"com.example.placementId": "M1"}, "surface": "Manned mobile", "slot": "cart",
        "tileSet": {"identifiers": {"tileId": "functions"}}, "order": 0}
     ]
   }'
@@ -898,7 +898,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posP
   "surface": "Manned desktop",
   "slot": "section",
   "tileSet": {"@type": "POS tile set", "identifiers": {"@type": "POS tile identifiers", "key": "0a40…", "tileId": "products"}, "name": "Products", "tiles": []},
-  "identifiers": {"@type": "common identifiers", "key": "43c2…", "com.myapp.placementId": "D1"},
+  "identifiers": {"@type": "common identifiers", "key": "43c2…", "com.example.placementId": "D1"},
   "order": 0,
   "size": 5},
  …]
@@ -907,7 +907,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posP
 **Move or resize one.** Every placement is also an element of the collection `/v1/pos-tile-set-placements`, addressed by its identifier:
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-placements/com.myapp.placementId=D2~just(order,size)" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-placements/com.example.placementId=D2~just(order,size)" \
   -H "Content-Type: application/json" -d '{"size": 3}'
 # → 200 {"@type": "POS tile set placement", "order": 1, "size": 3}
 ```
@@ -915,7 +915,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-pl
 **The slot must be one the surface has.** It is checked when the profile is written with its placements and when a placement is created or changed at `/v1/pos-tile-set-placements`. A refused request stores nothing:
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-placements/com.myapp.placementId=D2" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-tile-set-placements/com.example.placementId=D2" \
   -H "Content-Type: application/json" -d '{"slot": "home"}'
 ```
 
@@ -938,7 +938,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/p
 # tileSetPlacements still lists D1, D2 and M1
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=till" \
   -H "Content-Type: application/json" -d '{"name": "Till"}'
-# tileSetPlacements lists D1 alone; /v1/pos-tile-set-placements/com.myapp.placementId=D2 reads null
+# tileSetPlacements lists D1 alone; /v1/pos-tile-set-placements/com.example.placementId=D2 reads null
 ```
 
 **A placement created at `/v1/pos-tile-set-placements` belongs to no profile.** A `POST` there answers `200` with the placement, for any tile set, and no till shows it: a placement reaches a till only through a profile's `tileSetPlacements`.
@@ -1197,11 +1197,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
     "currencyCode": "SEK",
     "timestamp": "2024-12-20T10:00:00Z",
     "seller": {"identifiers": {"com.heads.id": "store1"}},
-    "buyer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "buyer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "posTerminal": {"identifiers": {"posTerminalName": "Kassa 1"}},
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
         "quantity": 1,
         "unitAmount": "159.20"
       }
@@ -1257,19 +1257,19 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/z-reports/before/
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/devices"
 
 # Get device by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/devices/com.myapp.deviceId=DEV-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=DEV-001"
 
 # Create a device
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/devices" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.deviceId": "DEV-001"},
+    "identifiers": {"com.example.deviceId": "DEV-001"},
     "name": "Store 1 Tablet",
     "status": "Active"
   }'
 
 # Update device status
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.myapp.deviceId=DEV-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=DEV-001" \
   -H "Content-Type: application/json" \
   -d '{"status": "Inactive"}'
 
@@ -1277,17 +1277,17 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.mya
 # (serialPrinter: when the device drives a printer of its own rather than a shared one)
 # (both must exist: the scanner is created under Scanners below, the printer under Printers; a scanner
 # that does not exist answers 400 "A barcode scanner needs a concrete @type: …" and nothing is stored)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.myapp.deviceId=DEV-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=DEV-001" \
   -H "Content-Type: application/json" \
   -d '{
-    "barcodeScanner": {"identifiers": {"com.myapp.scannerId": "SCAN-001"}},
-    "serialPrinter": {"identifiers": {"com.myapp.printerId": "SERIAL-001"}}
+    "barcodeScanner": {"identifiers": {"com.example.scannerId": "SCAN-001"}},
+    "serialPrinter": {"identifiers": {"com.example.printerId": "SERIAL-001"}}
   }'
 
 # A till on this device never asks for a PIN code; and the device's scale
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.myapp.deviceId=DEV-001~just(optOutOfPin,scale)" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=DEV-001~just(optOutOfPin,scale)" \
   -H "Content-Type: application/json" \
-  -d '{"optOutOfPin": true, "scale": {"identifiers": {"com.myapp.scaleId": "SCALE-001"}}}'
+  -d '{"optOutOfPin": true, "scale": {"identifiers": {"com.example.scaleId": "SCALE-001"}}}'
 ```
 
 `200`:
@@ -1296,7 +1296,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/devices/com.mya
 {"@type": "device",
  "optOutOfPin": true,
  "scale": {"@type": "serial scale",
-           "identifiers": {"@type": "common identifiers", "key": "b15a…", "com.myapp.scaleId": "SCALE-001"},
+           "identifiers": {"@type": "common identifiers", "key": "b15a…", "com.example.scaleId": "SCALE-001"},
            "name": "Counter scale", "port": "COM5", "baudRate": 9600, "dataBits": 8, "stopBits": 1, "parity": "None"}}
 ```
 
@@ -1320,18 +1320,18 @@ A **scale** is a weighing scale connected to a device through that device's `sca
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/scales" \
   -H "Content-Type: application/json" \
-  -d '[{"@type": "serial scale", "identifiers": {"com.myapp.scaleId": "SCALE-001"}, "name": "Counter scale", "port": "COM5"},
-       {"@type": "dummy scale", "identifiers": {"com.myapp.scaleId": "SCALE-TEST"}, "name": "Test scale"}]'
+  -d '[{"@type": "serial scale", "identifiers": {"com.example.scaleId": "SCALE-001"}, "name": "Counter scale", "port": "COM5"},
+       {"@type": "dummy scale", "identifiers": {"com.example.scaleId": "SCALE-TEST"}, "name": "Test scale"}]'
 ```
 
 `200`:
 
 ```json
 [{"@type": "serial scale",
-  "identifiers": {"@type": "common identifiers", "key": "b15a…", "com.myapp.scaleId": "SCALE-001"},
+  "identifiers": {"@type": "common identifiers", "key": "b15a…", "com.example.scaleId": "SCALE-001"},
   "name": "Counter scale", "port": "COM5", "baudRate": 9600, "dataBits": 8, "stopBits": 1, "parity": "None"},
  {"@type": "dummy scale",
-  "identifiers": {"@type": "common identifiers", "key": "2d9e…", "com.myapp.scaleId": "SCALE-TEST"},
+  "identifiers": {"@type": "common identifiers", "key": "2d9e…", "com.example.scaleId": "SCALE-TEST"},
   "name": "Test scale"}]
 ```
 
@@ -1356,33 +1356,33 @@ A **device role** is a named collection of device permissions that defines what 
 ```bash
 # A permission, a role holding it, and the role on one device in one store
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/device-permissions" \
-  -H "Content-Type: application/json" -d '[{"identifiers": {"permissionName": "com.myapp.kiosk"}}]'
+  -H "Content-Type: application/json" -d '[{"identifiers": {"permissionName": "com.example.kiosk"}}]'
 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/device-roles" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"deviceRoleID": "myapp.kiosk"}, "name": "Kiosk",
-        "permissions": [{"identifiers": {"permissionName": "com.myapp.kiosk"}}]}]'
+        "permissions": [{"identifiers": {"permissionName": "com.example.kiosk"}}]}]'
 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.assignmentId": "KIOSK-1-kiosk"},
-        "device": {"identifiers": {"com.myapp.deviceId": "KIOSK-1"}},
+  -d '[{"identifiers": {"com.example.assignmentId": "KIOSK-1-kiosk"},
+        "device": {"identifiers": {"com.example.deviceId": "KIOSK-1"}},
         "role":   {"identifiers": {"deviceRoleID": "myapp.kiosk"}},
-        "node":   {"identifiers": {"com.myapp.storeId": "STORE-001"}}}]'
+        "node":   {"identifiers": {"com.example.storeId": "STORE-001"}}}]'
 
 # Read back, and revoke
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/device-roles/deviceRoleID=myapp.kiosk~with(permissions)"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments~with(device,role,node)"
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments/com.myapp.assignmentId=KIOSK-1-kiosk"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments/com.example.assignmentId=KIOSK-1-kiosk"
 ```
 
 The `POST` of an assignment answers `200` with the assignment, its `device`, `node` and `role` expanded:
 
 ```json
 [{"@type": "device role assignment",
-  "identifiers": {"@type": "common identifiers", "key": "b868…", "com.myapp.assignmentId": "KIOSK-1-kiosk"},
-  "device": {"@type": "device", "identifiers": {"@type": "common identifiers", "key": "69df…", "com.myapp.deviceId": "KIOSK-1"}, "status": "Active", "name": "Kiosk tablet"},
-  "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "691e…", "com.myapp.storeId": "STORE-001"}, "name": "Main street store"},
+  "identifiers": {"@type": "common identifiers", "key": "b868…", "com.example.assignmentId": "KIOSK-1-kiosk"},
+  "device": {"@type": "device", "identifiers": {"@type": "common identifiers", "key": "69df…", "com.example.deviceId": "KIOSK-1"}, "status": "Active", "name": "Kiosk tablet"},
+  "node": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "691e…", "com.example.storeId": "STORE-001"}, "name": "Main street store"},
   "role": {"@type": "device role", "identifiers": {"@type": "device role identifiers", "key": "d629…", "deviceRoleID": "myapp.kiosk"}, "name": "Kiosk"}}]
 ```
 
@@ -1418,13 +1418,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/hid-barcode-scann
 # Create by @type on the base collection; it reads back from both collections
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners" \
   -H "Content-Type: application/json" \
-  -d '[{"@type": "HID barcode scanner", "identifiers": {"com.myapp.scannerId": "SCAN-001"}, "name": "Wedge 1"}]'
+  -d '[{"@type": "HID barcode scanner", "identifiers": {"com.example.scannerId": "SCAN-001"}, "name": "Wedge 1"}]'
 # → prefix 2, suffix 3
 
 # A camera scanner created with nothing but a name gets the decoder, resolution and focus defaults
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/camera-barcode-scanners" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.scannerId": "CAM-001"}, "name": "Tablet camera"}]'
+  -d '[{"identifiers": {"com.example.scannerId": "CAM-001"}, "name": "Tablet camera"}]'
 
 # ESC/POS USB printers, likewise
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/esc-pos-usb-printers"
@@ -1446,7 +1446,7 @@ Every scanner kind has two members for a prefix the scanner puts in front of eac
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners" \
   -H "Content-Type: application/json" \
-  -d '[{"@type": "USB HID POS barcode scanner", "identifiers": {"com.myapp.scannerId": "SCAN-HID-POS"},
+  -d '[{"@type": "USB HID POS barcode scanner", "identifiers": {"com.example.scannerId": "SCAN-HID-POS"},
         "name": "Genesis", "usbVendorId": "0c2e", "prefixToRemove": "A"}]'
 ```
 
@@ -1454,13 +1454,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners
 
 ```json
 [{"@type": "USB HID POS barcode scanner",
-  "identifiers": {"@type": "common identifiers", "key": "02b9…", "com.myapp.scannerId": "SCAN-HID-POS"},
+  "identifiers": {"@type": "common identifiers", "key": "02b9…", "com.example.scannerId": "SCAN-HID-POS"},
   "name": "Genesis", "hideScanTargetChip": false,
   "prefixToRemove": "A", "prefixes": [], "usbVendorId": "0c2e"}]
 ```
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners/com.myapp.scannerId=SCAN-HID-POS~just(prefixes,prefixToRemove)" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners/com.example.scannerId=SCAN-HID-POS~just(prefixes,prefixToRemove)" \
   -H "Content-Type: application/json" \
   -d '{"prefixes": [{"symbology": "ean_13", "prefix": "F"}, {"symbology": "qr_code", "prefix": "]Q1"}]}'
 ```
@@ -1490,7 +1490,7 @@ An **enrollment token** is the credential a machine presents on first boot to cl
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.tokenId": "stockholm-wave-1"},
+    "identifiers": {"com.example.tokenId": "stockholm-wave-1"},
     "name": "Stockholm rollout wave 1",
     "orgNode": {"identifiers": {"com.heads.id": "store1"}},
     "expiresAt": "<a time at most 30 days ahead>",
@@ -1501,10 +1501,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/enrollment-token
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens"
 
 # The expiry, the cap, how many new device bindings it has created, and whether it is revoked
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens/com.myapp.tokenId=stockholm-wave-1~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens/com.example.tokenId=stockholm-wave-1~withAll"
 
 # Stop it
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens/com.myapp.tokenId=stockholm-wave-1" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/enrollment-tokens/com.example.tokenId=stockholm-wave-1" \
   -H "Content-Type: application/json" -d '{"revoked": true}'
 ```
 
@@ -1530,7 +1530,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/star-webprnt-pri
   -H "Content-Type: application/json" \
   -d '{
     "@type": "star webPRNT printer",
-    "identifiers": {"com.myapp.printerId": "STAR-001"},
+    "identifiers": {"com.example.printerId": "STAR-001"},
     "name": "Receipt Printer 1",
     "url": "http://192.168.1.100:8080/StarWebPRNT/SendMessage",
     "associatedNode": {"identifiers": {"com.heads.id": "store1"}}
@@ -1543,7 +1543,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-epos-print
   -H "Content-Type: application/json" \
   -d '{
     "@type": "epson ePOS printer",
-    "identifiers": {"com.myapp.printerId": "EPSON-001"},
+    "identifiers": {"com.example.printerId": "EPSON-001"},
     "name": "Kitchen Printer",
     "url": "http://192.168.1.101:8080",
     "deviceID": "local_printer",
@@ -1556,7 +1556,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/serial-printers"
   -H "Content-Type: application/json" \
   -d '{
     "@type": "serial printer",
-    "identifiers": {"com.myapp.printerId": "SERIAL-001"},
+    "identifiers": {"com.example.printerId": "SERIAL-001"},
     "name": "Label Printer",
     "port": "COM1",
     "baudRate": 9600,
@@ -1570,7 +1570,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/serial-printers"
 # peripherals service. Only usable when the POS app runs on that terminal; it has no address of its own.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/verifone-psdk-printers" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.printerId": "VF-001"}, "name": "Terminal printer"}'
+  -d '{"identifiers": {"com.example.printerId": "VF-001"}, "name": "Terminal printer"}'
 ```
 
 A serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` gets no default: the body leaves them out, and `~just(…)` reads them `null`. Send the four values. A device that drives a printer of its own rather than a shared one links it through `serialPrinter` (see [Devices](#devices)).
@@ -1590,33 +1590,33 @@ Five more printer kinds, each with a collection of its own and each also listed 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-label-usb-printers" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.printerId": "LABEL-USB-1"}, "name": "TM-L90 USB", "device": "04b8:0202"}]'
-# → 200 [{"@type": "Epson label USB printer", "identifiers": {…, "com.myapp.printerId": "LABEL-USB-1"}, "name": "TM-L90 USB", "device": "04b8:0202"}]
+  -d '[{"identifiers": {"com.example.printerId": "LABEL-USB-1"}, "name": "TM-L90 USB", "device": "04b8:0202"}]'
+# → 200 [{"@type": "Epson label USB printer", "identifiers": {…, "com.example.printerId": "LABEL-USB-1"}, "name": "TM-L90 USB", "device": "04b8:0202"}]
 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epson-label-serial-printers" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.printerId": "LABEL-SERIAL-1"}, "name": "TM-L90 serial", "port": "COM3"}]'
-# → 200 [{"@type": "Epson label serial printer", "identifiers": {…, "com.myapp.printerId": "LABEL-SERIAL-1"}, "name": "TM-L90 serial", "port": "COM3", "skipPreflightCheck": false}]
+  -d '[{"identifiers": {"com.example.printerId": "LABEL-SERIAL-1"}, "name": "TM-L90 serial", "port": "COM3"}]'
+# → 200 [{"@type": "Epson label serial printer", "identifiers": {…, "com.example.printerId": "LABEL-SERIAL-1"}, "name": "TM-L90 serial", "port": "COM3", "skipPreflightCheck": false}]
 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/star-bluetooth-printers" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]'
-# → 200 [{"@type": "star Bluetooth printer", "identifiers": {…, "com.myapp.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]
+  -d '[{"identifiers": {"com.example.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]'
+# → 200 [{"@type": "star Bluetooth printer", "identifiers": {…, "com.example.printerId": "STAR-BT-1"}, "name": "mC-Print3", "deviceID": "00:11:62:00:00:00"}]
 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-usb-printers" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080"}]'
-# → 200 [{"@type": "Zebra label USB printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "dpi": 0}]
+  -d '[{"identifiers": {"com.example.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080"}]'
+# → 200 [{"@type": "Zebra label USB printer", "identifiers": {…, "com.example.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "dpi": 0}]
 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-network-printers" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.printerId": "ZEBRA-NET-1"}, "name": "GK420d", "url": "http://192.168.1.50/"}]'
-# → 200 [{"@type": "Zebra label network printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-NET-1"}, "name": "GK420d", "url": "http://192.168.1.50/", "dpi": 0}]
+  -d '[{"identifiers": {"com.example.printerId": "ZEBRA-NET-1"}, "name": "GK420d", "url": "http://192.168.1.50/"}]'
+# → 200 [{"@type": "Zebra label network printer", "identifiers": {…, "com.example.printerId": "ZEBRA-NET-1"}, "name": "GK420d", "url": "http://192.168.1.50/", "dpi": 0}]
 
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-usb-printers/com.myapp.printerId=ZEBRA-USB-1" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/zebra-label-usb-printers/com.example.printerId=ZEBRA-USB-1" \
   -H "Content-Type: application/json" \
   -d '{"dpi": 203, "transport": "libusb"}'
-# → 200 {"@type": "Zebra label USB printer", "identifiers": {…, "com.myapp.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "transport": "libusb", "dpi": 203}
+# → 200 {"@type": "Zebra label USB printer", "identifiers": {…, "com.example.printerId": "ZEBRA-USB-1"}, "name": "GK420d USB", "device": "0a5f:0080", "transport": "libusb", "dpi": 203}
 ```
 
 An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits` or `parity` gets no default, as no serial printer does: the body leaves them out, and `~just(…)` reads them `null`. Send the four values. `DELETE` removes a printer of any of the five kinds: it answers `{"deletedCount": 1, "info": "Deleted 1 items"}`, and a `GET` of the printer then answers `200` `null`.
@@ -1635,7 +1635,7 @@ An Epson label serial printer created without `baudRate`, `dataBits`, `stopBits`
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals"
 
 # Get payment terminal by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.myapp.terminalId=TERM-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.example.terminalId=TERM-001"
 
 # Create a payment terminal
 # Required: identifiers (with external ID)
@@ -1645,7 +1645,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.terminalId": "TERM-001"},
+    "identifiers": {"com.example.terminalId": "TERM-001"},
     "name": "Card Terminal 1"
   }'
 
@@ -1653,14 +1653,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminal
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.terminalId": "TERM-002"},
+    "identifiers": {"com.example.terminalId": "TERM-002"},
     "name": "Card Terminal 2",
     "method": {"identifiers": {"methodId": "com.heads.card"}},
     "directUrl": "https://payment-gateway.example.com/terminals/TERM-002"
   }'
 
 # Update a payment terminal
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.myapp.terminalId=TERM-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.example.terminalId=TERM-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Main Card Terminal"}'
 
@@ -1669,9 +1669,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-termina
 # baudRate must match the terminal's setting. Created by @type here or on /v1/serial-payment-terminals.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals" \
   -H "Content-Type: application/json" \
-  -d '[{"@type": "serial payment terminal", "identifiers": {"com.myapp.terminalId": "BAXI-1"},
+  -d '[{"@type": "serial payment terminal", "identifiers": {"com.example.terminalId": "BAXI-1"},
         "name": "Baxi 1", "port": "COM4", "baudRate": 9600}]'
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/serial-payment-terminals/com.myapp.terminalId=BAXI-1~with(port,baudRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/serial-payment-terminals/com.example.terminalId=BAXI-1~with(port,baudRate)"
 ```
 
 A `pos:read` key reads `/v1/serial-payment-terminals` as it reads the other device collections.
@@ -1679,7 +1679,7 @@ A `pos:read` key reads `/v1/serial-payment-terminals` as it reads the other devi
 **`directUrl` is checked.** It is the URL that defines how to communicate directly with the terminal, and it must be an absolute URL; `""` clears it. A refused value leaves the stored one as it was:
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.myapp.terminalId=TERM-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.example.terminalId=TERM-001" \
   -H "Content-Type: application/json" \
   -d '{"directUrl": "not a URL"}'
 ```
@@ -1695,7 +1695,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-termina
 **`DELETE` removes a payment terminal**, at `/v1/payment-terminals/{id}` or, for a serial one, at `/v1/serial-payment-terminals/{id}` too:
 
 ```bash
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.myapp.terminalId=TERM-002"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals/com.example.terminalId=TERM-002"
 # → 200 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 

@@ -9,7 +9,7 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 
 > **Every write on this page needs the `admin` scope, and a write that names an agent needs a scope that reads agents beside it.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. A user's `agent`, and the `node` of a key, a client or an assignment, need a key that also holds a scope that reads agents, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). Under `admin` alone a `POST /v1/users` with an `agent` answers `201` (`200` for a list body) and the user has no `agent`: read the member in the answer. Creating the person takes `supply-chains:write` beside `admin`. See [Users → Scopes](../../reference/users.md#scopes).
 
-> **What must exist.** The examples write under the user they create, `com.myapp.userId=USER-001`. They name things the page does not make: the people `com.myapp.personId=PERSON-001` and `PERSON-002`, the store `com.heads.id=store1` and the role `userRoleID=admin`. Create them first, or put your own identifiers in their place. A reference to a store or a role that is not there is not refused. A key's or an assignment's `node` that names no agent makes one: a store without a name when the reference carries `"@type": "store"`, an object of type `agent` when it carries no `@type`. An assignment whose `role` names no role makes a role with that `userRoleID`, no name and no permissions, and the user holds that empty role.
+> **What must exist.** The examples write under the user they create, `com.example.userId=USER-001`. They name things the page does not make: the people `com.example.personId=PERSON-001` and `PERSON-002`, the store `com.heads.id=store1` and the role `userRoleID=admin`. Create them first, or put your own identifiers in their place. A reference to a store or a role that is not there is not refused. A key's or an assignment's `node` that names no agent makes one: a store without a name when the reference carries `"@type": "store"`, an object of type `agent` when it carries no `@type`. An assignment whose `role` names no role makes a role with that `userRoleID`, no name and no permissions, and the user holds that empty role.
 
 ---
 
@@ -20,13 +20,13 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users"
 
 # Get user by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001"
 
 # Get user with role assignments
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~with(roleAssignments)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~with(roleAssignments)"
 
 # Get user's OAuth2 clients
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/oauth2Clients"
 
 # Create a user (linked to an existing person/agent)
 # Note: Users do NOT have a "name" field. The user's display name
@@ -39,8 +39,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.u
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.userId": "USER-001"},
-    "agent": {"identifiers": {"com.myapp.personId": "PERSON-001"}}
+    "identifiers": {"com.example.userId": "USER-001"},
+    "agent": {"identifiers": {"com.example.personId": "PERSON-001"}}
   }'
 
 # Create a user with its preferences in the same request. preferredLocale is a
@@ -49,28 +49,28 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.userId": "USER-002"},
-    "agent": {"identifiers": {"com.myapp.personId": "PERSON-002"}},
+    "identifiers": {"com.example.userId": "USER-002"},
+    "agent": {"identifiers": {"com.example.personId": "PERSON-002"}},
     "config": {"preferredLocale": "sv-se", "darkModeActive": true}
   }'
 
 # Preferences on an existing user. A PATCH of config on a user that has none stores it.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001" \
   -H "Content-Type: application/json" \
   -d '{"config": {"preferredLocale": "nb-no"}}'
 
 # config is not in the default representation: ask for it
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~just(identifiers,config)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~just(identifiers,config)"
 
 # Update user (change linked agent or credentials)
 # To change a user's display name, update the linked person instead.
 # As on create, the key needs a scope that reads agents beside admin: read "agent" in the answer.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001" \
   -H "Content-Type: application/json" \
-  -d '{"agent": {"identifiers": {"com.myapp.personId": "PERSON-002"}}}'
+  -d '{"agent": {"identifiers": {"com.example.personId": "PERSON-002"}}}'
 
 # Update user to set POS mode
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001" \
   -H "Content-Type: application/json" \
   -d '{"posMode": true}'
 
@@ -80,17 +80,17 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp
 # "inactive": true. While it is
 # inactive its API keys answer 401 and its OAuth2 clients get invalid_client from the
 # token endpoint; {"inactive": false} brings them back.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001"
 
 # Bring the user back before the examples below: they write under this user, and
 # while it is inactive its keys answer 401.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001" \
   -H "Content-Type: application/json" \
   -d '{"inactive": false}'
 
 # Everything on the account — a plain GET shows NO roles, and no PIN or
 # scan-token credentials. Use ~withAll or ~with(roleAssignments).
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~withAll"
 
 # Active users only. "inactive" is ABSENT (not false) on an active user,
 # so use the falsy check — ~where(inactive=false) matches nothing.
@@ -110,7 +110,7 @@ Credentials attach as a sub-collection of a user; each is also a root collection
 
 ```bash
 # Email + password
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/localCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/localCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
     "identifiers": {"email": "ada@example.com"},
@@ -118,7 +118,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
   }]'
 
 # Username instead of email (both are login principals; either may be used)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/localCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/localCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"username": "ada"}, "password": "Secret1!"}]'
 
@@ -137,7 +137,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 
 # Credentials WITHOUT a password, and an invitation: the user gets an e-mail with a
 # link (valid for seven days) and chooses the password. 200 means queued, not delivered.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-002/localCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-002/localCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"email": "grace@example.com"}, "actions": {"sendInvitationEmail": true}}]'
 
@@ -153,7 +153,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 # ({"actions": {"issueInvitationCode": true}}) it is not refused: the answer is 200
 # with the credentials, and no code is issued.
 # The credentials must be without a password: 409 when they have one.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-002/localCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-002/localCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"username": "grace"}}]'
 
@@ -188,28 +188,28 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 
 # Retail credentials carry NO password — Heads Retail holds the secret and
 # performs the authentication. A password sent here is simply ignored.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/retailCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/retailCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"username": "cashier001"}}]'
 
 # PIN, for unlocking a POS terminal. The PIN must be one no other PIN credentials
 # hold: a second record with the same PIN is refused with 409
 # "Another PIN already holds this value."
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/pinCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/pinCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.pinId": "cashier-01"},
+    "identifiers": {"com.example.pinId": "cashier-01"},
     "pin": "1234",
     "userPrefix": "C01"
   }]'
 
 # Scan token (the QR card scanned at a self-checkout terminal)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/scanTokenCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/scanTokenCredentials" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.cardId": "card-01"}, "token": "ABCDEFGHJKMNPQRS"}]'
+  -d '[{"identifiers": {"com.example.cardId": "card-01"}, "token": "ABCDEFGHJKMNPQRS"}]'
 
 # PIN and scan-token credentials are NOT in the default user representation
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~with(pinCredentials,scanTokenCredentials)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~with(pinCredentials,scanTokenCredentials)"
 
 # API key. You supply the value — the API does not generate one, and no read
 # ever returns it. Capture it now or the credential has to be replaced. The value
@@ -217,10 +217,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.u
 # "Another API key already holds this value."
 # "node" names an agent: the key that writes it needs a scope that reads agents
 # beside admin. Read "node" in the answer.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/apikeyCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/apikeyCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.keyId": "erp-integration"},
+    "identifiers": {"com.example.keyId": "erp-integration"},
     "name": "ERP integration",
     "apiKey": "generate-a-long-random-value-here",
     "scopes": ["products:read", "products:write", "stock:read"],
@@ -228,12 +228,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
   }]'
 
 # "name" tells the key apart from the user's other keys. Change it, or clear it with null
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.myapp.keyId=erp-integration" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.example.keyId=erp-integration" \
   -H "Content-Type: application/json" \
   -d '{"name": "ERP integration (production)"}'
 
 # Narrow what an integration may reach, without reissuing the key
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.myapp.keyId=erp-integration" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.example.keyId=erp-integration" \
   -H "Content-Type: application/json" \
   -d '{"scopes": ["products:read"]}'
 
@@ -248,20 +248,20 @@ curl -X GET -u ":generate-a-long-random-value-here" "https://example.app.heads.c
 
 # Revoke one key. DELETE on a CREDENTIAL purges it (unlike DELETE on a user,
 # which only deactivates). The account and its other logins are untouched.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.myapp.keyId=erp-integration"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/apikey-credentials/com.example.keyId=erp-integration"
 
 # BankID and mobile — identifier-only, no secret stored
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/bankIDCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/bankIDCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"personalNumber": "199001011234"}}]'
 
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/mobileCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/mobileCredentials" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"phoneNumber": "+46701234567"}}]'
 
 # Microsoft Entra ID. Note the sub-collection casing: entraIdCredentials
 # (and bankIDCredentials above — the two irregular ones).
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/entraIdCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/entraIdCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
     "identifiers": {
@@ -275,7 +275,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
 
 # Generic OIDC: bind the provider's identity to the user BEFORE the first sign-in.
 # A sign-in is matched on issuer and subject together; no two records hold the same pair (409).
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oidcGenericCredentials" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/oidcGenericCredentials" \
   -H "Content-Type: application/json" \
   -d '[{
     "identifiers": {"subject": "110169484474386276334"},
@@ -284,17 +284,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
   }]'
 
 # oidcGenericCredentials is NOT in the default user representation either
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001~with(oidcGenericCredentials)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001~with(oidcGenericCredentials)"
 
 # Swap a user's whole set of one credential type in one call.
 # A key dropped this way is taken off the user and not removed: it answers 401, it
 # still reads at /v1/apikey-credentials/{identifier}, and its value stays taken
 # (409 "Another API key already holds this value." for a new key with that value).
 # DELETE /v1/apikey-credentials/{identifier} removes it.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001" \
   -H "Content-Type: application/json" \
   -d '{"apikeyCredentials": {"replace": [{
-    "identifiers": {"com.myapp.keyId": "erp-integration"},
+    "identifiers": {"com.example.keyId": "erp-integration"},
     "apiKey": "the-new-value",
     "scopes": ["products:read"]
   }]}}'
@@ -430,7 +430,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRo
 # Get user's role assignments.
 # A plain GET on the user shows NONE of these — roleAssignments is not in
 # the default representation. Use this path, or ~with(roleAssignments).
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments"
 
 # Every assignment in the tenant
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-role-assignments"
@@ -439,7 +439,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-role-assignm
 # Note: The organizational scope field is "node" (not "scope").
 # The key needs a scope that reads agents beside admin for "node" to be stored:
 # read it in the answer.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments" \
   -H "Content-Type: application/json" \
   -d '{
     "role": {"identifiers": {"userRoleID": "cashier"}},
@@ -447,7 +447,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
   }'
 
 # Assign role without a specific node (applies globally)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments" \
   -H "Content-Type: application/json" \
   -d '{
     "role": {"identifiers": {"userRoleID": "admin"}}
@@ -456,7 +456,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.
 # Take a role assignment off the user. The user no longer has the role and the
 # assignment is no longer listed at /v1/user-role-assignments, but it stays as an
 # object and still answers at /v1/user-role-assignments/key=assignment-key.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/roleAssignments/key=assignment-key"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments/key=assignment-key"
 
 # Remove the assignment, on a user or off one: the DELETE at the collection.
 # A GET of the same address then answers 200 null.
@@ -473,7 +473,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/user-roles/use
 
 ```bash
 # Get user's OAuth2 clients
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/oauth2Clients"
 
 # Create OAuth2 client for user. Write it under a user that exists and has an agent:
 # a POST under an identifier that names no user is not refused. It answers 201 (200 for
@@ -484,7 +484,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.u
 # never carries a scope the client lacks. Lifetimes left out default to
 # 3600 s (access) and 2592000 s (refresh) and read back 0 until set.
 # "isConfidential": true and a "secret" are what client credentials need.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/oauth2Clients" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"clientID": "my-integration-client"},
@@ -522,7 +522,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/revoke" \
 # A DELETE under the user answers {"deletedCount": 1, ...} and only takes
 # the client off the user: it stays in /v1/oauth2-clients, still gets tokens from the
 # token endpoint, and the API answers 401 to them.
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001/oauth2Clients/clientID=my-integration-client"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/oauth2Clients/clientID=my-integration-client"
 
 # Delete OAuth2 client: at /v1/oauth2-clients. Read the address afterwards: 200 null says it is gone.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients/clientID=my-integration-client"

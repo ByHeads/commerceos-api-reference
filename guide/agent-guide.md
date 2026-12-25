@@ -989,7 +989,7 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 | Error Message | Cause | Fix |
 |---------------|-------|-----|
 | A required member is missing (the text differs by member) | Missing required property | Check required fields in OpenAPI |
-| `failed coercion` | An identifier key that is not a namespaced key of three dot-separated segments | Use reverse-domain: `com.app.id` |
+| `failed coercion` | An identifier key that is not a namespaced key of three dot-separated segments | Use reverse-domain: `com.example.id` |
 | "No included items. An order must have at least one order item" (a trade order); "No included items. A receipt must have at least one receipt item" (a receipt) | Empty items array | Add at least one item |
 | A reference names an object that does not exist (the text differs by member) | Reference to non-existent object | Verify referenced object exists first |
 | "No included sellers. An order must have at least one seller" | Empty sellers array | Add seller agent to order |
@@ -1065,7 +1065,7 @@ When something doesn't work:
 
    # Title an external identifier before any record carries it (under Instance::, namespaced
    # keys only; GET of a key nobody has defined is 200 null, PATCH on it 404)
-   curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.myapp.sku" \
+   curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Instance::com.example.sku" \
      -H "Content-Type: application/json" -d '{"title": {"en-US": "SKU"}}'
 
    # Define a property of products: PUT at Product::x<Name> with an objectType
@@ -1095,7 +1095,7 @@ When something doesn't work:
 | Term | Definition |
 |------|------------|
 | **Agent** | Abstract entity representing a person, company, or store |
-| **External ID** | User-defined identifier using reverse-domain notation (e.g., `com.myapp.userId`) |
+| **External ID** | User-defined identifier using reverse-domain notation (e.g., `com.example.userId`) |
 | **Operator** | Query modifier (e.g., `~where`, `~take`, `~with`) |
 | **Mapped Type** | Transform definition for reshaping data on export |
 | **Finder** | Parameterized query endpoint that accepts body parameters |
@@ -1111,11 +1111,11 @@ When something doesn't work:
 
 | Resource | Identifier Pattern | Example |
 |----------|-------------------|---------|
-| Products | `com.myapp.sku=VALUE` | `com.myapp.sku=SKU-001` |
-| People | `com.myapp.customerId=VALUE` | `com.myapp.customerId=CUST-001` |
-| Companies | `com.myapp.companyId=VALUE` | `com.myapp.companyId=COMP-001` |
-| Stores | `com.myapp.storeId=VALUE` | `com.myapp.storeId=STORE-001` |
-| Orders | `com.myapp.orderId=VALUE` | `com.myapp.orderId=ORD-001` |
+| Products | `com.example.sku=VALUE` | `com.example.sku=SKU-001` |
+| People | `com.example.customerId=VALUE` | `com.example.customerId=CUST-001` |
+| Companies | `com.example.companyId=VALUE` | `com.example.companyId=COMP-001` |
+| Stores | `com.example.storeId=VALUE` | `com.example.storeId=STORE-001` |
+| Orders | `com.example.orderId=VALUE` | `com.example.orderId=ORD-001` |
 | Currencies | `currencyCode=VALUE` | `currencyCode=SEK` |
 | Countries | `countryCode=VALUE` | `countryCode=SE` |
 | POS Terminals | `posTerminalName=VALUE` | `posTerminalName=Kassa%201` |

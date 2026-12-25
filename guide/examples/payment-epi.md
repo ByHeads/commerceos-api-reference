@@ -313,14 +313,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/identifiers/key"
 #   (the answer is a JSON string with its quotes: paste the 32 characters between them)
 # The user identifier can be any identifier of exactly three dot-separated parts, com.<namespace>.<name>,
-# for example com.myapp.userId. It needs no registration. A key with a fourth part (com.heads.myapp.userId)
+# for example com.example.userId. It needs no registration. A key with a fourth part (com.heads.example.userId)
 # is dropped without an error: the request still answers 200, and a later call by that key finds nothing.
 # The client node below uses the seed identifier of the Heads sample data, com.heads.seedID. On your own CommerceOS,
 # write {"key": "<company node key>"} instead, the same key as in step 4.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.userId": "user-piggy-integration"},
+    "identifiers": {"com.example.userId": "user-piggy-integration"},
     "agent": {"identifiers": {"key": "<integration key>"}},
     "oauth2Clients": [{
       "identifiers": {"clientID": "piggy-integration-client"},
@@ -367,7 +367,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integra
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.configId": "company-piggy-config"},
+    "identifiers": {"com.example.configId": "company-piggy-config"},
     "integration": {"identifiers": {"key": "<integration key>"}},
     "node": {"identifiers": {"key": "<node key>"}},
     "configuration": {"merchantId": "M-0001", "environment": "TEST"}
@@ -381,7 +381,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configuratio
 #    answers 404: nothing was configured. Check the result with
 #    curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy?fields=methods"
 #    (the list must hold your methods before step 7).
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.myapp.configId=company-piggy-config" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.example.configId=company-piggy-config" \
   -H "Content-Type: application/json" \
   -d '{"configure": true}'
 ```

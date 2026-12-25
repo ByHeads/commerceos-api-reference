@@ -25,10 +25,10 @@ On the CommerceOS side the integration is a record on `/v1/loyalty-integrations`
 # The integration record; identifiers.name and baseUrl are required
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/loyalty-integrations" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"name": "My loyalty", "com.myapp.integrationId": "loyalty"}, "baseUrl": "https://loyalty.example.com/epi"}]'
+  -d '[{"identifiers": {"name": "My loyalty", "com.example.integrationId": "loyalty"}, "baseUrl": "https://loyalty.example.com/epi"}]'
 
 # Install, then configure one organization node (see the payment tutorial, steps 2-6)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/loyalty-integrations/com.myapp.integrationId=loyalty" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/loyalty-integrations/com.example.integrationId=loyalty" \
   -H "Content-Type: application/json" -d '{"install": true}'
 ```
 
@@ -84,7 +84,7 @@ When a configuration is configured, CommerceOS calls `GET {baseUrl}/methods` and
 
 ```bash
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/loyalty-integrations/com.myapp.integrationId=loyalty~with(providers)"
+  "https://example.app.heads.com/api/v1/loyalty-integrations/com.example.integrationId=loyalty~with(providers)"
 ```
 
 The answer is `200`:
@@ -96,7 +96,7 @@ The answer is `200`:
     "@type": "EPI integration identifiers",
     "key": "e1e27abc731417bebd4c2cb7ce8a13b7",
     "name": "My loyalty",
-    "com.myapp.integrationId": "loyalty"
+    "com.example.integrationId": "loyalty"
   },
   "status": "Active",
   "baseUrl": "https://loyalty.example.com/epi",

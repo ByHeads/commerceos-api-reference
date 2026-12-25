@@ -109,13 +109,13 @@ Agent references require the `identifiers` wrapper object. The `@type` is option
 
 ```bash
 # WRONG - identifiers must be nested under identifiers
-POST /stores '{"owner": {"com.myapp.id": "123"}}'
+POST /stores '{"owner": {"com.example.id": "123"}}'
 
 # RIGHT - identifiers only (no @type needed for references)
-POST /stores '{"owner": {"identifiers": {"com.myapp.id": "123"}}}'
+POST /stores '{"owner": {"identifiers": {"com.example.id": "123"}}}'
 
 # ALSO OK - explicit @type
-POST /stores '{"owner": {"@type": "company", "identifiers": {"com.myapp.id": "123"}}}'
+POST /stores '{"owner": {"@type": "company", "identifiers": {"com.example.id": "123"}}}'
 ```
 
 > **When to include @type:** Use `@type` when creating the referenced entity itself (e.g., `POST /companies`), or when referencing a polymorphic type where the system cannot infer the subtype. For simple owner/customer/supplier references to existing entities, identifiers alone are sufficient.
@@ -449,7 +449,7 @@ Product references in trade orders (and elsewhere) require a **fully qualified n
 }
 ```
 
-Always use a namespaced key like `com.example.<name>`, `com.myapp.productId`, etc.
+Always use a namespaced key like `com.example.<name>`, `com.example.productId`, etc.
 
 ---
 

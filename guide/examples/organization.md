@@ -23,18 +23,18 @@ Curl examples for agents, people, companies, and stores.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people"
 
 # Get person by external ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.customerId=CUST-001"
 
 # Get person with addresses included
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001~with(addresses)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.customerId=CUST-001~with(addresses)"
 
 # The relationships in which the person is the customer: supplierRelations.
 # customerRelations holds those in which the person is the supplier, [] for a customer
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001/supplierRelations"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.customerId=CUST-001/supplierRelations"
 
 # The currency the person keeps their books in: their own preferredCurrency, else null (a person has no organization above)
 # Read-only, not in a plain read
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001~with(functionalCurrency,preferredCurrency)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.customerId=CUST-001~with(functionalCurrency,preferredCurrency)"
 # …, "functionalCurrency": null, "preferredCurrency": null
 
 # Create a person (fullName is auto-derived from givenName + familyName)
@@ -42,7 +42,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/people" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.customerId": "CUST-001"},
+    "identifiers": {"com.example.customerId": "CUST-001"},
     "givenName": "John",
     "familyName": "Doe"
   }'
@@ -52,7 +52,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/people" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/people" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.customerId": "CUST-002"},
+    "identifiers": {"com.example.customerId": "CUST-002"},
     "givenName": "Jane",
     "familyName": "Smith",
     "personalNumber": "199001011234",
@@ -71,12 +71,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/people" \
   }'
 
 # Update person (partial)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.customerId=CUST-001" \
   -H "Content-Type: application/json" \
   -d '{"familyName": "Doe-Smith"}'
 
 # A person is not deleted: the DELETE answers 200 {"deletedCount": 0, "info": "Nothing happened"} and the person reads as before
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/people/com.myapp.customerId=CUST-001"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/people/com.example.customerId=CUST-001"
 ```
 
 ---
@@ -105,7 +105,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.hea
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.companyId": "COMP-001"},
+    "identifiers": {"com.example.companyId": "COMP-001"},
     "name": "Acme Corporation",
     "organizationNumber": "556123-4567"
   }'
@@ -115,7 +115,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.supplierId": "SUP-SE-001"},
+    "identifiers": {"com.example.supplierId": "SUP-SE-001"},
     "name": "Nordic Textiles AB",
     "addresses": {"main": {"countryCode": "SE"}}
   }'
@@ -126,34 +126,34 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies~where(a
 
 # Attach a document to a company: a certificate with an expiry, marked as checked.
 # attachments holds files; accessControl is Public unless set (Signed: a link that expires after a day; Private: no link)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.supplierId=SUP-SE-001/attachments" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.supplierId=SUP-SE-001/attachments" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.fileId": "SUP-SE-001-iso-9001"}, "name": "iso-9001.pdf",
+  -d '[{"identifiers": {"com.example.fileId": "SUP-SE-001-iso-9001"}, "name": "iso-9001.pdf",
         "data": "data:application/pdf;base64,JVBERi0xLjQK…", "expiresAt": "2027-12-31T00:00:00Z", "verified": true}]'
 # [{"@type": "file", "identifiers": {…}, "name": "iso-9001.pdf", "mediaType": "application/pdf",
 #   "contentUrl": "https://example.app.heads.com/files/42a9e810877335d3b5cd8b5e0423b65c"}]
 
 # The rest of the file's members; verifiedAt was recorded when verified was set
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.supplierId=SUP-SE-001/attachments~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.supplierId=SUP-SE-001/attachments~withAll"
 # …, "accessControl": "Public", "expiresAt": "2027-12-31T00:00:00.000Z", "verified": true, "verifiedAt": "2026-10-15T23:04:27.905Z"
 
 # Remove it. A file nothing holds any more is deleted, and its identifier is free again
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.supplierId=SUP-SE-001/attachments/com.myapp.fileId=SUP-SE-001-iso-9001"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.supplierId=SUP-SE-001/attachments/com.example.fileId=SUP-SE-001-iso-9001"
 
 # Create company with parent (subsidiary)
 # The parent is named by external identifier or by database key (identifiers.key)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.companyId": "COMP-002"},
+    "identifiers": {"com.example.companyId": "COMP-002"},
     "name": "Acme Subsidiary",
-    "parent": {"identifiers": {"com.myapp.companyId": "COMP-001"}}
+    "parent": {"identifiers": {"com.example.companyId": "COMP-001"}}
   }'
 # Read the response back: "parent" must name COMP-001. A reference that matches nothing
 # is not refused; it creates a nameless agent and hangs the company under it.
 
 # Update company
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=COMP-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=COMP-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Acme Corp International"}'
 ```
@@ -177,7 +177,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/root-organization
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.companyId": "NORDIC-HOME"},
+    "identifiers": {"com.example.companyId": "NORDIC-HOME"},
     "name": "Nordic Home AB",
     "parent": {"identifiers": {"key": "<root key>"}}
   }'
@@ -186,16 +186,16 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
 #  "parent": {"@type": "agent", "identifiers": {…}, "name": "System"}}
 
 # parent is in the answer to the write and not in a plain read: ask for it
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=NORDIC-HOME~with(parent)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=NORDIC-HOME~with(parent)"
 # {"@type": "company", "identifiers": {…}, "name": "Nordic Home AB",
 #  "parent": {"@type": "agent", "identifiers": {…}, "name": "System"}}
 
 # A company created without parent reads "parent": null
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=COMP-001~just(name,parent)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=COMP-001~just(name,parent)"
 # {"@type": "company", "name": "Acme Corporation", "parent": null}
 
 # Put an existing company under the root organization
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.myapp.companyId=COMP-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=COMP-001" \
   -H "Content-Type: application/json" \
   -d '{"parent": {"identifiers": {"key": "<root key>"}}}'
 # 200, the company with its "parent". {"parent": null} takes it out again
@@ -251,7 +251,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.heads.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.storeId": "STORE-001"},
+    "identifiers": {"com.example.storeId": "STORE-001"},
     "name": "Downtown Store",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "addresses": {
@@ -268,14 +268,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stores" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.storeId": "STORE-002"},
+    "identifiers": {"com.example.storeId": "STORE-002"},
     "name": "Mall Store",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "organizationNumber": "556789-0123"
   }'
 
 # Update store
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stores/com.myapp.storeId=STORE-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=STORE-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Downtown Flagship Store"}'
 ```
@@ -295,7 +295,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.myapp.groupId=wholesale~just(identifiers,name,memberMoniker)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.example.groupId=wholesale~just(identifiers,name,memberMoniker)"
 # {"@type": "customer group", "identifiers": {…}, "name": "Wholesale", "memberMoniker": "Wholesaler"}
 
 # Get agent by database key
@@ -324,7 +324,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.
 
 - **Store Owner**: Stores use `owner` (not `parent`) to reference the owning company
 - **Company Parent**: Companies use `parent` to reference a parent company (for subsidiary relationships)
-- **External IDs**: Use reverse domain notation for namespacing (e.g., `com.myapp.customerId`)
+- **External IDs**: Use reverse domain notation for namespacing (e.g., `com.example.customerId`)
 - **Person fullName**: The `fullName` field is auto-derived from `givenName` + `familyName`. When both are set, `fullName = "${givenName} ${familyName}"`. When setting a person, you typically provide `givenName` and `familyName`; `fullName` is computed automatically.
 - **Person personalNumber**: Optional field for personal identification numbers (e.g., Swedish personnummer). Not required for creation, but useful for identification in Nordic contexts.
 - **`functionalCurrency`**: read-only on every agent, not in a plain read (`~with(functionalCurrency)` or `/functionalCurrency`). "The currency the agent keeps its books in: its own `preferredCurrency`, else the nearest one up its organization (a store's `owner`, a company's `parent`); null when none is set. Change it through `preferredCurrency`." A write to it answers `200` and changes nothing.
@@ -336,7 +336,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.
 `parent` on a company and `owner` on a store take a reference by **external identifier or by database key** (`identifiers.key`):
 
 ```json
-{"parent": {"identifiers": {"com.myapp.companyId": "COMP-001"}}}
+{"parent": {"identifiers": {"com.example.companyId": "COMP-001"}}}
 ```
 
 ```json
@@ -344,7 +344,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents/com.heads.
 ```
 
 - **Read the response back.** A reference whose identifier matches nothing is not refused: the write answers as any other (`201` for a `POST` that creates), a nameless agent is created, and the company or store hangs under it. The response then shows a `parent` or `owner` without a name
-- The database key of a company is read with `GET /v1/companies/com.myapp.companyId=COMP-001/identifiers/key`, which answers it as a JSON string
+- The database key of a company is read with `GET /v1/companies/com.example.companyId=COMP-001/identifiers/key`, which answers it as a JSON string
 - The top company's `parent` is the root organization (`GET /v1/root-organization`; see [The Root Organization](#the-root-organization)). A company without `parent` and a store without `owner` are outside the organization, and the tenant-wide assortment default does not reach them. See [Working with Assortments](../../reference/working-with/assortments.md#organization-first)
 
 ### Customer Groups and Trade Relationships

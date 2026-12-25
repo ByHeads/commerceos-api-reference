@@ -1544,9 +1544,9 @@ Manual discounts are applied directly to trade orders, not through discount rule
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "ORD-001"},
+    "identifiers": {"com.example.orderId": "ORD-001"},
     "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
@@ -1559,7 +1559,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 
 # Query order with manual discounts expanded
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001~with(manualDiscounts)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001~with(manualDiscounts)"
 ```
 
 > **Note:** A line's `manualDiscount` is taken only in the body that creates the order. A later `PATCH` of the line with `manualDiscount` answers `200` and stores nothing: read the line's `discountAmountInclVat` back. To discount a line of an order that exists and is still `New`, write the order's `manualDiscounts`: a `PATCH` of the order with `{"manualDiscounts": [{"@type": "percentage manual discount", "identifiers": {…}, "percentage": "10", "discountedItems": [{"identifiers": {…}}]}]}` answers `200`, and a `POST` of one such element at `/v1/trade-orders/{id}/manualDiscounts` answers `201`; a line of 100 then reads `"totalAmount": "90"` and `"discountAmountInclVat": "10"`. The discount is written there with its own type and value: one that exists at `/v1/manual-discounts` cannot be named, `400` `failed indexing`. `discountable` is not in a line's plain read: ask with `~with(discountable)`.
@@ -1577,16 +1577,16 @@ A percentage discount takes a `percentage` from 0 to 100, both accepted; a `POST
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.orderId": "ORD-002"},
+    "identifiers": {"com.example.orderId": "ORD-002"},
     "supplier": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "customer": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "customer": {"identifiers": {"com.example.customerId": "CUST-001"}},
     "sellers": [{"identifiers": {"com.heads.id": "store1"}}],
     "currency": {"identifiers": {"currencyCode": "SEK"}},
     "items": [
       {
         "product": {"identifiers": {"com.heads.id": "iphone16"}},
         "quantity": 1,
-        "manualDiscount": {"@type": "percentage manual discount", "identifiers": {"com.myapp.discountId": "MD-LINE"}, "percentage": "150"}
+        "manualDiscount": {"@type": "percentage manual discount", "identifiers": {"com.example.discountId": "MD-LINE"}, "percentage": "150"}
       }
     ]
   }'

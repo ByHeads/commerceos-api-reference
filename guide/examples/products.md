@@ -73,7 +73,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.head
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.sku": "SKU-001"},
+    "identifiers": {"com.example.sku": "SKU-001"},
     "name": "Basic T-Shirt",
     "status": "Active"
   }'
@@ -82,7 +82,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.sku": "SKU-002"},
+    "identifiers": {"com.example.sku": "SKU-002"},
     "name": "Premium Headphones",
     "gtin": ["7312345678909"],
     "plu": ["1234"],
@@ -96,7 +96,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.sku": "SKU-003"},
+    "identifiers": {"com.example.sku": "SKU-003"},
     "name": "Organic Coffee",
     "status": "Active",
     "assortmentContexts": [
@@ -108,7 +108,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 
 # Update product
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Premium T-Shirt", "status": "Active"}'
 
@@ -117,19 +117,19 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.sku": "SKU-001"},
-    "@value": {"identifiers": {"com.myapp.pimId": "PIM-00012345"}}
+    "identifiers": {"com.example.sku": "SKU-001"},
+    "@value": {"identifiers": {"com.example.pimId": "PIM-00012345"}}
   }]'
 
 # The product now answers to both keys, with every other member untouched
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.pimId=PIM-00012345"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.pimId=PIM-00012345"
 
 # Update a product through the envelope (same effect as the flat PATCH above;
 # note that an outer sibling would win over the same member inside @value)
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.sku": "SKU-001"},
+    "identifiers": {"com.example.sku": "SKU-001"},
     "@value": {"name": "Premium T-Shirt", "status": "Active"}
   }]'
 
@@ -137,23 +137,23 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
 # CAT-001 is created under Product Categories below; run that first. An assignment to a category
 # nobody created makes one called "Unnamed product category", and the POST that creates CAT-001
 # afterwards answers 409: name it with PATCH instead.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/categories" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/categories" \
   -H "Content-Type: application/json" \
-  -d '{"category": {"identifiers": {"com.myapp.catId": "CAT-001"}}}'
+  -d '{"category": {"identifiers": {"com.example.catId": "CAT-001"}}}'
 
 # Add product to assortment owner
 # Name the agent whose assortment the stores use, usually the company. Naming a store
 # that uses its company's assortment puts the product on the company.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentOwners" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/assortmentOwners" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"com.heads.id": "ourcompany"}}]'
 
 # Remove product from an assortment owner (nothing on assortmentContexts removes)
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentOwners/com.heads.id=ourcompany"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/assortmentOwners/com.heads.id=ourcompany"
 
 # A DELETE of a product removes nothing: it answers 200 {"deletedCount": 0, "info": "Nothing happened"}.
 # Retire a product with PATCH … {"status": "Inactive"}
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001" \
   -H "Content-Type: application/json" \
   -d '{"status": "Inactive"}'
 ```
@@ -179,7 +179,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categorie
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-categories" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.catId": "CAT-001"},
+    "identifiers": {"com.example.catId": "CAT-001"},
     "name": "Electronics"
   }'
 
@@ -187,17 +187,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-categori
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-categories" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.catId": "CAT-002"},
+    "identifiers": {"com.example.catId": "CAT-002"},
     "name": "Smartphones"
   }'
 
 # Add the child category to parent's childCategories collection
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.myapp.catId=CAT-001/childCategories" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.example.catId=CAT-001/childCategories" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.catId": "CAT-002"}}'
+  -d '{"identifiers": {"com.example.catId": "CAT-002"}}'
 
 # Update category
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.myapp.catId=CAT-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.example.catId=CAT-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Electronics & Gadgets"}'
 ```
@@ -228,15 +228,15 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.familyId": "tshirt-basic"},
+    "identifiers": {"com.example.familyId": "tshirt-basic"},
     "name": "Basic T-Shirt",
-    "parentGroup": {"identifiers": {"com.myapp.groupId": "apparel"}}
+    "parentGroup": {"identifiers": {"com.example.groupId": "apparel"}}
   }'
 
 # Set variant dimensions (MUST be a comma+space separated string).
 # Product::xSize and Product::xColour are properties the tenant defines first,
 # with PUT /v1/elements/properties/Product::xSize (see Tenant-Defined Attributes)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{
     "variantDimensions": "Product::xSize, Product::xColour"
@@ -244,7 +244,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 
 # Which values the variants come in, for a dimension whose property takes its values from a list.
 # A key the list does not have yet is added to it as a new value, so a feed need not register sizes first
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{"variantValues": {"Product::xSize": ["S", "M", "L"], "Product::xColour": ["Red", "Black"]}}'
 
@@ -253,15 +253,15 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 # on a family without dimensions the write answers 200 and the read is "variantValues": null
 # until the dimensions are set. A list reads in the order of the property's own list of values,
 # whatever order was written
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variantValues)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic~with(variantValues)"
 
 # Fall back to the group's list for one dimension: null or [] clears the family's own
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{"variantValues": {"Product::xSize": null}}'
 
 # Clear variant dimensions by setting to null
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic" \
   -H "Content-Type: application/json" \
   -d '{"variantDimensions": null}'
 ```
@@ -277,17 +277,17 @@ A family makes its own variants: with `variantDimensions` and `variantValues` in
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.familyId": "tee"},
+    "identifiers": {"com.example.familyId": "tee"},
     "name": "Tee",
     "variantDimensions": "Product::xColour, Product::xSize",
     "variantValues": {"Product::xColour": ["White"], "Product::xSize": ["S", "M"]},
     "attributes": {"Product::xMaterial": "Cotton"},
     "assortmentOwners": [],
-    "assortmentContexts": [{"owner": {"identifiers": {"com.myapp.companyId": "acme"}}, "articleNumber": "TEE-1"}]
+    "assortmentContexts": [{"owner": {"identifiers": {"com.example.companyId": "acme"}}, "articleNumber": "TEE-1"}]
   }]'
 
 # Make every combination that has no variant yet. The answer holds the variants made
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee/ensureVariants" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tee/ensureVariants" \
   -H "Content-Type: application/json" \
   -d '{}'
 # {"@type": "product family variant ensurer results", "variants": [
@@ -295,7 +295,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 #   {"@type": "product", "identifiers": {"key": "54fc…"}, "name": "Tee White M", "gtin": [], "status": "Active"}]}
 
 # Name the combinations to get each one's variant, made by the call or there already
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee/ensureVariants" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tee/ensureVariants" \
   -H "Content-Type: application/json" \
   -d '{"variants": [{"Product::xColour": "White", "Product::xSize": "M"}, {"Product::xColour": "Black", "Product::xSize": "L"}]}'
 # {"@type": "product family variant ensurer results", "variants": [
@@ -303,21 +303,21 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 #   {"@type": "product", "identifiers": {"key": "34ff…"}, "name": "Tee Black L", "gtin": [], "status": "Active"}]}
 
 # What the family gave a variant: its attributes, and an article number from its own and the values' codes
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee/variants~just(name,attributes,assortmentContexts~just(articleNumber))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tee/variants~just(name,attributes,assortmentContexts~just(articleNumber))"
 # [{"@type": "product", "name": "Tee White S",
 #   "attributes": {"Product::xColour": "White", "Product::xMaterial": "Cotton", "Product::xSize": "S"},
 #   "assortmentContexts": [{"@type": "assortment context", "articleNumber": "TEE-1-WH-S"}]}, …]
 
 # Give an existing variant your identifier, and add one with a name of its own: variants by their values
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tee" \
   -H "Content-Type: application/json" \
   -d '{"variants": [
-    {"identifiers": {"com.myapp.sku": "tee-white-s"}, "attributes": {"Product::xColour": "White", "Product::xSize": "S"}},
-    {"identifiers": {"com.myapp.sku": "tee-green-s"}, "name": "Green tee, small", "attributes": {"Product::xColour": "Green", "Product::xSize": "S"}}
+    {"identifiers": {"com.example.sku": "tee-white-s"}, "attributes": {"Product::xColour": "White", "Product::xSize": "S"}},
+    {"identifiers": {"com.example.sku": "tee-green-s"}, "name": "Green tee, small", "attributes": {"Product::xColour": "Green", "Product::xSize": "S"}}
   ]}'
 
 # A change of the family's attribute reaches the variants that still had the family's value
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tee" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tee" \
   -H "Content-Type: application/json" \
   -d '{"attributes": {"Product::xMaterial": "Wool"}}'
 ```
@@ -331,9 +331,9 @@ A variant can also be posted as a regular `product` with its `parentGroup` set t
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.sku": "tshirt-basic-s-red"},
+    "identifiers": {"com.example.sku": "tshirt-basic-s-red"},
     "name": "Basic T-Shirt S Red",
-    "parentGroup": {"identifiers": {"com.myapp.familyId": "tshirt-basic"}},
+    "parentGroup": {"identifiers": {"com.example.familyId": "tshirt-basic"}},
     "attributes": {
       "Product::xSize": "S",
       "Product::xColour": "Red"
@@ -345,9 +345,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.sku": "tshirt-basic-m-blue"},
+    "identifiers": {"com.example.sku": "tshirt-basic-m-blue"},
     "name": "Basic T-Shirt M Blue",
-    "parentGroup": {"identifiers": {"com.myapp.familyId": "tshirt-basic"}},
+    "parentGroup": {"identifiers": {"com.example.familyId": "tshirt-basic"}},
     "attributes": {
       "Product::xSize": "M",
       "Product::xColour": "Blue"
@@ -360,22 +360,22 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 ```bash
 # List family variants
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic~with(variants)"
 
 # Get variants with specific fields
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants~just(identifiers,name))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic~with(variants~just(identifiers,name))"
 
 # Get variants with prices. The path form ~with(variants/prices) answers "variants": null
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants~just(name,prices))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic~with(variants~just(name,prices))"
 
 # Get variants with stock levels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(variants~just(name,stockLevels))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic~with(variants~just(name,stockLevels))"
 
 # Access variants collection directly
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic/variants"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic/variants"
 
 # Count variants
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic/variants~count"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic/variants~count"
 ```
 
 ### Instance Properties Write Rules
@@ -387,7 +387,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 ```bash
 # Valid: a string value
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=jacket-m" \
   -H "Content-Type: application/json" \
   -d '{
     "instanceProperties": {
@@ -403,11 +403,11 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 
 ```bash
 # A product whose types are PhysicalObject and SecurityTagged
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=jacket-m" \
   -H "Content-Type: application/json" \
   -d '{"instanceProperties": {"SecurityTagged::armed": true, "SecurityTagged::instruction": "Remove the tag"}}'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m~just(instanceTypes,instanceProperties)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=jacket-m~just(instanceTypes,instanceProperties)"
 # {"@type": "product", "instanceTypes": ["PhysicalObject", "SecurityTagged"],
 #  "instanceProperties": {"physicalUnit": {"discrete": false}, "areaUnit": {}, "lengthUnit": {}, "massUnit": {},
 #                         "volumeUnit": {}, "armed": true, "instruction": "Remove the tag"}}
@@ -422,17 +422,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 
 ```bash
 # Write some; the attributes left out are untouched
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=tshirt-basic-s-red" \
   -H "Content-Type: application/json" \
   -d '{"attributes": {"Product::xSeason": "SS26", "Product::xMaterial": "cotton", "Product::xWeightGrams": 180}}'
 
 # Clear one with null
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=tshirt-basic-s-red" \
   -H "Content-Type: application/json" \
   -d '{"attributes": {"Product::xMaterial": null}}'
 
 # Read them back. Not in the default body
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=tshirt-basic-s-red~with(attributes)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=tshirt-basic-s-red~with(attributes)"
 
 # Refused, 400: a name no attribute has (or one without the Product:: prefix)
 #   details: "Attribute 'Product::xCut' not found."
@@ -495,16 +495,16 @@ Product groups organize products and families in a tree structure. They can hold
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups"
 
 # Get product group with members
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=GRP-001~with(members)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=GRP-001~with(members)"
 
 # Get group's members (products, families, and sub-groups)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=GRP-001/members"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=GRP-001/members"
 
 # Create a root product group
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.groupId": "apparel"},
+    "identifiers": {"com.example.groupId": "apparel"},
     "name": "Apparel"
   }'
 
@@ -512,15 +512,15 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.groupId": "apparel-summer"},
+    "identifiers": {"com.example.groupId": "apparel-summer"},
     "name": "Summer Collection",
-    "parentGroup": {"identifiers": {"com.myapp.groupId": "apparel"}}
+    "parentGroup": {"identifiers": {"com.example.groupId": "apparel"}}
   }'
 
 # Assign product to group (via parentGroup on the product, NOT group's members)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001" \
   -H "Content-Type: application/json" \
-  -d '{"parentGroup": {"identifiers": {"com.myapp.groupId": "apparel-summer"}}}'
+  -d '{"parentGroup": {"identifiers": {"com.example.groupId": "apparel-summer"}}}'
 ```
 
 ### Variant Dimensions on Groups
@@ -529,7 +529,7 @@ A group's `variantDimensions` are the dimensions of every family under it that h
 
 ```bash
 # Set variant dimensions on a group (applies to families in the group)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=apparel" \
   -H "Content-Type: application/json" \
   -d '{
     "variantDimensions": "Product::xSize, Product::xColour"
@@ -537,7 +537,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/
 
 # variantValues on a group are inherited too: the values families in this group take, for every
 # family under it that lists nothing of its own for the dimension
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=apparel" \
   -H "Content-Type: application/json" \
   -d '{"variantValues": {"Product::xSize": ["XS", "S", "M", "L", "XL"]}}'
 ```
@@ -551,13 +551,13 @@ A group carries settings for what is below it. None of these members is in the d
 # and a product takes them when it is made in the group
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.groupId": "alarmed"}, "name": "Alarmed goods", "instanceTypes": ["SecurityTagged", "PhysicalObject"]}]'
+  -d '[{"identifiers": {"com.example.groupId": "alarmed"}, "name": "Alarmed goods", "instanceTypes": ["SecurityTagged", "PhysicalObject"]}]'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=alarmed~just(instanceTypes,instanceType)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=alarmed~just(instanceTypes,instanceType)"
 # {"@type": "product group", "instanceTypes": ["PhysicalObject", "SecurityTagged"], "instanceType": "PhysicalObject"}
 
 # A product has at least one instance type
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=jacket-m" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=jacket-m" \
   -H "Content-Type: application/json" \
   -d '{"instanceTypes": []}'
 # 400, details: "A product has at least one instance type."
@@ -567,36 +567,36 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.my
 # Take a property out of every group's propertyBindings and every family's variantDimensions
 # before deleting it (DELETE /v1/elements/properties/{id}): a group that still binds a deleted
 # property answers 500 on propertyBindings and on ~withAll until PATCH {"propertyBindings": []}
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=clothing" \
   -H "Content-Type: application/json" \
   -d '{"propertyBindings": [
     {"property": "Product::xSeason", "optionality": "Mandatory", "defaultValue": "Spring"},
     {"property": "Product::xMaterial"}
   ]}'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing/propertyBindings"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=clothing/propertyBindings"
 # [{"@type": "product group property binding", "property": "Product::xMaterial", "optionality": "Optional"},
 #  {"@type": "product group property binding", "property": "Product::xSeason", "optionality": "Mandatory", "defaultValue": "Spring"}]
 
 # A product made in the group starts with the default as its attribute
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.sku": "shirt-1"}, "name": "Shirt", "status": "Active", "parentGroup": {"identifiers": {"com.myapp.groupId": "clothing"}}}]'
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=shirt-1~just(attributes)"
+  -d '[{"identifiers": {"com.example.sku": "shirt-1"}, "name": "Shirt", "status": "Active", "parentGroup": {"identifiers": {"com.example.groupId": "clothing"}}}]'
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=shirt-1~just(attributes)"
 # {"@type": "product", "attributes": {"Product::xSeason": "Spring"}}
 
 # One binding at its number, in the order the list reads (by property name)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=clothing/propertyBindings/1" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=clothing/propertyBindings/1" \
   -H "Content-Type: application/json" \
   -d '{"defaultValue": "Autumn"}'
 # {"@type": "product group property binding", "property": "Product::xSeason", "optionality": "Mandatory", "defaultValue": "Autumn"}
 
 # Stock count tolerances: set on a group, read on every node below that sets none of its own
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=tools" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=tools" \
   -H "Content-Type: application/json" \
   -d '{"stockCountShortageTolerancePercentage": "1.5", "stockCountShortageToleranceQuantity": "3.5"}'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hammer-500~just(stockCountShortageTolerancePercentage,stockCountShortageToleranceQuantity)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hammer-500~just(stockCountShortageTolerancePercentage,stockCountShortageToleranceQuantity)"
 # {"@type": "product", "stockCountShortageTolerancePercentage": "1.5", "stockCountShortageToleranceQuantity": "3.5"}
 
 # Refused, 400: a percentage outside 0 to 100
@@ -611,20 +611,20 @@ See [Working with Products → Setting Up a Product Group](../../reference/worki
 
 ```bash
 # Set default VAT for entire group
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=apparel" \
   -H "Content-Type: application/json" \
   -d '{
     "vatClass": {"identifiers": {"com.heads.cid": "vat-class-standard"}}
   }'
 
 # Read the class in effect and the rates it gives per VAT area
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(vatClass,vatRates)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001~with(vatClass,vatRates)"
 
 # Which node the class in effect comes from: the product itself or its nearest ancestor with a class
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~just(vatClass,vatClassSource,vatClassInferred)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001~just(vatClass,vatClassSource,vatClassInferred)"
 # {"@type": "product",
 #  "vatClass": {"@type": "VAT class", "identifiers": {"key": "cdda…", "com.heads.cid": "vat-class-standard"}, "name": "Normalskattesats"},
-#  "vatClassSource": {"@type": "product group", "identifiers": {"key": "372d…", "com.myapp.groupId": "apparel"}, "name": "Apparel"},
+#  "vatClassSource": {"@type": "product group", "identifiers": {"key": "372d…", "com.example.groupId": "apparel"}, "name": "Apparel"},
 #  "vatClassInferred": false}
 ```
 
@@ -636,17 +636,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 
 ```bash
 # Cap automatic discounts on a whole group at 20%
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=apparel" \
   -H "Content-Type: application/json" \
   -d '{"maxDiscountPercentage": "20"}'
 
 # Tighter cap on one product (a value of its own wins over the inherited one)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001" \
   -H "Content-Type: application/json" \
   -d '{"maxDiscountPercentage": "10"}'
 
 # Read it back
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(maxDiscountPercentage)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001~with(maxDiscountPercentage)"
 ```
 
 See [Working with Products → Maximum Discount Percentage](../../reference/working-with/products.md#maximum-discount-percentage-maxdiscountpercentage).
@@ -655,13 +655,13 @@ See [Working with Products → Maximum Discount Percentage](../../reference/work
 
 ```bash
 # Get group with parent reference
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel-summer~with(parentGroup)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=apparel-summer~with(parentGroup)"
 
 # Find root groups (those without a parent)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups~where(!parentGroup)~take(20)"
 
 # Count members in a group
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.myapp.groupId=apparel/members~count"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/com.example.groupId=apparel/members~count"
 ```
 
 ---
@@ -673,13 +673,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-groups/co
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels"
 
 # Get label by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=sale"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=sale"
 
 # Create a label
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.labelId": "sale"},
+    "identifiers": {"com.example.labelId": "sale"},
     "title": "On Sale",
     "description": "Items currently on sale",
     "color": "#FF0000"
@@ -689,16 +689,16 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.labelId": "vip-customer"},
+    "identifiers": {"com.example.labelId": "vip-customer"},
     "title": "VIP Customer",
     "color": "#FFD700",
     "applicableOnlyTo": ["Person", "Company"]
   }'
 
 # Assign label to entity
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.labelId": "sale"}}'
+  -d '{"identifiers": {"com.example.labelId": "sale"}}'
 ```
 
 > For the full labels guide covering all entity types, type restrictions, filtering, and integration patterns, see [Working with Labels](labels.md). For entity-specific examples, see [Orders](../../reference/working-with/orders.md#labels) and [Customers](../../reference/working-with/customers.md#labels).
@@ -711,28 +711,28 @@ An image either refers to a URL (`identifiers.url`) or carries its content, sent
 
 ```bash
 # Get product's images
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images"
 
 # Add image to product by URL (CommerceOS fetches it when it is shown)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images" \
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"url": "https://example.com/images/product-001.jpg"}}'
 
 # Add another image (images are listed in the order they were added; the order of display is the rank in imageRelations)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images" \
   -H "Content-Type: application/json" \
   -d '{"identifiers": {"url": "https://example.com/images/product-001-back.jpg"}}'
 
 # Add an image with content, under your own identifier: a data: URL or bare base64,
 # JPEG, PNG, WebP, GIF, AVIF, TIFF or SVG, at most 20 MiB
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.imageId": "SKU-001-front"}, "name": "front.png", "data": "iVBORw0KGgoAAAANSUhEUgAAABQAAAAK…"}]'
-# [{"@type": "image", "identifiers": {…, "com.myapp.imageId": "SKU-001-front"}, "name": "front.png",
+  -d '[{"identifiers": {"com.example.imageId": "SKU-001-front"}, "name": "front.png", "data": "iVBORw0KGgoAAAANSUhEUgAAABQAAAAK…"}]'
+# [{"@type": "image", "identifiers": {…, "com.example.imageId": "SKU-001-front"}, "name": "front.png",
 #   "contentUrl": "https://example.app.heads.com/images/7e267ff8f5517a12580a81900410f8ae.png"}]
 
 # mediaType, width and height come from the content; ask for them
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images/com.myapp.imageId=SKU-001-front~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images/com.example.imageId=SKU-001-front~withAll"
 # …, "mediaType": "image/png", "width": 20, "height": 10
 
 # Fetch the content. The extension picks the format; w and h (at most 2000) resize, fit says how
@@ -740,8 +740,8 @@ curl -o thumb.png "https://example.app.heads.com/images/7e267ff8f5517a12580a8190
 curl -o thumb.webp "https://example.app.heads.com/images/7e267ff8f5517a12580a81900410f8ae.webp?w=10&h=10&fit=contain"
 
 # Remove image by URL, or by your identifier
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images/url=https%3A%2F%2Fexample.com%2Fimages%2Fproduct-001.jpg"
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/images/com.myapp.imageId=SKU-001-front"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images/url=https%3A%2F%2Fexample.com%2Fimages%2Fproduct-001.jpg"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/images/com.example.imageId=SKU-001-front"
 ```
 
 ### Image Rank and Sales Channels
@@ -753,24 +753,24 @@ Each image of a product node has a relation in `imageRelations`, with the image'
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.sku": "hiking-boots"}, "name": "Hiking boots", "status": "Active",
+    "identifiers": {"com.example.sku": "hiking-boots"}, "name": "Hiking boots", "status": "Active",
     "images": [{"identifiers": {"url": "https://example.com/boot-front.jpg"}}, {"identifiers": {"url": "https://example.com/boot-side.jpg"}}],
     "imageRelations": [
-      {"image": {"identifiers": {"url": "https://example.com/boot-front.jpg"}}, "rank": 1, "salesChannels": [{"identifiers": {"com.myapp.channelId": "webshop"}}]},
+      {"image": {"identifiers": {"url": "https://example.com/boot-front.jpg"}}, "rank": 1, "salesChannels": [{"identifiers": {"com.example.channelId": "webshop"}}]},
       {"image": {"identifiers": {"url": "https://example.com/boot-side.jpg"}}, "rank": "2.5"}
     ]
   }]'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/imageRelations"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/imageRelations"
 # [{"@type": "product image relation",
 #   "image": {"@type": "image", "identifiers": {"key": "4730…", "url": "https://example.com/boot-front.jpg"}, "name": "boot-front.jpg", "contentUrl": "https://example.app.heads.com/images/4730….jpeg"},
-#   "rank": "1", "salesChannels": [{"@type": "sales channel", "identifiers": {"key": "ddda…", "com.myapp.channelId": "webshop"}, "name": "Webshop"}]},
+#   "rank": "1", "salesChannels": [{"@type": "sales channel", "identifiers": {"key": "ddda…", "com.example.channelId": "webshop"}, "name": "Webshop"}]},
 #  {"@type": "product image relation", "image": {…}, "rank": "2.5", "salesChannels": []}]
 
 # Change one relation, addressed by its image's URL (percent-encoded)
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/imageRelations/url=https%3A%2F%2Fexample.com%2Fboot-side.jpg" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/imageRelations/url=https%3A%2F%2Fexample.com%2Fboot-side.jpg" \
   -H "Content-Type: application/json" \
-  -d '{"rank": null, "salesChannels": [{"identifiers": {"com.myapp.channelId": "app"}}]}'
+  -d '{"rank": null, "salesChannels": [{"identifiers": {"com.example.channelId": "app"}}]}'
 ```
 
 > The sales channels of an image relation are read and written only under `admin` (or `write:api`); a key without it reads `salesChannels: []`. See [Working with Products → Images: Rank and Sales Channels](../../reference/working-with/products.md#images-rank-and-sales-channels).
@@ -781,12 +781,12 @@ Documents — datasheets, manuals, certificates — are files, held as `files` o
 
 ```bash
 # Attach a datasheet whose link expires after a day (accessControl Signed; Public is the default, Private has no link)
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/files" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.fileId": "SKU-001-datasheet"}, "name": "datasheet.pdf",
+  -d '[{"identifiers": {"com.example.fileId": "SKU-001-datasheet"}, "name": "datasheet.pdf",
         "data": "data:application/pdf;base64,JVBERi0xLjQK…", "accessControl": "Signed"}]'
 # 200
-# [{"@type": "file", "identifiers": {"@type": "file identifiers", "key": "4b7e1f0c9a2d48e6b3c5d7f8a1e09b62", "com.myapp.fileId": "SKU-001-datasheet"},
+# [{"@type": "file", "identifiers": {"@type": "file identifiers", "key": "4b7e1f0c9a2d48e6b3c5d7f8a1e09b62", "com.example.fileId": "SKU-001-datasheet"},
 #   "name": "datasheet.pdf", "mediaType": "application/pdf",
 #   "contentUrl": "https://example.app.heads.com/files/4b7e1f0c9a2d48e6b3c5d7f8a1e09b62?exp=1798055830&sig=EaF0q2BX…"}]
 
@@ -795,19 +795,19 @@ curl "https://example.app.heads.com/files/4b7e1f0c9a2d48e6b3c5d7f8a1e09b62?exp=1
 # 200 with Content-Type application/pdf; 403 without exp and sig, or with a sig that is not the link's
 
 # A file that refers to a URL instead of carrying content
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/files" \
   -H "Content-Type: application/json" \
   -d '[{"identifiers": {"url": "https://example.com/docs/SKU-001-manual.pdf"}, "name": "manual.pdf"}]'
 
 # Everything about the files: accessControl, expiresAt, verified, verifiedAt
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/files~withAll"
 
 # The product with its files and images
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(files,images)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001~with(files,images)"
 
 # Take a file off the product. Held by nothing else, it is deleted and its identifier is free again
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files/com.myapp.fileId=SKU-001-datasheet"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/files"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/files/com.example.fileId=SKU-001-datasheet"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/files"
 # [{"@type": "file", "identifiers": {…, "url": "https://example.com/docs/SKU-001-manual.pdf"}, "name": "manual.pdf", "mediaType": "application/pdf"}]
 # The datasheet is gone, the manual added above is still held.
 ```
@@ -826,18 +826,18 @@ Sales channels control where products are available (POS, webshop, mobile). The 
 
 ```bash
 # Get product's sales channels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001~with(salesChannels)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001~with(salesChannels)"
 
 # Get family's sales channels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.myapp.familyId=tshirt-basic~with(salesChannels)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=tshirt-basic~with(salesChannels)"
 
 # Assign product to sales channel
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/salesChannels" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/salesChannels" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.channelId": "webshop"}}'
+  -d '{"identifiers": {"com.example.channelId": "webshop"}}'
 
 # Get assortment contexts (per-owner article numbers)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/assortmentContexts"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/assortmentContexts"
 ```
 
 For which assortment a store uses, where a new product lands and what makes it sell at the till, see [Working with Assortments](../../reference/working-with/assortments.md).
@@ -848,35 +848,35 @@ For which assortment a store uses, where a new product lands and what makes it s
 
 ```bash
 # Assign the product to a channel. The status is Draft unless the body says Ready or Published
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/salesChannelRelations/com.example.channelId=webshop" \
   -H "Content-Type: application/json" \
   -d '{}'
 # {"@type": "product sales channel relation",
-#  "salesChannel": {"@type": "sales channel", "identifiers": {"key": "ddda…", "com.myapp.channelId": "webshop"}, "name": "Webshop"},
+#  "salesChannel": {"@type": "sales channel", "identifiers": {"key": "ddda…", "com.example.channelId": "webshop"}, "name": "Webshop"},
 #  "publishingStatus": "Draft"}
 
 # Draft to Ready, at the member's own address
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop/publishingStatus" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/salesChannelRelations/com.example.channelId=webshop/publishingStatus" \
   -H "Content-Type: application/json" \
   -d '"Ready"'
 # "Ready"
 
 # Ready to Published
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/salesChannelRelations/com.example.channelId=webshop" \
   -H "Content-Type: application/json" \
   -d '{"publishingStatus": "Published"}'
 
 # A step the status does not take: Published back to Ready
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/salesChannelRelations/com.example.channelId=webshop" \
   -H "Content-Type: application/json" \
   -d '{"publishingStatus": "Ready"}'
 # 409, details: "The publishing status cannot change from Published to Ready."
 
 # The relations of the product
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/salesChannelRelations"
 
 # Unassign
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=hiking-boots/salesChannelRelations/com.myapp.channelId=webshop"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=hiking-boots/salesChannelRelations/com.example.channelId=webshop"
 # {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
@@ -890,23 +890,23 @@ Option groups are the choices offered when a product is sold: a menu with a side
 
 ```bash
 # A mandatory side with a default, and an optional drink where the juice costs 10 more
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=lunch-menu" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=lunch-menu" \
   -H "Content-Type: application/json" \
   -d '{"optionGroups": [
     {"name": "Side", "min": 1, "max": 1,
-     "options": [{"product": {"identifiers": {"com.myapp.sku": "fries"}}, "default": true},
-                 {"product": {"identifiers": {"com.myapp.sku": "salad"}}}]},
+     "options": [{"product": {"identifiers": {"com.example.sku": "fries"}}, "default": true},
+                 {"product": {"identifiers": {"com.example.sku": "salad"}}}]},
     {"name": "Drink",
-     "options": [{"product": {"identifiers": {"com.myapp.sku": "soda"}}},
-                 {"product": {"identifiers": {"com.myapp.sku": "juice"}}, "amount": "10.00",
+     "options": [{"product": {"identifiers": {"com.example.sku": "soda"}}},
+                 {"product": {"identifiers": {"com.example.sku": "juice"}}, "amount": "10.00",
                   "currency": {"identifiers": {"currencyCode": "SEK"}}, "includesTax": true}]}
   ]}'
 
 # Not in the default body: ask for the member
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=lunch-menu~just(optionGroups)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=lunch-menu~just(optionGroups)"
 # {"@type": "product", "optionGroups": [
 #   {"@type": "product option group", "name": "Side", "min": "1", "max": "1", "order": "0", "options": [
-#     {"@type": "product option", "product": {"@type": "product", "identifiers": {…, "com.myapp.sku": "fries"}, "name": "Fries", "gtin": [], "status": "Active"},
+#     {"@type": "product option", "product": {"@type": "product", "identifiers": {…, "com.example.sku": "fries"}, "name": "Fries", "gtin": [], "status": "Active"},
 #      "default": true, "order": "0", "includesTax": false},
 #     {"@type": "product option", "product": {…, "name": "Salad", …}, "default": false, "order": "1", "includesTax": false}]},
 #   {"@type": "product option group", "name": "Drink", "min": "0", "max": "1", "order": "1", "options": [
@@ -915,7 +915,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 #      "currency": {"@type": "currency", "identifiers": {…, "currencyCode": "SEK"}}, "includesTax": true}]}]}
 
 # One group of the list by its name
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=lunch-menu/optionGroups~where(name=Drink)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=lunch-menu/optionGroups~where(name=Drink)"
 
 # Refused, 400: a group with min 1 and no default option
 #   details: "Side: preselect between 1 and 1 options."
@@ -935,9 +935,9 @@ A product copy template says what a copy of a product takes with it. The API sto
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.templateId": "standard-copy"}, "name": "Standard copy",
-    "owner": {"identifiers": {"com.myapp.companyId": "acme"}},
-    "appliesTo": {"identifiers": {"com.myapp.groupId": "clothing"}},
+    "identifiers": {"com.example.templateId": "standard-copy"}, "name": "Standard copy",
+    "owner": {"identifiers": {"com.example.companyId": "acme"}},
+    "appliesTo": {"identifiers": {"com.example.groupId": "clothing"}},
     "copySuppliers": "PrimaryOnly", "copyManufacturers": "All", "copyPackages": "None",
     "copyImages": "All", "copyIdentifiers": "None",
     "copyPurchasePrices": "Current", "copySalesPrices": "CurrentAndFuture",
@@ -945,18 +945,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-copy-tem
     "selectedProductProperties": ["Product::xSeason", "Product::xMaterial"]
   }]'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates/com.myapp.templateId=standard-copy"
-# {"@type": "product copy template", "identifiers": {"key": "b9ba…", "com.myapp.templateId": "standard-copy"}, "name": "Standard copy",
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates/com.example.templateId=standard-copy"
+# {"@type": "product copy template", "identifiers": {"key": "b9ba…", "com.example.templateId": "standard-copy"}, "name": "Standard copy",
 #  "owner": {"@type": "company", "identifiers": {…}, "name": "Acme AB"}, "appliesTo": {"@type": "product group", "identifiers": {…}, "name": "Clothing"},
 #  "copySuppliers": "PrimaryOnly", "copyManufacturers": "All", "copyPackages": "None", "copyImages": "All", "copyIdentifiers": "None",
 #  "copyPurchasePrices": "Current", "copySalesPrices": "CurrentAndFuture", "copyProductProperties": "Select", "copyInstanceProperties": "None",
 #  "selectedProductProperties": ["Product::xMaterial", "Product::xSeason"], "selectedInstanceProperties": []}
 
 # One owner's templates
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates~where(owner/identifiers/com.myapp.companyId=acme)~just(name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates~where(owner/identifiers/com.example.companyId=acme)~just(name)"
 
 # Remove one
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates/com.myapp.templateId=standard-copy"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/product-copy-templates/com.example.templateId=standard-copy"
 ```
 
 The modes and their values are in [Working with Products → Copy Templates](../../reference/working-with/products.md#copy-templates).
@@ -979,13 +979,13 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/issu
 # assortment, else the owner it follows. A key on a store that follows the owning company acts as that company;
 # under a key on a store or a company that uses its own assortment the call answers 409,
 # details: "This GS1 series belongs to another organization."
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.myapp.seriesId=main-gtin13" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.example.seriesId=main-gtin13" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"issueTo": {"products": [
-    {"identifiers": {"com.myapp.sku": "pen"}}, {"identifiers": {"com.myapp.sku": "ink"}}, {"identifiers": {"com.myapp.sku": "nib"}}
+    {"identifiers": {"com.example.sku": "pen"}}, {"identifiers": {"com.example.sku": "ink"}}, {"identifiers": {"com.example.sku": "nib"}}
   ]}}}'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=pen~just(gtin)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=pen~just(gtin)"
 # {"@type": "product", "gtin": ["7350014000033"]}
 
 # More products than the series has codes left
@@ -1002,11 +1002,11 @@ A product carries its dangerous good, its net content and its fire category; a s
 
 ```bash
 # The content marked on the container, with its unit
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=paint-white-1l" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=paint-white-1l" \
   -H "Content-Type: application/json" \
   -d '{"netVolume": "750", "volumeUnit": "Milliliter", "fireCategory": "FlammableLiquid"}'
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=paint-white-1l~just(volumeUnit,netVolume,fireCategory)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=paint-white-1l~just(volumeUnit,netVolume,fireCategory)"
 # {"@type": "product", "volumeUnit": "Milliliter", "netVolume": "750", "fireCategory": "FlammableLiquid"}
 
 # The permit of a site. A site has one: a second POST for the site writes the same permit,
@@ -1014,15 +1014,15 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myap
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fire-permits" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.permitId": "permit-stockholm"},
-    "site": {"identifiers": {"com.myapp.storeId": "store-stockholm"}},
+    "identifiers": {"com.example.permitId": "permit-stockholm"},
+    "site": {"identifiers": {"com.example.storeId": "store-stockholm"}},
     "reference": "BF-2026-014", "validUntil": "2027-06-30",
     "warningPercentage": 85, "flammableGasLitres": "60", "aerosolLitres": "100",
     "flammableLiquidLitres": "500", "combustibleLiquidLitres": "1000"
   }]'
 
 # A permit cannot be deleted
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/com.myapp.permitId=permit-stockholm"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/com.example.permitId=permit-stockholm"
 # 400, details: "A fire permit cannot be deleted."
 ```
 
@@ -1062,7 +1062,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/fire-permits/c
 
 ### Lookups
 - **GTIN/PLU Lookup**: Use `~where(gtin~any(=...))~first` and `~where(plu~any(=...))~first`, NOT direct indexer. Without a `~just(...)` after it the answer carries one member more, named after the predicate ([GTIN Lookup Patterns](../../reference/working-with/products.md#gtin-lookup-patterns))
-- **External IDs**: Use reverse domain notation for namespacing (e.g., `com.myapp.sku`)
+- **External IDs**: Use reverse domain notation for namespacing (e.g., `com.example.sku`)
 
 ### Reading Variants
 - Use `~with(variants)` on product families to expand variants

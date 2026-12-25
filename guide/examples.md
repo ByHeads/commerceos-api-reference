@@ -88,11 +88,11 @@ answer `200` and run with no argument at all, so `products~where` returns the wh
 
 | Resource | Identifier Pattern |
 |----------|-------------------|
-| Products | `com.myapp.sku=SKU-001` |
-| People | `com.myapp.customerId=CUST-001` |
-| Companies | `com.myapp.companyId=COMP-001` |
-| Stores | `com.myapp.storeId=STORE-001` |
-| Orders | `com.myapp.orderId=ORD-001` |
+| Products | `com.example.sku=SKU-001` |
+| People | `com.example.customerId=CUST-001` |
+| Companies | `com.example.companyId=COMP-001` |
+| Stores | `com.example.storeId=STORE-001` |
+| Orders | `com.example.orderId=ORD-001` |
 | Currencies | `currencyCode=SEK` |
 | Countries | `countryCode=SE` |
 | Languages | `languageCode=sv` |
@@ -125,7 +125,7 @@ GET /v1/receipts/after/-=0:30
 
 ## Notes
 
-1. **External IDs**: Use reverse domain notation for namespacing (e.g., `com.myapp.customerId`)
+1. **External IDs**: Use reverse domain notation for namespacing (e.g., `com.example.customerId`)
 2. **URL Encoding**: Special characters must be URL-encoded (space = `%20`, etc.)
 3. **camelCase Paths**: Nested members use camelCase: `customerRelations`, `childCategories`, `assortmentContexts`
 4. **Agent References**: Use `{"identifiers": {...}}` to reference existing agents in relationships

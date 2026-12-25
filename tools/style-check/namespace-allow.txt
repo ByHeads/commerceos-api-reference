@@ -7,3 +7,6 @@ reference/overview.md: com.he-ads.b          valid        com.example           
 reference/overview.md: com.a.b-c             valid        sku                     INVALID  one
 reference/primitives.md: com.my-company.customer_123
 reference/primitives.md: | A **URL segment** (`/v1/key-value-stores/com.test`, `/v1/config-panels/com.test`, `/v1/products/com.a.b.c=X`) | `404` — the request does not route |
+
+# A key the till application itself writes on the order: the page names it as the API gives it.
+guide/examples/loyalty-epi.md: A member session at the till is identified by `{key}`, a UUID the POS application issues and owns. It appears in the path of the member routes, and the application also stores it on the order as the external id `com.loyalty.key`, so a receipt or order read through the API can be matched to the session your service saw. The same key runs from `identify` through `complete` or `cancel`; the reward routes under it refer to the same session.

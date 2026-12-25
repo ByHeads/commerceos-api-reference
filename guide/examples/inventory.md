@@ -32,20 +32,20 @@ A stock adjustment and a stock entry submission name products and places: the ke
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-001"},
+    "identifiers": {"com.example.stockPlaceId": "WH-001"},
     "name": "Main Warehouse"
   }'
 
 # Step 2: Add to agent's stockRoots (preferred approach)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
+  -d '{"identifiers": {"com.example.stockPlaceId": "WH-001"}}'
 
 # Step 3: Create adjustment reason
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "RESTOCK"},
+    "identifiers": {"com.example.reasonId": "RESTOCK"},
     "name": "Restock",
     "active": true,
     "direction": "Increase"
@@ -55,13 +55,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-001"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 100
       }
     ]
@@ -85,7 +85,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 > **Preferred approach:** Create the stock place without `owner`, then add it to the agent's `stockRoots` collection:
 > ```bash
 > POST /v1/companies/{id}/stockRoots
-> {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}
+> {"identifiers": {"com.example.stockPlaceId": "WH-001"}}
 > ```
 >
 > **Also works (shorthand):** Set `owner` directly on the stock place — this manipulates `stockRoots` behind the scenes:
@@ -148,14 +148,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-001"},
+    "identifiers": {"com.example.stockPlaceId": "WH-001"},
     "name": "Main Warehouse"
   }'
 
 # Then add to agent's stockRoots (establishes ownership)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
+  -d '{"identifiers": {"com.example.stockPlaceId": "WH-001"}}'
 
 # Alternative: Create with owner shorthand (manipulates stockRoots behind the scenes).
 # This gives the company a second stock root. An owner with two stock roots cannot sell or receive:
@@ -164,7 +164,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.he
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-002"},
+    "identifiers": {"com.example.stockPlaceId": "WH-002"},
     "name": "Secondary Warehouse",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}}
   }'
@@ -174,18 +174,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-001-A"},
+    "identifiers": {"com.example.stockPlaceId": "WH-001-A"},
     "name": "Zone A",
-    "parent": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}
+    "parent": {"identifiers": {"com.example.stockPlaceId": "WH-001"}}
   }'
 
 # Update stock place
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.myapp.stockPlaceId=WH-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.stockPlaceId=WH-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Central Distribution Warehouse"}'
 ```
 
-> The `parent` of a stock place takes a reference by external identifier (like `com.myapp.stockPlaceId`) or by key (`identifiers.key`), in a `POST` and in a `PATCH`. The answer prints the `parent` it stored.
+> The `parent` of a stock place takes a reference by external identifier (like `com.example.stockPlaceId`) or by key (`identifiers.key`), in a `POST` and in a `PATCH`. The answer prints the `parent` it stored.
 
 ---
 
@@ -198,12 +198,12 @@ Stock entries are the **target-based** counterpart to stock adjustments. Submit 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-001"},
+    "identifiers": {"com.example.id": "ENT-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "entries": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100
       }
     ]
@@ -215,17 +215,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-002"},
+    "identifiers": {"com.example.id": "ENT-002"},
     "timestamp": "2024-03-15T10:31:00Z",
     "entries": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-002"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 50
       }
     ]
@@ -238,17 +238,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-DUP-001"},
+    "identifiers": {"com.example.id": "ENT-DUP-001"},
     "timestamp": "2024-03-15T10:32:00Z",
     "entries": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 90
       }
     ]
@@ -262,14 +262,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 # (instanceType and tracking.serialNumberRegistration, see serial-number-tracking.md); PHONE-001 is one.
 # For a product without it the request answers 500 "Serial number registration is not enabled for this product."
 # and nothing is written.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=PHONE-001/stockEntries" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=PHONE-001/stockEntries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-PROD-001"},
+    "identifiers": {"com.example.id": "ENT-PROD-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "entries": [
       {
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100,
         "productInstances": [
           {"quantity": 1, "serialNumber": "IMEI-AAA-111"},
@@ -281,10 +281,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
 
 # Read back a submission. A plain read holds identifiers, timestamp, owner, stock and the computed
 # adjustment items, each with its productInstances; transactionId is read when it is named.
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-entries/com.myapp.id=ENT-001~with(transactionId)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-entries/com.example.id=ENT-001~with(transactionId)"
 
 # The same record is also readable via the stock-adjustments resource by the same identifiers
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.id=ENT-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.id=ENT-001"
 ```
 
 > **Heads up:**
@@ -317,7 +317,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "DAMAGED"},
+    "identifiers": {"com.example.reasonId": "DAMAGED"},
     "name": "Damaged Goods",
     "active": true,
     "direction": "Decrease"
@@ -327,7 +327,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "RESTOCK"},
+    "identifiers": {"com.example.reasonId": "RESTOCK"},
     "name": "Restock",
     "active": true,
     "direction": "Increase"
@@ -339,13 +339,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-001"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 100
       }
     ]
@@ -355,13 +355,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-002"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-002"},
     "timestamp": "2024-03-15T14:00:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "DAMAGED"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "DAMAGED"}},
         "quantity": 5
       }
     ]
@@ -371,20 +371,20 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-003"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-003"},
     "timestamp": "2024-03-16T09:00:00Z",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 50
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-002"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 25
       }
     ]
@@ -395,13 +395,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-004"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-004"},
     "timestamp": "2024-03-17T11:00:00Z",
     "items": [
       {
         "product": {"identifiers": {"com.heads.id": "iphone15-128-Black-New"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 1,
         "instance": {"imei": "123456789012345"}
       }
@@ -414,7 +414,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "COUNT"},
+    "identifiers": {"com.example.reasonId": "COUNT"},
     "name": "Inventory Count",
     "active": true
   }'
@@ -425,20 +425,20 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-005"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-005"},
     "timestamp": "2024-03-18T08:00:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "COUNT"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "COUNT"}},
         "quantity": 3,
         "direction": "Decrease"
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "COUNT"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-002"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "COUNT"}},
         "quantity": -2
       }
     ]
@@ -447,10 +447,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 # SKU-002 decreases by 2 (the negative sign decides, nothing above it did).
 
 # Get stock adjustment items (they are in a plain read of the adjustment; no ~with is needed)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-001"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.adjustmentId=ADJ-001"
 
 # Read back the resolved direction of each item (it is in a plain read of a row; no ~with is needed)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-005/items"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.adjustmentId=ADJ-005/items"
 ```
 
 ### Stock Adjustments — Time-relative queries
@@ -505,7 +505,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "product": {"identifiers": {"com.myapp.sku": "SKU-001"}}
+    "product": {"identifiers": {"com.example.sku": "SKU-001"}}
   }'
 ```
 

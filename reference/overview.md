@@ -281,16 +281,16 @@ Objects with `common identifiers` can hold dynamic external identifiers:
 
 ```bash
 # Create person with external ID
-POST /people '{"identifiers": {"com.myapp.userId": "123"}}'
+POST /people '{"identifiers": {"com.example.userId": "123"}}'
 
 # Or use PUT (creates if not exists)
-PUT /people/com.myapp.userId=123 '{"givenName": "John"}'
+PUT /people/com.example.userId=123 '{"givenName": "John"}'
 
 # Access by external ID
-GET /people/com.myapp.userId=123
+GET /people/com.example.userId=123
 ```
 
-**The shape of a namespaced key.** What the API recognises as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.myapp.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments in a request body is **refused**: the request answers `400` `failed coercion`, "The key 'com.example.orders.id' is not a valid namespaced key", and nothing is stored ([below](#a-malformed-identifier-key-is-refused)). Count the segments first.
+**The shape of a namespaced key.** What the API recognises as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.example.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments in a request body is **refused**: the request answers `400` `failed coercion`, "The key 'com.example.orders.id' is not a valid namespaced key", and nothing is stored ([below](#a-malformed-identifier-key-is-refused)). Count the segments first.
 
 "Exactly three" is the part to check, because the natural way to overshoot it is to write something that looks *more* correct rather than less:
 
@@ -345,28 +345,28 @@ Identifiers listed alongside the payload are used to *select* the object. The `@
 ```bash
 PUT /people
 [{
-  "identifiers": {"com.myapp.userId": "123"},
-  "@value": {"identifiers": {"com.myapp.crmId": "CRM-9981"}}
+  "identifiers": {"com.example.userId": "123"},
+  "@value": {"identifiers": {"com.example.crmId": "CRM-9981"}}
 }]
 ```
 
-The person is now reachable as both `com.myapp.userId=123` and `com.myapp.crmId=CRM-9981`; no other member changes. See [The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
+The person is now reachable as both `com.example.userId=123` and `com.example.crmId=CRM-9981`; no other member changes. See [The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
 
-**The identifier you are adding has to be unowned, and the envelope does not check it.** The `@value` body above is stored whoever carries `CRM-9981`: when a *different* person already has it, the answer is `200` and both people carry it afterwards. So is a `PATCH` at the object's own address (`PATCH /people/com.myapp.userId=123` with `{"identifiers": {"com.myapp.crmId": "CRM-9981"}}`). One body is checked: identifiers listed together in one `identifiers` object of a collection body must refer to the same object.
+**The identifier you are adding has to be unowned, and the envelope does not check it.** The `@value` body above is stored whoever carries `CRM-9981`: when a *different* person already has it, the answer is `200` and both people carry it afterwards. So is a `PATCH` at the object's own address (`PATCH /people/com.example.userId=123` with `{"identifiers": {"com.example.crmId": "CRM-9981"}}`). One body is checked: identifiers listed together in one `identifiers` object of a collection body must refer to the same object.
 
 ```bash
 PUT /people
-[{"identifiers": {"com.myapp.userId": "123", "com.myapp.crmId": "CRM-9981"}}]
+[{"identifiers": {"com.example.userId": "123", "com.example.crmId": "CRM-9981"}}]
 ```
 
-The person is found by the identifier it has and is given the other, in place of the value it had under that name, when no one carries it. A `com.myapp.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
+The person is found by the identifier it has and is given the other, in place of the value it had under that name, when no one carries it. A `com.example.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.example.crmId=CRM-9981)~count`.
 
 ### An Identifier Value That Two Objects Carry Names Neither
 
 When two objects of a collection carry the same value of an identifier, the identifier names neither of them. A read by it, a write at that address and a body that names the object by it all answer `409` `failed indexing`, and nothing is read or written:
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=L1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=L1"
 ```
 
 ```json
@@ -374,21 +374,21 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.
   "@type": "failed indexing",
   "error": "More than one 'Label' carries the used identifier, so it names none of them.",
   "usedIndex": {
-    "com.myapp.labelId": "L1"
+    "com.example.labelId": "L1"
   },
   "suggestion": "Check 'usedIndex' above. Merge or remove the duplicates so that exactly one 'Label' carries the identifier; until then it cannot be read, filtered on or written through."
 }
 ```
 
-A body that names the object (`PUT /labels [{"identifiers": {"com.myapp.labelId": "L1"}, …}]`) answers the same `409`, with the type as the collection writes it (`'label'`) and with `indexerOwner` and `indexType` beside `usedIndex`.
+A body that names the object (`PUT /labels [{"identifiers": {"com.example.labelId": "L1"}, …}]`) answers the same `409`, with the type as the collection writes it (`'label'`) and with `indexerOwner` and `indexType` beside `usedIndex`.
 
 A filter on the objects' own identifiers still finds every carrier, and that is how to find the duplicates:
 
 ```bash
-GET /labels~where(identifiers/com.myapp.labelId=L1)~just(identifiers,title)
+GET /labels~where(identifiers/com.example.labelId=L1)~just(identifiers,title)
 ```
 
-The answer is `200` with both labels. Each is still reached by its `key`. Write another value to the identifier of one of them at its key (`PATCH /labels/key=<key>` with `{"identifiers": {"com.myapp.labelId": "L2"}}`), or delete one of them, and the identifier names one object again.
+The answer is `200` with both labels. Each is still reached by its `key`. Write another value to the identifier of one of them at its key (`PATCH /labels/key=<key>` with `{"identifiers": {"com.example.labelId": "L2"}}`), or delete one of them, and the identifier names one object again.
 
 ### A Database Key That May Not Be There: `key?`
 

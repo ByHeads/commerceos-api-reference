@@ -30,7 +30,7 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `identifiers` | common identifiers | External identifiers (e.g., `com.myapp.labelId`) plus `identifiers.key` (database key) |
+| `identifiers` | common identifiers | External identifiers (e.g., `com.example.labelId`) plus `identifiers.key` (database key) |
 | `title` | string | Display title of the label |
 | `description` | string (optional) | Longer description of the label's purpose |
 | `color` | string (optional) | Color value — any CSS-parsable string (e.g., `#FF0000`, `red`) |
@@ -52,7 +52,7 @@ A label has no `owner`: a write that sends one answers `200` and stores nothing.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.labelId": "urgent"},
+    "identifiers": {"com.example.labelId": "urgent"},
     "title": "Urgent",
     "description": "High priority items requiring immediate attention",
     "color": "#FF0000"
@@ -62,10 +62,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
 ### Upsert a label by external identifier
 
 ```bash
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.labelId": "urgent"},
+    "identifiers": {"com.example.labelId": "urgent"},
     "title": "Urgent",
     "color": "#FF0000"
   }'
@@ -77,7 +77,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.labelId": "order-flagged"},
+    "identifiers": {"com.example.labelId": "order-flagged"},
     "title": "Flagged for Review",
     "color": "#FFA500",
     "applicableOnlyTo": ["TradeOrder"]
@@ -99,13 +99,13 @@ The type restrictions (`applicableOnlyTo`) and the applied count (`appliedToCoun
 ### Get a single label
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent"
 ```
 
 ### Update a label
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent" \
   -H "Content-Type: application/json" \
   -d '{"color": "#CC0000", "description": "Updated description"}'
 ```
@@ -114,10 +114,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myap
 
 ```bash
 # Check usage before deleting: appliedToCount is in the plain read
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent"
 
 # Delete
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=urgent"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=urgent"
 ```
 
 > Deleting a label removes it from all entities it was applied to.
@@ -173,26 +173,26 @@ GET /v1/{resource}/{entityId}/labels
 GET /v1/{resource}~with(labels)
 
 # Remove a label (by external ID)
-DELETE /v1/{resource}/{entityId}/labels/com.myapp.labelId=my-label
+DELETE /v1/{resource}/{entityId}/labels/com.example.labelId=my-label
 ```
 
 `POST /v1/{resource}/{entityId}/labels` assigns a label that exists, and leaves the labels already on the entity in place. A single label object answers `201`, an array `200`; both answer with the labels assigned, and the entity's `~with(labels)` then shows them with `appliedToCount` counted up. `labels` in a creation payload (`POST /v1/products`, `POST /v1/trade-orders`) assigns them as the entity is created.
 
 ```bash
 # Assign a label to a product
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.labelId": "seasonal"}}'
+  -d '{"identifiers": {"com.example.labelId": "seasonal"}}'
 ```
 
 ### Reading labels
 
 ```bash
 # Get order labels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels"
 
 # Get product labels
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels"
 
 # Get orders with labels expanded
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~with(labels)~take(50)"
@@ -204,32 +204,32 @@ Single label, by external ID:
 
 ```bash
 # Remove label from an order
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels/com.myapp.labelId=urgent"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels/com.example.labelId=urgent"
 
 # Remove label from a product
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels/com.myapp.labelId=seasonal"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels/com.example.labelId=seasonal"
 ```
 
 Several labels at once, with `PATCH` + `remove`:
 
 ```bash
 # Detach two labels, leave every other label on the order untouched
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
   -d '{"remove": [
-        {"identifiers": {"com.myapp.labelId": "urgent"}},
-        {"identifiers": {"com.myapp.labelId": "high-value"}}
+        {"identifiers": {"com.example.labelId": "urgent"}},
+        {"identifiers": {"com.example.labelId": "high-value"}}
       ]}'
 
 # A single label can be passed as an object instead of a one-element array
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
-  -d '{"remove": {"identifiers": {"com.myapp.labelId": "urgent"}}}'
+  -d '{"remove": {"identifiers": {"com.example.labelId": "urgent"}}}'
 
 # Equivalent explicit sub-path form
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels/remove" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels/remove" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.labelId": "urgent"}}]'
+  -d '[{"identifiers": {"com.example.labelId": "urgent"}}]'
 ```
 
 `remove` is **idempotent** — removing a label that is not currently on the entity (wrong identifier, or already removed) returns `200` and changes nothing. Safe to retry, safe to send twice.
@@ -242,11 +242,11 @@ See [Array Write Operations](../../reference/resource-patterns.md#array-write-op
 
 ```bash
 # Mark as synced and drop the pending flag, atomically
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
   -d '{
-        "add":    [{"identifiers": {"com.myapp.sync": "synced"}}],
-        "remove": [{"identifiers": {"com.myapp.sync": "pending"}}]
+        "add":    [{"identifiers": {"com.example.sync": "synced"}}],
+        "remove": [{"identifiers": {"com.example.sync": "pending"}}]
       }'
 ```
 
@@ -262,12 +262,12 @@ Use `PUT` with an empty array or `PATCH` with `replace`:
 
 ```bash
 # Clear all labels from an order
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
   -d '[]'
 
 # Or via PATCH replace
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
   -d '{"replace": []}'
 ```
@@ -281,16 +281,16 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 ```bash
 # The orders that carry the label "urgent"
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.myapp.labelId=urgent))~with(labels)~take(50)"
+  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.example.labelId=urgent))~with(labels)~take(50)"
 
 # The same on products, people and companies
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.myapp.labelId=seasonal))~just(name)"
+  "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.example.labelId=seasonal))~just(name)"
 # → [{"@type": "product", "name": "Winter Jacket"}]
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/people~where(labels~any(identifiers/com.myapp.labelId=urgent))~just(fullName)"
+  "https://example.app.heads.com/api/v1/people~where(labels~any(identifiers/com.example.labelId=urgent))~just(fullName)"
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/companies~where(labels~any(identifiers/com.myapp.labelId=urgent))~just(name)"
+  "https://example.app.heads.com/api/v1/companies~where(labels~any(identifiers/com.example.labelId=urgent))~just(name)"
 
 # By any member of the label, here its title
 curl -X GET -u ":banana" \
@@ -302,10 +302,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~where(!l
 
 # Whether one product carries the label: true or false
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels~any(identifiers/com.myapp.labelId=seasonal)"
+  "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels~any(identifiers/com.example.labelId=seasonal)"
 ```
 
-A label nobody carries answers `[]`. Without a `~just(…)` after the filter, each entity in the answer has one member more, named after the predicate (`"labels~any(identifiers/com.myapp.labelId=seasonal)": true`). `~where(labels~any)` selects what `~where(labels~count>0)` selects. See [`~any`](../../reference/operators.md#any-whether-there-is-an-element).
+A label nobody carries answers `[]`. Without a `~just(…)` after the filter, each entity in the answer has one member more, named after the predicate (`"labels~any(identifiers/com.example.labelId=seasonal)": true`). `~where(labels~any)` selects what `~where(labels~count>0)` selects. See [`~any`](../../reference/operators.md#any-whether-there-is-an-element).
 
 To read the labels of many entities without filtering, expand them:
 
@@ -332,11 +332,11 @@ curl -X GET -u ":banana" \
 ```bash
 # Get labels for a specific order
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels"
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels"
 
 # Get labels for a specific product
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels"
+  "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels"
 ```
 
 ---
@@ -383,21 +383,21 @@ These are the type names under `/v1/elements/types`, not the `@type` of the reso
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/labels" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.labelId": "fulfillment-hold"},
+    "identifiers": {"com.example.labelId": "fulfillment-hold"},
     "title": "Fulfillment Hold",
     "color": "#FF6600",
     "applicableOnlyTo": ["TradeOrder"]
   }'
 
 # This succeeds — trade orders are in the allowed types
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.labelId": "fulfillment-hold"}}'
+  -d '{"identifiers": {"com.example.labelId": "fulfillment-hold"}}'
 
 # This fails — products are not in the allowed types
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/labels" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/labels" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.labelId": "fulfillment-hold"}}'
+  -d '{"identifiers": {"com.example.labelId": "fulfillment-hold"}}'
 # → 400: Label 'Fulfillment Hold' is not applicable for objects of this type
 ```
 
@@ -407,17 +407,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
 
 ```bash
 # Add a type to an existing label's restrictions: the list then holds the types it held and the new one
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=fulfillment-hold/applicableOnlyTo" \
   -H "Content-Type: application/json" \
   -d '{"add": ["ShipmentOrder"]}'
 
 # Remove a type from restrictions
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=fulfillment-hold/applicableOnlyTo" \
   -H "Content-Type: application/json" \
   -d '{"remove": ["TradeOrder"]}'
 
 # Replace all restrictions
-curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
+curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=fulfillment-hold/applicableOnlyTo" \
   -H "Content-Type: application/json" \
   -d '["TradeOrder", "ShipmentOrder"]'
 ```
@@ -428,7 +428,7 @@ A `POST` to `…/applicableOnlyTo` does not add: with `"ShipmentOrder"` it answe
 
 ```bash
 # Drop two types in one call, keeping the rest
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=fulfillment-hold/applicableOnlyTo" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=fulfillment-hold/applicableOnlyTo" \
   -H "Content-Type: application/json" \
   -d '{"remove": ["Product", "ProductCategory"]}'
 ```
@@ -446,7 +446,7 @@ Assign labels based on business rules, then let downstream systems poll for orde
 ```bash
 # Downstream: poll for the orders that carry "high-value"
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.myapp.labelId=high-value))~with(labels)~take(100)"
+  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.example.labelId=high-value))~with(labels)~take(100)"
 ```
 
 ### Sync status tracking
@@ -456,20 +456,20 @@ Track integration sync state using labels — assign "pending-sync" on creation,
 ```bash
 # After successful sync — remove pending and add synced in one transaction
 curl -X PATCH -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels" \
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels" \
   -H "Content-Type: application/json" \
   -d '{
-        "add":    [{"identifiers": {"com.myapp.sync": "synced"}}],
-        "remove": [{"identifiers": {"com.myapp.sync": "pending"}}]
+        "add":    [{"identifiers": {"com.example.sync": "synced"}}],
+        "remove": [{"identifiers": {"com.example.sync": "pending"}}]
       }'
 
 # Or just detach the pending flag
 curl -X DELETE -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/labels/com.myapp.sync=pending"
+  "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/labels/com.example.sync=pending"
 
 # The orders whose sync failed
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.myapp.sync=sync-failed))~with(labels)~take(100)"
+  "https://example.app.heads.com/api/v1/trade-orders~where(labels~any(identifiers/com.example.sync=sync-failed))~with(labels)~take(100)"
 ```
 
 ### Data segmentation for exports
@@ -479,7 +479,7 @@ Label entities for targeted exports, then combine with `~map()` for custom forma
 ```bash
 # Export the products that carry "export-ready": filter first, then map
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.myapp.labelId=export-ready))~with(labels)~map(com.myapp.product-export)~take(100)"
+  "https://example.app.heads.com/api/v1/products~where(labels~any(identifiers/com.example.labelId=export-ready))~with(labels)~map(com.example.product-export)~take(100)"
 ```
 
 ### Webhook-based workflows
@@ -505,7 +505,7 @@ When configuring sync webhooks with `~with(labels)` expansion, downstream system
 
 4. **Check `appliedToCount` before deleting** — Understand the blast radius before removing a label:
    ```bash
-   GET /v1/labels/com.myapp.labelId=old-label
+   GET /v1/labels/com.example.labelId=old-label
    ```
 
 5. **Labels are lightweight** — Prefer many specific labels over few overloaded generic ones. "sync-pending" + "sync-complete" + "sync-failed" is better than a single "sync-status" label.

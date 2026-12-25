@@ -42,7 +42,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(it
 
 ```bash
 # Navigate through relationships
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.myapp.orderId=ORD-001/customer/addresses/main"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-001/customer/addresses/main"
 
 # Get nested count
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-categories/com.heads.id=electronics/members~count"
@@ -124,7 +124,7 @@ Each of the nine follows one rule: `{}` answers everything, a filter whose named
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"mappedTypeName": "com.myapp.receipt-summary"},
+    "identifiers": {"mappedTypeName": "com.example.receipt-summary"},
     "body": {
       "receiptId": "identifiers/receiptID",
       "buyerName": "buyer/name ?? '\'''\''",
@@ -134,14 +134,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   }'
 
 # Apply the mapped type to a collection
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-summary)~take(5)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.example.receipt-summary)~take(5)"
 
 # Bundle receipts + items with an array body whose last step is "~first"
 # Note: ~map returns one result per source item; for aggregation use an array body ending with "~first"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"mappedTypeName": "com.myapp.receipt-bundle"},
+    "identifiers": {"mappedTypeName": "com.example.receipt-bundle"},
     "active": true,
     "body": [
       {
@@ -153,7 +153,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   }'
 
 # Use the bundle (returns a single object due to "~first")
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-bundle)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.example.receipt-bundle)"
 ```
 
 ---
@@ -165,17 +165,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/x-ndjson" \
   --data-binary @- << 'EOF'
-{"identifiers":{"com.myapp.sku":"BULK-001"},"name":"Bulk Product 1","status":"Active"}
-{"identifiers":{"com.myapp.sku":"BULK-002"},"name":"Bulk Product 2","status":"Active"}
-{"identifiers":{"com.myapp.sku":"BULK-003"},"name":"Bulk Product 3","status":"Active"}
+{"identifiers":{"com.example.sku":"BULK-001"},"name":"Bulk Product 1","status":"Active"}
+{"identifiers":{"com.example.sku":"BULK-002"},"name":"Bulk Product 2","status":"Active"}
+{"identifiers":{"com.example.sku":"BULK-003"},"name":"Bulk Product 3","status":"Active"}
 EOF
 
 # Bulk create prices
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/prices" \
   -H "Content-Type: application/x-ndjson" \
   --data-binary @- << 'EOF'
-{"identifiers":{"com.myapp.priceId":"PRICE-BULK-001"},"products":[{"identifiers":{"com.myapp.sku":"BULK-001"}}],"sellers":[{"identifiers":{"com.heads.id":"ourcompany"}}],"amount":99.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
-{"identifiers":{"com.myapp.priceId":"PRICE-BULK-002"},"products":[{"identifiers":{"com.myapp.sku":"BULK-002"}}],"sellers":[{"identifiers":{"com.heads.id":"ourcompany"}}],"amount":149.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
+{"identifiers":{"com.example.priceId":"PRICE-BULK-001"},"products":[{"identifiers":{"com.example.sku":"BULK-001"}}],"sellers":[{"identifiers":{"com.heads.id":"ourcompany"}}],"amount":99.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
+{"identifiers":{"com.example.priceId":"PRICE-BULK-002"},"products":[{"identifiers":{"com.example.sku":"BULK-002"}}],"sellers":[{"identifiers":{"com.heads.id":"ourcompany"}}],"amount":149.00,"currency":{"identifiers":{"currencyCode":"SEK"}}}
 EOF
 ```
 
@@ -322,7 +322,7 @@ The following CSV-producing mapped types are there on a tenant set up with the d
 | `com.heads.receipt-item-csv` | Flattens receipt items to CSV rows |
 | `com.heads.receipt-payment-csv` | Flattens receipt payments to CSV rows |
 
-`com.heads.receipts-zip` is there too and is no working bundle: its body ends in `"$first"`, and `~map(com.heads.receipts-zip)` answers `200` `null`. Make a bundle of your own that ends in `"~first"`, as `com.myapp.receipt-bundle` under [Mapped Type Patterns](#mapped-type-patterns); see [Mapped Types → Default Mapped Types](../../reference/mapped-types.md#default-mapped-types).
+`com.heads.receipts-zip` is there too and is no working bundle: its body ends in `"$first"`, and `~map(com.heads.receipts-zip)` answers `200` `null`. Make a bundle of your own that ends in `"~first"`, as `com.example.receipt-bundle` under [Mapped Type Patterns](#mapped-type-patterns); see [Mapped Types → Default Mapped Types](../../reference/mapped-types.md#default-mapped-types).
 
 > **Note:** SQL-producing mapped types (INSERT, DELETE, MERGE) are **not included by default** and must be created manually using the custom mapped type examples below. The default mapped types are CSV export formats only.
 
@@ -333,8 +333,8 @@ The following CSV-producing mapped types are there on a tenant set up with the d
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.heads.receipt-csv)" \
   -H "Accept: application/vnd.ms-sqlserver.csv"
 
-# One object for all receipts (receipts + items), with the bundle com.myapp.receipt-bundle made above
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-bundle)" \
+# One object for all receipts (receipts + items), with the bundle com.example.receipt-bundle made above
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.example.receipt-bundle)" \
   -H "Accept: application/json"
 # {"receipts": [{"Receipt ID": "EXA00000000001", …}, …], "items": [{"Receipt ID": "EXA00000000001", "Product name": "Anchor bolt", …}, …]}
 ```
@@ -342,12 +342,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.
 **Usage with custom SQL mapped types (after creating them):**
 
 ```bash
-# INSERT statement (after creating com.myapp.receipt-sql-insert)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)" \
+# INSERT statement (after creating com.example.receipt-sql-insert)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.example.receipt-sql-insert)" \
   -H "Accept: application/sql"
 
-# DELETE statement (after creating com.myapp.receipt-sql-delete)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.myapp.receipt-sql-delete)" \
+# DELETE statement (after creating com.example.receipt-sql-delete)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.example.receipt-sql-delete)" \
   -H "Accept: application/sql"
 ```
 
@@ -365,15 +365,15 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)
 
 ```bash
 # Batch size and streaming, both honored on the Accept header
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10000)~map(com.myapp.receipt-sql-insert)" \
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10000)~map(com.example.receipt-sql-insert)" \
   -H "Accept: application/sql;stream=true;batchSize=100"
 
 # The literal token null is a legal value for mode - "use the default"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)" \
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.example.receipt-sql-insert)" \
   -H "Accept: application/sql;mode=null"
 
 # A value the parameter cannot take is a 400 naming it - not an empty body
-curl -sS -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)" \
+curl -sS -u ":banana" "https://example.app.heads.com/api/v1/receipts~take(10)~map(com.example.receipt-sql-insert)" \
   -H "Accept: application/sql;mode=upsert"
 # {"@type":"bad request","error":"The request was invalid and could not be processed.",
 #  "details":"Invalid content type parameter 'mode=upsert', which takes 'insert' or 'sync' or 'merge' or null"}
@@ -388,12 +388,12 @@ SQL mapped types use an array-body with `$prior` and `"~first"` to collect multi
 **Example: INSERT mapped type**
 ```json
 {
-  "identifiers": {"mappedTypeName": "com.myapp.receipt-sql-insert"},
+  "identifiers": {"mappedTypeName": "com.example.receipt-sql-insert"},
   "active": true,
   "body": [
     {
       "INSERT INTO": "@dbo.HeadsReceipt",
-      "VALUES": "$prior~map(com.myapp.receipt-sql-row)"
+      "VALUES": "$prior~map(com.example.receipt-sql-row)"
     },
     "~first"
   ]
@@ -403,7 +403,7 @@ SQL mapped types use an array-body with `$prior` and `"~first"` to collect multi
 **Example: Row mapper for VALUES**
 ```json
 {
-  "identifiers": {"mappedTypeName": "com.myapp.receipt-sql-row"},
+  "identifiers": {"mappedTypeName": "com.example.receipt-sql-row"},
   "active": true,
   "body": {
     "ReceiptObjectID": "identifiers/key",
@@ -420,7 +420,7 @@ SQL mapped types use an array-body with `$prior` and `"~first"` to collect multi
 **Example: DELETE mapped type**
 ```json
 {
-  "identifiers": {"mappedTypeName": "com.myapp.receipt-sql-delete"},
+  "identifiers": {"mappedTypeName": "com.example.receipt-sql-delete"},
   "active": true,
   "body": [
     {
@@ -437,13 +437,13 @@ SQL mapped types use an array-body with `$prior` and `"~first"` to collect multi
 **Example: MERGE (upsert) mapped type**
 ```json
 {
-  "identifiers": {"mappedTypeName": "com.myapp.receipt-sql-merge"},
+  "identifiers": {"mappedTypeName": "com.example.receipt-sql-merge"},
   "active": true,
   "body": [
     {
       "MERGE INTO": "@dbo.HeadsReceipt",
       "ON": ["@ReceiptObjectID"],
-      "VALUES": "$prior~map(com.myapp.receipt-sql-row)"
+      "VALUES": "$prior~map(com.example.receipt-sql-row)"
     },
     "~first"
   ]
@@ -455,7 +455,7 @@ Key patterns:
 - A leading `@`: makes the rest a literal string rather than a selector (e.g. `@dbo.HeadsReceipt` is the text `dbo.HeadsReceipt`). This is the mapping language's string literal, not the `@value` write directive — see [Resource Patterns → Write Envelopes](../../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value)
 - `$prior~map(...)`: References the parent collection and maps each item
 - `$prior/*identifiers/*key`: Collects a member of every item into an array (`$prior~just(identifiers)/*identifiers/*key` answers the same list). With `Accept: application/sql` the DELETE template answers `DELETE FROM [dbo].[HeadsReceipt] WHERE [ReceiptObjectID] IN (N'…', N'…')`
-- `$prior` is the collection before a `~where` or a `~take` in the path: `/v1/receipts~take(10)~map(com.myapp.receipt-sql-insert)` emits a row for every receipt, not for ten. For the receipts that reached the `~map`, write `$root` where the templates above say `$prior`: `"VALUES": "$root~map(com.myapp.receipt-sql-row)"`, `"$root/*identifiers/*key"`
+- `$prior` is the collection before a `~where` or a `~take` in the path: `/v1/receipts~take(10)~map(com.example.receipt-sql-insert)` emits a row for every receipt, not for ten. For the receipts that reached the `~map`, write `$root` where the templates above say `$prior`: `"VALUES": "$root~map(com.example.receipt-sql-row)"`, `"$root/*identifiers/*key"`
 - Over no receipts at all the request answers `404` `not found`: there is no first entry for `"~first"`
 
 ### SQL Server CSV Format
@@ -489,7 +489,7 @@ All identifiers and string values are properly escaped:
 
 ## Notes
 
-1. **External IDs**: Use reverse domain notation for namespacing (e.g., `com.myapp.customerId`)
+1. **External IDs**: Use reverse domain notation for namespacing (e.g., `com.example.customerId`)
 2. **URL Encoding**: Special characters must be URL-encoded (space = `%20`, etc.)
 3. **camelCase Paths**: Nested members use camelCase: `customerRelations`, `childCategories`, `assortmentContexts`, `oauth2Clients`, `roleAssignments`
 4. **Agent References**: Use `{"identifiers": {...}}` to reference existing agents in relationships
