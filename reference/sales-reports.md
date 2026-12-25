@@ -621,7 +621,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-r
   -H "Content-Type: application/json" \
   -d '{"periodPreset": "today", "vatChartMetric": "revenue"}'
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations/reportId=December%20summary~just(periodPreset,periodFrom,vatChartMetric)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations/reportId=December%20summary~just(periodPreset,periodFrom,vatChartMetric)"
 ```
 
 ```json

@@ -44,7 +44,7 @@ Keys are shortened in the answers below, and `203.0.113.24` stands for the netwo
 Start from what the user gives you: the name they type. Local credentials are addressed by their `email` or `username`. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com"
 ```
 
 ```json
@@ -103,7 +103,7 @@ An answer of `[]` does not say that nobody tried. The user may type another name
 Read the account before you read on. `inactive` is not in a plain read of a user, so ask for it. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/users/key=49c533af…~just(identifiers,agent,inactive)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/key=49c533af…~just(identifiers,agent,inactive)"
 ```
 
 ```json
@@ -219,8 +219,8 @@ A period that ends before it starts is refused with `400`:
 A lockout is a block the system imposes after repeated failed sign-ins, on one sign-in name from one network address or on a whole address, in both cases through one authentication provider. While one is active, the right password does not help. `/v1/authn-lockouts` has no finder: filter it with `~where`. The lockouts under Jane's name, then every lockout in effect. Both answers are `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(principal=jane.smith@example.com)"
-curl -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(active=true)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(principal=jane.smith@example.com)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(active=true)"
 ```
 
 ```json
@@ -246,7 +246,7 @@ The tenant of this guide has no lockout to lift, so the request is printed witho
 Whether failures lead to a lockout, after how many and for how long, is one document under the scope `config`. Read it, do not write it: it is the tenant's security setting. With `banana` the answer is `404`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
 ```
 
 ```json
@@ -260,7 +260,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
 With a key that holds `config` the answer is `200`:
 
 ```bash
-curl -u ":banana-config" "https://example.app.heads.com/api/v1/config/authn-lockout"
+curl -X GET -u ":banana-config" "https://example.app.heads.com/api/v1/config/authn-lockout"
 ```
 
 ```json
@@ -278,7 +278,7 @@ Where the document is set, it reads as an object: `enabled`, `maxFailedAttempts`
 The attempts say Jane's password does not match. The last thing to read on the credentials is what was issued for choosing a new one: every reset link, invitation link and code is an element of `bindingGrants`. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants"
 ```
 
 ```json
@@ -326,7 +326,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,active,revokedAt)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,active,revokedAt)"
 ```
 
 ```json
@@ -354,7 +354,7 @@ curl -X PATCH -u ":banana-admin" "https://example.app.heads.com/api/v1/local-cre
 Read the grant again with `banana`. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,from,until,revokedAt,revokedBy,active)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,from,until,revokedAt,revokedBy,active)"
 ```
 
 ```json
@@ -389,7 +389,7 @@ The same request with `banana` answers `204` with no body and issues nothing. Ja
 The grants afterwards, newest first. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~orderBy(from:desc)~just(purpose,proofType,from,until,revokedAt,active)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~orderBy(from:desc)~just(purpose,proofType,from,until,revokedAt,active)"
 ```
 
 ```json

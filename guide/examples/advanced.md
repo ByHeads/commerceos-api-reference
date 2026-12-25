@@ -7,6 +7,17 @@ Complex filtering, deep path navigation, aggregations, mapped types, bulk operat
 
 > **See also:** [Examples Index](../examples.md) | [Query Operators](./query-operators.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/receipts` | `retail:read` | |
+| `/v1/products`, `/v1/product-categories` | `products:read` | `products:write` |
+| `/v1/trade-orders` | `orders.sales:read` | |
+| `/v1/prices` | `prices:read` | `prices:write` |
+| `/v1/agents` | `supply-chains:write` | |
+| `/v1/mapped-types` | `advanced` | `advanced` |
+
 ---
 
 ## Complex Filtering

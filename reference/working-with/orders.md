@@ -8,27 +8,28 @@ This guide covers trade orders in CommerceOS: order creation, items, instance tr
 
 1. [Overview](#overview)
 2. [Glossary](#glossary)
-3. [Order Lifecycle](#order-lifecycle)
-4. [Field Reference](#field-reference)
-5. [Creating Orders](#creating-orders)
-6. [Order Items](#order-items)
-7. [Instance Tracking (IMEI/Serial)](#instance-tracking-imeiserial)
-8. [Order Amounts and Totals](#order-amounts-and-totals)
-9. [Manual Unit Amounts](#manual-unit-amounts)
-10. [Discounts](#discounts)
-11. [Order Actions](#order-actions)
-12. [Payments](#payments)
-13. [Shipments](#shipments)
-14. [Order Addresses](#order-addresses)
-15. [Labels](#labels)
-16. [Returns and Refunds](#returns-and-refunds)
-17. [Endpoint Matrix](#endpoint-matrix)
-18. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-19. [Error Handling and Validation](#error-handling-and-validation)
-20. [Integration Playbook](#integration-playbook)
-21. [Case Study: Mobile Device Bundle Sale](#case-study-mobile-device-bundle-sale)
-22. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-23. [Related Guides](#related-guides)
+3. [Scopes](#scopes)
+4. [Order Lifecycle](#order-lifecycle)
+5. [Field Reference](#field-reference)
+6. [Creating Orders](#creating-orders)
+7. [Order Items](#order-items)
+8. [Instance Tracking (IMEI/Serial)](#instance-tracking-imeiserial)
+9. [Order Amounts and Totals](#order-amounts-and-totals)
+10. [Manual Unit Amounts](#manual-unit-amounts)
+11. [Discounts](#discounts)
+12. [Order Actions](#order-actions)
+13. [Payments](#payments)
+14. [Shipments](#shipments)
+15. [Order Addresses](#order-addresses)
+16. [Labels](#labels)
+17. [Returns and Refunds](#returns-and-refunds)
+18. [Endpoint Matrix](#endpoint-matrix)
+19. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
+20. [Error Handling and Validation](#error-handling-and-validation)
+21. [Integration Playbook](#integration-playbook)
+22. [Case Study: Mobile Device Bundle Sale](#case-study-mobile-device-bundle-sale)
+23. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+24. [Related Guides](#related-guides)
 
 ---
 
@@ -71,6 +72,34 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 | **Committed** | Order status of an approved order: its units are out of the seller's `availableQuantity` and `totalQuantity` |
 | **Fulfilled** | Order status indicating delivery completion |
 | **Trade Record** | The ledger's log of an action taken on an order — a reservation, delivery, return or cancellation, and the quantity it moved. See [Trade Records](../trade-records.md) |
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/trade-orders`, `/v1/trade-order-items` | `orders.sales:read`, `orders.sales:write` | `orders.sales:write` |
+| `/v1/payment-orders` | `orders.payments:read`, `orders.payments:write` | `orders.payments:write` |
+| `/v1/manual-costs`, `/v1/notification-skipped-events` | `orders.sales:read`, `orders.sales:write` | |
+| `/v1/shipment-orders` | `logistics:read`, `logistics:write` | `logistics:write` |
+| `/v1/deliveries`, `/v1/delivery-items` | `deliveries:read`, `deliveries:write` | `deliveries:write` |
+| `/v1/message-deliveries` | `supply-chains:read`, `supply-chains:write` | |
+| `/v1/payment-methods`, `/v1/return-reasons` | `retail:read`, `retail:write` | `retail:write` |
+| `/v1/receipts` | `retail:read` | `receipts:write` |
+
+**An order names things of other areas, and each takes its own scope beside the order scope:**
+
+| Member | Scope beside `orders.sales:read` or `orders.sales:write` |
+|---|---|
+| `supplier`, `customer`, `sellers` | one that reaches agents: `customers:read`, `suppliers:read` or `supply-chains:read` |
+| `product` of a line | `products:read` |
+| `currency` | `geo:read` |
+| the two terms, the two contact persons, the carrier | `supply-chains:read` |
+
+Under `orders.sales:read` alone an order reads without these members: [Reading Orders Without Write Access](../../guide/examples/orders.md#reading-orders-without-write-access) shows which scope brings each back. A line added under `orders.sales:write` without `products:read` answers `400`: see [Adding, Replacing and Removing Lines](#adding-replacing-and-removing-lines).
+
+`read:api` carries none of the order scopes: `GET /v1/trade-orders` under it answers `404`. A write under a read scope does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -770,25 +799,25 @@ The line's `seller`. The order-level `sellers` is the set of the lines' sellers 
 | `pickingOrders` | One, `status ["New"]`, `issuer` the seller store, its item's `source` and `destination` the store's stock place | Same — the till raises a picking order for **both** delivery modes |
 | `shipments` | `[]` | `[]` |
 | Stock level at the seller store | `reservedQuantity` up and `availableQuantity` down by the line quantity; `totalQuantity` and `physicalQuantity` unchanged | `availableQuantity` and `totalQuantity` down by the line quantity; `reservedQuantity` and `physicalQuantity` unchanged |
-| POS slip | One, `slipKind "order"`, action `Reserve` with the product name and quantity, `paymentRecords []`. No receipt | No slip. One receipt, for the prepayment |
+| POS slip | One, `slipKind "order"`, action `Reserve` with the product name and quantity, `paymentRecords []`. No receipt | No slip. One receipt, `type` `Other`, with the full amount |
 
 Read `payments` and `balanceAmount` for whether an order is paid; do not infer it from `status`. A `Committed` order with `payments: []` and a negative `balanceAmount` is unpaid.
 
-**The prepayment receipt books no sale.** On a pay-now order the till writes a receipt whose line names the order line it settles (`orderItems`), whose `payments` carries the full amount — and whose `totalAmount`, and the line's `totalAmount`, are `"0"`:
+**The prepayment receipt is of type `Other`.** On a pay-now order the till writes one receipt when the cart is completed. Its `type` is `Other`, its line names the order line it settles (`orderItems`), and its `totalAmount`, the line's `totalAmount` and its `payments` all carry the full amount:
 
 ```bash
-GET /v1/receipts~first~just(identifiers,totalAmount,items~just(product/name,quantity,totalAmount,orderItems~just(identifiers/key)),payments~just(method~just(identifiers/methodId),amount),orders~just(identifiers/suppliersId,status))
+GET /v1/receipts~where(orders~any(identifiers/suppliersId=1000001))~first~just(identifiers,type,totalAmount,items~just(product/name,quantity,totalAmount,orderItems~just(identifiers/key)),payments~just(method~just(identifiers/methodId),amount),orders~just(identifiers/suppliersId,status))
 ```
 
 ```json
-{ "identifiers": { "receiptID": "ABC00000000001" }, "totalAmount": "0",
-  "items": [ { "product": "Product 2", "quantity": "1", "totalAmount": "0",
+{ "identifiers": { "key": "…", "receiptID": "EXA00000000001" }, "type": "Other", "totalAmount": "2190",
+  "items": [ { "product": "Product 2", "quantity": "1", "totalAmount": "2190",
                "orderItems": [ { "identifiers": "{itemKey}" } ] } ],
   "payments": [ { "method": "com.example.card", "amount": "2190" } ],
   "orders": [ { "identifiers": "1000001", "status": ["Committed"] } ] }
 ```
 
-It documents the advance, not a sale. A receipts reader that books `totalAmount` as revenue and `payments` as cash sees a zero sale with an unexplained payment; match the payment to the order through `orders` or the line's `orderItems` instead. See [Receipts → Item-to-Order Navigation](../receipts.md#item-to-order-navigation-the-orderitems-member). On a Norwegian profile the prepayment is documented on a `prepayment` slip and the hand-over on a `delivery-note` slip instead of on receipts.
+It is the only receipt the order gets: the hand-over of a pay-now order writes none, and the receipt's `orders` reads the order as `Fulfilled` once the goods are handed over. A period report does not count a receipt of type `Other` in `salesReceipts`, nor its amount in `salesAmount`. A receipts reader that books only receipts of type `Sale` as revenue misses the order: take its amount from this receipt, and match the receipt to the order through `orders` or the line's `orderItems`. See [Receipts → Item-to-Order Navigation](../receipts.md#item-to-order-navigation-the-orderitems-member). On a Norwegian profile the prepayment is documented on a `prepayment` slip instead of on a receipt.
 
 #### What happens next, per delivery mode
 
@@ -796,14 +825,14 @@ It documents the advance, not a sale. A receipts reader that books `totalAmount`
 
 - `status ["Fulfilled"]`, line `statusDetails` Fulfilled, `balanceAmount "0"`.
 - `payments`: one payment order for the full amount, `Debited`.
-- `records`: a second trade record whose line carries three actions in this order — `Unreserve`, `Commit`, `Fulfill`.
+- `records`: a second trade record. On a pay-later order its line carries three actions in this order — `Unreserve`, `Commit`, `Fulfill`; on a pay-now order it carries one, `Fulfill`.
 - `pickingOrders []` — the picking order is gone once the line is fulfilled. `shipments []`.
 - While the picking order is there, its rows can be begun, finished and cancelled through the API under `logistics:write`: see [Purchasing → Picking Rows](purchasing.md#picking-rows).
-- A second receipt, this one with the full `totalAmount`, its line's `orderItems` pointing at the order line and `orders` at the order, now `Fulfilled`. **This is the receipt to count as the sale.**
+- Pay-later order: one receipt, `type` `Sale`, with the full `totalAmount`, its line's `orderItems` pointing at the order line and `orders` at the order, now `Fulfilled`. It is the order's only receipt. Pay-now order: no receipt; the order's only receipt stays the one of type `Other` written when the cart was completed.
 - Stock level at the seller store, pay-later order: `totalQuantity` down by the line quantity, `reservedQuantity` back down, `availableQuantity` as it was. Pay-now order: the level stays as it read after the cart was completed. For both, `physicalQuantity` at the store's stock root is down by the line quantity.
-- No new POS slip.
+- Pay-later order: no new POS slip. Pay-now order: one POS slip, `slipKind "delivery-note"`, with the order in `orders`, an action `Fulfill` with the product name and quantity, and `paymentRecords []`.
 
-There is nothing for the integration to write. Do not send `tryFulfill` to a collect-in-store order from the API; the till is what hands the goods over, and what `tryFulfill` does to such an order was not run.
+There is nothing for the integration to write. Do not send `tryFulfill` to a collect-in-store order from the API: the till is what hands the goods over and takes the payment. On a pay-later order that is still `Reserved` the action answers `200` and fulfills the order unpaid: it reads `["Fulfilled"]` with `payments` `[]` and `balanceAmount` still negative, a second trade record with `Unreserve`, `Commit` and `Fulfill`, and `pickingOrders` `[]`; the units leave the store's stock and its stock root, and no receipt and no POS slip is written.
 
 **Ship to customer — the warehouse or the integration finishes it.** Ship from the line's `seller` store to the line's `deliveryAddresses[0]`, then tell CommerceOS the goods left:
 
@@ -814,7 +843,7 @@ PATCH /v1/trade-orders/suppliersId=1000001/actions
 
 `200 {"@type": "trade order actions"}`. Read back: `status ["Fulfilled"]`, line Fulfilled, `balanceAmount "0"`, a second trade record with one `Fulfill` action, `pickingOrders []`, `shipments []` — `tryFulfill` raises no shipment order (see [Where Shipment Orders Come From](#where-shipment-orders-come-from)). The units leave the line's `seller` stock and its stock root's place and land at the line's delivery address as a place, as for any order (see [Fulfill Order](#fulfill-order-tryfulfill)). This holds when the customer was attached to the till cart after the order was opened and has since returned goods over the till: the return is booked out of the customer's stock, so the later sale to the same customer fulfils.
 
-Booking a delivery on `/v1/deliveries` is the alternative, described under [Where Shipment Orders Come From](#where-shipment-orders-come-from); it was not run on a till-created order.
+Booking a delivery on `/v1/deliveries` is the alternative, described under [Where Shipment Orders Come From](#where-shipment-orders-come-from), and an order the till made takes it as any order does. For a pay-now order of one line, `POST /v1/deliveries` with `[{"order": {"identifiers": {"suppliersId": "1000001"}}}]` answers `200` with a delivery that reads `["New"]`, the line's `seller` store as `sender`, the customer as `receiver`, and one row with `quantity` `"0"` and `expectedQuantity` `"1"`. After `PATCH /v1/delivery-items/{key}` with `{"quantity": "1"}` and `PATCH /v1/deliveries/{id}/actions` with `{"approve": true}`, both `200`, the delivery reads `["Delivered"]` and the order `["Fulfilled"]` with `balanceAmount` `"0"`, a second trade record with one `Fulfill` action, `pickingOrders` `[]` and `shipments` `[]`; `physicalQuantity` at the store's stock root is down by the quantity.
 
 #### Cancelling a till order
 
@@ -1048,7 +1077,7 @@ A worked sequence with curl is in [Order Examples → Changing an Order Before I
 
 Product identifiers must use a **fully qualified namespace**:
 
-```json
+```jsonc
 // WRONG - bare key
 {"product": {"identifiers": {"sku": "PROD-001"}}}
 
@@ -3313,7 +3342,7 @@ The body is trimmed to the members discussed here. A wholly fulfilled order read
    ```
 
 2. **Product identifiers need namespace:**
-   ```json
+   ```jsonc
    // WRONG
    {"product": {"identifiers": {"sku": "..."}}}
 

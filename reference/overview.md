@@ -80,10 +80,10 @@ The CommerceOS API is a RESTful Web API using:
 ### API Key
 ```bash
 # Via header
-curl -H "X-Api-Key: MySecretKey" example.app.heads.com/api/v1/void
+curl -H "X-Api-Key: banana" "https://example.app.heads.com/api/v1/void"
 
 # Via Basic Auth (password only)
-curl -u ":MySecretKey" example.app.heads.com/api/v1/void
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/void"
 ```
 
 ### OAuth 2.0
@@ -106,7 +106,7 @@ Both an API key and an OAuth2 client are **credentials on a user** — that is w
 `GET /v1/scopes` answers with the fine-grained scopes the requesting credential holds, as a plain array of strings.
 
 ```bash
-curl -u ":MySecretKey" example.app.heads.com/api/v1/scopes
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 ```
 ```json
 ["products:read", "products:write", "labels:write"]
@@ -366,7 +366,7 @@ The person is found by the identifier it has and is given the other, in place of
 When two objects of a collection carry the same value of an identifier, the identifier names neither of them. A read by it, a write at that address and a body that names the object by it all answer `409` `failed indexing`, and nothing is read or written:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=L1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=L1"
 ```
 
 ```json
@@ -581,7 +581,7 @@ For a collection the indicator stands before the collection: `PUT /v1/@labels~ju
 
 ### A Write That Reaches Nothing Writable Answers `204`
 
-A write can be addressed correctly, parsed, accepted — and still reach nothing that can be written. The answer then is **`204 No Content`, with no body at all**, and that is how a client tells a dropped write from an applied one without a read-back: an applied write echoes the new value with `200`.
+A write can be addressed correctly, parsed, accepted — and still reach nothing that can be written. The answer then is **`204`, with no body at all**, and that is how a client tells a dropped write from an applied one without a read-back: an applied write echoes the new value with `200`.
 
 Same route, adjacent leaf, same request shape:
 
@@ -670,8 +670,8 @@ Here a `1` does not even say that anything was called. Never use `DELETE` on a m
 **`text/plain` and `text/html` serve one text value, not a document.** They apply to a request that resolves to a single text value — a member such as `/v1/products/{key}/name` — and return it with no JSON quoting, `text/html` wrapping it in a minimal HTML document. Anything else is a **406**, including a whole object, a collection, and a numeric value such as `~count`. A member the record leaves empty is a `204`. If you want a whole object or collection as text, `text/csv` is the format that takes one.
 
 ```bash
-curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products/{key}/name  # 200 → Widget
-curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products?limit=1     # 406
+curl -X GET -u ":banana" -H "Accept: text/plain" "https://example.app.heads.com/api/v1/products/{key}/name"  # 200 → Widget
+curl -X GET -u ":banana" -H "Accept: text/plain" "https://example.app.heads.com/api/v1/products?limit=1"     # 406
 ```
 
 **`text/csv` serves objects.** A list of objects answers a header row and a line for each (`@type,name,status`). A value that is not an object — one text such as `/v1/products/{key}/name`, a list of texts, a number — answers **406**, with `Accept: text/csv` and with the `.csv` suffix, with or without `;stream=true`:
@@ -1140,7 +1140,7 @@ Three details worth knowing before you write the switch:
 
 **NDJSON (`application/x-ndjson`):**
 - One JSON object per line
-- Empty collections yield empty output (no lines) — returned as `204 No Content` buffered, or `200` with an empty body when `;stream=true`
+- Empty collections yield empty output (no lines) — returned as `204` buffered, or `200` with an empty body when `;stream=true`
 - Add `;stream=true` to build and send lines incrementally (see [Streaming](../features/streaming.md))
 - Trailing newlines are accepted on import
 - An error response is framed as one line too, so it parses as a record of the stream — check the status code before treating a parsed line as data ([Error response framing](#error-response-framing))
@@ -1149,7 +1149,7 @@ Three details worth knowing before you write the switch:
 - Header row derived from first item's fields
 - A value containing the delimiter, the quote character or a newline is quoted; an array member is always quoted, whatever it holds — see [CSV serializer parameters](#csv-serializer-parameters)
 - `delimiter`, `arrayDelimiter` and `quoteChar` change the field separator, the separator *inside* an array field, and the quote character. A comma, a semicolon and whitespace are separators in the header itself, so a delimiter of one of them must be quoted — `;delimiter=";"` ([Gotcha 45](common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header))
-- Empty collections yield empty output (no header) — `204 No Content` buffered, `200` with an empty body when `;stream=true`
+- Empty collections yield empty output (no header) — `204` buffered, `200` with an empty body when `;stream=true`
 - Add `;stream=true` to emit the header row, then the rows a read batch (200) at a time
 - Single item yields header + 1 data row
 - A failed request answers with a JSON error body, never CSV rows ([Error response framing](#error-response-framing))
@@ -1208,6 +1208,6 @@ Without `stream=true`, all items are read from the database within a single tran
 
 Streaming trades the guarantees above for that latency: items are read in batches across separate read transactions (so no single-point-in-time snapshot), and a failure on any record after the first answers `200` with the records before it (a request whose first record cannot be built answers an ordinary error status). It arrives as a `mid-stream error` object inside the body — appended as one more line on the line-delimited formats, or as the **last element of the array** on `application/json`.
 
-**Two envelope differences** catch integrators switching an existing call to `stream=true`: an empty result is `200` with an empty body rather than `204 No Content` (JSON excepted — it serializes to `[]`), and a buffered `application/json` body ends with a newline the streamed one does not have (a buffered answer to a request with `orderby` and `limit` can end without it too: see [Streaming](../features/streaming.md#two-response-differences-when-you-switch-to-streamtrue)). For the line-oriented formats the two forms are byte-identical, so an exact-comparison client can diff raw bytes across the switch; only JSON needs the trailing newline accounted for.
+**Two envelope differences** catch integrators switching an existing call to `stream=true`: an empty result is `200` with an empty body rather than `204` (JSON excepted — it serializes to `[]`), and a buffered `application/json` body ends with a newline the streamed one does not have (a buffered answer to a request with `orderby` and `limit` can end without it too: see [Streaming](../features/streaming.md#two-response-differences-when-you-switch-to-streamtrue)). For the line-oriented formats the two forms are byte-identical, so an exact-comparison client can diff raw bytes across the switch; only JSON needs the trailing newline accounted for.
 
 > **Streaming in depth:** For transaction chunking, batch mutations, `X-Transaction-Count` header, and mid-stream error handling, see [`features/streaming.md`](../features/streaming.md).

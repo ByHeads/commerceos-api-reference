@@ -178,7 +178,7 @@ When mapped over a collection, each result includes the number of elements mappe
 
 `$prior` is one step back from the element in the path that led to it. Over a top-level collection that was filtered, that is the collection before its `~where`, so `$prior~count` counts more than was mapped.
 
-**Note:** Use `$this` for the current item and `$root` for the collection being mapped (e.g., `$root~count` for collection totals).
+> **Note:** Use `$this` for the current item and `$root` for the collection being mapped (e.g., `$root~count` for collection totals).
 
 ### `$root`: the input of the `~map`
 

@@ -425,7 +425,7 @@ POST /v1/trade-relationships
 
 The `PUT` and the `PATCH` answer `200`, the `POST` `201`, each with `groups` holding the group and its `name`. A `PATCH` of a relationship that does not exist answers `404`. Create the group before a relationship names it: a group identifier that nothing holds creates a customer group with that identifier, no name and no owner.
 
-> **Note**: The `/people/{id}/customerGroups` and `/companies/{id}/customerGroups` endpoints manage group *ownership*, not group *membership*. To add a customer to a group for pricing purposes, use the trade relationship's `groups` member as shown above.
+> **Note:** The `/people/{id}/customerGroups` and `/companies/{id}/customerGroups` endpoints manage group *ownership*, not group *membership*. To add a customer to a group for pricing purposes, use the trade relationship's `groups` member as shown above.
 
 A customer group is itself an agent (`"@type": "customer group"`, listed by `/v1/agents` beside people and companies), so a CRM that mirrors the agent list should expect the type and not treat it as a customer. See [Working with Customers → Customer Groups](../working-with/customers.md#customer-groups).
 
@@ -719,7 +719,7 @@ function resolveConflict(crmRecord, commerceOsRecord) {
 }
 ```
 
-> **Note**: Customer group membership for pricing is set via trade relationships (`trade-relationship.groups`), not directly on agents. The `agent.customerGroups` field manages groups *owned* by the agent. To merge CRM segment membership, update the relevant trade relationships separately.
+> **Note:** Customer group membership for pricing is set via trade relationships (`trade-relationship.groups`), not directly on agents. The `agent.customerGroups` field manages groups *owned* by the agent. To merge CRM segment membership, update the relevant trade relationships separately.
 
 ---
 
@@ -863,7 +863,7 @@ PUT /v1/mapped-types/com.acme.mapped-type=crm-customer-export
 }
 ```
 
-> **Note**: Mapped types use `identifiers.mappedTypeName` for naming—there is no top-level `name` field. The answer is `200` and shows `identifiers.key` (the database key) and `mappedTypeName`; your own identifier is stored and shows in a later `GET`. A webhook may name the mapped type by either.
+> **Note:** Mapped types use `identifiers.mappedTypeName` for naming—there is no top-level `name` field. The answer is `200` and shows `identifiers.key` (the database key) and `mappedTypeName`; your own identifier is stored and shows in a later `GET`. A webhook may name the mapped type by either.
 
 ### Step 2: Create Webhook Referencing the Mapped Type
 
@@ -1018,7 +1018,7 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 
 > **Write the value bare.** `~where(identifiers/key>11f1ac366f501a7cf6e7d935d4d717b3)` answers the people after that key. With the value in double quotes the answer is `200` and the first page again, so a walk written that way never ends.
 
-> **Note**: Path members use `/` separators, not dots. For example, use `identifiers/key` not `identifiers.key`.
+> **Note:** Path members use `/` separators, not dots. For example, use `identifiers/key` not `identifiers.key`.
 >
 > **Sort on `identifiers/key` for a full walk, not on `fullName`.** The resume idiom above carries its position in the last value it saw, so it inherits the same two requirements as a [cursor walk](../pagination.md#requirements-and-notes): the sort field must be **unique** — two people sharing a `fullName` at a page boundary means one of them is skipped — and **always populated**, or the walk has nothing to resume from. `identifiers/key` satisfies both. Being read-only does not matter here; you are sorting on it, not writing it. Sort on a user-facing field only when the *order itself* is the point, and accept that such a walk can drop records.
 >
@@ -1038,11 +1038,11 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 
 | Error Type | Retry? | Strategy |
 |------------|--------|----------|
-| 400 Bad Request | No | Fix the payload — or, on a `POST`, check the key's scopes first ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
-| 401 Unauthorized | Yes | Refresh token, retry once |
-| 403 Forbidden | No | From the API with `"@type": "forbidden"` and `authorizedScopes`: the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([GDPR Access Request: the Export](#gdpr-access-request-the-export)). Without that body, from a gateway or proxy in front of the API |
-| 404 Not Found | No | Create referenced entities first — or check the key reaches this collection |
-| 409 Conflict | No | A `POST` of one object whose identifier already exists (a trade relationship under the same identifier, a label on a customer); a `POST` of a list answers `200` and changes what exists ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
+| `400` | No | Fix the payload — or, on a `POST`, check the key's scopes first ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
+| `401` | Yes | Refresh token, retry once |
+| `403` | No | From the API with `"@type": "forbidden"` and `authorizedScopes`: the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([GDPR Access Request: the Export](#gdpr-access-request-the-export)). Without that body, from a gateway or proxy in front of the API |
+| `404` | No | Create referenced entities first — or check the key reaches this collection |
+| `409` | No | A `POST` of one object whose identifier already exists (a trade relationship under the same identifier, a label on a customer); a `POST` of a list answers `200` and changes what exists ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
 | 5xx Server Error | Yes | Exponential backoff, max 5 retries |
 
 **A missing scope does not show up in this table as itself.** Outside the `403` row above, the API raises no permission error: a collection the key's scopes do not reach is absent rather than refused, so a read or a write against it answers `404`, and a write that landed on a read-only twin answers `200` and persists nothing. A `POST` there is the one that misleads — it answers `400` complaining that your identifiers matched nothing, so a create that has been working can start failing as a payload problem when the key was re-scoped. And a `200` is not evidence a write landed — read the value back. Check the key up front with `GET /v1/scopes` ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes)) and the whole question goes away. See [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).

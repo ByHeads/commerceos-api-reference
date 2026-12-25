@@ -178,10 +178,10 @@ A refusal for a terminal or an owner carries the reference that was sent in `inf
 
 A slip is addressed by its `slipId`. Under `retail:read` alone it answers without `posTerminal` and `user`.
 
-This example was not run. A slip is made by a till, and no request makes one.
+A slip is made by a till, and no request makes one. A till that took 200 out of its cash box with a reason reads:
 
 ```bash
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cash-float-slips/slipId=cf1700000000000-0a1b2c3d"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cash-float-slips/slipId=cf1700000000000-0a1b2c3d~just(identifiers,timestamp,amount,currencyCode,mode,reason)"
 ```
 
 ```json
@@ -189,12 +189,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cash-float-slips/
   "@type": "cash float slip",
   "identifiers": { "@type": "cash float slip identifiers", "key": "…", "slipId": "cf1700000000000-0a1b2c3d" },
   "timestamp": "…",
-  "amount": "500",
+  "amount": "200",
   "currencyCode": "SEK",
   "mode": "Withdraw",
-  "reason": "To the safe"
+  "reason": "Change for the day"
 }
 ```
+
+A plain `GET` carries `posTerminal` and `user` as well, under a key that reads them. A slip made without a reason has no `reason` in a plain `GET`; named in `~just` it reads `null`. The cash moved reads in `/v1/cash-transfers` as a transfer with `status` `Completed`, the till as `sourcePosTerminal`, the till's store as `destinationOwner`, and the slip's `timestamp` and `amount`.
 
 `/v1/cash-float-slips/after/{timestamp}` and `/before/{timestamp}` list the slips by time, in the mode `create` only.
 

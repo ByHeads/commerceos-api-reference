@@ -1640,7 +1640,8 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 
 ---
 
-## See Also
+<a id="see-also"></a>
+## Related
 
 - [Point of Sale](./pos.md#pos-profiles) — POS profiles and terminals.
 - [Working with Orders → Available Actions](../../reference/working-with/orders.md#available-actions) — `createWalletPayment`, paying an order through the API with a card.

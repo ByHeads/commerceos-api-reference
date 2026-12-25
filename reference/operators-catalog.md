@@ -1128,7 +1128,8 @@ GET /v1/products~orderBy(name)~skip(20)~take(10)
 
 ---
 
-## See Also
+<a id="see-also"></a>
+## Related
 
 - [Operators Reference](operators.md) — Usage patterns and recipes
 - [Mapped Types](mapped-types.md) — Custom type transformations for `~map`

@@ -92,7 +92,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
 Response `200`, the relationship. The two delivery policies are not in a plain read. Ask for them:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=DOWNTOWN-ACME~just(underdeliveryPolicy,overdeliveryPolicy,defaultPaymentTerm,defaultSupplierInstruction)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=DOWNTOWN-ACME~just(underdeliveryPolicy,overdeliveryPolicy,defaultPaymentTerm,defaultSupplierInstruction)"
 ```
 
 Response `200`. `underdeliveryPolicy` was not sent and reads its default:
@@ -221,7 +221,7 @@ Each answers `200` with the order in status `["New"]`. The answer of `PO-1`, sho
 The delivery address is the order rule's. The terms and the policies are not in this answer; read what the order took:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,paymentTerm,supplierInstruction,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy,requestedArrivalTime,totalAmount,totalAmountExclVat,items~just(identifiers,paymentTerm,overdeliveryPolicy,requestedArrivalTime))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,paymentTerm,supplierInstruction,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy,requestedArrivalTime,totalAmount,totalAmountExclVat,items~just(identifiers,paymentTerm,overdeliveryPolicy,requestedArrivalTime))"
 ```
 
 Response `200`:
@@ -285,7 +285,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-ite
 Response `200`, the row. Read the order and its rows:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(supplierConfirmed,suppliersReference,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime,items~just(identifiers,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(supplierConfirmed,suppliersReference,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime,items~just(identifiers,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime))"
 ```
 
 Response `200`. The order reads the earliest of its rows' dates:
@@ -327,7 +327,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 Response `200`, the order. The row follows, because it held the order's previous term:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(paymentTerm,items~just(paymentTerm))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(paymentTerm,items~just(paymentTerm))"
 ```
 
 ```json
@@ -367,7 +367,7 @@ Each answers `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(costs~just(identifiers,amount,percentage,distribution),totalFreightAmount,totalDutyAmount,totalAmount,totalAmountExclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(costs~just(identifiers,amount,percentage,distribution),totalFreightAmount,totalDutyAmount,totalAmount,totalAmountExclVat)"
 ```
 
 Response `200`:
@@ -395,7 +395,7 @@ The duty is 5 % of the 1000 without VAT. The costs stand beside the order's tota
 The orders are in DKK and the company keeps its books in SEK. An order reads the rate of the company's exchange rate journal, and a rate can be fixed on one order. While the journal holds no rate for the two currencies, an order reads none:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
 ```
 
 ```json
@@ -473,7 +473,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 Response `200`, the order. The two orders then read:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
 ```
 
 ```json
@@ -481,7 +481,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(fixedExchangeRate,exchangeRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(fixedExchangeRate,exchangeRate)"
 ```
 
 ```json
@@ -525,7 +525,7 @@ Each answers `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status)"
 ```
 
 ```json
@@ -613,7 +613,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,actualArrivalTime,isArrivalRegistered,approvalTime)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,actualArrivalTime,isArrivalRegistered,approvalTime)"
 ```
 
 ```json
@@ -666,7 +666,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/delivery-items/
 Response `200`, the line with `"unitAmountExclVat": "240"`. The amounts of the lines are not in a plain read:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1/items~just(product~just(name),quantity,expectedQuantity,discrepancy,unitAmountExclVat,unitAmountInclVat,vatPercentage,totalAmount)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1/items~just(product~just(name),quantity,expectedQuantity,discrepancy,unitAmountExclVat,unitAmountInclVat,vatPercentage,totalAmount)"
 ```
 
 Response `200`:
@@ -680,7 +680,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,totalAmount,totalAmountExclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,totalAmount,totalAmountExclVat)"
 ```
 
 ```json
@@ -733,7 +733,7 @@ Response `200`, the line with `"quantity": "10"` and `"discrepancy": ["None"]`. 
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,actualArrivalTime,isArrivalRegistered,approvalTime,totalAmount,totalAmountExclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,actualArrivalTime,isArrivalRegistered,approvalTime,totalAmount,totalAmountExclVat)"
 ```
 
 Response `200`:
@@ -760,7 +760,7 @@ An approval is also refused with `409` when a row's order row was cancelled on i
 ## Step 13: What the Orders and the Stock Read
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,deliveryDiscrepancy,deliveries~just(identifiers,status),items~just(identifiers,status,statusDetails))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,deliveryDiscrepancy,deliveries~just(identifiers,status),items~just(identifiers,status,statusDetails))"
 ```
 
 Response `200`:
@@ -781,7 +781,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(status,deliveryDiscrepancy,totalAmount,deliveries~just(identifiers,status))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(status,deliveryDiscrepancy,totalAmount,deliveries~just(identifiers,status))"
 ```
 
 Response `200`. The price corrected in step 11 is on the delivery; the order keeps the total it was placed at, 4 × 312.50:
@@ -801,7 +801,7 @@ Response `200`. The price corrected in step 11 is on the delivery; the order kee
 The goods are in the store's stock. One product's level at the store:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET/stockLevels~where(location/identifiers/com.example.storeId=DOWNTOWN)~just(totalQuantity,availableQuantity)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET/stockLevels~where(location/identifiers/com.example.storeId=DOWNTOWN)~just(totalQuantity,availableQuantity)"
 ```
 
 ```json

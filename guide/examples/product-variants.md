@@ -261,7 +261,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 Response `200`, the first of six shown:
 
-```json
+```jsonc
 [ { "@type": "product",
     "name": "Tee Navy S",
     "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Cotton", "Product::xSize": "S" },
@@ -302,7 +302,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 
 Response `200`: the family with its variants. The keys are those of step 5: no product was made.
 
-```json
+```jsonc
 { "@type": "product family",
   "identifiers": { "@type": "common identifiers", "key": "<key>", "com.example.familyId": "TEE" },
   "name": "Tee",
@@ -480,7 +480,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 Response `200`, the first and the last of seven shown:
 
-```json
+```jsonc
 [ { "@type": "product", "name": "Tee Navy S",
     "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "S" } },
   …,

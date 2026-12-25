@@ -7,6 +7,17 @@ Curl examples for stock places, stock adjustments, and stock resets.
 
 > **See also:** [Stock & Inventory Guide (comprehensive)](./stock-inventory-guide.md) | [Product Instances & Tracking](./product-instances-tracking.md) | [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/stock-places`, `/v1/stock-adjustments`, `/v1/stock-adjustment-reasons`, `/v1/stock-entries`, `/v1/stock-transfers`, `/v1/stock-counts` | `stock:read` | `stock:write` |
+| `/v1/stock-reset` | | `stock:write` |
+| `/v1/companies`, `/v1/stores` (their `stockRoots`) | `supply-chains:write` | `supply-chains:write` |
+| `/v1/products` | `products:read` | `products:write` |
+
+A stock adjustment and a stock entry submission name products and places: the key needs `products:read` and `geo:read` beside `stock:write`, and for the `owner` of an adjustment a scope that reaches that agent (`supply-chains:read` or `supply-chains:write`).
+
 ---
 
 ## Quick Start: Recommended Setup Order
@@ -507,9 +518,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
 > **Note:** Stock reset does NOT accept `stockPlace` or `quantity` parameters. It operates on all stock places under the owner's stock roots (optionally limited to `product`) and posts adjustment rows, each a `Decrease`, or an `Increase` where the balance was negative, with the reason `StockReset`, that take every `physicalQuantity` to `0`. It deletes no transaction.
 >
 > **Error responses:**
-> - `400 Bad Request` with `"Missing argument: owner"` if owner is not provided
-> - `400 Bad Request` with `"Stock owner not found"` if the specified owner does not exist. An agent without stock roots answers `200` and nothing is reset
-> - `400 Bad Request` with `"Product not found"` if the specified product does not exist
+> - `400` with `"Missing argument: owner"` if owner is not provided
+> - `400` with `"Stock owner not found"` if the specified owner does not exist. An agent without stock roots answers `200` and nothing is reset
+> - `400` with `"Product not found"` if the specified product does not exist
 
 ---
 

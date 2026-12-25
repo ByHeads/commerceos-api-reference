@@ -325,7 +325,7 @@ The fetch is sent with body `[{ "query": "active" }]`.
 
 ### Request Failure Policy
 
-By default, any 4xx or 5xx response from the `out.http` target aborts the entire webhook run — the failing item and every remaining item in the batch are left undelivered, and the task scheduler retries the whole run (see [Retries & Failure Handling](#retries--failure-handling)). Some integrations need to tolerate specific statuses instead — e.g. a `404 Not Found` on a target where the upstream resource has been removed should typically be skipped, not abort the rest of the batch.
+By default, any 4xx or 5xx response from the `out.http` target aborts the entire webhook run — the failing item and every remaining item in the batch are left undelivered, and the task scheduler retries the whole run (see [Retries & Failure Handling](#retries--failure-handling)). Some integrations need to tolerate specific statuses instead — e.g. a `404` on a target where the upstream resource has been removed should typically be skipped, not abort the rest of the batch.
 
 Set `fail` on the `out.http` request to declare what a status does: skip the item, stop the run, or count as an answer:
 
@@ -358,7 +358,7 @@ Set `fail` on the `out.http` request to declare what a status does: skip the ite
 - **`out.http` only.** Set on the `in` request or on `out.tds`, `fail` is ignored.
 - **Network-level failures always stop the run.** Connection refused, DNS resolution failures, request timeouts — anything that prevents an HTTP response from coming back — abort the run regardless of `fail`. The policy is about HTTP status codes, not transport errors. For a scheduled run, the aborted run is re-run on `webhookUnreachableRetryMs` without consuming an attempt; see [the unreachable-target retry](#task-scheduler-retry-whole-run). On a [receive webhook](#receiving-deliveries-receive) it counts as a failed attempt of the delivery.
 - **`fail` does not apply to `out.tds`.** An item that fails does not stop the items after it: they are still written, and the run then fails with `TDS: <n>/<m> items failed`. The retry sends the whole batch again, which is why the target must be idempotent.
-- **401 refresh runs first.** For auth schemes that cache credentials (e.g. [`clientCredentials`](#authentication-options), [`customSignin`](#authentication-options)), a `401 Unauthorized` first triggers a one-shot credential refresh + retry. `fail` is only consulted if the *retried* response is still an error.
+- **401 refresh runs first.** For auth schemes that cache credentials (e.g. [`clientCredentials`](#authentication-options), [`customSignin`](#authentication-options)), a `401` first triggers a one-shot credential refresh + retry. `fail` is only consulted if the *retried* response is still an error.
 
 **Example — best-effort delivery (skip all client errors, stop on server errors):**
 

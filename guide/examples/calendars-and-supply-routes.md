@@ -190,7 +190,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/calendars/com.exa
 
 Response `200`. The list holds 85 intervals, from 22 December 2026 to 19 February 2027; these are the ones of 23 to 29 December:
 
-```json
+```jsonc
 { "@type": "calendar",
   "intervals": [
     …,
@@ -303,7 +303,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-routes/com
 
 Response `200`. The list holds 18 cycles; these are the second to the sixth:
 
-```json
+```jsonc
 { "@type": "supply route",
   "cycles": [
     …,

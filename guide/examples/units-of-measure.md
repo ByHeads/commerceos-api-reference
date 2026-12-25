@@ -7,6 +7,8 @@ Curl examples for setting and using the `unit` property on products, product gro
 
 > **See also:** [Examples Index](../examples.md) | [Products & Catalog](./products.md) | [Orders & Fulfillment](./orders.md) | [Point of Sale](./pos.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** Products, product groups and product families are read under `products:read` and written under `products:write`.
+
 ---
 
 ## Section 1: Setting the Unit on a Product

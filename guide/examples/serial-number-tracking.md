@@ -7,6 +7,17 @@ Track individual units by serial number across stock, orders, and receipts.
 
 > **Full guide:** [Product Instances & Tracking Guide](./product-instances-tracking.md) covers all instance types, batch tracking, integration patterns, and field references.
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/products` | `products:read` | `products:write` |
+| `/v1/stock-adjustments` | `stock:read` | `stock:write` |
+| `/v1/trade-orders` | `orders.sales:read` | `orders.sales:write` |
+| `/v1/receipts` | `retail:read` | |
+
+A stock adjustment and an order name products, places and agents: the key needs a scope that reads each (`products:read`, `geo:read`, and `supply-chains:read` for one that reaches the agents) beside the scope it writes under.
+
 ---
 
 ## How It Works
@@ -50,7 +61,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 - **`serialNumberRegistration`** — an array of transaction scenarios where the till and the back office ask for the serial number: `"IncomingTransactions"` (stock receipts), `"OutgoingTransactions"` (sales), `"InternalTransactions"` (transfers, counts)
 - **`serialNumberProperty`** — the qualified property name that holds the serial number: `"Artifact::serialNumber"` for Artifact, `"MobileDevice::imei"` for MobileDevice
 
-> **See:** [Setting Up Instance Types](./product-instances-tracking.md#part-2-setting-up-instance-types) for all instance types and configuration options.
+> **See also:** [Setting Up Instance Types](./product-instances-tracking.md#part-2-setting-up-instance-types) for all instance types and configuration options.
 
 ---
 
@@ -79,7 +90,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
-> **See:** [Stock Adjustments with Serial-Tracked Instances](./product-instances-tracking.md#41-stock-adjustments-with-serial-tracked-instances)
+> **See also:** [Stock Adjustments with Serial-Tracked Instances](./product-instances-tracking.md#41-stock-adjustments-with-serial-tracked-instances)
 
 ---
 
@@ -105,7 +116,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 ```
 
-> **See:** [Trade Orders with Serial-Tracked Items](./product-instances-tracking.md#43-trade-orders-with-serial-tracked-items)
+> **See also:** [Trade Orders with Serial-Tracked Items](./product-instances-tracking.md#43-trade-orders-with-serial-tracked-items)
 
 To cancel one unit of a serialised line after approval, name it: `{"cancelItems": {"items": [{"identifiers": {…}, "productInstance": {"serialNumber": "SN-AX6K-00001"}}]}}` cancels that instance if it is `Committed` and leaves the rest of the line alone — see [Working with Orders → Cancel Items](../../reference/working-with/orders.md#cancel-items-cancelitems).
 
@@ -126,7 +137,7 @@ GET /v1/receipts/{receipt-key}~with(items~with(productInstances))
 GET /v1/trade-orders/com.example.orderId=ORD-2026-100~with(items~with(productInstances))
 ```
 
-> **See:** [Reading Instance Data](./product-instances-tracking.md#part-5-reading-instance-data)
+> **See also:** [Reading Instance Data](./product-instances-tracking.md#part-5-reading-instance-data)
 
 ---
 
@@ -139,11 +150,12 @@ GET /v1/trade-orders/com.example.orderId=ORD-2026-100~with(items~with(productIns
 | `Artifact` | `Artifact::serialNumber` | The artifact's serial number |
 | `MobileDevice` | `MobileDevice::imei` | The device's IMEI |
 
-> **See:** [The serialNumber Field — A Universal Accessor](./product-instances-tracking.md#part-3-the-serialnumber-field--a-universal-accessor)
+> **See also:** [The serialNumber Field — A Universal Accessor](./product-instances-tracking.md#part-3-the-serialnumber-field--a-universal-accessor)
 
 ---
 
-## Next Steps
+<a id="next-steps"></a>
+## Related
 
 - **[Batch tracking](./product-instances-tracking.md#23-configuring-batch-tracking)** — group units by production batch instead of (or in addition to) serial numbers
 - **[MobileDevice + MobilePlan bundling](./product-instances-tracking.md#44-mobiledevice--mobileplan-bundling)** — sell phones with linked cellular plans

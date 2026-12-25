@@ -8,32 +8,33 @@ This guide is the definitive playbook for catalog management in CommerceOS. It c
 
 1. [Overview](#overview)
 2. [Glossary](#glossary)
-3. [Product Lifecycle and States](#product-lifecycle-and-states)
-4. [Field Reference](#field-reference)
-5. [Product Node Hierarchy](#product-node-hierarchy)
-6. [Creating Products](#creating-products)
-7. [GTIN and PLU Codes](#gtin-and-plu-codes)
-8. [Product Variants and Instance Types](#product-variants-and-instance-types)
-9. [Categories](#categories)
-10. [Assortment Contexts](#assortment-contexts)
-11. [Product Families and Groups](#product-families-and-groups)
-12. [Stock Levels](#stock-levels)
-13. [Display and Marketing Fields](#display-and-marketing-fields)
-14. [Labels and Images](#labels-and-images)
-15. [Option Groups](#option-groups)
-16. [Publishing to a Sales Channel](#publishing-to-a-sales-channel)
-17. [Cross-References](#cross-references)
-18. [Notes and Picking Instructions](#notes-and-picking-instructions)
-19. [Copy Templates](#copy-templates)
-20. [Age Restrictions](#age-restrictions)
-21. [Dangerous Goods](#dangerous-goods)
-22. [Endpoint Matrix](#endpoint-matrix)
-23. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-24. [Error Handling and Validation](#error-handling-and-validation)
-25. [Integration Playbook: Catalog Sync](#integration-playbook-catalog-sync)
-26. [Case Study: Full Product Lifecycle](#case-study-full-product-lifecycle)
-27. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-28. [Related Guides](#related-guides)
+3. [Scopes](#scopes)
+4. [Product Lifecycle and States](#product-lifecycle-and-states)
+5. [Field Reference](#field-reference)
+6. [Product Node Hierarchy](#product-node-hierarchy)
+7. [Creating Products](#creating-products)
+8. [GTIN and PLU Codes](#gtin-and-plu-codes)
+9. [Product Variants and Instance Types](#product-variants-and-instance-types)
+10. [Categories](#categories)
+11. [Assortment Contexts](#assortment-contexts)
+12. [Product Families and Groups](#product-families-and-groups)
+13. [Stock Levels](#stock-levels)
+14. [Display and Marketing Fields](#display-and-marketing-fields)
+15. [Labels and Images](#labels-and-images)
+16. [Option Groups](#option-groups)
+17. [Publishing to a Sales Channel](#publishing-to-a-sales-channel)
+18. [Cross-References](#cross-references)
+19. [Notes and Picking Instructions](#notes-and-picking-instructions)
+20. [Copy Templates](#copy-templates)
+21. [Age Restrictions](#age-restrictions)
+22. [Dangerous Goods](#dangerous-goods)
+23. [Endpoint Matrix](#endpoint-matrix)
+24. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
+25. [Error Handling and Validation](#error-handling-and-validation)
+26. [Integration Playbook: Catalog Sync](#integration-playbook-catalog-sync)
+27. [Case Study: Full Product Lifecycle](#case-study-full-product-lifecycle)
+28. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+29. [Related Guides](#related-guides)
 
 ---
 
@@ -77,6 +78,25 @@ Products  ↔  Prices (which sellers can sell at what price)
 | **Instance Properties** | The product's values for the properties of its instance types (e.g. `storage` of a `MobileDevice`). A variant's size and color are `attributes` |
 | **VAT Class** | Country-neutral classification (Food, Books, Standard rate) that the VAT rules of each area key on; set on the product or inherited from its group |
 | **Stock Level** | Quantity of product at a specific location |
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| The catalog: `/v1/products`, `/v1/product-nodes`, `/v1/product-families`, `/v1/product-groups`, `/v1/product-group-nodes`, `/v1/product-categories` | `products:read`, `products:write` | `products:write` |
+| `/v1/gs1-series`, `/v1/age-restrictions`, `/v1/age-restriction-overrides`, `/v1/product-copy-templates`, `/v1/vat-classes`, `/v1/vat-areas` | `products:read`, `products:write` | `products:write` |
+| `/v1/elements` (a property of products) | `elements` | `elements` |
+| `/v1/labels` | `labels:read`, `labels:write` | `labels:write` |
+| The images and files of a product | `media:read` beside the product scope | `media:write` beside the product scope |
+| `/v1/prices` | `prices:read`, `prices:write` | `prices:write` |
+
+A write under `products:read` alone answers `200` and stores nothing ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)).
+
+A member of a product that points into another area takes that area's scope as well: an option's `currency` reads with `geo:read`, a group's `receiptReturnDefaultReason` with `retail:read`, the `owner` of a copy template with a scope that reads companies. The sections below name each where it applies.
+
+The stock adjustments and orders that the examples of this page name take the scopes of their own pages: [Stock → Scopes](stock.md#scopes), [Orders → Scopes](orders.md#scopes). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -1948,7 +1968,7 @@ GET /v1/products/com.example.sku=PROD-001/categories/count
 | Status | Cause | Resolution |
 |--------|-------|------------|
 | 400 | Invalid request body | Check JSON syntax and field types |
-| 400 | Invalid identifier format | Use `com.namespace.key` format |
+| 400 | Invalid identifier format | Use `com.example.<name>` format |
 | 404 | A `PATCH` at an identifier no product has | Verify the identifier exists. A `GET` there answers `200` `null` |
 | 409 | A `POST` of one object that carries an identifier a product already has | Nothing is changed. Send it in a list (`[{…}]`), or `PUT` it at its address: both answer `200` and update that product, and no duplicate is made. See [Overview → A `POST` of One Object Creates, a `POST` of a List Creates or Updates](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates) |
 
@@ -2277,8 +2297,8 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 
 | Mistake | Result | Fix |
 |---------|--------|-----|
-| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` answer `200`, drop the identifier and make a new object on every repeat | Use `com.namespace.key` format |
-| Direct GTIN indexing | 404 Not Found | Use `~where(gtin~any(=...))~first` |
+| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` answer `200`, drop the identifier and make a new object on every repeat | Use `com.example.<name>` format |
+| Direct GTIN indexing | `404` | Use `~where(gtin~any(=...))~first` |
 | Missing `~with` for PLU | No `plu` in the answer | Add `~with(plu)` |
 | Wrong instance type | Order validation fails | Check product's instanceType |
 

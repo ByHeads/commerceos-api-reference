@@ -16,6 +16,7 @@ This guide covers how an integration reads the configuration an administrator ke
 8. [Placeholders](#placeholders)
 9. [Refusals](#refusals)
 10. [Endpoint Matrix](#endpoint-matrix)
+11. [Related Guides](#related-guides)
 
 ---
 
@@ -164,7 +165,7 @@ The panel's title is "Countries and languages". Its values are a map from a coun
 
 ```bash
 # A tenant that has the panel and has written no country
-curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n"
 # → {}
 
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n" \
@@ -172,11 +173,11 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads
   -d '{"se": {"sv": true}, "fi": {"fi": true, "sv": true}}'
 # → { "se": { "sv": true }, "fi": { "fi": true, "sv": true } }
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/fi/sv"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/fi/sv"
 # → true
-curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/dk"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/dk"
 # → null
-curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n~entries~count"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n~entries~count"
 # → 2
 curl -g -u ":banana" "https://example.app.heads.com/api/v1/context/com.heads.i18n/*sv~entries~count(value)"
 # → 2
@@ -259,7 +260,7 @@ Under the `config` scope the same stores are elements of `/v1/key-value-stores`,
 **`/keys` lists the keys.** `GET /v1/key-value-stores/<store>/keys` answers the keys as an array of strings in alphabetical order:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings/keys"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.settings/keys"
 # → ["banner", "list", "rollout"]
 ```
 
@@ -413,7 +414,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/epi-configuration
   -d '{"merchantId": "m-1", "apiKey": "k-1", "nextPageToken": "p-2"}'
 # → { "merchantId": "m-1", "apiKey": "********", "nextPageToken": "********" }
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration/nextPageToken~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/contextConfigId=Ab_9/configuration/nextPageToken~metadata"
 # → { "type": "secret?", "description": "nextPageToken" }
 ```
 
@@ -429,15 +430,15 @@ One panel, `com.example.freight`, with a text `accountId` and a secret `apiKey`,
 
 ```bash
 # A key with admin, or with com.example.freight:read or com.example.freight:write
-curl -u ":banana" "https://example.app.heads.com/api/v1/context/com.example.freight"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/context/com.example.freight"
 # → { "accountId": "A-1", "apiKey": "k-123" }
 
 # A key with admin:read
-curl -u ":<key with admin:read>" "https://example.app.heads.com/api/v1/context/com.example.freight"
+curl -X GET -u ":<key with admin:read>" "https://example.app.heads.com/api/v1/context/com.example.freight"
 # → { "accountId": "A-1", "apiKey": "********" }
 
 # A key with config, on the administrator's route
-curl -u ":<key with config>" "https://example.app.heads.com/api/v1/config-panels/com.example.freight/configuration"
+curl -X GET -u ":<key with config>" "https://example.app.heads.com/api/v1/config-panels/com.example.freight/configuration"
 # → { "accountId": "A-1", "apiKey": "********" }
 ```
 
@@ -464,7 +465,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/retail" \
   -d '{"username": "cos-integration", "password": "********", "importKey": "********"}'
 # → 200  { "@type": "retail config", "username": "cos-integration" }
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/retail/password"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/retail/password"
 # → null
 ```
 
@@ -561,4 +562,14 @@ A `receive` reference on a sync webhook (`pathToken`, `verification.secret`) and
 | The keys of a store | GET | `/v1/key-value-stores/<store>/keys` — not under `/v1/context` | `config` |
 | Create, delete a panel or store | — | — | Not here: `/v1/config-panels`, `/v1/key-value-stores` under `config` |
 
-Related: [Configuration as Files: Apply, Then Assert](../../guide/configuration-as-files.md), [Configuration examples → Config Panels](../../guide/examples/configuration.md#config-panels), [Key-Value Stores](../../guide/examples/configuration.md#key-value-stores), [Sync Webhooks](../sync-webhooks.md), [Build a payment integration](../../guide/examples/payment-epi.md), [Credentials → Scope names](../credentials.md#scope-names), [Overview → Scope map](../overview.md#scope-map-concepts-not-endpoints).
+---
+
+## Related Guides
+
+- [Configuration as Files: Apply, Then Assert](../../guide/configuration-as-files.md) - A guide, request by request
+- [Configuration examples → Config Panels](../../guide/examples/configuration.md#config-panels) - Config panels in curl
+- [Configuration examples → Key-Value Stores](../../guide/examples/configuration.md#key-value-stores) - Key-value stores in curl
+- [Sync Webhooks](../sync-webhooks.md) - Configuration for a webhook and its template variables
+- [Build a payment integration](../../guide/examples/payment-epi.md) - The tutorial of a payment integration
+- [Credentials → Scope names](../credentials.md#scope-names) - Scopes
+- [Overview → Scope map](../overview.md#scope-map-concepts-not-endpoints) - The areas of the API and their scopes

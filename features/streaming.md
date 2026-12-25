@@ -129,14 +129,14 @@ In practice that means a record updated mid-export can appear with its new value
 
 Streaming changes *when* bytes arrive, not what they say — the same lines, in the same order. But the response envelope differs in two ways, and both bite when an integrator switches an existing buffered call over.
 
-**1. An empty result is `200`, not `204`.** A buffered response whose body would be empty is returned as `204 No Content`. A streamed response has already committed to `200` before it discovers there is nothing to send, so an empty collection arrives as `200` with a zero-length body.
+**1. An empty result is `200`, not `204`.** A buffered response whose body would be empty is returned as `204`. A streamed response has already committed to `200` before it discovers there is nothing to send, so an empty collection arrives as `200` with a zero-length body.
 
 ```bash
-# Buffered: 204 No Content, empty body
+# Buffered: 204, empty body
 curl -isS -H "Accept: application/x-ndjson" -u ":banana" \
   "https://example.app.heads.com/api/v1/products~where(status=Nonexistent)"
 
-# Streamed: 200 OK, empty body
+# Streamed: 200, empty body
 curl -isS -H "Accept: application/x-ndjson;stream=true" -u ":banana" \
   "https://example.app.heads.com/api/v1/products~where(status=Nonexistent)"
 ```
@@ -359,11 +359,15 @@ All data preceding the error object is valid.
 
 The specific type may add its own members on top of those (a `"conflict"` carries `conflictingResource`, for example) — again, the same ones it would carry as a top-level error body.
 
-The two paragraphs below were not run.
+`innerError` is sanitized rather than raw. An unexpected server-side failure surfaces as `{"@type": "internal error", "error": "Internal server error.", "details": "<message>"}` — never a stack trace or an internal frame. A mapped type that divides by a member ends the NDJSON stream of a collection at the first record where that member is `0`, with this line after the records before it:
 
-`innerError` is sanitized rather than raw. An unexpected server-side failure surfaces as `{"@type": "internal error", "error": "Internal server error.", "details": "<message>"}` — never a stack trace or an internal frame.
+```json
+{"@type":"mid-stream error","error":"An error occured while streaming the response body. The status code and headers might still indicate success.","innerError":{"@type":"internal error","error":"Internal server error.","details":"Division by zero"}}
+```
 
-**It is never absent, and it always has a `@type`.** If a cause cannot be sanitized into a body at all, a generic `{"@type": "internal error", "error": "Internal server error."}` goes out in its place rather than the key being dropped — so a discriminated-union parser over `innerError`'s `@type` is safe to write, on every content type, without a fallback branch for a missing key. Only `details` is optional.
+The same read without `stream=true` answers `500` with the inner object as its body.
+
+**It has a `@type` on every content type.** The marker of that read carries the same `innerError` as a line of `application/x-ndjson`, as a line of `text/csv` and as the last element of `application/json`, where `processedCount` stands beside it. A discriminated-union parser over `innerError`'s `@type` is safe to write. Only `details` is optional.
 
 The values you can switch on are the ordinary error types, listed in full at [Error types](../reference/overview.md#error-types) — and since `innerError` is an ordinary error body, that catalogue is the same one your top-level error handling already uses. Give the switch a default branch anyway: new types can be added, and the forward-compatible fallback reports `error`, the one member every type is guaranteed to have.
 
@@ -543,7 +547,7 @@ Not emitted on streamed responses: `Link`, `X-Cursor-Next`, `X-Has-More`. These 
 [cursor-pagination](../reference/pagination.md#cursor-pagination) headers and require a buffered `application/json`
 response — the line-oriented formats do not carry them even when buffered.
 
-Also different on a streamed response: an empty result is `200` with an empty body rather than `204 No Content`, and a
+Also different on a streamed response: an empty result is `200` with an empty body rather than `204`, and a
 streamed `application/json` body does not end with the newline the buffered one carries (the line-oriented formats are
 byte-identical either way; a buffered JSON answer to a request with `orderby` and `limit` ends without the newline too
 when it carries `X-Has-More: true`, or when its `fields` list does not name the member it orders by). See [Two response differences](#two-response-differences-when-you-switch-to-streamtrue).

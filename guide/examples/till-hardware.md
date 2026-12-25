@@ -23,10 +23,10 @@ Every object on this page is configuration: it is created, read, changed and del
 Ask each key what it holds before the first request:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 # → 200 ["supply-chains:read","pos:write","retail:read"]
 
-curl -u ":banana-admin" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana-admin" "https://example.app.heads.com/api/v1/scopes"
 # → 200 ["supply-chains:read","pos:read","admin"]
 ```
 
@@ -337,7 +337,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals" \
 ### The store's printers
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/printers~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/printers~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(name)"
 ```
 
 `200`:
@@ -440,7 +440,7 @@ A plain `GET` of a payment terminal is `identifiers`, `name` and `methods`. Name
 The counter's device with its scanner and its scale:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=COUNTER-1~just(name,barcodeScanner,scale)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=COUNTER-1~just(name,barcodeScanner,scale)"
 ```
 
 `200`:
@@ -462,7 +462,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.devi
 The store's tills, each with its device and its receipt printer:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(identifiers,assignedDevice,receiptPrinter)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(identifiers,assignedDevice,receiptPrinter)"
 ```
 
 `200`, trimmed to the names:
@@ -481,7 +481,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals~where(asso
 And the store's payment terminals:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals~where(store/identifiers/com.example.storeId=HARBOUR)~just(name,connectedDevice)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals~where(store/identifiers/com.example.storeId=HARBOUR)~just(name,connectedDevice)"
 ```
 
 `200`:
@@ -563,7 +563,7 @@ curl -X POST -u ":banana-admin" "https://example.app.heads.com/api/v1/device-rol
 The role's assignments, read by the role:
 
 ```bash
-curl -u ":banana-admin" "https://example.app.heads.com/api/v1/device-role-assignments~where(role/identifiers/deviceRoleID=example.kiosk)~just(identifiers,device)"
+curl -X GET -u ":banana-admin" "https://example.app.heads.com/api/v1/device-role-assignments~where(role/identifiers/deviceRoleID=example.kiosk)~just(identifiers,device)"
 ```
 
 `200`:
@@ -605,7 +605,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). That refusal was not run: no request puts a terminal in use, and the terminal of this guide, which names the counter's device in `connectedDevice`, is removed.
+Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal is kept while a till has a payment in progress on it, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). The terminal of this guide, which names the counter's device in `connectedDevice`, is removed when no payment is running on it.
 
 ---
 
@@ -670,7 +670,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | 5 | `400` | `Found no matching 'payment method' using this index. Check identifiers.` | A `methodId` that no payment method has, under a key with `retail:read` |
 | 7 | `404` | `The requested resource was not found.` | The device role collections under a key without `admin`. `admin:read` does not open them |
 | 7 | `400` | `Found no matching 'device' using this index. Check identifiers.` | An assignment for a device identifier that no device has, under a key with `pos:read` |
-| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. This refusal was not run. |
+| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal while a till has a payment in progress on it. Once the payment has ended the `DELETE` answers `200` |
 
 Five things answer `200` and still go wrong:
 

@@ -863,7 +863,7 @@ It is a `trade order item[]`, **read-only**, and not included by default — req
 
 The receipt-level `orders` is effectively the union across every line, so it cannot tell you *which* line came from *which* order. That distinction matters on any receipt that mixes ordered and walk-in items, or that settles lines from more than one order — a common shape once click-and-collect and in-store pickup are in play. Reach for `orderItems` whenever the attribution has to be per line.
 
-> **A prepayment receipt books a zero sale.** When a cashier places a customer order and takes the payment up front, the receipt names the order line in `orderItems` and carries the full amount in `payments`, but its `totalAmount` and the line's `totalAmount` are `"0"`: it documents the advance, not a sale. The sale is on the receipt written when the goods are handed over (collect in store), which carries the full `totalAmount` and points at the same order line. See [Working with Orders → Orders Placed at the Till](working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
+> **A prepayment receipt is of type `Other`.** When a cashier places a customer order and takes the payment up front, the receipt reads `type` `Other`, names the order line in `orderItems`, and carries the full amount in its `totalAmount`, in the line's `totalAmount` and in `payments`. It is the order's only receipt: when the goods are handed over (collect in store) the till writes a POS slip of kind `delivery-note` and no second receipt. An order paid at the hand-over gets one receipt then, of type `Sale`. See [Working with Orders → Orders Placed at the Till](working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
 
 ### Cardinality and empty results
 
@@ -1145,7 +1145,7 @@ For large exports, use NDJSON with `;stream=true` — lines are built as the col
 
 ```bash
 # Stream receipts as newline-delimited JSON
-curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+curl -X GET -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
   "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 ```
 
@@ -1160,7 +1160,7 @@ Or use CSV for tabular export. `;stream=true` works there too — the header row
 
 ```bash
 # Export as CSV (flattened structure)
-curl -u ":banana" -H "Accept: text/csv;stream=true" \
+curl -X GET -u ":banana" -H "Accept: text/csv;stream=true" \
   "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 

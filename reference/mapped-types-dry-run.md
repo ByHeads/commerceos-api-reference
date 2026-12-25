@@ -163,7 +163,8 @@ The field is accepted and nothing reads it.
 
 ## Response Body
 
-### 200 OK
+<a id="200-ok"></a>
+### `200`
 
 ```jsonc
 {
@@ -197,11 +198,13 @@ Every object of the answer carries its `@type`: `mapped type dry-run response` o
 | `validation` | When `outputType` was in the request | `{ errors: [], warnings: [] }`. Each `errors[]` entry has a `path` (the JSON path inside `resolved`) and an `error` string. A non-empty `errors` array does **not** make the response a 4xx — the response is still 200. |
 | `trace` | When `trace: true` was in the request | One entry per top-level mapping key (in mapping order), skipping `'@type'` markers. Each entry has the `key`, the original `path` from the mapping, and a `steps[]` array of `{ op, result }`. A bare literal selector (`'fixed'`) has an empty `steps` array — the key was visited but no path navigation happened. A variable and a stubbed `api/v1/...` reference have an empty `steps` array too. A literal continued with members (`'fixed'/upper`) does record those steps. A printf operator written `/%2503d` is printed decoded in a step, as `/%03d`. |
 
-### 400 Bad Request
+<a id="400-bad-request"></a>
+### `400`
 
 Returned for any input-side defect the caller can fix. See [Errors](#errors) below for the table of causes and exact messages.
 
-### 500 Internal Server Error
+<a id="500-internal-server-error"></a>
+### `500`
 
 Not an answer of a dry run that works as described. Report a `500` to Heads support.
 
@@ -311,7 +314,7 @@ A bare-path mapping that aliases one input field to one output field.
 }
 ```
 
-**Response (200 OK)**
+**Response (`200`)**
 
 ```json
 {
@@ -350,7 +353,7 @@ A receipt-shaped input transformed into a row-per-line export. Uses zero-based `
 }
 ```
 
-**Response (200 OK)**
+**Response (`200`)**
 
 ```json
 {
@@ -396,7 +399,7 @@ A mapping that pulls the current time from `api/v1/now`, uses a `$tenantCode` va
 }
 ```
 
-**Response (200 OK, abbreviated)**
+**Response (`200`, abbreviated)**
 
 ```jsonc
 {
@@ -436,7 +439,7 @@ A `~map(...)` reference without a matching entry in `siblingMappings` is rejecte
 }
 ```
 
-**Response (400 Bad Request)**
+**Response (`400`)**
 
 ```json
 {
@@ -478,7 +481,8 @@ JSON
 
 ---
 
-## See Also
+<a id="see-also"></a>
+## Related
 
 - [Mapped Types](mapped-types.md) — the storage model, the selector language, and how installed mappings are looked up at run time.
 - [Operators](operators.md) and [Operators Catalog](operators-catalog.md) — the full operator set.

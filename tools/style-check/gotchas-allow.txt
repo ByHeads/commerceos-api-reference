@@ -1,0 +1,5 @@
+# Lines that were read and are fine for the `gotchas` check. One entry a line:
+#   path: the text of the line, trimmed
+# The one section heading of the page that is not a numbered gotcha.
+
+reference/common-gotchas.md: ## API Response Behaviors

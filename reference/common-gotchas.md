@@ -355,7 +355,7 @@ PUT /agents/@find/results~take(5)~just(name,identifiers)
 
 To aggregate collection data into a single result (e.g., bundling all receipts with items/payments), use an array-body mapped type with `$prior` and `"~first"` as its last step:
 
-```json
+```jsonc
 // Mapped type body - aggregates collection into single bundle
 [
   {
@@ -449,7 +449,7 @@ Product references in trade orders (and elsewhere) require a **fully qualified n
 }
 ```
 
-Always use a namespaced key like `com.yourcompany.sku`, `com.myapp.productId`, etc.
+Always use a namespaced key like `com.example.<name>`, `com.myapp.productId`, etc.
 
 ---
 
@@ -524,7 +524,7 @@ PATCH /v1/trade-orders/{key}/labels
 PATCH /v1/trade-orders/{key}/labels
 {"replace": [{"identifiers": {"com.example.labelId": "vip"}}]}
 
-# WRONG - 400 Bad Request, and the array is left unchanged
+# WRONG - 400, and the array is left unchanged
 PATCH /v1/trade-orders/{key}/labels
 {"replace": [...], "remove": [...]}
 ```
@@ -576,7 +576,7 @@ The applied magnitude is always `|quantity|` — the sign is only ever read as a
 # RIGHT - sign decides when nothing above it does
 {"reason": {...}, "quantity": -2}                            # removes 2
 
-# WRONG - 400 Bad Request
+# WRONG - 400
 {"reason": {...}, "quantity": -5, "direction": "Increase"}
 ```
 
@@ -826,14 +826,14 @@ Full rules: [Primitives → Splitting a String into an Array](primitives.md#spli
 
 `Accept: application/x-ndjson;stream=true` returns exactly the lines the buffered form returns, in the same order — but the response *envelope* differs in two ways, and both surface only after you switch an existing call over.
 
-A buffered response with an empty body is `204 No Content`. A streamed one has already sent its status before it discovers there is nothing to send, so it is `200` with a zero-length body.
+A buffered response with an empty body is `204`. A streamed one has already sent its status before it discovers there is nothing to send, so it is `200` with a zero-length body.
 
 ```bash
-# 204 No Content
+# 204
 GET /v1/products~where(status=Nonexistent)
 Accept: application/x-ndjson
 
-# 200 OK, empty body — same query
+# 200, empty body — same query
 GET /v1/products~where(status=Nonexistent)
 Accept: application/x-ndjson;stream=true
 ```

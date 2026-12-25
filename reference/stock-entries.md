@@ -30,6 +30,21 @@ Once the submission is committed, the same record is readable via `/v1/stock-adj
 
 ---
 
+## Scopes
+
+`/v1/stock-entries` is read under `stock:read` and written under `stock:write`. The stock adjustment a submission makes is read at `/v1/stock-adjustments` under the same two scopes.
+
+A submission names products and places, and each takes its own scope beside `stock:write`:
+
+| Member | Scope beside `stock:write` | Without it |
+|---|---|---|
+| `product` of an entry | `products:read` | `400` `Could not establish an identity of type product from the data included in the "product" member of the input object` |
+| `place` of an entry | `geo:read` | `400`, the same message for `place` |
+
+A write under `stock:read` does not land: see [Credentials → What a request under a read twin answers](credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope names](credentials.md#scope-names).
+
+---
+
 ## Endpoints
 
 | Method | Endpoint | Use Case |

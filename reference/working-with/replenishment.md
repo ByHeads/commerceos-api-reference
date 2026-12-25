@@ -15,8 +15,8 @@ This page covers the purchasing plan: **replenishment rules** that say how a pro
 7. [Deciding](#deciding)
 8. [Placing the Orders](#placing-the-orders)
 9. [The Recalculation](#the-recalculation)
-10. [Pitfalls](#pitfalls)
-11. [Endpoint Matrix](#endpoint-matrix)
+10. [Endpoint Matrix](#endpoint-matrix)
+11. [Pitfalls](#pitfalls)
 12. [Related Guides](#related-guides)
 
 ---
@@ -720,24 +720,6 @@ The counts are those of the last whole run of the server process that answers th
 
 ---
 
-## Pitfalls
-
-- **`policy`, `forecast`, `profile` and `adjustments` of a rule are each written whole.** Send every parameter each time.
-- **Numbers differ by type.** A rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings. An [order rule's](purchasing.md#order-rules) `priority` is a string too.
-- **A changed rule moves no proposal until the next recalculation.**
-- **A decision that was not ordered on its day is withdrawn by the next recalculation** (the daily run, a whole run or a run of that holding). Until that run it reads `Decided`, is not ordered and counts under `earlierDecision`: `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not. After it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day.
-- **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
-- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run of the server process that answers: a run that another request started can be missing from them.
-- **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
-- **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
-- **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.
-- **A rule's products are written with `products:read` beside `supply-chains:write`.** Without it the write answers `200`, the `product` condition is dropped, and the rule covers every product. See [Scopes](#scopes).
-- **`capped` overlaps `ordered`** in the answer of `placeOrders`: the counters need not add up to the proposals named.
-- **A second whole recalculation while one runs starts nothing** and answers `200` `[]` at once.
-- **A purchase order for a store takes from the trade relationship it is placed under**: the one between the supplier and the store, or the one between the supplier and the store's company where the tenant's supplier owner reaches the store. See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
-
----
-
 ## Endpoint Matrix
 
 | Operation | Method | Endpoint | Notes |
@@ -756,6 +738,24 @@ The counts are those of the last whole run of the server process that answers th
 | Place orders | POST | `/v1/order-proposals/placeOrders` | `{"proposals": [<references>]}` |
 | Recalculate | POST | `/v1/order-proposal-recalculation` | `{}` or `{"product": …, "site": …}`; `supply-chains:write` |
 | Counts of the last run | GET | `/v1/order-proposal-recalculation` | `supply-chains:write` |
+
+---
+
+## Pitfalls
+
+- **`policy`, `forecast`, `profile` and `adjustments` of a rule are each written whole.** Send every parameter each time.
+- **Numbers differ by type.** A rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings. An [order rule's](purchasing.md#order-rules) `priority` is a string too.
+- **A changed rule moves no proposal until the next recalculation.**
+- **A decision that was not ordered on its day is withdrawn by the next recalculation** (the daily run, a whole run or a run of that holding). Until that run it reads `Decided`, is not ordered and counts under `earlierDecision`: `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not. After it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day.
+- **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
+- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run of the server process that answers: a run that another request started can be missing from them.
+- **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
+- **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
+- **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.
+- **A rule's products are written with `products:read` beside `supply-chains:write`.** Without it the write answers `200`, the `product` condition is dropped, and the rule covers every product. See [Scopes](#scopes).
+- **`capped` overlaps `ordered`** in the answer of `placeOrders`: the counters need not add up to the proposals named.
+- **A second whole recalculation while one runs starts nothing** and answers `200` `[]` at once.
+- **A purchase order for a store takes from the trade relationship it is placed under**: the one between the supplier and the store, or the one between the supplier and the store's company where the tenant's supplier owner reaches the store. See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
 
 ---
 

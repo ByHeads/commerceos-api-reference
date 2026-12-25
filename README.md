@@ -33,7 +33,7 @@ The one exception is the payment EPI: CommerceOS calls *your* service there, so 
 | [dev.heads.com/api-docs](https://dev.heads.com/api-docs) | Global documentation (when no tenant available) |
 | [dev.heads.com/openapi/spec.json](https://dev.heads.com/openapi/spec.json) | Global OpenAPI spec |
 
-`<base-uri>` here is the URL to the running CommerceOS instance, for example `mycompany.app.heads.com`. `dev.heads.com` hosts a public such instance for public documentation.
+`<base-uri>` here is the URL to the running CommerceOS instance, for example `https://example.app.heads.com`. `dev.heads.com` hosts a public such instance for public documentation.
 
 **Best practice:** Use the tenant's documentation when available - it reflects the specific API version and configuration for that deployment.
 
@@ -44,6 +44,7 @@ The one exception is the payment EPI: CommerceOS calls *your* service there, so 
 ```
 commerceos-api-reference/
 ├── AGENTS.md                     # Instructions for AI agents that work with this repository
+├── STYLE.md                      # Style guide: how a page is written, and the checks before a commit
 ├── README.md                     # This file
 ├── LICENSE                       # The license
 ├── getting-started/              # Onboarding and learning resources
@@ -166,9 +167,10 @@ commerceos-api-reference/
 │   ├── sql-export.md             # SQL export specification
 │   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
-    └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
-        ├── README.md             # How to run the tool and read its report
-        └── contract/             # The schema of the contract's bodies, which the tool checks against
+    ├── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
+    │   ├── README.md             # How to run the tool and read its report
+    │   └── contract/             # The schema of the contract's bodies, which the tool checks against
+    └── style-check/              # The checks of STYLE.md for the pages of this repository (Node 22, no dependencies); README.md
 ```
 
 ---
@@ -221,6 +223,7 @@ commerceos-api-reference/
 | Creating Skills | [`guide/creating-skills.md`](guide/creating-skills.md) |
 | Payment Integration (EPI) | [`guide/examples/payment-epi.md`](guide/examples/payment-epi.md), [`guide/examples/payment-epi/reference.md`](guide/examples/payment-epi/reference.md) |
 | Payment Conformance Tool | [`tools/epi-check/README.md`](tools/epi-check/README.md) |
+| Style Guide for Writers of These Pages | [`STYLE.md`](STYLE.md), checked with [`tools/style-check`](tools/style-check/README.md) |
 | Loyalty Integration (EPI) | [`guide/examples/loyalty-epi.md`](guide/examples/loyalty-epi.md) |
 
 ---

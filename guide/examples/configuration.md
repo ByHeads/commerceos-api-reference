@@ -1288,7 +1288,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.userId": "user-mock-integration"},
+    "identifiers": {"com.example.userId": "user-mock-integration"},
     "agent": {"identifiers": {"key": "<integration key>"}},
     "oauth2Clients": [{
       "identifiers": {"clientID": "mock-integration-client"},
@@ -1329,7 +1329,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-integration
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.configId": "company-mock-config"},
+    "identifiers": {"com.example.configId": "company-mock-config"},
     "integration": {"identifiers": {"key": "<integration key>"}},
     "node": {"identifiers": {"key": "<node key>"}},
     "configuration": {
@@ -1338,7 +1338,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configuratio
   }'
 
 # 5) Configure the integration for first-time setup
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.myapp.configId=company-mock-config" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.example.configId=company-mock-config" \
   -H "Content-Type: application/json" \
   -d '{"configure": true}'
 ```

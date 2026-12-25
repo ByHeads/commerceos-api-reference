@@ -8,25 +8,26 @@ This guide is the definitive playbook for pricing in CommerceOS. It covers the p
 
 1. [Overview](#overview)
 2. [Glossary](#glossary)
-3. [Field Reference](#field-reference)
-4. [Net vs Gross: The Core Concept](#net-vs-gross-the-core-concept)
-5. [Creating Prices](#creating-prices)
-6. [Price Scoping](#price-scoping)
-7. [Validity Periods](#validity-periods)
-8. [Open Prices](#open-prices)
-9. [Currency Management](#currency-management)
-10. [Price Selection Logic](#price-selection-logic)
-11. [Product-Price Relationships](#product-price-relationships)
-12. [Ending and Deleting a Price](#ending-and-deleting-a-price)
-13. [Reasons for a Price Change](#reasons-for-a-price-change)
-14. [The Period of a Price](#the-period-of-a-price)
-15. [Endpoint Matrix](#endpoint-matrix)
-16. [Finder and Query Patterns](#finder-and-query-patterns)
-17. [Error Handling and Validation](#error-handling-and-validation)
-18. [Integration Playbook: Price Sync](#integration-playbook-price-sync)
-19. [Case Study: Multi-Store Seasonal Pricing](#case-study-multi-store-seasonal-pricing)
-20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-21. [Related Guides](#related-guides)
+3. [Scopes](#scopes)
+4. [Field Reference](#field-reference)
+5. [Net vs Gross: The Core Concept](#net-vs-gross-the-core-concept)
+6. [Creating Prices](#creating-prices)
+7. [Price Scoping](#price-scoping)
+8. [Validity Periods](#validity-periods)
+9. [Open Prices](#open-prices)
+10. [Currency Management](#currency-management)
+11. [Price Selection Logic](#price-selection-logic)
+12. [Product-Price Relationships](#product-price-relationships)
+13. [Ending and Deleting a Price](#ending-and-deleting-a-price)
+14. [Reasons for a Price Change](#reasons-for-a-price-change)
+15. [The Period of a Price](#the-period-of-a-price)
+16. [Endpoint Matrix](#endpoint-matrix)
+17. [Finder and Query Patterns](#finder-and-query-patterns)
+18. [Error Handling and Validation](#error-handling-and-validation)
+19. [Integration Playbook: Price Sync](#integration-playbook-price-sync)
+20. [Case Study: Multi-Store Seasonal Pricing](#case-study-multi-store-seasonal-pricing)
+21. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+22. [Related Guides](#related-guides)
 
 ---
 
@@ -67,6 +68,24 @@ Prices  ↔  Products (prices apply to one or more products)
 | **Open Price** | Price determined at sale time (e.g., custom orders) |
 | **Currency** | ISO 4217 currency (SEK, EUR, USD, etc.) |
 | **Price Scoping** | Restricting price applicability by seller/buyer/time |
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/prices` | `prices:read`, `prices:write`; `prices.sales:read` and `prices.purchase:read` are the narrower choices | `prices:write` |
+| `/v1/price-change-reasons` | `prices:read`, `prices:write` | `prices:write` |
+| `/v1/products`, `/v1/product-nodes` | `products:read`, `products:write` | `products:write` |
+| `/v1/currencies` | `geo:write` | `geo:write` |
+| `/v1/stores` | `org:read` (the stores of the key's own organization), `supply-chains:write` (every store) | `supply-chains:write` |
+
+**A price names products, sellers, buyers and a currency, and each takes its own scope beside `prices:write`:** `products:read` for the products, a scope that reaches the agents for the sellers and buyers (`supply-chains:read`, for one) and `geo:read` for the currency. Under `prices:write` alone a `POST` answers `201`, and the price is stored without its products and sellers and not in the currency the request names. Read a price back after the first write of a new key.
+
+Reading the `period` of a price takes `periods:read` beside the price scope: see [The Period of a Price](#the-period-of-a-price). Under `prices.sales:read` or `prices.purchase:read` `/v1/price-change-reasons` answers `404`.
+
+A write under a read scope does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -995,7 +1014,7 @@ GET /v1/prices~with(currency)~where(currency/identifiers/currencyCode=SEK)~take(
 | Status | Cause | Resolution |
 |--------|-------|------------|
 | 400 | Invalid amount format | Use string decimal (e.g., "199.00") |
-| 400 | Invalid identifier format | Use `com.namespace.key` |
+| 400 | Invalid identifier format | Use `com.example.<name>` |
 | 200 `null` | No price has that identifier | Check the identifier |
 | 409 | A `POST` of one object whose identifier exists | Send it in a list, or `PUT` it at its address ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)) |
 

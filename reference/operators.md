@@ -679,7 +679,7 @@ GET /v1/people~skip(1000)~take(10)~just(name)
 Two smaller points:
 
 - **Member and relation collections skip just as cheaply.** `GET /v1/products/com.example.sku=ABC/categories~skip(2)` behaves like a top-level collection.
-- **Skipping past the end is an empty result, not an error.** `~skip(5000)` on a collection of 300 returns an empty collection: `[]` in JSON, and no output at all in the line-oriented formats — `204 No Content` buffered, `200` with an empty body when [streamed](../features/streaming.md).
+- **Skipping past the end is an empty result, not an error.** `~skip(5000)` on a collection of 300 returns an empty collection: `[]` in JSON, and no output at all in the line-oriented formats — `204` buffered, `200` with an empty body when [streamed](../features/streaming.md).
 
 ---
 

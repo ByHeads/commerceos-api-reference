@@ -42,7 +42,7 @@ curl "https://example.app.heads.com/api/v1/about"
 - **Operators work**: `~just(…)` on the object, `~where(…)`, `~any(…)` and `~count` on a list member.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-version,feature-flags)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-version,feature-flags)"
 ```
 ```json
 {

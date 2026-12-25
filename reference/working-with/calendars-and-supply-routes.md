@@ -11,8 +11,8 @@ This page covers the schedule side of purchasing: the **time zone** an agent kee
 3. [Time Zones](#time-zones)
 4. [Calendars](#calendars)
 5. [Supply Routes](#supply-routes)
-6. [Pitfalls](#pitfalls)
-7. [Endpoint Matrix](#endpoint-matrix)
+6. [Endpoint Matrix](#endpoint-matrix)
+7. [Pitfalls](#pitfalls)
 8. [Related Guides](#related-guides)
 
 ---
@@ -257,7 +257,7 @@ GET /v1/calendars/com.example.calendarId=store-hours~just(intervals,intervalsUna
 
 Response `200`, read on Tuesday 22 December 2026. The list holds 87 intervals; these are the first seven:
 
-```json
+```jsonc
 { "@type": "calendar",
   "intervals": [
     { "@type": "calendar interval", "start": "2026-12-22T08:00", "end": "2026-12-22T12:00" },
@@ -372,7 +372,7 @@ GET /v1/supply-routes/com.example.routeId=main~just(cycles,cyclesUnavailable)
 
 Response `200`, read on Tuesday 22 December 2026 at 01:26 UTC. The list holds 18 cycles; these are the first four:
 
-```json
+```jsonc
 { "@type": "supply route",
   "cycles": [
     { "@type": "supply route cycle", "orderingAt": "2026-12-21T04:00:00.000Z", "receivingAt": "2026-12-23T07:00:00.000Z" },
@@ -435,18 +435,6 @@ Each window is `{ "@type": "supply route window", "start": …, "end": … }`, a
 
 ---
 
-## Pitfalls
-
-- **A route's calendars, `sender`, `receiver` and `carrier` read `null` unless the key reaches them**, and a write that names one under `logistics:write` alone answers `200` and stores nothing. Hold `calendars:write` and a scope that reaches agents beside it.
-- **An agent's `timeZone` reads `null` without `geo:write`**, and a write of a zone without `geo:write` is a silent `200`.
-- **A time zone is addressed as `tzId=<id>` with the slash encoded, or as `key=<key>`.**
-- **Three clocks.** A calendar's `intervals`, a route's `cycles` and windows, and the days of an order proposal each read on a clock of their own: see [Overview](#overview). The first window of a route is cut at the moment of the read.
-- **A route without `transitTime` has no cycles**, and `P1M` or `P1Y` is stored and cannot be scheduled. Read `cyclesUnavailable` with a `GET` after every change to a route: the answer of the `PATCH` itself carries the `cycles` and the `cyclesUnavailable` of the route as it was before the write.
-- **`DELETE` does not mean the same everywhere.** A calendar and a calendar rule are removed. A supply route and a time zone stay, and the answer says `deletedCount: 0`.
-- **Two rules at one position are accepted**, and the calendar then reads no intervals. Read `intervalsUnavailable` after you change positions.
-
----
-
 ## Endpoint Matrix
 
 | Operation | Method | Endpoint | Notes |
@@ -467,6 +455,18 @@ Each window is `{ "@type": "supply route window", "start": …, "end": … }`, a
 | Change a supply route | PATCH | `/v1/supply-routes/{id}` | |
 | Read the schedule | GET | `/v1/supply-routes/{id}~just(cycles,cyclesUnavailable)` | 60 days from now |
 | Read the stage windows | GET | `/v1/supply-routes/{id}~just(orderingWindows,sendingWindows,transitWindows,receivingWindows,windowsUnavailable)` | |
+
+---
+
+## Pitfalls
+
+- **A route's calendars, `sender`, `receiver` and `carrier` read `null` unless the key reaches them**, and a write that names one under `logistics:write` alone answers `200` and stores nothing. Hold `calendars:write` and a scope that reaches agents beside it.
+- **An agent's `timeZone` reads `null` without `geo:write`**, and a write of a zone without `geo:write` is a silent `200`.
+- **A time zone is addressed as `tzId=<id>` with the slash encoded, or as `key=<key>`.**
+- **Three clocks.** A calendar's `intervals`, a route's `cycles` and windows, and the days of an order proposal each read on a clock of their own: see [Overview](#overview). The first window of a route is cut at the moment of the read.
+- **A route without `transitTime` has no cycles**, and `P1M` or `P1Y` is stored and cannot be scheduled. Read `cyclesUnavailable` with a `GET` after every change to a route: the answer of the `PATCH` itself carries the `cycles` and the `cyclesUnavailable` of the route as it was before the write.
+- **`DELETE` does not mean the same everywhere.** A calendar and a calendar rule are removed. A supply route and a time zone stay, and the answer says `deletedCount: 0`.
+- **Two rules at one position are accepted**, and the calendar then reads no intervals. Read `intervalsUnavailable` after you change positions.
 
 ---
 

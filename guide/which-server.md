@@ -35,7 +35,7 @@ curl "https://example.app.heads.com/api/v1/about"
 That answer says the API is there. A key the server does not know gets the same `401`. With a key it knows, the answer is `200` and an object:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-version)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-version)"
 ```
 ```json
 {
@@ -54,7 +54,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-
 Read `cos-base-version`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-base-version"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/cos-base-version"
 ```
 ```json
 "<release>"
@@ -65,7 +65,7 @@ The member answers the release the code of the build is based on: numbers joined
 **Where the member is missing.** A name `/v1/about` does not have answers `404`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/nosuch"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/nosuch"
 ```
 ```json
 {
@@ -78,7 +78,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/nosuch"
 A `404` for `cos-base-version` says the server is of a release before the member. Fall back to `cos-tag-version`, and expect `unknown` there on a build whose tag carries no version:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
 ```
 ```json
 "unknown"
@@ -91,7 +91,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
 ## Step 3 — Which environment
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/env"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/env"
 ```
 ```json
 "dev"
@@ -106,7 +106,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/env"
 `feature-flags` names features of the build:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/feature-flags"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/feature-flags"
 ```
 ```json
 ["response:streaming", "cos-config-api"]
@@ -135,7 +135,7 @@ Few features have a flag. For one that has none, try the feature itself ([step 6
 `GET /v1/scopes` answers the scopes of the key:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 ```
 ```json
 ["products:read"]
@@ -144,9 +144,9 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 `GET /v1` lists the names the key reaches at the root: the operators, the utility endpoints and the collections. Each name has its type, and most a description:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1"
 ```
-```json
+```jsonc
 {
   …
   "about": { "type": "api version info" },
@@ -168,7 +168,7 @@ A collection the scopes do not cover is not in the list, and a request to it ans
 **A member.** `~metadata` answers the type of a path, and for a collection or an object its members. Ask for the one member:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/gtin"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/gtin"
 ```
 ```json
 {
@@ -181,7 +181,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/member
 A member the type does not have answers `200` with `null`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/nosuchmember"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/nosuchmember"
 ```
 ```json
 null
@@ -192,7 +192,7 @@ null
 **An operator.** Send the smallest request that uses it. The server that has `~any` answers a boolean:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~any"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~any"
 ```
 ```json
 true
@@ -201,7 +201,7 @@ true
 A server answers `404` to an operator it does not have:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~nosuchop"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~nosuchop"
 ```
 ```json
 {

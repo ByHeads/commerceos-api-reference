@@ -254,7 +254,7 @@ Start each window a little before the end of the one before it and write what yo
 For very large datasets, use NDJSON streaming. The `;stream=true` parameter is what makes it incremental — lines are built as the collection advances, so the first lines arrive when the first 200 receipts have been read, and a warehouse loader can begin writing rows without waiting for the full export to be assembled:
 
 ```bash
-curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+curl -X GET -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
   "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 ```
 
@@ -266,7 +266,7 @@ Five things to build into the loader:
 
 - **Check the last line.** A failure part-way through a streamed export cannot change the status code — it arrives as `{"@type": "mid-stream error", ...}` on an otherwise `200` response. Treating a truncated export as complete is how a warehouse silently ends up short a day's receipts. Reject the batch and re-run it. On a streamed `application/json` export the marker is the **last array element** instead, and the body still parses cleanly — so "it parsed" is not a completeness check. Test `@type` and nothing else: `processedCount` is JSON-only, so a check keyed on it silently passes on every NDJSON export. Log `innerError` — it is the ordinary error body the failure would have produced as an HTTP error response, `@type` included, identical on both formats, so whatever you already log error responses with covers it.
 - **Decide whether the export needs a snapshot.** A streamed response is read in batches across separate transactions, so a receipt written mid-export can be visible to the tail of the body and invisible to the head. For a nightly incremental load over a closed time window that is a non-issue; for anything that reconciles two rows against each other, run it buffered.
-- **Don't branch on `204`.** An empty streamed result is `200` with an empty body, where the buffered form returns `204 No Content`. (Streamed JSON is the exception: it returns `[]`.)
+- **Don't branch on `204`.** An empty streamed result is `200` with an empty body, where the buffered form returns `204`. (Streamed JSON is the exception: it returns `[]`.)
 - **Drop `~orderBy` if you can.** Sorting reads the whole collection before the first line can be emitted, which removes the entire benefit. The [time-relative endpoints](#phase-2-incremental-sync) already return receipts in time order.
 
 See [Streaming](../../features/streaming.md) for the full contract.
@@ -276,7 +276,7 @@ See [Streaming](../../features/streaming.md) for the full contract.
 For simple tabular export:
 
 ```bash
-curl -u ":banana" -H "Accept: text/csv" \
+curl -X GET -u ":banana" -H "Accept: text/csv" \
   "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 
@@ -314,7 +314,7 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 - [ ] `items[].vatPercentage` — Tax rate
 - [ ] `items[].restock` — Return line: `true` went back into stock, `false` kept aside, `null` not a return — non-essential, needs `~with(items~with(restock))`
 
-Note: an export reads `discounts` and `instances` with `~with(items~with(discounts,instances))`, every line in one read. `~with(items)` alone answers each line without them. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`. `fields=all` and `~withAll` on the receipt do not add the non-essential members of the lines.
+> **Note:** An export reads `discounts` and `instances` with `~with(items~with(discounts,instances))`, every line in one read. `~with(items)` alone answers each line without them. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`. `fields=all` and `~withAll` on the receipt do not add the non-essential members of the lines.
 
 Note on unit prices: `unitAmount` is VAT-exclusive and present by default. If the warehouse wants a
 gross unit price column too, request `unitAmountInclVat` explicitly — it is non-essential, as is its
@@ -682,7 +682,7 @@ GROUP BY 1, 2
 ORDER BY 1 DESC
 ```
 
-The two sums go by `transaction_type`, not by the sign of the total. An exchange at a till, one item back and one item sold in the same cart, is two receipts of one checkout, a `Return` and a `Sale`, and each goes to its own sum: the till writes no `Mixed` receipt for it. A receipt of type `Other` or `Mixed` is in `net_sales` only.
+The two sums go by `transaction_type`, not by the sign of the total. An exchange at a till, one item back and one item sold in the same cart, is two receipts of one checkout, a `Return` and a `Sale`, and each goes to its own sum: the till writes no `Mixed` receipt for it. A receipt of type `Other` or `Mixed` is in `net_sales` only. A customer order paid up front at a till has one receipt, of type `Other`, with the order's full amount in `totalAmount`, and gets no second receipt when the goods are handed over: its amount is in `net_sales` and not in `gross_sales`.
 
 ### Analyzing Return Receipts
 
@@ -1354,11 +1354,11 @@ GET /v1/receipts~where(payments~where(method=com.heads.card)~count)~orderBy(time
 
 ```bash
 # NDJSON stream for large exports
-curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+curl -X GET -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
   "https://example.app.heads.com/api/v1/receipts/after/2026-01-01T00:00:00Z~take(10000)"
 
 # CSV export for flat data
-curl -u ":banana" -H "Accept: text/csv" \
+curl -X GET -u ":banana" -H "Accept: text/csv" \
   "https://example.app.heads.com/api/v1/receipts~just(identifiers,timestamp,totalAmount,currencyCode)~take(10000)"
 ```
 

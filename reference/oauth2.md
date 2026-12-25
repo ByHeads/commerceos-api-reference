@@ -62,7 +62,7 @@ GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 The configuration is one document, `/v1/config/oauth2`. It needs the scope `config`: under `admin` or `admin:read` without `config` the path is `404`.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
 ```
 ```json
 {

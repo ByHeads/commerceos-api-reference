@@ -189,7 +189,7 @@ identifies the caller. Protect the endpoint at the network level. How you do tha
 
 The header check. Every route below this line is contextful, so one test covers them all.
 
-```js
+```javascript
 // Section 3: every call below is contextful. Section 7 gives the error shape.
 if (typeof request.headers["x-epi-context-config-id"] !== "string") {
     return json(response, 400, errorBody("Missing X-EPI-Context-Config-Id header"));
@@ -201,7 +201,7 @@ members, `merchantId` and `environment`. An administrator fills them in, and `PO
 back through the context id and checks them.
 The same helper serves a payment route that needs the merchant id.
 
-```js
+```javascript
 async function readConfig(request) {
     const id = request.headers["x-epi-context-config-id"];
     const hash = request.headers["x-epi-context-config-hash"];
@@ -221,7 +221,7 @@ const configProblems = configuration => [
 
 One step written to the stream: one `event:` line, one `data:` line, a blank line. The response stays open until the final step.
 
-```js
+```javascript
 const formatEvent = (type, data) => `event: ${type}\n${data == null ? "" : `data: ${JSON.stringify(data)}\n`}\n`;
 // ...
 response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
@@ -240,7 +240,7 @@ session instead of opening a new one. It refuses an amount that is no decimal ab
 call that asks for more than the payment has left. The transaction echoes the token of the request:
 a refund's token is not the sale's.
 
-```js
+```javascript
 if ((match = /^POST \/payments\/([^/]+)\/transactions$/.exec(route))) {
     const dto = await readJson(request);
     const paymentKey = decodeURIComponent(match[1]);

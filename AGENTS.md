@@ -22,6 +22,7 @@ This repository contains **external API reference documentation** for the Commer
 commerceos-api-reference/
 ├── AGENTS.md                     # This file - agent instructions
 ├── README.md                     # Repository overview and quick start
+├── STYLE.md                      # Style guide: how a page is written, and the checks before a commit
 ├── LICENSE                       # The license
 ├── getting-started/
 │   └── learning-path.md          # Structured learning progression
@@ -143,9 +144,10 @@ commerceos-api-reference/
 │   ├── sql-export.md             # SQL export specification
 │   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
-    └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
-        ├── README.md             # How to run the tool and read its report
-        └── contract/             # The schema of the contract's bodies, which the tool checks against
+    ├── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
+    │   ├── README.md             # How to run the tool and read its report
+    │   └── contract/             # The schema of the contract's bodies, which the tool checks against
+    └── style-check/              # The checks of STYLE.md for the pages of this repository (Node 22, no dependencies); README.md
 ```
 
 ---
@@ -210,25 +212,27 @@ GET /v1/products/com.example.sku=WIDGET-001
 GET /v1/products~where(status=Active)~take(10)~with(prices)
 ```
 
-**Query parameters** (legacy format) are canonicalized to a fixed order regardless of how they appear in the URL:
+**Query parameters** (the older form) are applied in a fixed order, whatever their order in the URL:
 `format → where → orderBy → fields → skip → take → simpleJust`
 
-For example, `?orderby=name&limit=10` applies orderBy *before* skip/take internally, ensuring consistent pagination boundaries when sorting collections.
+For example, `?orderby=name&limit=10` sorts before it skips and takes, so the pages of a sorted collection have the same boundaries on every request.
 
 Common operators:
 - `~where(predicate)` - Filter collections (AND across predicates)
 - `~either(predicate)` - Filter collections (OR across predicates)
 - `~take(N)` / `~skip(N)` - Pagination
-- `~with(field)` - Expand non-essential fields
-- `~just(fields)` - Project specific fields only
-- `~orderBy(field:desc)` - Sort results
+- `~with(member)` - Add members that a plain read leaves out
+- `~just(members)` - Answer the named members only
+- `~orderBy(member:desc)` - Sort results
 - `~map(name)` - Apply mapped type transformation
 
 See [`reference/operators.md`](reference/operators.md) for detailed sequencing rules.
 
-### Field Expansion
+<a id="field-expansion"></a>
 
-Most responses include only essential fields. Use `~with()` or `~withAll` to expand:
+### Members a Plain Read Leaves Out
+
+A plain read answers the essential members of a resource. Use `~with()` or `~withAll` for the others:
 
 ```
 GET /v1/agents/123~with(addresses,contactMethods)
@@ -237,13 +241,23 @@ GET /v1/products/ABC~withAll
 
 ---
 
+## Writing and Editing Pages
+
+Read [`STYLE.md`](STYLE.md) before you write or correct a page. It holds every rule of how a page is written: what belongs on one, example data, how a request and an answer are shown, the words to use, headings and structure, and the decisions that a later writer must keep.
+
+- Follow it for new text, and for the text you change.
+- When you correct a statement, correct every page that makes it (part 9 of the guide).
+- Before a commit run `node tools/style-check/check.mjs all` and the tests named in part 11 of the guide.
+
+---
+
 ## Content Guidelines
 
 ### What Belongs Here
 
-- HTTP request/response examples
+- HTTP requests and the answers to them
 - Query operator usage and syntax
-- Resource patterns and field expansion
+- Resource patterns and the members a read answers
 - External identifier conventions
 - Authentication and pagination patterns
 - Error handling examples
@@ -266,7 +280,7 @@ When working with this repository, agents should:
 
 1. **Reference only** - Use this repo to understand API usage, not to modify platform code
 2. **Stay external** - Never add internal implementation details
-3. **Keep examples practical** - Focus on HTTP requests/responses
+3. **Keep examples practical** - Focus on HTTP requests and their answers
 4. **Update cross-references** - When moving files, update all relative links
 
 ---
@@ -280,10 +294,11 @@ When working with this repository, agents should:
    - `guide/` - Practical guides and examples
    - `reference/` - API reference material
    - `features/` - Feature specifications
-   - `tools/` - Runnable tools that partners use against their own integration
+   - `tools/` - Runnable tools: `epi-check`, which partners use against their own integration, and `style-check`, the checks for the pages of this repository
 
-2. Use external-facing language only
+2. Use external-facing language only, and write the page as [`STYLE.md`](STYLE.md) says
 3. Update README.md if adding major new sections
-4. Update this file if changing structure
+4. Update this file if changing structure: the tree above names every page
+5. Run the checks of [`STYLE.md`](STYLE.md), part 11, before a commit
 
 **Never add internal content to this repository.** Internal documents (test plans, implementation details, review docs) belong elsewhere.

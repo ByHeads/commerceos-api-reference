@@ -10,24 +10,25 @@ This guide is the playbook for VAT (Value Added Tax) in CommerceOS: the VAT clas
 
 1. [Overview](#overview)
 2. [Glossary](#glossary)
-3. [The Model in Brief](#the-model-in-brief)
-4. [Field Reference](#field-reference)
-5. [Net vs Gross: Core Formulas](#net-vs-gross-core-formulas)
-6. [VAT Classes](#vat-classes)
-7. [VAT Areas and the Reference Pack](#vat-areas-and-the-reference-pack)
-8. [VAT Rules](#vat-rules)
-9. [VAT Rate Defaults](#vat-rate-defaults)
-10. [VAT Registrations and `vatId`](#vat-registrations-and-vatid)
-11. [Assigning VAT to Products](#assigning-vat-to-products)
-12. [VAT in Trade Orders](#vat-in-trade-orders)
-13. [VAT in Receipts and Z Reports](#vat-in-receipts-and-z-reports)
-14. [Countries, Areas and Terminals](#countries-areas-and-terminals)
-15. [Endpoint Matrix](#endpoint-matrix)
-16. [Error Handling and Validation](#error-handling-and-validation)
-17. [Integration Playbook: VAT Setup](#integration-playbook-vat-setup)
-18. [Case Study: A Swedish Store with Food, Books and Standard Goods](#case-study-a-swedish-store-with-food-books-and-standard-goods)
-19. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-20. [Related Guides](#related-guides)
+3. [Scopes](#scopes)
+4. [The Model in Brief](#the-model-in-brief)
+5. [Field Reference](#field-reference)
+6. [Net vs Gross: Core Formulas](#net-vs-gross-core-formulas)
+7. [VAT Classes](#vat-classes)
+8. [VAT Areas and the Reference Pack](#vat-areas-and-the-reference-pack)
+9. [VAT Rules](#vat-rules)
+10. [VAT Rate Defaults](#vat-rate-defaults)
+11. [VAT Registrations and `vatId`](#vat-registrations-and-vatid)
+12. [Assigning VAT to Products](#assigning-vat-to-products)
+13. [VAT in Trade Orders](#vat-in-trade-orders)
+14. [VAT in Receipts and Z Reports](#vat-in-receipts-and-z-reports)
+15. [Countries, Areas and Terminals](#countries-areas-and-terminals)
+16. [Endpoint Matrix](#endpoint-matrix)
+17. [Error Handling and Validation](#error-handling-and-validation)
+18. [Integration Playbook: VAT Setup](#integration-playbook-vat-setup)
+19. [Case Study: A Swedish Store with Food, Books and Standard Goods](#case-study-a-swedish-store-with-food-books-and-standard-goods)
+20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+21. [Related Guides](#related-guides)
 
 ---
 
@@ -72,6 +73,25 @@ Agents (vatId) ─ VAT registrations
 | **Gross amount** | Amount including VAT. |
 | **`includesTax`** | On a price or a fixed surcharge rule: `true` means `amount` is gross. Default `false`. |
 | **VAT group** | A receipt's totals for one area, treatment, percentage and exemption reason. |
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/vat-classes`, `/v1/vat-areas`, `/v1/vat-rules`, `/v1/vat-rate-defaults`, `/v1/vat-registrations` | `products:read`, `products:write` | `products:write` |
+| `/v1/products`, `/v1/product-groups` (their `vatClass`) | `products:read`, `products:write` | `products:write` |
+| `/v1/countries` | `geo:write` | `geo:write` |
+| `/v1/companies` (their `vatId`) | `supply-chains:write` | `supply-chains:write` |
+| `/v1/receipts` | `retail:read` | |
+| `/v1/trade-orders` | `orders.sales:read`, `orders.sales:write` | `orders.sales:write` |
+| `/v1/prices` | `prices:read`, `prices:write` | `prices:write` |
+| `/v1/config/tax-reference` | `config` | |
+
+Under `products:write` alone `/v1/countries` and `/v1/receipts` answer `404`. A country's `vatArea` reads with `products:read` beside `geo:write`.
+
+The [Endpoint Matrix](#endpoint-matrix) names the scope of each request. The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 

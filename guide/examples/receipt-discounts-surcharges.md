@@ -95,13 +95,13 @@ The plain read of a receipt holds no discount or surcharge total. Its members ar
 
 ```bash
 # The plain read, with the three discount totals added
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)"
 ```
 
 ```bash
 # Get just discount-related totals
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~just(identifiers,totalAmount,totalDiscountAmount,totalDiscountAmountInclVat)"
 ```
 
@@ -127,7 +127,7 @@ The items are in a receipt's plain read, each with `discountAmount`, `discountPe
 
 ```bash
 # The lines with their VAT-split discount and surcharge amounts
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discountAmountInclVat,discountAmountExclVat,surchargeAmountInclVat,surchargeAmountExclVat,totalAmountInclVatExclSurcharges))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discountAmountInclVat,discountAmountExclVat,surchargeAmountInclVat,surchargeAmountExclVat,totalAmountInclVatExclSurcharges))"
 ```
 
 Response (items excerpt; `receiptText` and `product` are left out). The first line is at 25 % VAT with a 25 % discount, the second at 12 % with a deposit of 1 that includes VAT:
@@ -187,10 +187,10 @@ Get the full per-rule discount breakdown for each item.
 
 ```bash
 # Expand items with their discount breakdown: each discount in its default read
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts))"
 
 # The same, with the rule (its identifiers and name) and the VAT-split amounts of each discount
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule~just(identifiers,name),amountInclVat,amountExclVat)))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule~just(identifiers,name),amountInclVat,amountExclVat)))"
 ```
 
 Each item's `discounts[]` array contains individual discount entries. The answer of the second request (items excerpt):
@@ -257,7 +257,7 @@ Expand the `rule` reference on each discount entry to get the complete discount 
 
 ```bash
 # Triple-nested: receipt → items → discounts → rule details
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule)))"
 ```
 
@@ -326,10 +326,10 @@ Same expansion pattern applies to surcharges on items.
 
 ```bash
 # Per-item surcharge breakdown: each surcharge in its default read (reason, amountExclVat)
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(surcharges))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(surcharges))"
 
 # With the surcharge rule, the VAT split and the count
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(surcharges~with(rule,amountInclVat,vatAmount,count)))"
 ```
 
@@ -392,7 +392,7 @@ The first request answers the same entry with `reason` and `amountExclVat` only.
 
 ```bash
 # Every line's surcharges in one array
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~just(totalAmount,surcharges,items~just(surchargeAmount,surcharges))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~just(totalAmount,surcharges,items~just(surchargeAmount,surcharges))"
 ```
 
 A receipt with two lines that each carry a deposit (the reasons are shortened to their names):
@@ -441,7 +441,7 @@ Expand multiple fields at once using comma-separated names inside `~with()`.
 
 ```bash
 # Full discount + surcharge detail in one query
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts,surcharges),surcharges)"
 ```
 
@@ -453,7 +453,7 @@ To also read the `rule` and the VAT-split amounts of every discount and surcharg
 
 ```bash
 # Each line's discounts and surcharges with their rule and their VAT-split amounts
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))"
 ```
 
@@ -467,15 +467,15 @@ Common query patterns for integrations.
 
 ```bash
 # Get all receipts from today with discount totals
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/after/2026-03-25T00:00:00.000Z~just(identifiers,timestamp,totalAmount,totalDiscountAmount,totalDiscountAmountInclVat)"
 
 # Get first 100 receipts with items and discounts
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts~with(items~with(discounts))~take(100)"
 
 # Get a single receipt with every member of the receipt itself; the lines stay in their plain read
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~withAll"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~withAll"
 ```
 
 ### Expansion Operators Compared
@@ -496,7 +496,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{key}~withAll"
 Receipts can contain both automatic (rule-based) and manual (cashier-applied) discounts on the same item.
 
 ```bash
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/{key}~with(items~with(discounts~with(rule~just(name),amountInclVat,amountExclVat)))"
 ```
 
@@ -555,7 +555,7 @@ A complete walkthrough for exporting receipt data to an accounting system that n
 ### Step 1: Query receipts for a date range
 
 ```bash
-curl -u ":banana" \
+curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/receipts/after/{startDate}~with(items~with(discounts~with(rule,amountInclVat,amountExclVat),surcharges~with(rule,amountInclVat,vatAmount,count)))~take(1000)"
 ```
 
@@ -630,13 +630,13 @@ A line's discounts can be read at the line's position:
 
 ```bash
 # The discounts of the first line: an array, [] when the line has none
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}/items/0/discounts"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}/items/0/discounts"
 ```
 
 To read the discounts of every line, expand the items in one read:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}~with(items~with(discounts))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/{id}~with(items~with(discounts))"
 ```
 
 ### `reason` is inline, `rule` is asked for

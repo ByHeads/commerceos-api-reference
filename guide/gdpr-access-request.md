@@ -45,7 +45,7 @@ On this page the customer has two e-mail addresses, a mobile number, a home addr
 The request usually comes with a customer number. Filter on it:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerId=1001)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerId=1001)"
 ```
 
 Response `200`:
@@ -65,9 +65,9 @@ What you carry on is the identifier of the relationship, here `com.example.relId
 Without a customer number, filter on the person: by family name, or by the identifier your own system has for the person.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerAgent/familyName=Kund)~just(identifiers,customerId,customerAgent)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerAgent/familyName=Kund)~just(identifiers,customerId,customerAgent)"
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerAgent/identifiers/com.example.customerId=CUST-1001)~just(identifiers,customerId)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customers~where(customerAgent/identifiers/com.example.customerId=CUST-1001)~just(identifiers,customerId)"
 ```
 
 Both answer `200` with the same relationship. A filter that matches nobody answers `200` `[]`.
@@ -81,7 +81,7 @@ Both answer `200` with the same relationship. A filter that matches nobody answe
 Before you hand anything out, compare what the customer told you with what the register holds. The person is at `customerAgent` of the relationship. The three contact lists hold every e-mail address, phone number and postal address of the person; they are not in a plain read.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/customers/com.example.relId=NORDIC-CUST-1001/customerAgent~with(emailAddresses,phoneNumbers,postalAddresses)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customers/com.example.relId=NORDIC-CUST-1001/customerAgent~with(emailAddresses,phoneNumbers,postalAddresses)"
 ```
 
 Response `200`:

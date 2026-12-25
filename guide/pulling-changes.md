@@ -66,7 +66,7 @@ In this guide the integration goes live at `2026-12-22T02:41:10.782Z`, and the t
 A collection that can be read by time has two routes, `/after/<time>` and `/before/<time>`. `after` answers the records whose time is after the one you give. A record stamped at exactly that time can be left out of the answer, and on some collections one stamped a millisecond after it too, so never rely on the boundary: the overlap of step 5 covers it.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:41:10.782Z"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:41:10.782Z"
 ```
 
 `200`, the three orders (lines trimmed):
@@ -114,7 +114,7 @@ Treat `null` from an `after` route as a failed pull. A poller that reads it as "
 Every pull begins by noting the time, before its first request for records. The next pull's window is counted from this value, not from the time the pull ended and not from the last record it read.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/now"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/now"
 ```
 
 `200`:
@@ -226,10 +226,10 @@ curl -i -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/20
 **Why the 60 seconds.** The time a record carries is the start of the transaction that wrote it, not the moment the record became readable. A record can be read only after its transaction has committed: a fraction of a second later on a quiet server, seconds under load. A pull that asks from exactly its last start therefore misses, for good, every record whose transaction began before that start and committed after the pull had passed. Nothing in a later answer points at such a record. The margin has to cover the server's longest transaction, and 60 seconds is a safe default. On a quiet server the loss does not show: asking from the exact start answers the two changes and looks correct.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:41:13.964Z"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-12-22T02:41:13.964Z"
 # 200: SO-1001 and SO-1004
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after(create)/2026-12-22T02:41:13.964Z"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after(create)/2026-12-22T02:41:13.964Z"
 # 200: SO-1004 alone
 ```
 
@@ -348,7 +348,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/c
 `200`. The run starts a few seconds later. Then read the webhook's state:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.hookId=order-feed~just(when,next,error,lastStart,lastSuccess,attempts)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.hookId=order-feed~just(when,next,error,lastStart,lastSuccess,attempts)"
 ```
 
 `200`:
@@ -411,7 +411,7 @@ The webhook reads `"lastStart": "2026-12-22T02:41:31.228Z"` after this run. Each
 The receiver is down and answers `500`. A line is added to `SO-1003` (`POST /v1/trade-orders/com.example.orderId=SO-1003/items`, as in step 5), and the next run starts.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.hookId=order-feed~just(when,next,error,lastStart,lastSuccess,lastFailed,attempts)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.hookId=order-feed~just(when,next,error,lastStart,lastSuccess,lastFailed,attempts)"
 ```
 
 `200`:

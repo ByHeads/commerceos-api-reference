@@ -92,7 +92,7 @@ The answer is `200` with the panel. Its values are empty, and `configurationHash
 The schema decides what every later step may write, so read a member's type from the server and not from memory. `~metadata` answers it, for one member or for the values as a whole:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/defaultService~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/defaultService~metadata"
 ```
 ```json
 { "type": "'standard' or 'express' or 'pickup'", "description": "The service booked when the order names none." }
@@ -241,7 +241,7 @@ The answer is `200`:
 The secret is still `k-1`: the integration reads that value at `/v1/context/com.example.carrier/apiKey`. A `config` key cannot read it, but it can see that nothing moved. `configurationHash` changes with the values, a secret included (and with the schema, which this request does not touch), and reads the same before and after the request:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier~just(configurationHash)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier~just(configurationHash)"
 ```
 ```json
 { "@type": "config panel", "configurationHash": "ASHqrri2V5b68dsxNRRx9u0zST4zsSwMKAe6LMJuFZk" }
@@ -326,7 +326,7 @@ The answer is `200` with the store. A store reads without its keys:
 `/keys` lists them, in alphabetical order:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/keys"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/keys"
 ```
 ```json
 ["cursor", "rollout"]
@@ -335,7 +335,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.exa
 **The next deployment does not reset the cursor.** The integration has moved it to `2026-12-22T09:30:00Z` in the meantime. The same `POST` answers `200` with the same body as above, and the cursor is where the integration left it:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/cursor"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/cursor"
 ```
 ```json
 { "since": "2026-12-22T09:30:00Z" }
@@ -364,7 +364,7 @@ The tenant's own settings are documents under `/v1/config`, shared by everyone w
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/retail"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/retail"
 ```
 
 The answer is `200`. Here the document exists and holds nothing:

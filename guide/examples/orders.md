@@ -1232,11 +1232,11 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/afte
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(items~where(deliveryAddresses~first/line1)~count)~take(50)"    # at least one shipped line
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(items~where(!deliveryAddresses~first/line1)~count)~take(50)"   # at least one collected line
 
-# A pay-now order: the prepayment receipt books a zero sale and carries the payment
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~first~just(identifiers,totalAmount,items~just(product/name,totalAmount,orderItems~just(identifiers/key)),payments~just(amount),orders~just(identifiers/suppliersId,status))"
+# A pay-now order: the prepayment receipt is of type Other and carries the full amount and the payment
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~where(orders~any(identifiers/suppliersId=1000001))~first~just(identifiers,type,totalAmount,items~just(product/name,totalAmount,orderItems~just(identifiers/key)),payments~just(amount),orders~just(identifiers/suppliersId,status))"
 # (@type left out)
-# {"identifiers":{"key":"…","receiptID":"EXA00000000001"},"totalAmount":"0",
-#  "items":[{"product":"Product 2","totalAmount":"0","orderItems":[{"identifiers":"{itemKey}"}]}],
+# {"identifiers":{"key":"…","receiptID":"EXA00000000001"},"type":"Other","totalAmount":"2190",
+#  "items":[{"product":"Product 2","totalAmount":"2190","orderItems":[{"identifiers":"{itemKey}"}]}],
 #  "payments":[{"amount":"2190"}],"orders":[{"identifiers":"1000001","status":["Committed"]}]}
 
 # Ship to customer: after the goods have left the seller store, fulfil the order (no shipment order is raised)
@@ -1255,7 +1255,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-ite
 ```
 
 **What the till does afterwards:**
-- **Collect in store** — the customer picks up at the line's `seller` store; the till takes the remaining payment, the order goes `Fulfilled`, a second receipt with the full amount is written, the picking order disappears from the order. Nothing for the integration to write; do not `tryFulfill` it from the API.
+- **Collect in store** — the customer picks up at the line's `seller` store; the till takes the remaining payment, the order goes `Fulfilled`, the picking order disappears from the order. An order paid at the hand-over gets a receipt of type `Sale` with the full amount; one paid up front gets a `delivery-note` POS slip and no second receipt. Nothing for the integration to write; do not `tryFulfill` it from the API.
 - **Ship to customer** — the integration ships from the `seller` store to `deliveryAddresses[0]` on the line and sends `tryFulfill`; outbound goods are booked as a delivery on `/v1/deliveries`.
 - **Cancel** — `tryCancel` on a `Reserved` (pay-later) till order is a `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.`; the till cancels it, and the order then reads `Unreserved`.
 

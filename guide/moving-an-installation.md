@@ -51,13 +51,13 @@ Everything is addressed by identifiers of your own. Keys (`identifiers.key`) bel
 The panel `com.heads.i18n` says which countries the tenant is used in and which languages in each. The new installation has it, with no values:
 
 ```bash
-curl -u ":banana" "https://new.example.app.heads.com/api/v1/context/com.heads.i18n"
+curl -X GET -u ":banana" "https://new.example.app.heads.com/api/v1/context/com.heads.i18n"
 ```
 ```json
 {}
 ```
 
-Where the old installation has the panel, its values are carried as any panel's are: `GET` the map on the old one and `PUT` it on the new one. The old installation of this guide has no such panel, and the same `GET` answers `404` there:
+Where the old installation has the panel, its values are carried as any panel's are: `GET` the map on the old one and `PUT` that answer on the new one. The `PUT` answers `200` with the same map, and the panel's `configurationHash` then reads the same on both installations. The old installation of this guide has no such panel, and the same `GET` answers `404` there:
 
 ```json
 {
@@ -67,7 +67,7 @@ Where the old installation has the panel, its values are carried as any panel's 
 }
 ```
 
-So the carry was not run here, and the map is written on the new installation:
+So there is nothing to carry, and the map is written on the new installation:
 
 ```bash
 curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/context/com.heads.i18n" \
@@ -86,8 +86,8 @@ All of this step is read on the old installation.
 **The documents of `/v1/config`.** `GET /v1/config` answers the names with their types, and each document is read at its name:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/config"
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/config/retail~withAll"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/config"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/config/retail~withAll"
 ```
 ```json
 { "@type": "retail config", "username": "cos-integration", "password": "********", "importHostnameFilter": "retail01.example.com" }
@@ -98,7 +98,7 @@ A document that reads `null` was never written and is not carried. Read [the tab
 **The panels**, each with its title, its schema and its values:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/config-panels/com.example.freight~withAll"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/config-panels/com.example.freight~withAll"
 ```
 ```json
 {
@@ -126,14 +126,14 @@ curl -u ":banana" "https://old.example.app.heads.com/api/v1/config-panels/com.ex
 **The key-value stores.** A store reads without its keys. `~with(keys)` lists them, and each key is read at its own address:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/key-value-stores/com.example.freight-state~with(keys)"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/key-value-stores/com.example.freight-state~with(keys)"
 ```
 ```json
 { "@type": "key value store", "identifiers": { "@type": "key value store identifiers", "name": "com.example.freight-state" }, "keys": ["cursor", "rollout"] }
 ```
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/key-value-stores/com.example.freight-state/cursor"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/key-value-stores/com.example.freight-state/cursor"
 ```
 ```json
 { "since": "2026-12-01T00:00:00Z" }
@@ -144,7 +144,7 @@ curl -u ":banana" "https://old.example.app.heads.com/api/v1/key-value-stores/com
 **The EPI configurations**, each with its integration, its node and its values:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/epi-configurations/com.example.configId=pay-config"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/epi-configurations/com.example.configId=pay-config"
 ```
 ```json
 {
@@ -176,7 +176,7 @@ Two kinds of secret read in clear under `admin`, on the context route.
 A panel's values:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/context/com.example.freight"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/context/com.example.freight"
 ```
 ```json
 { "accountId": "A-1", "apiKey": "k-123", "defaultService": "express" }
@@ -185,7 +185,7 @@ curl -u ":banana" "https://old.example.app.heads.com/api/v1/context/com.example.
 An EPI configuration's values, at the id the integration knows it by:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/context/Ab_9/configuration"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/context/Ab_9/configuration"
 ```
 ```json
 { "merchantId": "m-1", "apiKey": "pk-456" }
@@ -200,15 +200,15 @@ These answers hold secrets. Keep them out of the repository, and out of a pipeli
 Every other secret reads `********` at its own address where it is set, and `null` where it is not, under `admin` as under any scope:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/config/retail/password"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/config/retail/password"
 # → "********"
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/local-credentials/username=ada/password"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/local-credentials/username=ada/password"
 # → "********"
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/local-credentials/username=ada/passwordHash"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/local-credentials/username=ada/passwordHash"
 # → null
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/apikey-credentials/com.example.keyId=erp/apiKey"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/apikey-credentials/com.example.keyId=erp/apiKey"
 # → "********"
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/oauth2-clients/clientID=erp-client/secret"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/oauth2-clients/clientID=erp-client/secret"
 # → "********"
 ```
 
@@ -230,7 +230,7 @@ The masks of step 2 are the list of what to fetch elsewhere. Here it has four li
 Master data is read by the pages that own each kind: [organization](examples/organization.md), [products](../reference/working-with/products.md), [prices](../reference/working-with/prices.md), [customers](../reference/working-with/customers.md). This guide carries what its settings and its user refer to: one company, one role, one user.
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/companies/com.example.companyId=C-1"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/companies/com.example.companyId=C-1"
 ```
 ```json
 { "@type": "company", "identifiers": { "@type": "common identifiers", "key": "…", "com.example.companyId": "C-1" }, "name": "Nordic AB" }
@@ -239,7 +239,7 @@ curl -u ":banana" "https://old.example.app.heads.com/api/v1/companies/com.exampl
 `~with(parent)` adds the company's parent, here the root organization. `GET /v1/user-roles/userRoleID=dispatcher~withAll` answers the role with its permissions, and a user reads with the role assignments under `~with(roleAssignments)`:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/users/com.example.userId=U-1~with(roleAssignments)"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/users/com.example.userId=U-1~with(roleAssignments)"
 ```
 ```json
 {
@@ -259,7 +259,7 @@ curl -u ":banana" "https://old.example.app.heads.com/api/v1/users/com.example.us
 **The VAT reference pack is not data to carry.** Its classes, rules and rate defaults are filled in by the installation. What is carried is the list of areas the tenant has:
 
 ```bash
-curl -u ":banana" "https://old.example.app.heads.com/api/v1/config/tax-reference"
+curl -X GET -u ":banana" "https://old.example.app.heads.com/api/v1/config/tax-reference"
 ```
 ```json
 { "@type": "tax reference state", "packVersion": 3, "installedVersion": 3,
@@ -329,7 +329,7 @@ The answer is `200` with the provider, and the login screen has its form.
 The top company's `parent` is the root organization ([The Root Organization](examples/organization.md#the-root-organization)). The root is the installation's own and the new one has another key, so read it there:
 
 ```bash
-curl -u ":banana" "https://new.example.app.heads.com/api/v1/root-organization/identifiers/key"
+curl -X GET -u ":banana" "https://new.example.app.heads.com/api/v1/root-organization/identifiers/key"
 # → "2f9a6c4d8e1b47a3b5c7d9e0f1a2b3c4"
 
 curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/companies/com.example.companyId=C-1" \
@@ -410,7 +410,7 @@ curl -X PUT -u ":banana" "https://new.example.app.heads.com/api/v1/epi-configura
 The answer is `200` with the configuration, its secret masked. The id was kept:
 
 ```bash
-curl -u ":banana" "https://new.example.app.heads.com/api/v1/epi-configurations/com.example.configId=pay-config/identifiers"
+curl -X GET -u ":banana" "https://new.example.app.heads.com/api/v1/epi-configurations/com.example.configId=pay-config/identifiers"
 ```
 ```json
 { "@type": "EPI configuration identifiers", "key": "…", "contextConfigId": "Ab_9", "com.example.configId": "pay-config" }
@@ -519,7 +519,20 @@ The answer is `200` with the user. The three secrets read `********`, and nothin
 }
 ```
 
-The text of the example is the stored form of the password `correct horse battery staple`. Ada signs in on the new installation's login screen with it, and another password is refused there. The moved API key answers `GET /v1/scopes` with `["products:read", "stock:read"]`. The token request of the moved client was not run: the new installation of this guide has no OAuth2 server set up (`GET /v1/config/oauth2` answers `null`; see [OAuth2](../reference/oauth2.md)).
+The text of the example is the stored form of the password `correct horse battery staple`. Ada signs in on the new installation's login screen with it, and another password is refused there. The moved API key answers `GET /v1/scopes` with `["products:read", "stock:read"]`.
+
+The moved client asks the new installation for a token with the secret it had. On a new installation whose OAuth2 server is set up:
+
+```bash
+curl -X POST "https://new.example.app.heads.com/oauth2/v1/token" \
+  -u "erp-client:erp-client-secret-3e7" \
+  -d "grant_type=client_credentials"
+```
+```json
+{ "token_type": "Bearer", "expires_in": 3599, "access_token": "eyJ…", "scope": "products:read" }
+```
+
+That token answers `GET /v1/scopes` with `["products:read"]`. Before the user is written the same request answers `401` `invalid_client`, and a token the old installation issued to the client answers `401` on the new one. The new installation of this guide has no OAuth2 server set up (`GET /v1/config/oauth2` answers `null`), and while the server is off the token request answers `404` `not_found`: set the server up first ([OAuth2 → Setting the Server Up](../reference/oauth2.md#setting-the-server-up)).
 
 Sent again, the request answers `200` and the user has one of each credential as before. The stored text written a second time changes nothing.
 

@@ -385,7 +385,7 @@ The answer of the send that creates the adjustment holds `key` and the identifie
 Send the same request again, two seconds later. The answer is `200` with the adjustment as it stands: the same adjustment, with the same `timestamp`, `2026-12-22T02:36:15.672Z`, not the time of the second request. Nothing was created. The stock place shows that the stock moved once:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=north-floor/entries"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=north-floor/entries"
 ```
 
 The answer is `200`:
@@ -430,7 +430,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
 The answer is `200` with the label. Sent again it answers the same label under the same `key`. Read the list after the four requests:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=W-1/labels~just(identifiers,title)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=W-1/labels~just(identifiers,title)"
 ```
 
 The answer is `200`, two labels, each once:
@@ -560,7 +560,7 @@ The answer is `409`:
 A `GET` and a `PATCH` at `/v1/labels/com.example.labelId=batch-1` answer `409` `failed indexing` too, with the type written `'Label'` and without `indexerOwner` and `indexType`. **Sending the request again does not help.** The `409` stays until the duplicate is gone, so take it out of the retry loop and repair. A filter on the objects' own identifiers still finds every carrier:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/labels~where(identifiers/com.example.labelId=batch-1)~just(identifiers,title)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels~where(identifiers/com.example.labelId=batch-1)~just(identifiers,title)"
 ```
 
 The answer is `200`:

@@ -7,6 +7,14 @@ Curl examples for product packages, package classes, product compositions, suppl
 
 > **See also:** [Examples Index](../examples.md) | [Discount Rules](./discount-rules.md) | [Orders & Fulfillment](./orders.md) | [Products & Catalog](./products.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/product-packages`, `/v1/product-package-classes`, `/v1/product-sets`, `/v1/product-families`, `/v1/products` | `products:read` | `products:write` |
+| `/v1/trade-orders` | `orders.sales:read` | `orders.sales:write` |
+| `/v1/discount-rules` | `discounts.system:read` | `discounts.system:write` |
+
 ---
 
 ## Type Hierarchy

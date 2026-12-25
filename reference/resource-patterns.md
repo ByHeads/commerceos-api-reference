@@ -366,7 +366,7 @@ If the **same** element appears in both `add` and `remove`, it ends up **present
 
 On a root collection this form is refused outright, since `remove` itself is: the request is a `400` and the `add` half does not land either.
 
-`replace` **cannot** be combined with either, since it sets the whole array. A body mixing `replace` with `add` or `remove` is rejected with **`400` Bad Request** and the array is left unchanged. Send `replace` on its own, or `add`/`remove` together.
+`replace` **cannot** be combined with either, since it sets the whole array. A body mixing `replace` with `add` or `remove` is rejected with **`400`** and the array is left unchanged. Send `replace` on its own, or `add`/`remove` together.
 
 ### On a Root Collection
 
@@ -1458,7 +1458,7 @@ Orders missing any of these or failing to resolve to exactly one entity will fai
 
 Product identifiers in trade order items require a **fully qualified namespace**:
 
-```json
+```jsonc
 // WRONG - bare key
 {"product": {"identifiers": {"sku": "PHONE-001"}}}
 
@@ -1516,7 +1516,7 @@ The `createPayment` action has these requirements:
 | Single seller/buyer | Order must have exactly one seller and one buyer |
 | Order status | The order is `Reserved` or approved. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`. An `amount` above the amount of the listed lines is refused with `400` on a `New` order too |
 
-```json
+```jsonc
 // Example createPayment action
 {
   "actions": {
@@ -1758,7 +1758,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-PROMO
 
 ### Invalid windows
 
-A resulting window whose end is earlier than its start is rejected with **`400` Bad Request** and the message:
+A resulting window whose end is earlier than its start is rejected with **`400`** and the message:
 
 ```
 The end date, if specified, must be greater than the start date.
@@ -1968,7 +1968,7 @@ PATCH /v1/discount-rules/com.example.discountRuleId=spring-sale
 
 #### Invalid windows
 
-A resulting window whose `end` is earlier than its `start` is rejected with **`400` Bad Request** and the message:
+A resulting window whose `end` is earlier than its `start` is rejected with **`400`** and the message:
 
 ```
 The end date, if specified, must be greater than the start date.

@@ -9,6 +9,8 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 - Flagging devices for maintenance
 - Tracking integration sync state ("pending-sync", "synced-to-erp")
 
+**Scopes.** Labels are read under `labels:read` and written under `labels:write`. Putting a label on an object, and reading the labels of an object, takes the scope of that object beside the label scope: `products:write` for a product, `orders.sales:write` for a trade order. Under the object's scope alone its `labels` reads `[]`.
+
 ---
 
 ## Table of Contents
@@ -495,7 +497,7 @@ When configuring sync webhooks with `~with(labels)` expansion, downstream system
 
 ## Tips and Best Practices
 
-1. **Namespace your identifiers** — Use reverse-domain notation (`com.yourcompany.label-purpose`) for stable cross-system references. Avoid generic keys that might collide.
+1. **Namespace your identifiers** — Use reverse-domain notation (`com.example.<name>`) for stable cross-system references. Avoid generic keys that might collide.
 
 2. **Establish a color system** — Pick consistent colors across your label set: red = urgent/blocked, green = approved/synced, yellow = pending/review, blue = informational.
 
@@ -516,7 +518,8 @@ When configuring sync webhooks with `~with(labels)` expansion, downstream system
 
 ---
 
-## See Also
+<a id="see-also"></a>
+## Related
 
 - [Product label examples](products.md#labels) — Creating and assigning labels to products
 - [Order label examples](../../reference/working-with/orders.md#labels) — Labeling trade orders

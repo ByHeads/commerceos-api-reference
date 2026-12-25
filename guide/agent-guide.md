@@ -50,7 +50,7 @@ https://example.app.heads.com/api/v1
 
 **Health Check:**
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/void"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/void"
 ```
 
 A successful response confirms the API is running and your authentication works.
@@ -63,7 +63,7 @@ The simplest method:
 
 ```bash
 # Via Basic Auth (recommended - password only, empty username)
-curl -u ":banana" "https://example.app.heads.com/api/v1/agents"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/agents"
 
 # Via header
 curl -H "X-Api-Key: banana" "https://example.app.heads.com/api/v1/agents"
@@ -133,8 +133,8 @@ A `500` carries the same three members: `"@type": "internal error"`, `"error": "
 **A missing scope hides in this table rather than appearing in it.** A collection raises no permission error — a `403` comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export — so a collection your key does not reach is simply absent and answers `404`, and a write that lands on a read-only resource answers `200` and persists nothing. Before you debug either one, ask the key what it holds:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
-curl -u ":banana" "https://example.app.heads.com/api/v1/scopes~where(\$this=products:write)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes~where(\$this=products:write)"
 ```
 
 See [Checking what a key can do](../reference/overview.md#checking-what-a-key-can-do-v1scopes) and [gotcha 41](../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
@@ -144,15 +144,15 @@ See [Checking what a key can do](../reference/overview.md#checking-what-a-key-ca
 **Using Operators (Recommended):**
 ```bash
 # First 10 results
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~take(10)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~take(10)"
 
 # Skip 20, take next 10
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~skip(20)~take(10)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~skip(20)~take(10)"
 ```
 
 **Using Query Parameters:**
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products?limit=10&offset=20"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products?limit=10&offset=20"
 ```
 
 A plain `~skip(N)~take(M)` (equivalently `?offset=N&limit=M`) steps over the skipped records without building them, so an offset page costs about what its own page size costs. Three things written ahead of the skip take that away: a `~where` (the skip is then counting *matches*, so earlier records have to be read), a `~orderBy` (a sort reads everything first), and a projection such as `~just(...)` (it is applied to the skipped records too). Either way the request still walks N + M records, so deep offsets remain expensive; use a cursor or a time window for whole-collection walks.
@@ -161,10 +161,10 @@ The projection case is the one to watch, because `?fields=` always lands ahead o
 
 ```bash
 # Full cost - ~just(name) is applied to all 1010 records
-curl -u ":banana" "https://example.app.heads.com/api/v1/people?fields=name&offset=1000&limit=10"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people?fields=name&offset=1000&limit=10"
 
 # Same response, cheap - the projection is applied to the ten returned
-curl -u ":banana" "https://example.app.heads.com/api/v1/people~skip(1000)~take(10)~just(name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/people~skip(1000)~take(10)~just(name)"
 ```
 
 See [`reference/operators.md`](../reference/operators.md#a-skip-is-only-cheap-while-nothing-filters-sorts-or-projects-before-it).
@@ -174,10 +174,10 @@ See [`reference/operators.md`](../reference/operators.md#a-skip-is-only-cheap-wh
 # First page - BOTH limit and orderby are required, and the sort field must hold
 # a single value that is unique and always populated. Omit limit and you get the
 # whole collection with no pagination headers, so the walk can never start.
-curl -u ":banana" -D - "https://example.app.heads.com/api/v1/products?limit=100&orderby=identifiers/key"
+curl -X GET -u ":banana" -D - "https://example.app.heads.com/api/v1/products?limit=100&orderby=identifiers/key"
 
 # Follow X-Cursor-Next from the response headers; send the same limit every time
-curl -u ":banana" -D - "https://example.app.heads.com/api/v1/products?limit=100&orderby=identifiers/key&after=<token>"
+curl -X GET -u ":banana" -D - "https://example.app.heads.com/api/v1/products?limit=100&orderby=identifiers/key&after=<token>"
 ```
 
 Cursor pages stay stable while the collection is being written to, and don't slow down as you go deeper. Loop on the
@@ -201,7 +201,7 @@ filters are fine.
 
 **Important:** There is no `totalCount` in list responses. To count items:
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~count"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~count"
 ```
 
 ---
@@ -219,12 +219,12 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/products~count"
 
 **Step 1: Verify stock place exists and has owner**
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=WAREHOUSE-001~with(owner)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=WAREHOUSE-001~with(owner)"
 ```
 
 **Step 2: Verify adjustment reason exists**
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons"
 ```
 
 Use the identifier of a reason the list answers. An identifier that no stock adjustment reason carries is not refused: the adjustment answers `201`, a reason with that identifier and no name or direction is created, and the row reads `"direction": "Increase"`.
@@ -585,7 +585,7 @@ Every resource has two types of identifiers:
 
 **External IDs:**
 - User-defined, using reverse-domain notation
-- Format: `com.yourcompany.idType`
+- Format: `com.example.<name>`
 - Primary way to reference objects in integrations
 
 **When to use key vs external ID:**
@@ -660,7 +660,7 @@ When referencing another object, use the `identifiers` wrapper:
 **A collection.** The answer names the type and lists every member of an element:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata"
 ```
 
 `200` (three of the 83 members shown):
@@ -686,8 +686,8 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata"
 **A member.** Address it on an element, or read it out of the collection's answer:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/status~metadata"
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/status"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=SKU-001/status~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/status"
 ```
 
 Both answer `200`:
@@ -704,7 +704,7 @@ A member typed with a concept (`.../brand~metadata`) is described with that conc
 **A config panel.** The answer comes from the panel's own schema, so a form can be built from it: each member's `type`, `description` and, where the schema has one, its localized `title`.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration~metadata"
 ```
 
 `200`:
@@ -922,7 +922,7 @@ For large result sets, add **`;stream=true`** to the Accept header — the colle
 
 ```bash
 # NDJSON streaming - one object per line (recommended for large exports)
-curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
+curl -X GET -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
   "https://example.app.heads.com/api/v1/products~just(identifiers,stockLevels)"
 ```
 
@@ -952,7 +952,7 @@ The point is time-to-first-byte, and the reason it matters is that a long query 
 
 It costs the guarantees above: reads are batched across separate transactions, and a failure on any record after the first answers `200` with the records before it (a request whose first record cannot be built answers an ordinary error status). On the line-delimited formats it arrives as a final `{"@type": "mid-stream error", ...}` line; on `application/json` the array closes itself and the marker is its **last element**. Always check for it — a `200` does not mean the export is complete.
 
-Two envelope differences to plan for when switching a call to `stream=true`: an empty result is `200` with an empty body instead of `204 No Content` (JSON excepted — it returns `[]`), and a buffered `application/json` body ends with a newline the streamed one lacks (NDJSON, CSV and SQL are byte-identical either way; a buffered JSON answer to a request with `orderby` and `limit` can end without the newline too, so a client that compares bytes trims one trailing newline). See [Streaming](../features/streaming.md).
+Two envelope differences to plan for when switching a call to `stream=true`: an empty result is `200` with an empty body instead of `204` (JSON excepted — it returns `[]`), and a buffered `application/json` body ends with a newline the streamed one lacks (NDJSON, CSV and SQL are byte-identical either way; a buffered JSON answer to a request with `orderby` and `limit` can end without the newline too, so a client that compares bytes trims one trailing newline). See [Streaming](../features/streaming.md).
 
 **Spelling the parameter matters, and the two ways of getting it wrong fail in opposite directions.** A misspelled parameter *name* is ignored — `;strem=true` is a successful buffered response with no warning, so a stream that never streams is a name typo. An invalid *value* on a name the format recognizes is a `400` whose `details` names it: `;stream=truex` → `Invalid content type parameter 'stream=truex', which takes boolean?`. Two parameters also accept the literal token `null` for "use the default" — `application/sql;mode=null` and `application/json;numberHandling=null` — while an ordinary optional parameter such as `skipNulls` rejects it. See [Accept parameter tolerance](../reference/overview.md#accept-parameter-tolerance).
 
@@ -962,7 +962,7 @@ Transform data using mapped types:
 
 ```bash
 # Export receipts as CSV format
-curl -u ":banana" "https://example.app.heads.com/api/v1/receipts/after/-=24~map(com.heads.receipt-csv)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/after/-=24~map(com.heads.receipt-csv)"
 ```
 
 > **Note:** `~map` returns **one result per source item**. To aggregate a collection into a single result, use an array-body mapped type ending with `"~first"` (see [Mapped Types Reference](../reference/mapped-types.md)).
@@ -981,7 +981,8 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 
 ## 8. Troubleshooting: When Things Go Wrong
 
-### 8.1 HTTP 400 Bad Request
+<a id="81-http-400-bad-request"></a>
+### 8.1 `400`
 
 **Meaning:** Your request is malformed or contains invalid data.
 
@@ -994,7 +995,8 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 | "No included sellers. An order must have at least one seller" | Empty sellers array | Add seller agent to order |
 | "Timestamp is required" (a stock adjustment) | Missing timestamp | Add ISO 8601 timestamp |
 
-### 8.2 HTTP 404 Not Found
+<a id="82-http-404-not-found"></a>
+### 8.2 `404`
 
 **Meaning:** The endpoint or resource doesn't exist.
 
@@ -1015,7 +1017,8 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 /agents/{key}/customer-relations   # WRONG - 404
 ```
 
-### 8.3 HTTP 409 Conflict
+<a id="83-http-409-conflict"></a>
+### 8.3 `409`
 
 **Meaning:** the request is refused by what is stored. Four bodies answer it, told apart by `@type`.
 
@@ -1046,19 +1049,19 @@ When something doesn't work:
 
 1. **Authentication working?**
    ```bash
-   curl -u ":banana" "https://example.app.heads.com/api/v1/void"
+   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/void"
    ```
 
 2. **Endpoint exists?**
    ```bash
    # Check OpenAPI spec for available endpoints
-   curl -u ":banana" "https://example.app.heads.com/openapi/spec.json"
+   curl -X GET -u ":banana" "https://example.app.heads.com/openapi/spec.json"
 
    # Or query the elements API for schema introspection. Every element carries a
    # title and a description; an enum type lists its values with their titles
-   curl -u ":banana" "https://example.app.heads.com/api/v1/elements/types"
-   curl -u ":banana" "https://example.app.heads.com/api/v1/elements/properties"
-   curl -u ":banana" "https://example.app.heads.com/api/v1/elements/types/CameraBarcodeScannerDecoder~just(identifiers,enum)"
+   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/types"
+   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/properties"
+   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/elements/types/CameraBarcodeScannerDecoder~just(identifiers,enum)"
 
    # Title an external identifier before any record carries it (under Instance::, namespaced
    # keys only; GET of a key nobody has defined is 200 null, PATCH on it 404)

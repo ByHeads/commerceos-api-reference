@@ -35,7 +35,7 @@ A stock root is made with `POST /v1/stores/{id}/stockRoots` and a stock with `PO
 Before the first transfer the two products read this, under any of the three keys:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
 ```
 
 ```json
@@ -58,7 +58,7 @@ Goods on the way to a store are kept in a **transport stock** of that store, at 
 The transport stock must be a stock of the receiving store and not its default stock. Harbour has one stock, and it is the default:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR/stocks~with(default)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR/stocks~with(default)"
 ```
 
 ```json
@@ -131,7 +131,7 @@ Response `200`:
 Neither member is in a plain read, and neither is checked when it is written: the check comes when an order is approved. Read both back before the first order.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR~just(transportStock)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR~just(transportStock)"
 ```
 
 ```json
@@ -139,7 +139,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.store
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stocks/com.example.stockId=HB-TRANSIT~with(transportPlace,default)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stocks/com.example.stockId=HB-TRANSIT~with(transportPlace,default)"
 ```
 
 ```json
@@ -178,7 +178,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 Response `200`. The order is `Committed`:
 
-```json
+```jsonc
 [{
   "@type": "trade order",
   "identifiers": {"@type": "trade order identifiers", "key": "<key>", "com.example.orderId": "TR-1001"},
@@ -213,7 +213,7 @@ The ordered units are reserved at the sending store. The widgets read 20 / 5 / 1
 
 And the same request sent before step 1 answers `400`, and no order is made:
 
-```json
+```jsonc
 {
   "@type": "bad request",
   "error": "The request was invalid and could not be processed.",
@@ -233,7 +233,7 @@ The other sentences that can follow `Could not approve order. ` are in [Purchasi
 The approval made a picking order at the sending store, with a row for each order line. It is read through the order, with a key that holds a logistics scope; under `banana`, which holds none, the order's `pickingOrders` reads `[]`.
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1001/pickingOrders"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1001/pickingOrders"
 ```
 
 ```json
@@ -339,7 +339,7 @@ Response `200`, the line:
 The same `PATCH` with `{"quantity": "2"}` on the gadget line answers `200`. The delivery is then ready to go, and `isPicked` says so:
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked)"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked)"
 ```
 
 ```json
@@ -363,7 +363,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked,actualDepartureTime,approvalTime)"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked,actualDepartureTime,approvalTime)"
 ```
 
 ```json
@@ -392,7 +392,7 @@ The same `approve` under `banana-harbour` answers `400`. The reason is in `info.
 Between the send and the receipt the units are in the receiving store's transport stock. They count in its `totalQuantity` and not in its `availableQuantity`:
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
 ```
 
 ```json
@@ -407,7 +407,7 @@ The gadgets read 8 / 0 / 8 at Downtown and 2 / 0 / 0 at Harbour. `totalQuantity`
 The send also made a delivery for the receiving store. It has the same sender and receiver, no identifier of yours, lines that expect what was sent, and the transfer order in `orders`. A store's key lists the deliveries of every store, so name the receiver in the filter. A sending delivery that is still `New` has the same receiver and is in the list too: the receiving store's delivery is the one without an identifier of yours.
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
 ```
 
 ```json
@@ -494,7 +494,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<receiving delivery>~just(status,discrepancy,approvalTime)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<receiving delivery>~just(status,discrepancy,approvalTime)"
 ```
 
 ```json
@@ -539,7 +539,7 @@ curl -X PATCH -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-
 Response `200`. The picking row then reads the whole quantity and two statuses; it does not say how many units are in each:
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002/pickingOrders"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002/pickingOrders"
 ```
 
 ```json
@@ -563,7 +563,7 @@ curl -X POST -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliver
 
 Response `200`:
 
-```json
+```jsonc
 [{
   "@type": "delivery",
   "identifiers": {"@type": "delivery identifiers", "key": "<key>", "com.example.deliveryId": "SHIP-1002A"},
@@ -581,7 +581,7 @@ Count and send it as in step 4: `PATCH /v1/delivery-items/<line A>` with `{"quan
 The order then reads two statuses, because a part of it has left:
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002~just(status)"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002~just(status)"
 ```
 
 ```json
@@ -652,7 +652,7 @@ The row actions with their refusals are in [Purchasing → Picking Rows](../../r
 This transfer is received the other way: the receiving store counts on its own deliveries. Each send made one. A store's key lists the deliveries of every store, so name the receiver in the filter. A sending delivery that is still `New` has the same receiver and is in the list too: the receiving store's delivery is the one without an identifier of yours.
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
 ```
 
 ```json
@@ -691,7 +691,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<first delivery>~just(status,discrepancy,actualArrivalTime,approvalTime)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<first delivery>~just(status,discrepancy,actualArrivalTime,approvalTime)"
 ```
 
 ```json

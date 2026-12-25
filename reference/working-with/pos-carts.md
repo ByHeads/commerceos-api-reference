@@ -16,6 +16,7 @@ This guide covers what a till is doing right now and how an integration takes pa
 8. [Supervisor Control](#supervisor-control)
 9. [Refusals](#refusals)
 10. [Endpoint Matrix](#endpoint-matrix)
+11. [Related Guides](#related-guides)
 
 ---
 
@@ -688,7 +689,7 @@ Not held back by it: reads, `unlock`, `denyAgeRestriction` on a lane that does n
 
 ### What the till can do that the API cannot
 
-No request starts a loyalty session: the till starts it when a member identifies. The loyalty-session refusals on this page were not run.
+No request starts a loyalty session: the till starts it when a member identifies.
 
 The till cancels a loyalty session when it empties a cart. The API cannot: while the cart has a loyalty session, `discardCart` and `resetSession` answer `409`. `parkCart` and `unclog` stay open.
 
@@ -744,7 +745,7 @@ The other texts quoted in this guide are English whatever the user's language. A
 | Text | When |
 |---|---|
 | The cart has a loyalty session; remove the customer at the till, which cancels the session. | `{"customer": null}` on a cart with a loyalty session |
-| The cart has a loyalty session; discard it at the till, which cancels the session. | `discardCart` on a cart with a loyalty session |
+| The cart has a loyalty session; discard it at the till, which cancels the session. | `discardCart` and `resetSession` on a cart with a loyalty session |
 | The cart cannot be discarded: it has moved money or the terminal is frozen. | a `discardCart` that passed the other checks while the terminal still keeps the cart |
 | The terminal is not under an age control. | `denyAgeRestriction` on a lane that is not under an age-control lock |
 
@@ -771,4 +772,11 @@ All under `/v1/pos-terminals/{id}`.
 | Create a cart | — | — | Not possible. The first accepted line opens it |
 | Pay | — | — | At the till only |
 
-Related: [POS examples](../../guide/examples/pos.md#pos-carts-sessions-and-supervisor-control), [Orders placed at the till](orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer), [Receipts](../receipts.md), [Credentials → Scope names](../credentials.md#scope-names).
+---
+
+## Related Guides
+
+- [POS examples → POS Carts, Sessions and Supervisor Control](../../guide/examples/pos.md#pos-carts-sessions-and-supervisor-control) - The same requests in curl
+- [Orders → Orders Placed at the Till](orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer) - Collect in store and ship to customer
+- [Receipts](../receipts.md) - The sale after payment at the till
+- [Credentials → Scope names](../credentials.md#scope-names) - Scopes

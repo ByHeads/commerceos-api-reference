@@ -91,11 +91,11 @@ Everything hangs off the terminal. The API adds, changes and removes lines and p
 
 ```bash
 # What the till is doing: mode, status, locks, age control, its cart and parked carts
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/session"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/session"
 
 # The active cart (null when there is none); with its lines, validation and draft order
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/cart"
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/cart?fields=all"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/cart"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/cart?fields=all"
 
 # Add a line - opens the cart when there is none. The answer is the line the units landed on:
 # the same product merges into the last line unless that line has a manual price, discount or note.
@@ -132,15 +132,15 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/p
 # Park (This terminal | This store | Everywhere; true keeps the cart's visibility), list, resume elsewhere, discard
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/session/actions" \
   -H "Content-Type: application/json" -d '{"parkCart": "This store"}'
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/parkedCarts"
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202/resumableCarts"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%201/parkedCarts"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202/resumableCarts"
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202/session/actions" \
   -H "Content-Type: application/json" -d '{"resumeCart": {"identifiers": {"key": "<cart key>"}}}'
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Kassa%202/session/actions" \
   -H "Content-Type: application/json" -d '{"discardCart": true}'
 
 # Supervisor control of a self-checkout lane (pos.supervisor:write)
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=SCO-01/supervisor"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=SCO-01/supervisor"
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=SCO-01/supervisor/actions" \
   -H "Content-Type: application/json" -d '{"lock": "spot-check"}'
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=SCO-01/supervisor/actions" \
@@ -893,7 +893,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posP
 
 `200` (the first of the three):
 
-```json
+```jsonc
 [{"@type": "POS tile set placement",
   "surface": "Manned desktop",
   "slot": "section",
@@ -1371,8 +1371,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/device-role-assi
         "node":   {"identifiers": {"com.myapp.storeId": "STORE-001"}}}]'
 
 # Read back, and revoke
-curl -u ":banana" "https://example.app.heads.com/api/v1/device-roles/deviceRoleID=myapp.kiosk~with(permissions)"
-curl -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments~with(device,role,node)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/device-roles/deviceRoleID=myapp.kiosk~with(permissions)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments~with(device,role,node)"
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/device-role-assignments/com.myapp.assignmentId=KIOSK-1-kiosk"
 ```
 
@@ -1671,7 +1671,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminal
   -H "Content-Type: application/json" \
   -d '[{"@type": "serial payment terminal", "identifiers": {"com.myapp.terminalId": "BAXI-1"},
         "name": "Baxi 1", "port": "COM4", "baudRate": 9600}]'
-curl -u ":banana" "https://example.app.heads.com/api/v1/serial-payment-terminals/com.myapp.terminalId=BAXI-1~with(port,baudRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/serial-payment-terminals/com.myapp.terminalId=BAXI-1~with(port,baudRate)"
 ```
 
 A `pos:read` key reads `/v1/serial-payment-terminals` as it reads the other device collections.
@@ -1699,6 +1699,6 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 # → 200 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Afterwards the terminal reads `null` at both collections. A terminal that a POS terminal is using is kept: the `DELETE` answers `409` `This terminal is currently in use by <POS terminal name>.` That refusal was not run: no request puts a terminal in use, and a terminal whose `connectedDevice` is the device of a POS terminal is removed. Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
+Afterwards the terminal reads `null` at both collections. A terminal is kept while a till has a payment in progress on it: the `DELETE` answers `409`, `@type` `state conflict`, `details` `This terminal is currently in use by <POS terminal name>.`, and the terminal still reads. No request puts a terminal in use. Once the payment has ended the same `DELETE` answers `200`, and a terminal whose `connectedDevice` is the device of a POS terminal is removed like any other. Under a key holding only `pos:read` the `DELETE` answers `200 {"deletedCount": 0, "info": "Nothing happened"}` and the terminal stays, as every write under a read-only twin does.
 
 Which stored terminals a payment integration serves is read from the integration: see [Build a payment integration → The terminals an integration serves](./payment-epi.md#the-terminals-an-integration-serves).

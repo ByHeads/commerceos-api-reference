@@ -7,6 +7,19 @@ A comprehensive guide to product instance management in CommerceOS — covering 
 
 > **See also:** [Stock & Inventory Guide](./stock-inventory-guide.md) | [Products & Catalog](./products.md) | [Orders & Fulfillment](./orders.md) | [Examples Index](../examples.md) | [Common Gotchas](../../reference/common-gotchas.md)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/products`, `/v1/batches` | `products:read` | `products:write` |
+| `/v1/stock-adjustments`, `/v1/stock-adjustment-items`, `/v1/stock-transfers`, `/v1/stock-counts`, `/v1/stocks`, `/v1/stock-places` | `stock:read` | `stock:write` |
+| `/v1/trade-orders` | `orders.sales:read` | `orders.sales:write` |
+| `/v1/delivery-items` | `deliveries:read` | `deliveries:write` |
+| `/v1/receipts` | `retail:read` | `receipts:write` |
+| `/v1/stores` | `org:read` (the stores of the key's own organization), `supply-chains:write` (every store) | |
+
+A stock adjustment, a stock transfer and an order name products, places and agents: the key needs a scope that reads each (`products:read`, `geo:read`, and `supply-chains:read` for one that reaches the agents) beside the scope it writes under.
+
 ---
 
 ## Table of Contents
@@ -234,7 +247,7 @@ Both `serialNumberRegistration` and `batchRegistration` accept an array of these
 
 Combine them as needed:
 
-```json
+```jsonc
 // Track serial numbers everywhere
 "serialNumberRegistration": ["IncomingTransactions", "OutgoingTransactions", "InternalTransactions"]
 

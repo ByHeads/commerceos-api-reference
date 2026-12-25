@@ -7,7 +7,7 @@ This guide covers the buying side of a trade order end to end: placing a **purch
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Terminology](#terminology)
+2. [Glossary](#glossary)
 3. [Scopes](#scopes)
 4. [Purchase Orders](#purchase-orders)
 5. [The Recipe: Receive a Purchase Order](#the-recipe-receive-a-purchase-order)
@@ -49,7 +49,8 @@ A [purchase order](#purchase-orders) says what you asked a supplier for. A **del
 
 ---
 
-## Terminology
+<a id="terminology"></a>
+## Glossary
 
 The back office and the API name the same three things differently:
 

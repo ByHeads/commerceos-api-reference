@@ -283,10 +283,10 @@ curl -X PUT -u ":banana" \
 
 Note the JSON-escaped backslash (`\\d`) — the JSON layer eats one level. The actual stored regex is `STUDENT\d{4}`. The engine anchors it, so:
 
-- `STUDENT1234` ✅ matches
-- `STUDENT9999` ✅ matches
-- `STUDENT12` ❌ (only two digits)
-- `MYSTUDENT1234` ❌ (extra prefix — patterns are anchored)
+- `STUDENT1234` ✓ matches
+- `STUDENT9999` ✓ matches
+- `STUDENT12` ✗ (only two digits)
+- `MYSTUDENT1234` ✗ (extra prefix — patterns are anchored)
 
 ---
 
@@ -561,7 +561,8 @@ All but the last are **coupon-level** failures and surface at code entry. The la
 
 ---
 
-## See Also
+<a id="see-also"></a>
+## Related
 
 - [Discount Rules](./discount-rules.md) — the rules that coupons activate, including `coupon.include`/`exclude` as a precondition on any rule.
 - [Receipt Discounts & Surcharges](./receipt-discounts-surcharges.md) — how coupon redemptions surface on completed receipts.

@@ -1271,9 +1271,9 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 
 | Error Type | Retry? | Strategy |
 |------------|--------|----------|
-| 400 Bad Request | No | Fix payload |
-| 404 Not Found | No | A `PATCH` at an address nothing holds: create with `PUT` |
-| 409 Conflict | No | A single-object `POST` of an object that is there (`conflict`): write it again with `PUT` or an array body. An identifier value that two products carry (`failed indexing`): find the two and repair one; a repeat answers the same. Any other `409` names its reason in `details` |
+| `400` | No | Fix payload |
+| `404` | No | A `PATCH` at an address nothing holds: create with `PUT` |
+| `409` | No | A single-object `POST` of an object that is there (`conflict`): write it again with `PUT` or an array body. An identifier value that two products carry (`failed indexing`): find the two and repair one; a repeat answers the same. Any other `409` names its reason in `details` |
 | 5xx Server Error | Yes | Retry with backoff |
 
 ### Idempotent Operations

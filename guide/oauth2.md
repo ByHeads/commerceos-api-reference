@@ -229,7 +229,7 @@ The whole list is in [Access Tokens](../reference/oauth2.md#access-tokens).
 Run both for a while. The integration's key and its token read the same data:
 
 ```bash
-curl -u ":<the integration's key>" "https://example.app.heads.com/api/v1/products~take(1)~just(identifiers)"
+curl -X GET -u ":<the integration's key>" "https://example.app.heads.com/api/v1/products~take(1)~just(identifiers)"
 curl -H "Authorization: Bearer eyJ…" "https://example.app.heads.com/api/v1/products~take(1)~just(identifiers)"
 # → both 200, the same product
 ```

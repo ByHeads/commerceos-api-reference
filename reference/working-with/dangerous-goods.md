@@ -7,15 +7,16 @@ This guide covers what the API holds about dangerous goods: hazard classes and h
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Hazard Classes](#hazard-classes)
-3. [Dangerous Goods](#dangerous-goods)
-4. [Dangerous Goods on a Product](#dangerous-goods-on-a-product)
-5. [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class)
-6. [Fire Permits](#fire-permits)
-7. [The Journal of Confirmed Limit Overrides](#the-journal-of-confirmed-limit-overrides)
-8. [Endpoint Matrix](#endpoint-matrix)
-9. [Pitfalls](#pitfalls)
-10. [Related Guides](#related-guides)
+2. [Scopes](#scopes)
+3. [Hazard Classes](#hazard-classes)
+4. [Dangerous Goods](#dangerous-goods)
+5. [Dangerous Goods on a Product](#dangerous-goods-on-a-product)
+6. [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class)
+7. [Fire Permits](#fire-permits)
+8. [The Journal of Confirmed Limit Overrides](#the-journal-of-confirmed-limit-overrides)
+9. [Endpoint Matrix](#endpoint-matrix)
+10. [Pitfalls](#pitfalls)
+11. [Related Guides](#related-guides)
 
 ---
 
@@ -29,7 +30,20 @@ This guide covers what the API holds about dangerous goods: hazard classes and h
 | `/v1/fire-permits` | One permit per site: the litres the site may hold in each fire category | yes, never deleted |
 | `/v1/dangerous-good-limit-overrides` | A buyer's confirmations of orders past a soft limit | no |
 
+---
+
+## Scopes
+
 All five are read under `products:read` and written under `products:write`. References to agents and orders need more: a permit's `site` and `responsible` and an override's `confirmedBy` and `site` are read only with a scope that reads agents (`supply-chains:read` or `org:read`), and an override's `order` with one that reads orders.
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/hazard-classes`, `/v1/dangerous-goods`, `/v1/products`, `/v1/fire-permits` | `products:read`, `products:write` | `products:write` |
+| `/v1/dangerous-good-limit-overrides` | `products:read`, `products:write` | |
+| `/v1/trade-orders` | `orders.sales:read`, `orders.sales:write` | `orders.sales:write` |
+| `/v1/replenishment-rules`, `/v1/order-proposals` | `supply-chains:read`, `supply-chains:write` | `supply-chains:write` |
+
+The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 

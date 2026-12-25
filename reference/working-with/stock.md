@@ -8,26 +8,27 @@ This guide covers inventory management in CommerceOS: stock places, stock entrie
 
 1. [Overview](#overview)
 2. [Glossary](#glossary)
-3. [Stock Place Hierarchy](#stock-place-hierarchy)
-4. [Field Reference](#field-reference)
-5. [Creating Stock Places](#creating-stock-places)
-6. [Stock Entries](#stock-entries)
-7. [Stock Adjustments](#stock-adjustments) (with [Draft Adjustments](#draft-adjustments))
+3. [Scopes](#scopes)
+4. [Stock Place Hierarchy](#stock-place-hierarchy)
+5. [Field Reference](#field-reference)
+6. [Creating Stock Places](#creating-stock-places)
+7. [Stock Entries](#stock-entries)
+8. [Stock Adjustments](#stock-adjustments) (with [Draft Adjustments](#draft-adjustments))
    - [Stock Revaluations](#stock-revaluations)
    - [Logical Stocks and the Default Stock](#logical-stocks-and-the-default-stock)
-8. [Stock Reservations](#stock-reservations)
-9. [Stock Reset](#stock-reset)
-10. [Agent Stock Roots](#agent-stock-roots)
-11. [Shipment Orders](#shipment-orders)
-12. [Shipment Lifecycle](#shipment-lifecycle)
-13. [Delivery Terms](#delivery-terms)
-14. [Endpoint Matrix](#endpoint-matrix)
-15. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-16. [Error Handling and Validation](#error-handling-and-validation)
-17. [Integration Playbook](#integration-playbook)
-18. [Case Study: Warehouse-to-Customer Fulfillment](#case-study-warehouse-to-customer-fulfillment)
-19. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-20. [Related Guides](#related-guides)
+9. [Stock Reservations](#stock-reservations)
+10. [Stock Reset](#stock-reset)
+11. [Agent Stock Roots](#agent-stock-roots)
+12. [Shipment Orders](#shipment-orders)
+13. [Shipment Lifecycle](#shipment-lifecycle)
+14. [Delivery Terms](#delivery-terms)
+15. [Endpoint Matrix](#endpoint-matrix)
+16. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
+17. [Error Handling and Validation](#error-handling-and-validation)
+18. [Integration Playbook](#integration-playbook)
+19. [Case Study: Warehouse-to-Customer Fulfillment](#case-study-warehouse-to-customer-fulfillment)
+20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+21. [Related Guides](#related-guides)
 
 ---
 
@@ -88,6 +89,32 @@ Receiving          In-Stock            Reserved           Fulfilled
 | **Shipment Order** | Record of product delivery from source to destination |
 | **Carrier** | Transport service provider |
 | **Incoterm** | International shipping terms defining responsibility transfer |
+
+---
+
+## Scopes
+
+| Collection | Reads under | Writes under |
+|---|---|---|
+| `/v1/stock-places`, `/v1/stocks`, `/v1/stock-entries`, `/v1/stock-adjustments`, `/v1/stock-adjustment-items`, `/v1/stock-adjustment-reasons`, `/v1/stock-revaluations`, `/v1/stock-revaluation-items`, `/v1/stock-revaluation-reasons`, `/v1/stock-counts`, `/v1/stock-count-items`, `/v1/stock-count-requests`, `/v1/stock-count-observations` | `stock:read`, `stock:write` | `stock:write` |
+| `/v1/stock-reset` | | `stock:write` |
+| `/v1/shipment-orders`, and the delivery term collections (`/v1/incoterm-delivery-terms`, `/v1/cfr-delivery-terms` and the other Incoterm codes) | `logistics:read`, `logistics:write` | `logistics:write` |
+| `/v1/shipment-records` | `shipment-records:read`, `shipment-records:write` | `shipment-records:write` |
+| `/v1/places` | `geo:write` | `geo:write` |
+| `stockRoots` of a company or a store | `supply-chains:write` | `supply-chains:write` |
+| `stockLevels` of a product | `products:read`, `products:write` | |
+
+**A stock adjustment names an owner, products and places, and each takes its own scope beside `stock:write`:**
+
+| Member | Scope beside `stock:write` | Without it |
+|---|---|---|
+| `product` of a line | `products:read` | `400` `Could not establish an identity of type product from the data included in the "product" member of the input object` |
+| `place` of a line | `geo:read` | `400`, the same message for `place` |
+| `owner` | one that reaches the agent: `supply-chains:read`, `suppliers:read` or `customers:read`, or `org:read` for the key's own organization | |
+
+A stock entry submission takes `products:read` and `geo:read` beside `stock:write` in the same way.
+
+A write under `stock:read` does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -765,7 +792,7 @@ The first item decreases `PHONE-001` by 3 (explicit `direction` beats the positi
 **A negative `quantity` combined with an `Increase` direction is rejected with `400`** — whether the `Increase` came from the item's `direction` or from the reason. A negative quantity can only ever decrease, so the combination is contradictory rather than resolvable:
 
 ```bash
-# 400 Bad Request — negative quantity cannot increase stock
+# 400 — negative quantity cannot increase stock
 {
   "reason": {"identifiers": {"com.example.reasonId": "RECEIVED"}},  # direction: Increase
   "quantity": -5

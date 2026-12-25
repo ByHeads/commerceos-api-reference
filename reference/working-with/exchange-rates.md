@@ -7,7 +7,7 @@ This page covers the exchange rates an organization maintains: the currency pair
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Scope](#scope)
+2. [Scopes](#scopes)
 3. [Currency Pairs](#currency-pairs)
 4. [Rates](#rates)
 5. [Changing and Removing a Rate](#changing-and-removing-a-rate)
@@ -31,7 +31,8 @@ Prices are not converted. A price is in one currency and applies to sales in tha
 
 ---
 
-## Scope
+<a id="scope"></a>
+## Scopes
 
 Both collections are under `geo:write` only, for reading too. Under `geo:read` both answer `404`, and a `DELETE` under it answers `200` without a body and removes nothing.
 

@@ -101,7 +101,7 @@ Trade order status is a read-only string array that reflects the current state o
                                          └───────────┘
 ```
 
-**Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own `status`, a list (`["Acquired"]` on one made when a store transfer is received, `[]` on one made by a `POST`), and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
+> **Note:** Stock reservation is controlled via the `reservedUntil` field on orders or items. Setting `reservedUntil` reserves stock until the specified time **and** moves the order/item status to `Reserved`. Give it when the order is created (see [Click-and-Collect Order](../working-with/orders.md#click-and-collect-order)): a `PATCH` of `reservedUntil` on an order that exists answers `200` and the order stays `New` with `reservedUntil` `null`. `tryFulfill` fulfils the order directly and creates no shipment order. A shipment order is a separate resource with its own `status`, a list (`["Acquired"]` on one made when a store transfer is received, `[]` on one made by a `POST`), and one action, `release`; no trade order action creates one. See [Shipment Orders](#shipment-orders).
 
 ### Status Reference
 
@@ -634,7 +634,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 
 The answer is `200` with `{"@type": "trade order actions"}`, and the order reads `status` `["Committed"]` and a negative `balanceAmount`, the amount owed, until it is paid. Approval does not wait for stock: an order for a product with none on hand is approved and fulfilled, and the store's stock level goes below zero. Read `stockLevels` before you promise a delivery.
 
-**Note:** Stock reservation is controlled via `reservedUntil`. Setting `reservedUntil` reserves stock **and** moves status to `Reserved`. You can approve directly from either `New` or `Reserved` status.
+> **Note:** Stock reservation is controlled via `reservedUntil`. Setting `reservedUntil` reserves stock **and** moves status to `Reserved`. You can approve directly from either `New` or `Reserved` status.
 
 ### Fulfill the Order
 
@@ -869,13 +869,13 @@ Use PUT with the order identifier for safe retries:
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 { ... order payload ... }
 
-# Response: 200 OK, the order with status ["New"]
+# Response: 200, the order with status ["New"]
 
 # Request 2 (retry after network timeout): Updates existing order
 PUT /v1/trade-orders/com.acme.order-id=WEB-2024-123456
 { ... same payload ... }
 
-# Response: 200 OK (same key, same lines: order unchanged if payload identical)
+# Response: 200 (same key, same lines: order unchanged if payload identical)
 ```
 
 The status does not tell a create from a retry: both are `200`. See [Writes That Are Safe to Send Twice](../../guide/idempotent-writes.md).

@@ -8,24 +8,25 @@ This guide is the definitive playbook for customer management in CommerceOS. It 
 
 1. [Overview](#overview)
 2. [Glossary](#glossary)
-3. [Agent Types](#agent-types)
-4. [Field Reference](#field-reference)
-5. [People (Individuals)](#people-individuals)
-6. [Companies](#companies)
-7. [Stores](#stores)
-8. [Addresses](#addresses)
-9. [Contact Methods](#contact-methods)
-10. [Trade Relationships](#trade-relationships)
-11. [Agent Finder](#agent-finder)
-12. [Customer Groups and Labels](#customer-groups-and-labels)
-13. [Timeline and History](#timeline-and-history)
-14. [Confirmation Attempts](#confirmation-attempts)
-15. [Endpoint Matrix](#endpoint-matrix)
-16. [Error Handling and Validation](#error-handling-and-validation)
-17. [Integration Playbook: Customer Sync](#integration-playbook-customer-sync)
-18. [Case Study: B2B Customer Onboarding](#case-study-b2b-customer-onboarding)
-19. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-20. [Related Guides](#related-guides)
+3. [Scopes](#scopes)
+4. [Agent Types](#agent-types)
+5. [Field Reference](#field-reference)
+6. [People (Individuals)](#people-individuals)
+7. [Companies](#companies)
+8. [Stores](#stores)
+9. [Addresses](#addresses)
+10. [Contact Methods](#contact-methods)
+11. [Trade Relationships](#trade-relationships)
+12. [Agent Finder](#agent-finder)
+13. [Customer Groups and Labels](#customer-groups-and-labels)
+14. [Timeline and History](#timeline-and-history)
+15. [Confirmation Attempts](#confirmation-attempts)
+16. [Endpoint Matrix](#endpoint-matrix)
+17. [Error Handling and Validation](#error-handling-and-validation)
+18. [Integration Playbook: Customer Sync](#integration-playbook-customer-sync)
+19. [Case Study: B2B Customer Onboarding](#case-study-b2b-customer-onboarding)
+20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
+21. [Related Guides](#related-guides)
 
 ---
 
@@ -66,6 +67,29 @@ Agents  ↔  Trade Relationships (supplier ↔ customer)
 | **Timeline** | Historical receipts for an agent |
 | **Customer Group** | Segmentation for pricing or marketing |
 | **GDPR Forgotten** | Flag indicating data erasure request |
+
+---
+
+## Scopes
+
+| Address | Read | Written |
+|---|---|---|
+| `/v1/people`, `/v1/companies`, `/v1/agents` | `supply-chains:write` only | `supply-chains:write` |
+| `/v1/stores` | `org:read`, for the key's own stores; `supply-chains:write` | `supply-chains:write` |
+| `/v1/customers` | `customers:read` | Stores nothing: write at `/v1/trade-relationships/{id}` |
+| `/v1/trade-relationships`, `/v1/buyer-sub-trade-relationships`, `/v1/contact-person-relationships`, `/v1/confirmation-attempts` | `supply-chains:read`, `supply-chains:write` | `supply-chains:write` |
+| `/v1/customer-groups` | `supply-chains:read`, `supply-chains:write`; `customers:read`, for the groups of the key's own organization | `supply-chains:write` |
+| `/v1/labels` | `labels:read`, `labels:write` | `labels:write` |
+
+Under `customers:read`, `suppliers:read`, `supply-chains:read`, `users:read` and `org:read`, `/v1/people`, `/v1/companies` and `/v1/agents` answer `404`. A key with `customers:read` reads people only through a customer, at `/v1/customers/{id}/customerAgent`. The scopes of trade relationships, buyer sub trade relationships, contact persons, the agent finder, customer groups and confirmation attempts are named in their sections too.
+
+`supply-chains:write` does not open `/v1/customers`: without `customers:read` that collection answers `404`.
+
+The read scopes of the first paragraph make an agent readable where another object names it: see [Credentials → A read scope on the org or geo side resolves, it does not list](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
+
+A write under a read scope does not land, and most answer `200`: see [Credentials → What a request under a read twin answers](../credentials.md#what-a-request-under-a-read-twin-answers).
+
+The orders and prices that the examples of this page name take the scopes of their own pages: [Orders → Scopes](orders.md#scopes), [Prices → Scopes](prices.md#scopes). The names of all scopes are in [Credentials → Scope names](../credentials.md#scope-names).
 
 ---
 
@@ -167,16 +191,6 @@ A code with a wrong check digit, with another length or with letters is refused 
 A GLN sent as a JSON number is a `400` `failed coercion` at `/gln` (`The input value was not a valid strict string`). A store's `fiscalYearStart` that is no date is a `400` `failed coercion` at `/fiscalYearStart` (`The input value was not a valid date-time`).
 
 `gln` is not in a plain read: ask with `~just(name,gln)` or `~with(gln)`. It filters (`GET /v1/companies~where(gln=7350012000011)`), and it is not unique: two companies may hold the same GLN. A person has none.
-
-### Scopes
-
-| Address | Read | Written |
-|---|---|---|
-| `/v1/people`, `/v1/companies`, `/v1/agents` | `supply-chains:write` only | `supply-chains:write` |
-| `/v1/stores` | `org:read`, for the key's own stores; `supply-chains:write` | `supply-chains:write` |
-| `/v1/customers` | `customers:read` | Stores nothing: write at `/v1/trade-relationships/{id}` |
-
-Under `customers:read`, `suppliers:read`, `supply-chains:read`, `users:read` and `org:read`, `/v1/people`, `/v1/companies` and `/v1/agents` answer `404`. A key with `customers:read` reads people only through a customer, at `/v1/customers/{id}/customerAgent`. The scopes of trade relationships, buyer sub trade relationships, contact persons, the agent finder, customer groups and confirmation attempts are named in their sections.
 
 ---
 
@@ -1699,7 +1713,7 @@ GET /v1/confirmation-attempts/com.example.attemptId=ATT-001~just(success)
 
 | Status | Cause | Resolution |
 |--------|-------|------------|
-| 400 | Invalid identifier format | Use `com.namespace.key` |
+| 400 | Invalid identifier format | Use `com.example.<name>` |
 | 400 | Invalid phone format | Include country code (+46...) |
 | 400 | Invalid country code | Use ISO 3166-1 alpha-2 |
 | 404 | A `PATCH` at an identifier no agent has | Read first: a `GET` there answers `200` `null` |
@@ -2056,7 +2070,7 @@ The four rules of [Validation Rules](#validation-rules) apply.
 | `contactPoints` instead of `contactMethods` | Field ignored | Use `contactMethods` |
 | Phone without `+` and country code (`0701234567`) | `400` `failed coercion` at `/contactMethods/mobilePhone`, `The input value was not a valid phone number`; nothing is stored | Include `+` and country code |
 | `parent` on store | `200`, nothing linked | Use `owner` for stores |
-| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` answer `200`, drop the identifier and make a new object on every repeat | Use `com.namespace.key` |
+| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` answer `200`, drop the identifier and make a new object on every repeat | Use `com.example.<name>` |
 | GET for agent finder | `200` `null`, and the finder is not called | Call it with `PUT`, `PATCH` or `POST` and a body ([Methods and Actions](../methods-and-actions.md#calling-a-method)) |
 | Agent finder called without a body | `400` `no request body` | Send a body; `{}` answers every agent |
 
