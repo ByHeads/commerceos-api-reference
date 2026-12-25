@@ -9,26 +9,6 @@ Curl examples for trade orders, trade relationships, shipments, and payments.
 
 ---
 
-## Table of Contents
-
-1. [Trade Orders](#trade-orders)
-2. [Changing an Order Before It Is Approved](#changing-an-order-before-it-is-approved)
-3. [The Three Cancel Actions](#the-three-cancel-actions)
-4. [Trade Records](#trade-records)
-5. [Reading Orders Without Write Access](#reading-orders-without-write-access)
-6. [Trade Relationships](#trade-relationships)
-7. [Shipment Orders](#shipment-orders)
-8. [Picking Orders](#picking-orders)
-9. [Payment Orders](#payment-orders)
-10. [Returns](#returns)
-11. [Manual Unit Amounts](#manual-unit-amounts)
-12. [Mobile Trade-in & Mobilpant Examples](#mobile-trade-in--mobilpant-examples)
-13. [Click-and-Collect Orders](#click-and-collect-orders)
-14. [Orders Placed at the Till: Collect in Store and Ship to Customer](#orders-placed-at-the-till-collect-in-store-and-ship-to-customer)
-15. [Notes](#notes)
-
----
-
 ## Trade Orders
 
 > **Important Notes:**

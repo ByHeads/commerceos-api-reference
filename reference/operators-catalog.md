@@ -6,15 +6,6 @@ A complete reference of all CommerceOS API operators.
 
 ---
 
-## Table of Contents
-
-1. [Public Operators (URL-Pipeable)](#public-operators-url-pipeable)
-2. [Query Parameter Equivalents Reference](#query-parameter-equivalents-reference)
-3. [Query Parameter Normalization](#query-parameter-normalization)
-4. [Related](#related)
-
----
-
 ## Public Operators (URL-Pipeable)
 
 These operators can be used directly in URLs via the `~` syntax. Think of them as pipe operators: each step consumes the output of the previous step.

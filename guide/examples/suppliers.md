@@ -9,30 +9,6 @@ One supplier taken from the first request to a register that is complete: the co
 
 ---
 
-## Table of Contents
-
-1. [Before You Start](#before-you-start)
-2. [Step 1: The Supplier](#step-1-the-supplier)
-3. [Step 2: The Contact Person](#step-2-the-contact-person)
-4. [Step 3: The Trade Relationship](#step-3-the-trade-relationship)
-5. [Step 4: The Factory](#step-4-the-factory)
-6. [Step 5: A Certification](#step-5-a-certification)
-7. [Step 6: The Certificate, Verified](#step-6-the-certificate-verified)
-8. [Step 7: A Site Audit](#step-7-a-site-audit)
-9. [Step 8: A Trade Restriction, and Its Revoke](#step-8-a-trade-restriction-and-its-revoke)
-10. [Step 9: The First Purchase Order](#step-9-the-first-purchase-order)
-11. [Step 10: An Order to a Supplier the Register Does Not Have](#step-10-an-order-to-a-supplier-the-register-does-not-have)
-12. [Step 11: The Supplier Stops Using the Factory](#step-11-the-supplier-stops-using-the-factory)
-13. [Step 12: The Stores Under the Company's Relationship](#step-12-the-stores-under-the-companys-relationship)
-14. [Step 13: Read Them from the Relationship](#step-13-read-them-from-the-relationship)
-15. [Step 14: Change a Store's Number and Address](#step-14-change-a-stores-number-and-address)
-16. [Step 15: Remove a Store's Record](#step-15-remove-a-stores-record)
-17. [What This Leaves on the Tenant](#what-this-leaves-on-the-tenant)
-18. [What Can Go Wrong](#what-can-go-wrong)
-19. [Related](#related)
-
----
-
 ## Before You Start
 
 **The key.** Every request on this page was sent with one key that holds these scopes and has your company as its `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):

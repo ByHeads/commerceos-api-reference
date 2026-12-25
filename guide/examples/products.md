@@ -15,25 +15,6 @@ Curl examples for products, categories, families, groups, labels, images, and th
 
 ---
 
-## Table of Contents
-
-1. [Catalog Hierarchy Overview](#catalog-hierarchy-overview)
-2. [Products](#products)
-3. [Product Categories](#product-categories)
-4. [Product Families (Variant Containers)](#product-families-variant-containers)
-5. [Product Groups (Hierarchical Organizers)](#product-groups-hierarchical-organizers)
-6. [Labels](#labels)
-7. [Images](#images)
-8. [Complete Variant Creation Workflow](#complete-variant-creation-workflow)
-9. [Sales Channels and Assortment](#sales-channels-and-assortment)
-10. [Option Groups](#option-groups)
-11. [Copy Templates](#copy-templates)
-12. [GS1 Codes on Request](#gs1-codes-on-request)
-13. [Dangerous Goods and Fire Permits](#dangerous-goods-and-fire-permits)
-14. [Notes](#notes)
-
----
-
 ## Catalog Hierarchy Overview
 
 CommerceOS organizes catalog data in a hierarchical structure where **product node** is the base type:

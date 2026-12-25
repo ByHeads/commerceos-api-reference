@@ -1641,20 +1641,15 @@ function checkHeadings() {
     let total = 0;
     for (const f of mds) {
         if (f === STYLE || !notSelf(f)) continue;
-        let hasToc = false;
         for (const [no, line, code] of scanOf(f)) {
             if (code) continue;
             const m = /^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/s.exec(line);
             if (!m || !m[2]) continue;
             total++;
             const heading = m[2];
-            if (/^table of contents$/i.test(heading.replace(/[*_`]/g, "").trim())) hasToc = true;
             const wanted = titleCase(heading);
             if (wanted !== heading) out(C, f, no, `heading not in Title Case: "${heading}" -> "${wanted}"`);
         }
-        const lines = linesOf(f);
-        const count = lines[lines.length - 1] === "" ? lines.length - 1 : lines.length;
-        if (count > 1000 && !hasToc && f !== GOT) out(C, f, 1, `${count} lines and no "Table of Contents" heading`);
     }
     notes[C] = `${total} headings in ${mds.length} pages`;
 }

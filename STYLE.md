@@ -192,15 +192,15 @@ There are two notations, by the kind of page.
   ## Related
   ```
 
-- A page of more than 1,000 lines has a section "Table of Contents" after its introduction: a numbered list of links to its `##` headings. `reference/common-gotchas.md` has none: its headings are numbered and linked by number. A page of `reference/working-with/` and an integration template has one at any length.
+- Add no table of contents to a page: GitHub shows an outline of the headings beside every page. A page that has a section "Table of Contents" keeps it. When you change a heading on such a page, change the table with it.
 - The closing section of a page is "Related". The pages of `reference/working-with/` call it "Related Guides" and the integration templates "Related Documentation".
 - Each family of pages has one skeleton.
 
-  **A page of `reference/working-with/`.** Title "Working with …". Then, in this order: "Table of Contents", "Overview", "Scopes", the sections of the subject, "Endpoint Matrix", the pitfalls ("Pitfalls" or "Business Rules and Pitfalls"), "Glossary" where the subject has words of its own, "Related Guides".
+  **A page of `reference/working-with/`.** Title "Working with …". Then, in this order: "Table of Contents" where the page has one, "Overview", "Scopes", the sections of the subject, "Endpoint Matrix", the pitfalls ("Pitfalls" or "Business Rules and Pitfalls"), "Glossary" where the subject has words of its own, "Related Guides".
 
   **A step guide** (`guide/examples/` pages that walk one flow, and the guides of `guide/`). An introduction that says what the reader has at the end. Then "Before You Start" with the leads `**What must exist.**` and `**Scopes.**`, then "Step 1: …" to "Step N: …", then "What Can Go Wrong", then "Related".
 
-  **An integration template** (`reference/integration-templates/`). "Executive Summary", "Table of Contents", the data model and the identifier strategy, the phases as "Phase N: …", "Error Handling and Recovery", "Production Checklist", "Related Documentation".
+  **An integration template** (`reference/integration-templates/`). "Executive Summary", "Table of Contents" where the page has one, the data model and the identifier strategy, the phases as "Phase N: …", "Error Handling and Recovery", "Production Checklist", "Related Documentation".
 
   **A reference page** (`reference/`, `features/`). An introduction, the "Base URL" line where the page lists bare request lines, "Scopes", the sections of the subject, "Related".
 
@@ -267,7 +267,7 @@ It runs nine checks. Each can be run alone, and on one path: `node tools/style-c
 | `node tools/style-check/check.mjs namespace` | example identifiers outside `com.example`, `com.acme` and `com.heads` | no finding |
 | `node tools/style-check/check.mjs spelling` | British forms in prose | no finding |
 | `node tools/style-check/check.mjs status` | a status code with its reason phrase | no finding |
-| `node tools/style-check/check.mjs headings` | headings not in Title Case; long pages without a table of contents | a list to read: a heading listed is a name or code that keeps its case, or it is rewritten |
+| `node tools/style-check/check.mjs headings` | headings not in Title Case | a list to read: a heading listed is a name or code that keeps its case, or it is rewritten |
 
 A line that a check prints and that is right as it stands goes into `tools/style-check/<check>-allow.txt`, after it was read. `tools/style-check/README.md` says how.
 

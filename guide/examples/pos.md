@@ -9,22 +9,6 @@ Curl examples for POS terminals, carts, sessions, supervisor control, profiles, 
 
 ---
 
-## Table of Contents
-
-1. [POS Terminals](#pos-terminals)
-2. [POS Carts, Sessions and Supervisor Control](#pos-carts-sessions-and-supervisor-control)
-3. [POS Profiles](#pos-profiles)
-4. [POS Functions](#pos-functions)
-5. [POS Tile Sets](#pos-tile-sets)
-6. [POS Slips](#pos-slips)
-7. [Receipts](#receipts)
-8. [Z Reports — Time-Relative Queries](#z-reports--time-relative-queries)
-9. [Devices](#devices)
-10. [Printers](#printers)
-11. [Payment Terminals](#payment-terminals)
-
----
-
 ## POS Terminals
 
 ```bash

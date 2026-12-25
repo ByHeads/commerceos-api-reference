@@ -4,28 +4,6 @@ This guide explains how to fetch, paginate, and interpret receipt data from the 
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Creating (Importing) Receipts](#creating-importing-receipts)
-3. [Fetching Receipts](#fetching-receipts)
-4. [Pagination at Scale](#pagination-at-scale)
-5. [BI Alignment: Stable Keys for Export](#bi-alignment-stable-keys-for-export)
-6. [Item Unit Amounts (VAT-Explicit)](#item-unit-amounts-vat-explicit)
-7. [Return Lines: `restock`](#return-lines-restock)
-8. [Discounts](#discounts)
-9. [Instances (IMEI/Serial Data)](#instances-imeiserial-data)
-10. [Item-to-Receipt Navigation (the `receipt` backlink)](#item-to-receipt-navigation-the-receipt-backlink)
-11. [Receipts of One Checkout (`checkoutId` and `checkoutSiblings`)](#receipts-of-one-checkout-checkoutid-and-checkoutsiblings)
-12. [Item-to-Order Navigation (the `orderItems` member)](#item-to-order-navigation-the-orderitems-member)
-13. [Names, Notes and Delivery (the Members the Back Office Shows)](#names-notes-and-delivery-the-members-the-back-office-shows)
-14. [Finder and Relative Access](#finder-and-relative-access)
-15. [A Receipt as Text](#a-receipt-as-text)
-16. [Example: Complete BI Export Query](#example-complete-bi-export-query)
-17. [Related Documentation](#related-documentation)
-
----
-
 ## Overview
 
 Receipts are immutable records of completed sales at a point of sale. Each receipt captures what was bought, how much was paid, any discounts applied, and taxes charged. Unlike trade orders (which represent pending or in-progress transactions), receipts represent transactions that have already happened.

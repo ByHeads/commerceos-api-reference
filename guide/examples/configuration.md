@@ -15,28 +15,6 @@ Curl examples for countries, languages, templates, mapped types, dynamic propert
 
 ---
 
-## Table of Contents
-
-1. [Countries & Geography](#countries--geography)
-2. [Languages](#languages)
-3. [Templates](#templates)
-4. [Mapped Types](#mapped-types)
-5. [Dynamic Properties](#dynamic-properties)
-6. [Payment Methods](#payment-methods)
-7. [Discount & Return Reasons](#discount--return-reasons)
-8. [Delivery & Payment Terms](#delivery--payment-terms)
-9. [Sales Channels](#sales-channels)
-10. [Customer Groups](#customer-groups)
-11. [Sync Webhooks](#sync-webhooks)
-12. [Shortened Links](#shortened-links)
-13. [Config Panels](#config-panels)
-14. [Key-Value Stores](#key-value-stores)
-15. [Config API (System Settings)](#config-api-system-settings)
-16. [Order Numbering Serials (`/v1/config/root-order`)](#order-numbering-serials-v1configroot-order)
-17. [EPI Integrations & Configurations](#epi-integrations--configurations)
-
----
-
 ## Countries & Geography
 
 ```bash

@@ -20,7 +20,7 @@ Run it from the root of the repository. It reads the files that `git ls-files` l
 | `node tools/style-check/check.mjs namespace` | Example identifiers in a namespace other than `com.example.` (`com.acme.` for a second system, `com.heads.` for the API's own). | No finding |
 | `node tools/style-check/check.mjs spelling` | British forms in prose where the pages use the American ones: "organisation", "catalogue", "behaviour", and the like. `Cancelled` stays, as the API spells it. | No finding |
 | `node tools/style-check/check.mjs status` | A status code written with its reason phrase in prose, such as "404 Not Found", where the pages write the code alone. | No finding |
-| `node tools/style-check/check.mjs headings` | Headings that are not in Title Case, each with a suggested form, and pages of more than 1,000 lines without a "Table of Contents" heading. | A list to read |
+| `node tools/style-check/check.mjs headings` | Headings that are not in Title Case, each with a suggested form. | A list to read |
 | `node tools/style-check/check.mjs all` | All nine, in this order. | As above |
 
 The exit code is 1 when a check that must print no finding prints one. `words` and `headings` never fail a run: a watched word can stand in its plain sense, and the Title Case rule is a simple one, so a person reads what they print.
