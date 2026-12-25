@@ -150,7 +150,7 @@ Both are read-only and non-essential — request them with `~with(...)`:
 
 ```bash
 # Per-line attribution: what each receipt line settled
-GET /v1/receipts/receiptID=MPK00000000002/items~with(orderItems)
+GET /v1/receipts/receiptID=EXA00000000012/items~with(orderItems)
 ```
 
 Use `orderItems` rather than the receipt-level `orders` whenever the fact table needs per-line attribution — a receipt that mixes walk-in items with a click-and-collect pickup, or that settles lines from two orders, is indistinguishable at document level.
@@ -491,7 +491,7 @@ Transform nested receipt JSON into flat fact tables:
 **Source Receipt:**
 ```json
 {
-  "identifiers": {"key": "abc123", "receiptID": "MPK00000001"},
+  "identifiers": {"key": "abc123", "receiptID": "EXA00000001"},
   "timestamp": "2024-12-15T14:30:00.000Z",
   "seller": {"identifiers": {"key": "store1"}},
   "buyer": {"identifiers": {"com.acme.customer-id": "CUST-001"}},
@@ -541,7 +541,7 @@ The receipt is trimmed to the members the tables below use. Amounts and quantiti
 **Target: fact_receipt_header:**
 | receipt_key | receipt_id | timestamp | store_key | customer_key | currency_code | total_amount | total_tax_amount | total_discount_amount |
 |-------------|------------|-----------|-----------|--------------|---------------|--------------|------------------|-----------------------|
-| abc123 | MPK00000001 | 2024-12-15T14:30:00Z | store1 | CUST-001 | SEK | 1250.00 | 250.00 | 0.00 |
+| abc123 | EXA00000001 | 2024-12-15T14:30:00Z | store1 | CUST-001 | SEK | 1250.00 | 250.00 | 0.00 |
 
 **Target: fact_receipt_item:**
 | receipt_key | line_number | product_key | description | quantity | unit_price | line_total | discount_amount | vat_percentage |
@@ -587,7 +587,7 @@ The `PUT` answers `200` with the mapped type. The query answers `200`, one flat 
 [
   {
     "receipt_key": "abc123",
-    "receipt_id": "MPK00000001",
+    "receipt_id": "EXA00000001",
     "timestamp": "2024-12-15T14:30:00.000Z",
     "store_key": "store1",
     "customer_key": "CUST-001",
@@ -624,7 +624,7 @@ Returns create separate receipts with negative amounts. The body below is what a
 {
   "identifiers": {
     "key": "return123",
-    "receiptID": "MPK00000002"
+    "receiptID": "EXA00000002"
   },
   "timestamp": "2024-12-16T09:00:00Z",
   "totalAmount": "-500",
@@ -1308,7 +1308,7 @@ GET /v1/receipts/after/2024-12-01T00:00:00.000Z~where(timestamp<2024-12-02T00:00
 GET /v1/receipts/before/2024-12-31T23:59:59Z~take(500)
 
 # Get single receipt by ID (every member of the receipt; the lines in their plain read)
-GET /v1/receipts/receiptID=MPK00000001~withAll
+GET /v1/receipts/receiptID=EXA00000001~withAll
 
 # Get single receipt by key
 GET /v1/receipts/abc123def456~withAll

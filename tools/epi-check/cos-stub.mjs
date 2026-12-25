@@ -30,10 +30,10 @@ export const CLIENT = { clientId: "epi-check", clientSecret: "epi-check-secret",
 /** The sha256-base64url of `{"merchantId":"M-0001"}`, the stub's default configuration: what X-EPI-Context-Config-Hash carries. */
 export const HASH = "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k";
 /** An EPI configuration of another integration, always in the list: the tool must filter by integration name. */
-const NOISE = { identifiers: { key: "2dc0", contextConfigId: "HgI1" }, node: { identifiers: { key: "node-shade" }, name: "Shade AB" }, integration: { identifiers: { key: "221c", name: "Voucher" }, status: "Active" } };
+const NOISE = { identifiers: { key: "2dc0", contextConfigId: "HgI1" }, node: { identifiers: { key: "node-example" }, name: "Example AB" }, integration: { identifiers: { key: "221c", name: "Voucher" }, status: "Active" } };
 
 function normalize(name, spec) {
-    const nodes = (spec.nodes ?? [{ name: "Shade AB" }]).map((node, index) => ({ key: `node-${index}`, contextConfigId: `CF${index}${index}`, configurationHash: HASH, listed: true, configuration: { merchantId: "M-0001" }, ...node }));
+    const nodes = (spec.nodes ?? [{ name: "Example AB" }]).map((node, index) => ({ key: `node-${index}`, contextConfigId: `CF${index}${index}`, configurationHash: HASH, listed: true, configuration: { merchantId: "M-0001" }, ...node }));
     return {
         status: "Active", baseUrl: "internal://mock", methods: [], terminals: "ok", ...spec, nodes,
         tests: spec.tests ?? Object.fromEntries(nodes.map(node => [node.name, "success"])),

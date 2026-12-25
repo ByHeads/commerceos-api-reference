@@ -1033,8 +1033,8 @@ Full rules: [Transaction chunking](../features/streaming.md#3-transaction-chunki
 # organizationNumber proves itself real on row 2; on row 1 it is indistinguishable from a member
 # that does not exist on this resource at all
 GET /v1/stores~just(name,organizationNumber,hidden)~take(2)
-→ [{"@type":"store","name":"Shade Stockholm","organizationNumber":null,"hidden":null},
-   {"@type":"store","name":"Shade Göteborg","organizationNumber":"5560000001","hidden":null}]
+→ [{"@type":"store","name":"Example Stockholm","organizationNumber":null,"hidden":null},
+   {"@type":"store","name":"Example Göteborg","organizationNumber":"5560000001","hidden":null}]
 ```
 
 `organizationNumber` is declared on `store` — the second row proves it. `hidden` belongs to `product` and does not exist on a store at all, so it is `null` on every row, and nothing in the first row distinguishes the two.
@@ -1045,8 +1045,8 @@ Not every operator that names a member projects it: [`~orderBy`](operators-catal
 
 ```bash
 GET /v1/stores?fields=all
-→ Shade Stockholm   … no organizationNumber key at all
-  Shade Göteborg    … "organizationNumber": "5560000001"
+→ Example Stockholm   … no organizationNumber key at all
+  Example Göteborg    … "organizationNumber": "5560000001"
 ```
 
 **The sort is the test, and so is the filter.** `~orderBy(X)~take(1)` against a collection with rows in it is a `400` if and only if the resource does not declare `X` (or, for an identifier namespace or a dynamic property, no item holds a value), whatever any individual record holds of a declared member, and `~where(X)` is a `400` when no type of the collection declares `X`:
@@ -1703,7 +1703,7 @@ GET /v1/trade-orders/com.example.orderId=O-1~just(deliveryAddresses)
 
 # RIGHT - read the line; the members are non-essential, so name them
 GET /v1/trade-orders/com.example.orderId=O-1~just(items~just(deliveryAddresses,seller~just(name)))
-# [{"deliveryAddresses": [], "seller": {"name": "Shade Stockholm"}}]   <- collected in Shade Stockholm
+# [{"deliveryAddresses": [], "seller": {"name": "Example Stockholm"}}]   <- collected in Example Stockholm
 ```
 
 Measured on a collect-in-store and a ship-to-customer order from the same till: both list one address at order level; only the shipped one carries it on the line. Same on an API-created order after a line's `deliveryAddresses` is set: the order-level list then reads two addresses.

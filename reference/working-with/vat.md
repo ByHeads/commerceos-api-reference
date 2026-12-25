@@ -722,7 +722,7 @@ A posted receipt is taxed at its `timestamp` with the rule in force then. Goods 
 Every receipt line records what it was taxed by. The four stamps are non-essential, and so is `vatAmount`:
 
 ```bash
-GET /v1/receipts/receiptID=DOC00000000003/items~with(vatAmount,vatArea,vatTreatment,vatExemptionReason,supplyKind)
+GET /v1/receipts/receiptID=EXA00000000003/items~with(vatAmount,vatArea,vatTreatment,vatExemptionReason,supplyKind)
 ```
 
 The answer is an array with one object for each line. The line is shortened here: the other members of a receipt item's default read (`receiptText`, `product`, `package`, `packageQuantity`, `salesAmount`, `taxAmount`, `discountAmount`, `surchargeAmount`, `packageUnitAmount`, `discountPercentage`) are left out. `vatAmount` is outside the default read and is asked for.
@@ -745,18 +745,18 @@ The unit prices both ways (`unitAmountExclVat`, `unitAmountInclVat`, `unitAmount
 A VAT group is keyed by **area, treatment, percentage and exemption reason**; `exemptionReason` is omitted when empty. Two groups can share `percentage: "0"`, for example a `ZeroRated` domestic line and an `Export` line. A consumer that keys by percentage alone must sum the groups; a consumer that reports by treatment reads it from the group.
 
 ```bash
-GET /v1/receipts/receiptID=DOC00000000003~with(vatGroups)~just(identifiers,vatGroups,totalAmount,totalTaxAmount)
+GET /v1/receipts/receiptID=EXA00000000003~with(vatGroups)~just(identifiers,vatGroups,totalAmount,totalTaxAmount)
 ```
 
 ```json
-{"@type":"receipt","identifiers":{"@type":"receipt identifiers","key":"7fa8f0b9561038ab96909ec24cd90ae4","receiptID":"DOC00000000003"},"vatGroups":[{"@type":"VAT group","percentage":"6","vatArea":"Sverige","treatment":"Standard","quantity":"3","netAmount":"250","grossAmount":"265","vatAmount":"15"},{"@type":"VAT group","percentage":"25","vatArea":"Sverige","treatment":"Standard","quantity":"1","netAmount":"800","grossAmount":"1000","vatAmount":"200"}],"totalAmount":"1265","totalTaxAmount":"215"}
+{"@type":"receipt","identifiers":{"@type":"receipt identifiers","key":"7fa8f0b9561038ab96909ec24cd90ae4","receiptID":"EXA00000000003"},"vatGroups":[{"@type":"VAT group","percentage":"6","vatArea":"Sverige","treatment":"Standard","quantity":"3","netAmount":"250","grossAmount":"265","vatAmount":"15"},{"@type":"VAT group","percentage":"25","vatArea":"Sverige","treatment":"Standard","quantity":"1","netAmount":"800","grossAmount":"1000","vatAmount":"200"}],"totalAmount":"1265","totalTaxAmount":"215"}
 ```
 
 ### Querying Receipts with VAT
 
 ```bash
 # One receipt with its groups
-GET /v1/receipts/receiptID=DOC00000000003~with(vatGroups)
+GET /v1/receipts/receiptID=EXA00000000003~with(vatGroups)
 
 # Groups and item stamps, newest first
 GET /v1/receipts~orderBy(timestamp:desc)~with(vatGroups,items~with(vatArea,vatTreatment,vatExemptionReason))~take(100)

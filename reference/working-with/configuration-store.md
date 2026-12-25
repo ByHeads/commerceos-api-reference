@@ -70,7 +70,7 @@ Config panels and EPI configurations are addressed by name or id directly under 
 ```bash
 # The values
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier"
-# → { "apiKey": "k-1", "defaultService": "standard", "sender": { "name": "Shade AB", "city": "Stockholm" }, "parcels": [{ "weightKg": 2 }] }
+# → { "apiKey": "k-1", "defaultService": "standard", "sender": { "name": "Example AB", "city": "Stockholm" }, "parcels": [{ "weightKg": 2 }] }
 
 # One value, at any depth
 curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/defaultService"
@@ -93,13 +93,13 @@ Writes, under `<panel>:write` or `admin`:
 curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier" \
   -H "Content-Type: application/json" \
   -d '{"defaultService": "express"}'
-# → { "apiKey": "k-1", "defaultService": "express", "sender": { "name": "Shade AB", "city": "Stockholm" }, "parcels": [{ "weightKg": 2 }] }
+# → { "apiKey": "k-1", "defaultService": "express", "sender": { "name": "Example AB", "city": "Stockholm" }, "parcels": [{ "weightKg": 2 }] }
 
 # An object written to a group is merged into the group
 curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/sender" \
   -H "Content-Type: application/json" \
   -d '{"city": "Göteborg"}'
-# → { "name": "Shade AB", "city": "Göteborg" }
+# → { "name": "Example AB", "city": "Göteborg" }
 
 # Replace one value and leave its siblings alone
 curl -X PUT -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/context/com.example.carrier/defaultService" \

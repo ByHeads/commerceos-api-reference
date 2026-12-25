@@ -8,13 +8,13 @@ import { startCosStub, KEY } from "./cos-stub.mjs";
 const AUTH = `Basic ${Buffer.from(":" + KEY).toString("base64")}`;
 const stub = await startCosStub({
     integrations: {
-        Mock: { baseUrl: "http://epi.example/cos", nodes: [{ name: "Shade AB", key: "node-shade", contextConfigId: "v5EX" }], methods: ["com.mock.one", "com.mock.two"] },
+        Mock: { baseUrl: "http://epi.example/cos", nodes: [{ name: "Example AB", key: "node-example", contextConfigId: "v5EX" }], methods: ["com.mock.one", "com.mock.two"] },
         Crashed: { terminals: "500" },
         Inactive: { status: "Inactive", nodes: [], methods: [] },
         Flaky: { nodes: [{ name: "Veddesta" }, { name: "Kungsängen" }], tests: { Veddesta: "success", Kungsängen: "fail" } },
         TwoNodes: { nodes: [{ name: "First", contextConfigId: "AAAA", configurationHash: "hash-first" }, { name: "Second", contextConfigId: "BBBB", configurationHash: "hash-second" }] },
-        Unlisted: { nodes: [{ name: "Shade AB", listed: false }] },
-        NoHash: { nodes: [{ name: "Shade AB", configurationHash: "" }] },
+        Unlisted: { nodes: [{ name: "Example AB", listed: false }] },
+        NoHash: { nodes: [{ name: "Example AB", configurationHash: "" }] },
     },
 });
 const client = () => createCosClient({ baseUrl: stub.url, key: KEY, timeoutMs: 2000 });
@@ -40,8 +40,8 @@ test("C1 passes on a healthy integration: four read calls, four sub-steps, Basic
     // What the run needs: the record, the node, and the context CommerceOS sends that node's integration.
     assert.equal(outcome.record.baseUrl, "http://epi.example/cos");
     assert.equal(outcome.record.methods[0].identifiers.methodId, "com.mock.one");
-    assert.equal(outcome.node, "Shade AB");
-    assert.deepEqual(outcome.context, { configId: "v5EX", configHash: "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k", debugInfo: { nodeName: "Shade AB", baseUrl: "http://epi.example/cos", name: "Mock" } });
+    assert.equal(outcome.node, "Example AB");
+    assert.deepEqual(outcome.context, { configId: "v5EX", configHash: "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k", debugInfo: { nodeName: "Example AB", baseUrl: "http://epi.example/cos", name: "Mock" } });
 });
 
 test("C1 expects 200 from assignedTerminals and fails on a 500", async () => {
@@ -90,7 +90,7 @@ test("C1 step 4: --node picks the named configuration, an unknown node fails and
     assert.equal(unknown.calls.length, 3, "the list is not read when the node is not on the record");
 
     const unlisted = await runCosScenario({ client: client(), integration: "Unlisted" });
-    assert.deepEqual(unlisted.failures, [{ step: "step 4 context", path: "contextConfigId", message: 'no EPI configuration of Unlisted on node "Shade AB" in GET /epi-configurations' }]);
+    assert.deepEqual(unlisted.failures, [{ step: "step 4 context", path: "contextConfigId", message: 'no EPI configuration of Unlisted on node "Example AB" in GET /epi-configurations' }]);
     const noHash = await runCosScenario({ client: client(), integration: "NoHash" });
     assert.deepEqual(noHash.failures.map(f => f.path), ["configurationHash"]);
     assert.equal(noHash.calls.length, 3);

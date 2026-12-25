@@ -355,8 +355,8 @@ GET /v1/trade-orders~orderBy(customer/name)
 descending. It is a straight reversal, not a "nulls always last" convention:
 
 ```
-GET /v1/stores~orderBy(organizationNumber)       → Shade Stockholm (no number), then 5560000001 … 5560000009
-GET /v1/stores~orderBy(organizationNumber:desc)  → 5560000009 … 5560000001, then Shade Stockholm
+GET /v1/stores~orderBy(organizationNumber)       → Example Stockholm (no number), then 5560000001 … 5560000009
+GET /v1/stores~orderBy(organizationNumber:desc)  → 5560000009 … 5560000001, then Example Stockholm
 ```
 
 On a sparsely-populated member that puts every blank record in one block at the head of an ascending sort, and the

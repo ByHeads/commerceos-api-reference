@@ -225,7 +225,7 @@ The answer is `201`:
     ],
     "currencyCode": "SEK"
   },
-  "node": { "@type": "company", "identifiers": { "key": "521f154f1d1dcd887d1c2866f575e792", "com.example.companyId": "C-1" }, "name": "Shade AB" },
+  "node": { "@type": "company", "identifiers": { "key": "521f154f1d1dcd887d1c2866f575e792", "com.example.companyId": "C-1" }, "name": "Example AB" },
   "…": "…"
 }
 ```
@@ -833,7 +833,7 @@ A payment made with a card is a payment line on the receipt whose `method` is th
 
 ```bash
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/receiptID=UGA00000000001~just(identifiers,totalAmount,payments~with(means))"
+  "https://example.app.heads.com/api/v1/receipts/receiptID=EXA00000000001~just(identifiers,totalAmount,payments~with(means))"
 ```
 
 The answer is `200`:
@@ -844,7 +844,7 @@ The answer is `200`:
   "identifiers": {
     "@type": "receipt identifiers",
     "key": "d4b1fd5668a69d9c1ae31f9bef0c9e17",
-    "receiptID": "UGA00000000001"
+    "receiptID": "EXA00000000001"
   },
   "totalAmount": "20",
   "payments": [

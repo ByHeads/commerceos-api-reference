@@ -551,12 +551,12 @@ Accept: application/sql; batchSize=100
 -- Receipt sync
 DELETE FROM [dbo].[Receipts] WHERE [ReceiptID] IN (N'S0100000000001')
 INSERT INTO [dbo].[Receipts] ([ReceiptID], [Store], [Timestamp], [Total])
-            VALUES (N'S0100000000001', N'Shade Floby', '2026-12-10T10:00:00.000', 250)
+            VALUES (N'S0100000000001', N'Example Floby', '2026-12-10T10:00:00.000', 250)
 GO
 -- Receipt sync
 DELETE FROM [dbo].[Receipts] WHERE [ReceiptID] IN (N'S0200000000001')
 INSERT INTO [dbo].[Receipts] ([ReceiptID], [Store], [Timestamp], [Total])
-            VALUES (N'S0200000000001', N'Shade Stockholm', '2026-12-22T10:01:00.000', 125)
+            VALUES (N'S0200000000001', N'Example Stockholm', '2026-12-22T10:01:00.000', 125)
 GO
 ```
 

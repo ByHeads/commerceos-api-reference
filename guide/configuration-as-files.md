@@ -107,7 +107,7 @@ What a schema may hold, and what it refuses, is in [Configuration examples → C
 A panel is shared ground. An administrator fills in part of it in the back office, and the repository owns the rest. Here the administrator has entered the parcel presets, the sender's name and a start date, and the panel holds:
 
 ```json
-{ "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }], "sender": { "name": "Shade AB" }, "since": "2026-10-01T00:00:00.000Z" }
+{ "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }], "sender": { "name": "Example AB" }, "since": "2026-10-01T00:00:00.000Z" }
 ```
 
 To follow along, write these values first, in the administrator's place. The answer is `200` with the values above.
@@ -115,7 +115,7 @@ To follow along, write these values first, in the administrator's place. The ans
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
   -H "Content-Type: application/json" \
-  -d '{"parcels": [{"weightKg": 2}, {"weightKg": 5}], "sender": {"name": "Shade AB"}, "since": "2026-10-01T00:00:00.000Z"}'
+  -d '{"parcels": [{"weightKg": 2}, {"weightKg": 5}], "sender": {"name": "Example AB"}, "since": "2026-10-01T00:00:00.000Z"}'
 ```
 
 `config/values/com.example.carrier.json` names the values the repository owns and no others:
@@ -135,7 +135,7 @@ The answer is `200` with every value after the write. The body was merged into t
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "since": "2026-10-01T00:00:00.000Z",
   "defaultService": "express"
 }
@@ -190,7 +190,7 @@ The answer is `200`, and `since` is gone:
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "defaultService": "express"
 }
 ```
@@ -232,7 +232,7 @@ The answer is `200`:
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "defaultService": "express",
   "apiKey": "********"
 }
@@ -521,7 +521,7 @@ The answer is `200`. The suggestion was merged as a values file is: `defaultServ
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "defaultService": "express",
   "apiKey": "********",
   "webhookKey": "********"

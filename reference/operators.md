@@ -422,7 +422,7 @@ GET /v1/people/com.example.personId=anna/*length
   ```
 
 - **Under `identifiers` the members are the keys the object holds.** `GET /v1/people/com.example.personId=anna/identifiers/*length` answers `{"key": 32, "com.example.personId": 4}`.
-- **On an object of objects it reads each of them.** `GET /v1/trade-relationships/com.example.relId=TR-1~just(supplierAgent,customerAgent)/*name` answers `{"supplierAgent": "Shade AB", "customerAgent": "Ryley Breitenberg"}`, and a star segment after it reads each value again (`/*identifiers/*key`).
+- **On an object of objects it reads each of them.** `GET /v1/trade-relationships/com.example.relId=TR-1~just(supplierAgent,customerAgent)/*name` answers `{"supplierAgent": "Example AB", "customerAgent": "Ryley Breitenberg"}`, and a star segment after it reads each value again (`/*identifiers/*key`).
 - **What follows reads the answer as a whole.** A plain segment reads a member of it: `/*length/fullName` is `9`. An operator applies to the one object: `/*length~count` is `1`, `/*length~just(fullName)` is `{"fullName": 9}`, and `/*length~entries` lists the members as entries.
 - **Every segment after a star on an object answers `200`.** `GET /v1/people/com.example.personId=anna/*nosuch` answers `{"identifiers": null, "fullName": null, "givenName": null, "familyName": null}`, not a `404`: look at the values. An object that shows no member answers `{}`.
 - **It is read only.** `PUT`, `PATCH`, `POST` and `DELETE` through it answer `400` and change nothing:

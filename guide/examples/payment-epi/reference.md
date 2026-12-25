@@ -129,7 +129,7 @@ CommerceOS sends this context; the conformance tool reads the same values from t
 on your CommerceOS and sends them. `debugInfo` is the value of the third header:
 ```json
 { "configId": "v5EX", "configHash": "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k",
-  "debugInfo": { "nodeName": "Shade AB", "baseUrl": "https://piggy.example.com/piggy", "name": "Piggy" } }
+  "debugInfo": { "nodeName": "Example AB", "baseUrl": "https://piggy.example.com/piggy", "name": "Piggy" } }
 ```
 
 

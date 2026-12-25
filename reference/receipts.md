@@ -27,8 +27,8 @@ Receipts can be imported into CommerceOS via `POST /v1/receipts`. This is typica
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `identifiers.receiptID` | string | Human-readable receipt ID (e.g., `"MPK00000000002"`) |
-| `prefix` | string | Store/terminal prefix (e.g., `"MPK"`) |
+| `identifiers.receiptID` | string | Human-readable receipt ID (e.g., `"EXA00000000012"`) |
+| `prefix` | string | Store/terminal prefix (e.g., `"EXA"`) |
 | `ordinal` | decimal (string) | Sequential number within prefix (e.g., `"1"`) |
 | `timestamp` | date-time | Transaction timestamp (read-only after creation) |
 | `seller` | agent | Store or company that sold the products |
@@ -63,8 +63,8 @@ Content-Type: application/json
 
 [
   {
-    "identifiers": { "receiptID": "MPK00000000001" },
-    "prefix": "MPK",
+    "identifiers": { "receiptID": "EXA00000000011" },
+    "prefix": "EXA",
     "ordinal": "1",
     "seller": { "identifiers": { "com.example.storeId": "STORE-001" } },
     "buyer": { "identifiers": { "com.example.customerId": "CUST-001" } },
@@ -117,7 +117,7 @@ GET /v1/receipts
 GET /v1/receipts/{key}
 
 # Get a single receipt by receipt ID
-GET /v1/receipts/receiptID=MPK00000000002
+GET /v1/receipts/receiptID=EXA00000000012
 ```
 
 ### Ordering by Timestamp
@@ -139,21 +139,21 @@ A receipt has two identifiers of the server's, `key` and `receiptID`, and is add
 | Identifier | Description | Example |
 |------------|-------------|---------|
 | `key` | Database key (internal, stable) | `6b401deb013d7b07ba8139933e7c9395` |
-| `receiptID` | Human-readable ID printed on receipt | `MPK00000000002` |
+| `receiptID` | Human-readable ID printed on receipt | `EXA00000000012` |
 
 ```bash
 # Lookup by receiptID
-GET /v1/receipts/receiptID=MPK00000000002
+GET /v1/receipts/receiptID=EXA00000000012
 
 # Lookup by database key
 GET /v1/receipts/6b401deb013d7b07ba8139933e7c9395
 ```
 
-`prefix` and `ordinal` are members of the receipt, outside its plain read: ask for them with `~with(prefix,ordinal)`, and filter on them with `~where(prefix=MPK)` or the finder. `/v1/receipts/prefix=MPK` answers `404`.
+`prefix` and `ordinal` are members of the receipt, outside its plain read: ask for them with `~with(prefix,ordinal)`, and filter on them with `~where(prefix=EXA)` or the finder. `/v1/receipts/prefix=EXA` answers `404`.
 
 | Member | Description | Example |
 |--------|-------------|---------|
-| `prefix` | Store/terminal prefix | `MPK` |
+| `prefix` | Store/terminal prefix | `EXA` |
 | `ordinal` | Sequential number within prefix | `"2"` |
 
 ---
@@ -406,16 +406,16 @@ All three VAT-explicit members are **non-essential** — the same treatment as `
 
 ```bash
 # One line, both VAT-explicit unit prices
-GET /v1/receipts/receiptID=MPK00000000002/items~first~with(unitAmountExclVat,unitAmountInclVat)
+GET /v1/receipts/receiptID=EXA00000000012/items~first~with(unitAmountExclVat,unitAmountInclVat)
 
 # Every line on a receipt
-GET /v1/receipts/receiptID=MPK00000000002~with(items~with(unitAmountExclVat,unitAmountInclVat))
+GET /v1/receipts/receiptID=EXA00000000012~with(items~with(unitAmountExclVat,unitAmountInclVat))
 
 # Or project exactly the columns an export needs
-GET /v1/receipts/receiptID=MPK00000000002/items~just(description,quantity,unitAmountExclVat,unitAmountInclVat,vatPercentage)
+GET /v1/receipts/receiptID=EXA00000000012/items~just(description,quantity,unitAmountExclVat,unitAmountInclVat,vatPercentage)
 
 # All four unit amounts on one line — list price and net price side by side
-GET /v1/receipts/receiptID=MPK00000000002/items~first~with(unitAmountExclVat,unitAmountInclVat,unitAmountAfterDiscountInclVat)
+GET /v1/receipts/receiptID=EXA00000000012/items~first~with(unitAmountExclVat,unitAmountInclVat,unitAmountAfterDiscountInclVat)
 ```
 
 The first of those returns a line like this — note that `unitAmountExclVat` repeats `unitAmount`, and that at 25% VAT `unitAmountInclVat` is the gross counterpart:
@@ -456,7 +456,7 @@ Because the value comes from dividing a recorded incl-VAT total, `unitAmountAfte
 **Worked example.** A line of two units at a 5999.20 list price (excl. VAT, 25% VAT), discounted by 1998.40 excl. VAT:
 
 ```bash
-GET /v1/receipts/receiptID=MPK00000000002/items~first~with(unitAmountInclVat,unitAmountAfterDiscountInclVat)
+GET /v1/receipts/receiptID=EXA00000000012/items~first~with(unitAmountInclVat,unitAmountAfterDiscountInclVat)
 ```
 
 ```json
@@ -482,7 +482,7 @@ The customer paid 6250.00 per phone, not the 7499.00 list price; crediting one o
 Like the VAT-explicit pair, it is **non-essential** — request it explicitly:
 
 ```bash
-GET /v1/receipts/receiptID=MPK00000000002/items~first~with(unitAmountAfterDiscountInclVat)
+GET /v1/receipts/receiptID=EXA00000000012/items~first~with(unitAmountAfterDiscountInclVat)
 ```
 
 ### Two things to watch
@@ -500,10 +500,10 @@ A return line says whether the returned units went back into stock. `restock` on
 
 ```bash
 # Every line of a return receipt, with the restock flag
-GET /v1/receipts/receiptID=MPK00000000002/items~with(restock)
+GET /v1/receipts/receiptID=EXA00000000012/items~with(restock)
 
 # Receipt and lines in one request
-GET /v1/receipts/receiptID=MPK00000000002~with(items~with(restock))
+GET /v1/receipts/receiptID=EXA00000000012~with(items~with(restock))
 ```
 
 | Line | `restock` |
@@ -721,10 +721,10 @@ Every receipt item carries a `receipt` member naming the receipt that **owns** t
 
 ```bash
 # Expand the owning receipt on each line
-GET /v1/receipts/receiptID=MPK00000000002/items~with(receipt)
+GET /v1/receipts/receiptID=EXA00000000012/items~with(receipt)
 
 # Or navigate straight through it
-GET /v1/receipts/receiptID=MPK00000000002/items~first/receipt/timestamp
+GET /v1/receipts/receiptID=EXA00000000012/items~first/receipt/timestamp
 ```
 
 For a receipt's own `items`, the owner is simply the receipt you navigated from — the backlink is a convenience there, useful when a query starts at item level and needs receipt-level context (timestamp, POS terminal, cashier) without a second request.
@@ -772,7 +772,7 @@ Both refer to the same line. Two *independent* picks — "earliest related recei
 - **`~where` selector predicates over the path** on the receipts collection:
 
   ```bash
-  GET /v1/receipts~where(type=Return,items~first/related~where(type=Sale,unitAmount!=0)~first/receipt/identifiers/receiptID=MPK00000000002)
+  GET /v1/receipts~where(type=Return,items~first/related~where(type=Sale,unitAmount!=0)~first/receipt/identifiers/receiptID=EXA00000000012)
   ```
 
 - **Read-only receipt access** (clients limited to the `retail:read` scope) — items exposed there carry `receipt` as well.
@@ -791,14 +791,14 @@ One POS finalize can write more than one document. A return-and-purchase basket 
 
 ```bash
 # The checkout a receipt belongs to (in the default body; projected here for brevity)
-GET /v1/receipts/receiptID=MPK00000000003~just(identifiers,type,checkoutId)
+GET /v1/receipts/receiptID=EXA00000000013~just(identifiers,type,checkoutId)
 
 # The other receipts of the same checkout, inlined
-GET /v1/receipts/receiptID=MPK00000000003~with(checkoutSiblings)
-GET /v1/receipts/receiptID=MPK00000000003~just(identifiers,type,checkoutId,checkoutSiblings~just(identifiers,type,checkoutId))
+GET /v1/receipts/receiptID=EXA00000000013~with(checkoutSiblings)
+GET /v1/receipts/receiptID=EXA00000000013~just(identifiers,type,checkoutId,checkoutSiblings~just(identifiers,type,checkoutId))
 
 # From the Sale receipt of a return-and-purchase basket: the Return receipt's payments, in one request
-GET /v1/receipts/receiptID=MPK00000000003/checkoutSiblings~where(type=Return)~first/payments
+GET /v1/receipts/receiptID=EXA00000000013/checkoutSiblings~where(type=Return)~first/payments
 ```
 
 The second projection answers, for a Sale receipt rung up together with a return:
@@ -806,13 +806,13 @@ The second projection answers, for a Sale receipt rung up together with a return
 ```json
 {
   "@type": "receipt",
-  "identifiers": {"key": "6fd49a125b41b52109d248fd7cba615d", "receiptID": "MPK00000000003"},
+  "identifiers": {"key": "6fd49a125b41b52109d248fd7cba615d", "receiptID": "EXA00000000013"},
   "type": "Sale",
   "checkoutId": "4d0eb5d7-a8fe-40c0-9126-79085e5be659",
   "checkoutSiblings": [
     {
       "@type": "receipt",
-      "identifiers": {"key": "0fd2c710d26a472dba72917d94f6d84b", "receiptID": "MPK00000000002"},
+      "identifiers": {"key": "0fd2c710d26a472dba72917d94f6d84b", "receiptID": "EXA00000000012"},
       "type": "Return",
       "checkoutId": "4d0eb5d7-a8fe-40c0-9126-79085e5be659"
     }
@@ -842,10 +842,10 @@ A receipt line records what was *rung up*; a trade order line records what was *
 
 ```bash
 # Expand the related order lines on each receipt line
-GET /v1/receipts/receiptID=MPK00000000002/items~with(orderItems)
+GET /v1/receipts/receiptID=EXA00000000012/items~with(orderItems)
 
 # Or navigate straight through it
-GET /v1/receipts/receiptID=MPK00000000002/items~first/orderItems~first/identifiers/key
+GET /v1/receipts/receiptID=EXA00000000012/items~first/orderItems~first/identifiers/key
 ```
 
 It is a `trade order item[]`, **read-only**, and not included by default — request it with `~with(orderItems)`, or navigate through it in a path.
@@ -885,10 +885,10 @@ The match is made on the correlation the platform records when a receipt line se
 
 ```bash
 # The quantity on the order line behind the first receipt line
-GET /v1/receipts/receiptID=MPK00000000002/items~first/orderItems~first/quantity
+GET /v1/receipts/receiptID=EXA00000000012/items~first/orderItems~first/quantity
 
 # The order line's own status — was the line fully settled by this sale?
-GET /v1/receipts/receiptID=MPK00000000002/items~first/orderItems~first/status
+GET /v1/receipts/receiptID=EXA00000000012/items~first/orderItems~first/status
 ```
 
 Because both sides are reachable from the same line, the receipt figures (`quantity`, `unitAmount`, `totalAmount`) and the order line's figures always refer to the same product line — no re-matching by product code on the consumer side, and no ambiguity when the same product appears twice on one receipt.
@@ -943,11 +943,11 @@ On a receipt item (`/v1/receipts/{id}/items`):
 
 ```bash
 # The names on an imported receipt
-GET /v1/receipts/receiptID=MPK00000000001~just(siteName,buyerName,posTerminalName,manualNotes,deliveryMediums)
+GET /v1/receipts/receiptID=EXA00000000011~just(siteName,buyerName,posTerminalName,manualNotes,deliveryMediums)
 # 200 {"@type": "receipt", "siteName": "Harbour Street", "buyerName": "Maja Holm", "posTerminalName": "Till 1", "manualNotes": [], "deliveryMediums": []}
 
 # The product names of its lines
-GET /v1/receipts/receiptID=MPK00000000001/items~just(productName,articleNumber,manualWeight)
+GET /v1/receipts/receiptID=EXA00000000011/items~just(productName,articleNumber,manualWeight)
 # 200 [{"@type": "receipt item", "productName": "Mug", "articleNumber": null, "manualWeight": false},
 #      {"@type": "receipt item", "productName": "Kettle", "articleNumber": null, "manualWeight": false}]
 

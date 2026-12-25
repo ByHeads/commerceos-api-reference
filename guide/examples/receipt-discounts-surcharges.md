@@ -110,7 +110,7 @@ Response:
 ```json
 {
   "@type": "receipt",
-  "identifiers": { "key": "6b401deb013d7b07ba8139933e7c9395", "receiptID": "MPK00000000002" },
+  "identifiers": { "key": "6b401deb013d7b07ba8139933e7c9395", "receiptID": "EXA00000000012" },
   "totalAmount": "169.25",
   "totalDiscountAmount": "39.8",
   "totalDiscountAmountInclVat": "49.75"

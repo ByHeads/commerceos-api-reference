@@ -82,7 +82,7 @@ test("report: sorted keys, no timestamps, markdown rows, the skip reason, the me
     assert.match(md, /## Warnings\n\n### P6 — Decline\n\n- step 1: `reason` — odd/);
     assert.match(md, /## Skipped\n\nH1: C1 failed at step 1 integration \(status\): expected "Active", got "Inactive"\n$/);
     assert.doesNotMatch(reportMarkdown(buildReport([{ id: "C1", title: "x", result: "pass", failures: [], calls: [] }])), /Warnings|with warnings|Skipped/);
-    const meta = buildMeta({ mode: "cos", cosBaseUrl: "http://cos", integration: "X", node: "Shade AB", methodId: "m", baseUrl: "http://epi", generatedAt: NOW, contractVersion: "c", durationMs: 1 });
+    const meta = buildMeta({ mode: "cos", cosBaseUrl: "http://cos", integration: "X", node: "Example AB", methodId: "m", baseUrl: "http://epi", generatedAt: NOW, contractVersion: "c", durationMs: 1 });
     assert.deepEqual(Object.keys(meta), ["baseUrl", "contractVersion", "cosBaseUrl", "durationMs", "generatedAt", "integration", "methodId", "mode", "node"]);
 });
 
@@ -97,7 +97,7 @@ test("runIdFor: eight hex characters, the same for the same --now, random withou
 
 test("parseArgs: --cos needs --key and --integration; the removed flags name the two modes; placeholders", () => {
     assert.deepEqual(parseArgs(["--cos", "https://example.app.heads.com", "--key", "k", "--integration", "X", "--now", NOW]), { cos: "https://example.app.heads.com", key: "k", integration: "X", now: NOW, timeout: 30000 });
-    assert.equal(parseArgs(["--cos", "http://x", "--key", "", "--integration", "X", "--timeout", "500", "--node", "Shade AB"]).node, "Shade AB");
+    assert.equal(parseArgs(["--cos", "http://x", "--key", "", "--integration", "X", "--timeout", "500", "--node", "Example AB"]).node, "Example AB");
     assert.equal(parseArgs(["--cos", "http://x", "--key", "", "--integration", "X", "--timeout", "500"]).timeout, 500);
     assert.throws(() => parseArgs([]), /Missing --cos\. epi-check tests an integration through a CommerceOS/);
     assert.throws(() => parseArgs(["--cos", "http://x"]), /Missing --key\. epi-check tests an integration through a CommerceOS/);
@@ -126,7 +126,7 @@ test("a healthy reference integration through the stub passes every scenario, C1
         assert.equal(result.report.mode, "cos");
         assert.doesNotMatch(readFileSync(join(out, "report.md"), "utf8"), /not a certification/);
         assert.equal(meta.integration, "Reference");
-        assert.equal(meta.node, "Shade AB");
+        assert.equal(meta.node, "Example AB");
         assert.equal(meta.methodId, METHOD_ID);
         assert.equal(meta.baseUrl, lab.server.url);
         assert.equal(meta.generatedAt, NOW);

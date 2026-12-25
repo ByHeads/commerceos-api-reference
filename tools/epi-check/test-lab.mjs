@@ -5,7 +5,7 @@ import { CANCELLABLE_ALONE, NOT_CAPTURED_UNDER_FLAG } from "./run.mjs";
 
 /**
  * The self-test set-up: a reference server (with `defect` switched on, if any), installed on a stand-in
- * CommerceOS that lists it as `Reference` on node `Shade AB`. `integration` overrides the record, `stub`
+ * CommerceOS that lists it as `Reference` on node `Example AB`. `integration` overrides the record, `stub`
  * the stand-in's other options, `client` the client the reference server is installed with (a wrong one
  * makes its `/test` answer false). Returns `{ cos, key, integration, stub, server, close }`.
  */

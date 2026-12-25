@@ -581,7 +581,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/config-panels" \
     "configuration": {
       "apiKey": "k-1",
       "defaultService": "standard",
-      "sender": {"name": "Shade AB", "city": "Stockholm"},
+      "sender": {"name": "Example AB", "city": "Stockholm"},
       "parcels": [{"weightKg": 2}]
     }
   }]'
@@ -630,13 +630,13 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
   -H "Content-Type: application/json" \
   -d '{"defaultService": "standard"}'
-# → { "apiKey": "********", "defaultService": "standard", "sender": { "name": "Shade AB", "city": "Göteborg" }, "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }] }
+# → { "apiKey": "********", "defaultService": "standard", "sender": { "name": "Example AB", "city": "Göteborg" }, "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }] }
 
 # An object written to a group is merged into the group
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/sender" \
   -H "Content-Type: application/json" \
   -d '{"city": "Stockholm"}'
-# → { "name": "Shade AB", "city": "Stockholm" }
+# → { "name": "Example AB", "city": "Stockholm" }
 
 # The declared type and description of a member
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/since~metadata"

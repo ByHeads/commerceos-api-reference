@@ -391,7 +391,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurati
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/test" \
   -H "Content-Type: application/json" \
   -d 'true'
-# → { "integrationName": "Piggy", "configurationTests": { "Shade AB": "success" } }
+# → { "integrationName": "Piggy", "configurationTests": { "Example AB": "success" } }
 # The answer is keyed by node name. Two configured nodes with the same name share one entry, and
 # the one tested last wins. A node without a name is keyed "".
 ```
