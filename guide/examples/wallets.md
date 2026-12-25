@@ -9,6 +9,28 @@ Set up a gift card type, issue cards with a balance from your own system, hand o
 
 ---
 
+## Table of Contents
+
+1. [What a Wallet Is](#what-a-wallet-is)
+2. [Wallet Anatomy](#wallet-anatomy)
+3. [Before You Start](#before-you-start)
+4. [Step 1: Create the Card Type](#step-1-create-the-card-type)
+5. [Step 2: Let the Tills Take It](#step-2-let-the-tills-take-it)
+6. [Step 3: Issue a Card](#step-3-issue-a-card)
+7. [Issuing Many Cards](#issuing-many-cards)
+8. [Cards Sold From a Product](#cards-sold-from-a-product)
+9. [Step 4: Hand the Code to the Customer](#step-4-hand-the-code-to-the-customer)
+10. [Step 5: At the Till](#step-5-at-the-till)
+11. [Step 6: Follow the Balance](#step-6-follow-the-balance)
+12. [Top Up, Cancel, Buy Back](#top-up-cancel-buy-back)
+13. [The Books: Liability and Totals](#the-books-liability-and-totals)
+14. [Cards the Customers Already Hold](#cards-the-customers-already-hold)
+15. [When a Request Is Refused](#when-a-request-is-refused)
+16. [Common Pitfalls](#common-pitfalls)
+17. [Related](#related)
+
+---
+
 ## What a Wallet Is
 
 Your system decides who gets a card and for how much. CommerceOS holds the balance, and the store's tills take the card as payment. The API calls every such card a **wallet**. Three objects are involved, and you create two of them.

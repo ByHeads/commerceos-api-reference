@@ -4,6 +4,26 @@ Sync webhooks are automated data synchronization tasks that pull data from the A
 
 ---
 
+## Table of Contents
+
+1. [Overview](#overview)
+2. [Resource & Endpoint](#resource--endpoint)
+3. [Configuration Fields](#configuration-fields)
+4. [URL Template Variables](#url-template-variables)
+5. [Request Configuration](#request-configuration)
+6. [Pagination (for `in` requests)](#pagination-for-in-requests)
+7. [Receiving Deliveries (`receive`)](#receiving-deliveries-receive)
+8. [Execution Flow](#execution-flow)
+9. [Scheduling with `when`](#scheduling-with-when)
+10. [Execution Semantics](#execution-semantics)
+11. [System Configuration (`/v1/config/api`)](#system-configuration-v1configapi)
+12. [Security & Safety](#security--safety)
+13. [Examples](#examples-1)
+14. [Troubleshooting](#troubleshooting-1)
+15. [Related Documentation](#related-documentation)
+
+---
+
 ## Overview
 
 Use sync webhooks when you need to:

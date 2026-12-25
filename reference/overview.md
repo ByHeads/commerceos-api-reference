@@ -4,6 +4,24 @@ This document summarizes how CommerceOS API resources are structured and accesse
 
 ---
 
+## Table of Contents
+
+1. [About the API Reference](#about-the-api-reference)
+2. [Resource Groups & Examples](#resource-groups--examples)
+3. [API Basics](#api-basics)
+4. [Authentication](#authentication)
+5. [Resource Model and Endpoint Tree](#resource-model-and-endpoint-tree)
+6. [Common Resource Families](#common-resource-families)
+7. [External Identifiers](#external-identifiers)
+8. [Common Identifiers and Dynamic Properties](#common-identifiers-and-dynamic-properties)
+9. [Field Expansion](#field-expansion)
+10. [Query Operators](#query-operators)
+11. [HTTP Methods](#http-methods)
+12. [Content Types](#content-types)
+13. [Transaction and Buffering Semantics](#transaction-and-buffering-semantics)
+
+---
+
 ## About the API Reference
 
 This reference explains how to integrate with CommerceOS at a practical level. It focuses on workflows, operator syntax, and real examples.

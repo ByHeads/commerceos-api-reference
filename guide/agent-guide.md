@@ -4,6 +4,21 @@ A contextual usage guide for developers and AI agents working with the CommerceO
 
 ---
 
+## Table of Contents
+
+1. [Purpose and Scope](#1-purpose-and-scope)
+2. [First 30 Minutes Quickstart](#2-first-30-minutes-quickstart)
+3. [Common Task Recipes](#3-common-task-recipes)
+4. [Data Modeling Tips](#4-data-modeling-tips)
+5. [Operator Usage Cheat Sheet](#5-operator-usage-cheat-sheet)
+6. [Finder Patterns and Body Indicators](#6-finder-patterns-and-body-indicators)
+7. [Content Negotiation and Export](#7-content-negotiation-and-export)
+8. [Troubleshooting: When Things Go Wrong](#8-troubleshooting-when-things-go-wrong)
+9. [Glossary](#9-glossary)
+10. [Common Identifier Patterns](#10-common-identifier-patterns)
+
+---
+
 ## 1. Purpose and Scope
 
 ### What This Document Is

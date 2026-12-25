@@ -4,6 +4,35 @@ This document highlights repeatable resource patterns observed in the CommerceOS
 
 ---
 
+## Table of Contents
+
+1. [Agents Overview](#agents-overview)
+2. [Finders](#finders)
+3. [Agent Members](#agent-members)
+4. [Array Write Operations](#array-write-operations)
+5. [The `@value` Write Envelope](#the-value-write-envelope)
+6. [Write Envelopes: `@if`, `@resolveValue` and `@value`](#write-envelopes-if-resolvevalue-and-value)
+7. [Dynamic Properties](#dynamic-properties)
+8. [Product Node Hierarchy](#product-node-hierarchy)
+9. [Product Node Members](#product-node-members)
+10. [Products and Categories](#products-and-categories)
+11. [Assortment Contexts](#assortment-contexts)
+12. [Deep Indexing Patterns](#deep-indexing-patterns)
+13. [Structured Slot Patterns](#structured-slot-patterns)
+14. [Trade Orders](#trade-orders)
+15. [Trade Relationships](#trade-relationships)
+16. [Validity Windows](#validity-windows)
+17. [Periods, Seasons and Campaigns](#periods-seasons-and-campaigns)
+18. [Trade Rules](#trade-rules)
+19. [Prices and Currencies](#prices-and-currencies)
+20. [Stock Management](#stock-management)
+21. [Receipts](#receipts)
+22. [Shipments](#shipments)
+23. [Payments and POS](#payments-and-pos)
+24. [Users and Credentials](#users-and-credentials)
+
+---
+
 ## Agents Overview
 
 Agents represent entities that can participate in commerce: individuals (people), businesses (companies), and retail locations (stores).

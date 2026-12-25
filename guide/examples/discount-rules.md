@@ -15,6 +15,39 @@ Curl examples for discount rules and manual discounts.
 
 ---
 
+## Table of Contents
+
+1. [Discount Rule Anatomy](#discount-rule-anatomy)
+2. [Updating a Rule's Validity Window](#updating-a-rules-validity-window)
+3. [Labels on a Rule](#labels-on-a-rule)
+4. [Example 1: Employee Apparel Percentage Discount (Category-Based)](#example-1-employee-apparel-percentage-discount-category-based)
+5. [Example 2: Phone + Plan Subsidy with Bundle Link](#example-2-phone--plan-subsidy-with-bundle-link)
+6. [Example 3: Pair Discount on Two Specific SKUs](#example-3-pair-discount-on-two-specific-skus)
+7. [Example 4: Percentage Discount on Category (Campaign Promo)](#example-4-percentage-discount-on-category-campaign-promo)
+8. [Example 5: Quantity Tier Discounts (Volume Breaks)](#example-5-quantity-tier-discounts-volume-breaks)
+9. [Example 6: Bundle Deal (3-for-2)](#example-6-bundle-deal-3-for-2)
+10. [Example 7: Buy X Get Y Free](#example-7-buy-x-get-y-free)
+11. [Example 8: Store-Specific Discount](#example-8-store-specific-discount)
+12. [Example 9: Staff Discount with Floor Price](#example-9-staff-discount-with-floor-price)
+13. [Example 10: Cart Value Threshold (Spend X, Get Discount on Y)](#example-10-cart-value-threshold-spend-x-get-discount-on-y)
+14. [Using `includeAll` for Cart-Wide Rules](#using-includeall-for-cart-wide-rules)
+15. [Example 15: Fixed Reduction Distributed Across Cart Items](#example-15-fixed-reduction-distributed-across-cart-items)
+16. [Example 16: Product-Triggered Fixed Reduction Across Cart](#example-16-product-triggered-fixed-reduction-across-cart)
+17. [Example 17: Coupon-Bound Rule (Activated Only by a Code)](#example-17-coupon-bound-rule-activated-only-by-a-code)
+18. [Example 18: Fixed Price per Unit (Each Item for 799)](#example-18-fixed-price-per-unit-each-item-for-799)
+19. [Example 19: Package Price (Any 3 T-shirts for 499)](#example-19-package-price-any-3-t-shirts-for-499)
+20. [Example 20: A Rule for Certain Hours and Weekdays (Happy Hour)](#example-20-a-rule-for-certain-hours-and-weekdays-happy-hour)
+21. [Example 21: A Rule in Every Currency](#example-21-a-rule-in-every-currency)
+22. [Checking a Rule: `errors` and `warnings`](#checking-a-rule-errors-and-warnings)
+23. [Removing a Rule](#removing-a-rule)
+24. [How Many Times Can a Rule Fire?](#how-many-times-can-a-rule-fire)
+25. [Customer Groups and Buyer Conditions](#customer-groups-and-buyer-conditions)
+26. [Manual Discounts (Ad-Hoc at POS)](#manual-discounts-ad-hoc-at-pos)
+27. [Trade Restrictions](#trade-restrictions)
+28. [Discount Caps and Vouchers](#discount-caps-and-vouchers)
+
+---
+
 ## Discount Rule Anatomy
 
 A discount rule defines **when** and **how** discounts apply. Key properties:
