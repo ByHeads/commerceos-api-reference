@@ -245,8 +245,8 @@ refunded once instead of twice. Refuse a call that asks for more than the paymen
 with an error body (section 7). Every non-2xx status is handled the same way, so `422` is only a convention.
 On an error body, one error is shown as `<code>: <message>` (`<message>` alone when it has no code); several are
 shown as `Multiple errors occurred: a; b`; `{"errors": []}` shows `Error occurred without any details.` Only a `Fail`
-step shows its first error alone. The cashier sees the text as a red alert, and the refund is not recorded. A body
-without `errors` shows `Payment failed: Error: Request failed: 422.` instead.
+step shows its first error alone. The cashier sees the text in a dialog with a red icon and closes it with OK;
+the refund is not recorded. A body without `errors` shows `Payment failed: Error: Request failed: 422.` instead.
 
 A refund's request carries a token other than the sale's. Answer each transaction with the token of its
 request. An integration that answers the sale's token on a partial refund has already paid the customer
