@@ -370,7 +370,7 @@ Supply relations specify the terms under which a product is traded between parti
 
 A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}` for a product, `/v1/product-families/{id}/supplyRelations/{trade relationship id}` for a family. Do not address a family under `/v1/products`: a `PUT` at `/v1/products/{family's identifier}/supplyRelations/…` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it, while the family's own `supplyRelations` stays as it was. What is left is a product that cannot be deleted and shares the family's identifier, so `/v1/products/{that identifier}` answers it from then on. There is no `/v1/supply-relations` collection: that address answers `404`.
 
-### Create a Supply Relation With Carton Packaging
+### Create a Supply Relation with Carton Packaging
 
 The examples assume a supplier company and a trade relationship between it and the store `downtown`, each created beforehand and each carrying the identifier `com.example.id=supplier-acme`: the address of a supply relation ends in the trade relationship's identifier, and `supplier` on an order names the company. The family `levis-501-family` and its variants exist too.
 
@@ -428,7 +428,7 @@ This means: "Sparkling water is supplied by Nordic Beverages on full pallets, mi
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations"
 ```
 
-### Query Supply Relations With Specific Fields
+### Query Supply Relations with Specific Fields
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations~just(moq,orderInterval,package)"
@@ -612,7 +612,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 - The `package discount rule effect` targets **both groups** with `amount: "0"` — the combined price for glass + coupon = 0 SEK.
 - The coupon is consumed as part of the deal. The customer gets the glass for free.
 
-### Comparison With Other Discount Effect Types
+### Comparison with Other Discount Effect Types
 
 | Effect type | What `amount` means | Example |
 |-------------|---------------------|---------|

@@ -528,6 +528,6 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.exam
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients/clientID=my-integration-client"
 ```
 
-The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md). [Connect With OAuth2](../oauth2.md) walks them from the first request to the last.
+The grants, the authorization code flow, refresh and what the API checks when a token arrives are in [OAuth2](../../reference/oauth2.md). [Connect with OAuth2](../oauth2.md) walks them from the first request to the last.
 
 A `DELETE` of a client under its user takes the client off the user and does not remove it: it stays in `/v1/oauth2-clients`. Delete it at `/v1/oauth2-clients/clientID=…`. See [gotcha 137](../../reference/common-gotchas.md#137-an-oauth2-client-deleted-under-its-user-stays-in-v1oauth2-clients).

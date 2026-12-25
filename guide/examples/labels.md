@@ -20,7 +20,7 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 3. [Supported Entity Types](#supported-entity-types)
 4. [Assigning Labels to Entities](#assigning-labels-to-entities)
 5. [Filtering and Querying by Labels](#filtering-and-querying-by-labels)
-6. [Type Restrictions With `applicableOnlyTo`](#type-restrictions-with-applicableonlyto)
+6. [Type Restrictions with `applicableOnlyTo`](#type-restrictions-with-applicableonlyto)
 7. [Integration Patterns](#integration-patterns)
 8. [Tips and Best Practices](#tips-and-best-practices)
 
@@ -341,7 +341,7 @@ curl -X GET -u ":banana" \
 
 ---
 
-## Type Restrictions With `applicableOnlyTo`
+## Type Restrictions with `applicableOnlyTo`
 
 Labels can be restricted to specific entity types using `applicableOnlyTo`. When set, the API rejects attempts to assign the label to unsupported types.
 

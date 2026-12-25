@@ -154,7 +154,7 @@ Content-Type: application/json
 - If the current physical at `(SKU-001, WH-001)` is 73, the resulting stock-adjustment record carries a single item with quantity `+27`.
 - If it's already 100, the record carries no items (no-op submission).
 
-### Worked Example — Product-Scoped, With Instance Tracking
+### Worked Example — Product-Scoped, with Instance Tracking
 
 On the product-scoped endpoint, `product` is implicit. An entry with `productInstances` adds the units it names: the level rises by their quantities, and `physicalQuantity` is not what the level becomes. A product at 3 that is sent `physicalQuantity` 6 with two serial units answers `200` (a list body; a single object answers `201`) and reads 5.
 

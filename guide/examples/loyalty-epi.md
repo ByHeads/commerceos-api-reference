@@ -9,7 +9,7 @@ A loyalty integration is one kind of EPI (External Partner Interface) integratio
 
 ---
 
-## 1. What Is Shared With Every EPI Integration
+## 1. What Is Shared with Every EPI Integration
 
 | Topic | Where |
 |---|---|

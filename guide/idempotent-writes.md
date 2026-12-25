@@ -594,7 +594,7 @@ To stay out of this, list a new identifier beside the one you find the object by
 
 ---
 
-## Loading One Installation's Data Into Another
+## Loading One Installation's Data into Another
 
 Data read from one installation carries that installation's database keys. In another installation those keys name nothing, and three rules decide what a load does with them.
 

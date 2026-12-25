@@ -704,7 +704,7 @@ A profile's `tileSets` is what a terminal renders. A tile set is a grid holding 
 
 Every tile also takes `name`, `icon`, `imageUrl`, `color`, `hotkey`, `visibility` (`Visible` / `Hidden`), `requiredPermission` (only users holding that permission see the tile), and `inputMask` (a scanner pattern that triggers it). On a `function tile` those are the whole appearance of the button — the function it invokes carries none of them; see [A Function Carries Behavior, Not Presentation](#a-function-carries-behavior-not-presentation). Placement is decided by the set's `layout`. In `Grid`, only tiles with an explicit `row` and `column` (both 1-indexed, with optional `rowSpan` / `columnSpan`) render, each at its cell inside the set's `rows` × `columns`. In `List` — the default when `layout` is unset — every tile renders in `order`, flowing across the panel and wrapping; `row`, `column`, `rowSpan`, `columnSpan`, `rows` and `columns` are stored and read back, and ignored. See [Layout, Empty Cells and a Product Tile's View](#layout-empty-cells-and-a-product-tiles-view).
 
-### Create a Profile With a Tile Set
+### Create a Profile with a Tile Set
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles" \
@@ -1450,7 +1450,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/esc-pos-usb-print
 
 A `POST /v1/barcode-scanners` without a concrete `@type`, or with the abstract `barcode scanner` itself, is `400 A barcode scanner needs a concrete @type: '…', '…'.` The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. A serial scanner created without its serial members gets the defaults in the table above. A serial printer does not: created without `baudRate`, `dataBits`, `stopBits` or `parity` it gets no default: the body leaves them out, and `~just(…)` reads them `null`, on the `pos:read` twin too. Send the four values.
 
-#### A Prefix to Remove From Every Scan
+#### A Prefix to Remove from Every Scan
 
 Every scanner kind has two members for a prefix the scanner puts in front of each code. A scanner's default body holds `prefixes`, and `prefixToRemove` once one is set:
 

@@ -455,7 +455,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/surcharge-rules"
 
 When surcharge rules match items in a trade order, the computed surcharges appear on receipt items. This is what integrators read when processing receipt data.
 
-### Receipt Item With Pant Surcharge
+### Receipt Item with Pant Surcharge
 
 A customer buys 2x Coca-Cola 33cl (1 SEK pant deposit each) on a 25 % line. A surcharge's plain read is `reason` and `amountExclVat`; `rule`, `amountInclVat`, `vatAmount` and `count` are read only when asked for, and so are the line's `surchargeAmountInclVat` and `surchargeAmountExclVat`:
 

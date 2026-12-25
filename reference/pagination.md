@@ -496,7 +496,7 @@ done ([the stalled-walk state](#walking-a-collection)); and a descending sort ov
 items holding no value and still reports completion
 ([gotcha 26](common-gotchas.md#26-cursor-pagination-stops-early-on-a-non-unique-sort-field)).
 
-## Resuming From the Last Sort Key (Without a Cursor Token)
+## Resuming from the Last Sort Key (Without a Cursor Token)
 
 Cursor pagination is query-parameter based. When you are working with the operator pipeline instead, you can get the
 same "no growing offsets" effect by filtering on the last value you saw:

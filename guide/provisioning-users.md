@@ -463,7 +463,7 @@ A temporary password is the first form with a password in the same request: `{"p
 
 The reset e-mail is followed as the invitation is ([Was It Sent?](#was-it-sent)), and `revokeLinksAndCodes` takes back a reset link or code as well. Every refusal is in [Credentials → Refusals on Local Credentials](../reference/credentials.md#refusals-on-local-credentials).
 
-### A User Made With a Stored Password
+### A User Made with a Stored Password
 
 A user moved from another installation can keep the password they had. The operator of that installation supplies the password in its stored form, one text that begins `scrypt-16384-8-1-64:`, and `passwordHash` writes it. The password itself is never sent, and no request reads the text back. The user and the credentials are made in one request:
 

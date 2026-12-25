@@ -26,7 +26,7 @@ language when the `reason` is in the translated list (reference, section 9), and
 for any other code. `params` fill the `{0}`, `{1}` of that sentence: `InsufficientFunds` needs two.
 The sale stays open on the till, and the cashier chooses another method or cancels the sale. No payment record is created.
 
-## 2. Cancel From the Till (`10.03`)
+## 2. Cancel from the Till (`10.03`)
 
 ```mermaid
 sequenceDiagram

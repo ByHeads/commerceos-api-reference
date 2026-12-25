@@ -574,7 +574,7 @@ An API key whose value another key of the new installation holds, the key you ru
 }
 ```
 
-After either, the user reads `null`: nothing of the request was stored. What a stored password does to credentials that exist is in [Provisioning Users → A User Made With a Stored Password](provisioning-users.md#a-user-made-with-a-stored-password).
+After either, the user reads `null`: nothing of the request was stored. What a stored password does to credentials that exist is in [Provisioning Users → A User Made with a Stored Password](provisioning-users.md#a-user-made-with-a-stored-password).
 
 ---
 

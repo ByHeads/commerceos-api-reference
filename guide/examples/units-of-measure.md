@@ -339,7 +339,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 The `unit` is typically set on the **product group** and inherited by all descendants. This keeps data consistent and reduces maintenance.
 
-### Create a Product Group With a Unit
+### Create a Product Group with a Unit
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \

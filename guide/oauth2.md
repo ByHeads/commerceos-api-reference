@@ -1,4 +1,4 @@
-# Connect With OAuth2
+# Connect with OAuth2
 
 An integration that sends a static API key can send tokens instead, and an app can sign a person in and act as that person. This guide takes both from the first request to the last. An ERP integration gets a client, asks for a token with client credentials, calls the API with it and gives up its API key. Then a web shop signs a person in with the authorization code flow, refreshes the session, signs the person out, and a service checks a token it was handed. At the end you know what each refusal on the way means.
 
@@ -118,7 +118,7 @@ The answer is `200`:
 
 ---
 
-## Step 2 — Get a Token With Client Credentials
+## Step 2 — Get a Token with Client Credentials
 
 The client sends its id and secret in a Basic header:
 

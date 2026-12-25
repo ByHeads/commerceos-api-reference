@@ -180,7 +180,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanner
  "prefixToRemove": "A"}
 ```
 
-A symbology may appear once. A list with two entries for `qr_code` answers `400` with `details` `Duplicate prefixes.symbology 'qr_code'`, and the stored list stays. The symbologies and the other two refusals are in [A Prefix to Remove From Every Scan](pos.md#a-prefix-to-remove-from-every-scan).
+A symbology may appear once. A list with two entries for `qr_code` answers `400` with `details` `Duplicate prefixes.symbology 'qr_code'`, and the stored list stays. The symbologies and the other two refusals are in [A Prefix to Remove from Every Scan](pos.md#a-prefix-to-remove-from-every-scan).
 
 Then name the scanner on the device:
 

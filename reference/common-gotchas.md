@@ -4268,7 +4268,7 @@ Related: [Sync Webhooks → What a read shows of a secret](sync-webhooks.md#what
 
 An ID token is signed with the key of the access tokens and carries the same `kid` and `iss`, and an `exp`. Its `aud` is the client id, and it has no `jti`, no `cid` and no `scope`. A service that verifies tokens itself refuses a token without `jti` or `cid`. The API answers `401` to an ID token, and introspection `{"active": false}`.
 
-Related: [OAuth2](oauth2.md), [Connect With OAuth2](../guide/oauth2.md).
+Related: [OAuth2](oauth2.md), [Connect with OAuth2](../guide/oauth2.md).
 
 ---
 

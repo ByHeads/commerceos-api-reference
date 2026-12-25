@@ -1587,8 +1587,8 @@ function checkStatus() {
 }
 
 // ------------------------------------------------------------------ 9. headings
-// lower case inside a heading: articles, conjunctions and prepositions of three letters or fewer
-const SMALL = new Set("a an the and but or nor of for at by to vs via per as".split(" "));
+// lower case inside a heading: articles, conjunctions and prepositions of three letters or fewer, and "with", "from", "into"
+const SMALL = new Set("a an the and but or nor of for at by to vs via per as with from into".split(" "));
 // short words that are a preposition in one heading and an adverb in the next ("Sign In"): left as written
 const EITHER = new Set("in on up off out so yet if".split(" "));
 // words that are written in lower case wherever they stand

@@ -407,7 +407,7 @@ answered a non-2xx. Scenario `H1` checks the 400 without context headers, on `GE
 A non-2xx answer without that body shows `Request failed: <status>.`, followed by a parse note when
 the body is not JSON.
 
-## 8. Calls From Your Integration to CommerceOS
+## 8. Calls from Your Integration to CommerceOS
 
 Every call goes to `{cosBaseUrl}/api{path}` with `Authorization: Bearer <token>`,
 `content-type: application/json` and `accept: application/json`. The routes and their request and

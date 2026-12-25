@@ -453,7 +453,7 @@ The receiver comes back, and the next run, at `02:43:18.965`, succeeds:
 
 It asked from `02:40:40.128`, a minute before the last successful start, however long the outage had lasted, and the receiver got five requests: `SO-1001`, `SO-1004`, `SO-1002`, `SO-1005` and `SO-1003` with its two lines. `SO-1001` arrived three times in this step, twice to a receiver that answered `500` and once to one that answered `200`. Nothing was lost over the outage, and the receiver's upsert took care of the rest. `lastError` keeps the text of the failure after the recovery.
 
-**A webhook that marks what it has sent.** This guide's webhook writes nothing back. One that does, with `then.set`, has a case of its own: when the receiver answered `2xx` and the write of `then.set` failed, the next run does not send that element again and applies `then.set` from the answer it stored; `reset` makes it send again. This guide did not run that case. It is described in [Sync Webhooks → Apply Post-Sync Actions](../reference/sync-webhooks.md#4-apply-post-sync-actions-then).
+**A webhook that marks what it has sent.** This guide's webhook writes nothing back. One that does, with `then.set`, has a case of its own: when the receiver answered `2xx` and the write of `then.set` failed, the next run does not send that element again and applies `then.set` from the answer it stored; `reset` makes it send again. That case is described in [Sync Webhooks → Apply Post-Sync Actions](../reference/sync-webhooks.md#4-apply-post-sync-actions-then).
 
 To end the feed, pause it with `{"when": "never"}` (`200`), or remove it: `DELETE /v1/sync-webhooks/com.example.hookId=order-feed` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`.
 

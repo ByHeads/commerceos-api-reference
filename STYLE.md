@@ -183,7 +183,7 @@ There are two notations, by the kind of page.
 
 ## 7. Headings and Structure
 
-- Headings and page titles are in Title Case: every word capitalized, except articles, conjunctions and prepositions of three letters or fewer that are neither first nor last. Code in a heading keeps its own case: `## What \`tryApprove\` Does to Stock`.
+- Headings and page titles are in Title Case: every word capitalized, except articles, conjunctions and prepositions of three letters or fewer, and "with", "from" and "into", where they are neither first nor last: `## Connect with OAuth2`, `## What Belongs on a Page`. Code in a heading keeps its own case: `## What \`tryApprove\` Does to Stock`.
 - A heading that is renamed keeps its old anchor, so that a link from outside still lands. Put the old anchor on the line above:
 
   ```
