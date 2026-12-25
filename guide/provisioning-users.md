@@ -206,6 +206,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-roles" \
 
 The assignment joins the user to the role, and `node` scopes it to a part of the organization.
 
+In the example the store `S-1` exists: an assignment that names one that does not creates it.
+
 ```bash
 curl -X POST -u ":banana" \
   "https://example.app.heads.com/api/v1/users/com.example.userId=U-1/roleAssignments" \
@@ -531,7 +533,9 @@ Deactivating refuses every credential of the account at once without removing an
 
 ## Doing It in Fewer Requests
 
-A user and its credentials can be created or updated in one `PATCH` against the collection — matched on identifiers, so it works as an upsert and is safe to re-run:
+A user and its credentials can be created or updated in one `PATCH` against the collection — matched on identifiers, so it works as an upsert and is safe to re-run.
+
+In the example the company `C-1` exists; a key whose `node` names one that does not creates it:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users" \

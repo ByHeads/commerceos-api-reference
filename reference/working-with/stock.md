@@ -1240,7 +1240,11 @@ The stock is the seller's: the entry to read is the one at the seller's stock ro
 
 ## Stock Reset
 
-Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product. Goods in another stock of the owner stay in that stock, and the default stock ends below zero by them. Units on an order that is `Reserved` or `Committed` are not written off either: a product with 3 units on such orders reads `"physicalQuantity": "0"`, `"availableQuantity": "-3"` after the reset, and a second reset leaves it so. Fulfill or cancel the owner's open orders and move the goods of its other stocks to the default stock before a reset, and read `stockAccounts` after it. Nothing is specified beyond the owner and the product; `stockPlace` and `quantity` in the body are ignored and the answer is still `200`.
+Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. Nothing is specified beyond the owner and the product; `stockPlace` and `quantity` in the body are ignored and the answer is still `200`.
+
+> **Current behavior.** `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product. Goods in another stock of the owner stay in that stock, and the default stock ends below zero by them. Units on an order that is `Reserved` or `Committed` are not written off either: a product with 3 units on such orders reads `"physicalQuantity": "0"`, `"availableQuantity": "-3"` after the reset, and a second reset leaves it so. It may change.
+
+Fulfill or cancel the owner's open orders and move the goods of its other stocks to the default stock before a reset, and read `stockAccounts` after it.
 
 > **Note:** PATCH is also accepted for this endpoint.
 

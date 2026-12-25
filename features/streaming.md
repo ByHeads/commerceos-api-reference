@@ -203,7 +203,9 @@ A `POST`, `PATCH` or `PUT` whose body is an **array** is split into transaction 
 
 Despite living on this page, chunking is not a streaming feature. It applies to every array write — buffered or streamed, JSON or NDJSON or CSV. A body that is a single object is a single transaction and none of this applies to it.
 
-A `POST`, `PATCH` or `PUT` whose body is an array of 25,000 elements or more writes them all and answers `200` with a list of one element that holds only `@type` (`[{"@type": "brand"}]` from `/v1/brands`, and the one line `{"@type": "brand"}` as NDJSON) in place of the written items. Nothing in the answer says how many were written. An array of 24,999 elements answers every item. Read them back.
+> **Current behavior.** A `POST`, `PATCH` or `PUT` whose body is an array of 25,000 elements or more writes them all and answers `200` with a list of one element that holds only `@type` (`[{"@type": "brand"}]` from `/v1/brands`, and the one line `{"@type": "brand"}` as NDJSON) in place of the written items. Nothing in the answer says how many were written. An array of 24,999 elements answers every item. It may change.
+
+After a write of 25,000 elements or more, read the elements back.
 
 ### An Error Status Does Not Mean Nothing Was Written
 
