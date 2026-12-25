@@ -453,7 +453,7 @@ The `PUT` answers `200` and the `POST` `201`. The same `POST` again answers `409
 
 ### Bulk Loading Pattern
 
-For large customer bases, use NDJSON streaming. The answer is `200` with the list of people written, and the same body sent again answers the same:
+For large customer bases, send the people as NDJSON, one object per line. The answer is `200` with the list of people written, and the same body sent again answers the same:
 
 ```bash
 PUT /v1/people
@@ -500,7 +500,7 @@ PUT /v1/people/com.acme.crm-id=CRM-CUST-00001234
 
 ### Before the Webhooks
 
-Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the four clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`.
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the four clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`.
 
 ```bash
 POST /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients

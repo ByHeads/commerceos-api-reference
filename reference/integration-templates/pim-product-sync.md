@@ -46,7 +46,7 @@ This guide provides a production-ready integration template with copy-paste payl
 
 | Benefit | Impact | How CommerceOS Enables It |
 |---------|--------|---------------------------|
-| **Reduced time-to-shelf** | 60-80% faster product launches | Bulk upsert via NDJSON streaming |
+| **Reduced time-to-shelf** | 60-80% faster product launches | Bulk upsert via NDJSON, one object per line |
 | **Price accuracy** | Near-zero pricing errors | Validity-windowed prices with seller/currency scoping |
 | **Channel consistency** | Same data across all touchpoints | Assortment contexts per owner/channel |
 | **Stock-product alignment** | Eliminated "ghost inventory" | Product identifiers link to stock places |
@@ -662,7 +662,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00002/labels
 
 ### Bulk Loading with NDJSON
 
-For large catalogs, stream products as NDJSON:
+For large catalogs, send the products as NDJSON, one object per line:
 
 ```bash
 PUT /v1/products
@@ -731,7 +731,7 @@ PATCH /v1/products/com.acme.pim-id=PIM-PROD-00002
 
 ### Before the Webhook
 
-The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
+The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
@@ -1116,7 +1116,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 [{"identifiers": {"com.acme.asset-id": "ASSET-001-MAIN"}, "name": "pim-001-main.jpg", "data": "data:image/jpeg;base64,/9j/4AAQ…"}]
 # -> [{"@type": "image", "identifiers": {…}, "name": "pim-001-main.jpg",
 #      "contentUrl": "https://example.app.heads.com/images/<key>.jpeg"}]
-# contentUrl is an absolute URL on the server's public base. contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
+# contentUrl is absolute when the API's configuration has a public base URL, else a path (/images/<key>.jpeg). contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
 
 # Add additional images
 POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
@@ -1336,7 +1336,7 @@ When you need to resync the entire catalog:
 ```bash
 # Step 1: Export all products from PIM
 
-# Step 2: Stream to CommerceOS using NDJSON
+# Step 2: Send to CommerceOS as NDJSON, one object per line
 PUT /v1/products
 Content-Type: application/x-ndjson
 

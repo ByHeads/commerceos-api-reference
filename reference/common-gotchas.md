@@ -179,7 +179,7 @@ operator carrying empty parentheses.
 > the other side of this line — see [`~array`](operators-catalog.md#array) and the half of the rule below.
 
 **An argument-taking operator with its parentheses left off is read as that operator with no arguments**, and the
-bare and empty-parens spellings mean exactly the same request. Four operators cannot do anything without an argument
+bare and empty-parens spellings mean exactly the same request. Five operators cannot do anything without an argument
 and say so, naming themselves and the shape they want:
 
 ```bash
@@ -188,6 +188,7 @@ GET /v1/products~take        # "Operator 'take' requires an argument — write '
 GET /v1/products~orderBy     # "Operator 'orderBy' requires an argument — write '~orderBy(<resource selector>)'."
 GET /v1/products~distinctBy  # "Operator 'distinctBy' requires an argument — write '~distinctBy(<resource selector>)'."
 GET /v1/products~map         # "Operator 'map' requires an argument — write '~map(<namespaced key>)'."
+GET /v1/receipts~first~renderTemplate  # "Operator 'renderTemplate' requires an argument — write '~renderTemplate(<render template parameters>)'."
 ```
 
 **Every other argument-taking operator answers `200` and applies its no-argument default**, which is where the quiet
@@ -298,9 +299,10 @@ Slots: `landlinePhone`, `mobilePhone`, `workPhone`, `email`
 
 ---
 
-## 15. SQL Serializers Require Mapped Types
+<a id="15-sql-serializers-require-mapped-types"></a>
+## 15. `application/sql` Requires a Mapped Type
 
-SQL output is available via `Accept: application/sql` or `Accept: application/vnd.ms-sqlserver.csv`, but **only works with mapped types** that emit SQL statement objects (`INSERT INTO`, `DELETE FROM`, …). A direct query under `Accept: application/sql` is a `400` `bad request`: `SQL output expects data in the SQL intermediate format, not ordinary API resources. Convert the resource data with a type mapping first, then request SQL from the mapped result (for example, /v1/people~map(<sql-mapped-type>).sql).` The answer is a JSON error document ([gotcha 36](#36-an-error-response-is-json-whatever-format-you-asked-for)). It does not depend on what the items hold: `GET /v1/products~take(1)~just(name)` answers the same `400`. On an empty collection the same request is `204`, not `400`.
+SQL statements are available via `Accept: application/sql`, which **only works with mapped types** that emit SQL statement objects (`INSERT INTO`, `DELETE FROM`, …). `Accept: application/vnd.ms-sqlserver.csv` needs no mapped type: it prints any flat rows. A direct query under `Accept: application/sql` is a `400` `bad request`: `SQL output expects data in the SQL intermediate format, not ordinary API resources. Convert the resource data with a type mapping first, then request SQL from the mapped result (for example, /v1/people~map(<sql-mapped-type>).sql).` The answer is a JSON error document ([gotcha 36](#36-an-error-response-is-json-whatever-format-you-asked-for)). It does not depend on what the items hold: `GET /v1/products~take(1)~just(name)` answers the same `400`. On an empty collection the same request is `204`, not `400`.
 
 ```bash
 # WRONG - Direct queries don't produce SQL
@@ -382,6 +384,7 @@ The step is `"~first"`, not `"$first"`: see [gotcha 146](#146-first-in-an-array-
 
 ---
 
+<a id="18-ternary-conditions-in-mapped-types-test-existence"></a>
 ## 18. A Ternary Condition Is a Selector: a Bare Member Tests for a Value, a Comparison Compares
 
 The condition of a ternary in a mapped type is a selector:
@@ -428,7 +431,7 @@ GET /products~where(status=Active)?orderby=name&limit=10
 
 ## 20. Product Identifiers Require Fully Qualified Namespace
 
-Product references in trade orders (and elsewhere) require a **fully qualified namespace** on identifiers. Using bare keys like `"sku"` will fail.
+Product references in trade orders (and elsewhere) require a **fully qualified namespace** on identifiers. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier.
 
 ```bash
 # WRONG - bare "sku" key is not a valid identifier
@@ -495,9 +498,9 @@ PATCH /v1/stores/{key}/stockRoots
 DELETE /v1/stores/{key}/stockRoots  # 200 {"deletedCount": 0, "info": "Nothing happened"}
 ```
 
-This works for every list member whose elements are addressed by key or identifier: `stockRoots`, `assortmentOwners`, `categories`, `labels`, etc. On `assortmentOwners` it removes the product from every assortment, suppliers' included.
+This works for a list member of references: `stockRoots`, `assortmentOwners`, `categories`, `labels`, etc. On `assortmentOwners` it removes the product from every assortment, suppliers' included.
 
-**`prices`, `customerGroups` and an agent's `users` are not emptied this way.** `PUT []` and `PATCH {"replace": []}` at a product's `prices` answer `200` with the prices in the body: each price is ended (its `to` is set to the time of the request) and the list keeps them, so `prices~count` is what it was. At an agent's `customerGroups` (the groups the agent owns) and at an agent's `users` the same two writes answer `200` with the entries in the body and change nothing.
+**`prices`, `customerGroups`, an agent's `users`, a delivery's `items` and the read-only lists (`contactPersons`, `subRelationships`) are not emptied this way.** `PUT /v1/deliveries/{key}/items` with `[]` answers `200` with the lines and removes none ([gotcha 52](#52-an-order-row-takes-one-open-delivery-and-a-second-one-fails)). `PUT []` and `PATCH {"replace": []}` at a product's `prices` answer `200` with the prices in the body: each price is ended (its `to` is set to the time of the request) and the list keeps them, so `prices~count` is what it was. At an agent's `customerGroups` (the groups the agent owns) and at an agent's `users` the same two writes answer `200` with the entries in the body and change nothing.
 
 **`assortmentRoots` is the exception.** Clearing it empties the lists the API and the back office show, and the till keeps selling everything that was in them. Do not write `assortmentRoots`; see [gotcha 64](#64-a-write-to-assortmentroots-changes-the-lists-not-what-the-till-sells).
 
@@ -533,6 +536,7 @@ Two more things that surprise people about `remove`:
 
 ---
 
+<a id="24-misspelled-operators-fail-silently"></a>
 ## 24. A Misspelled Operator Is a `404` in the Path of a Request and Silent Inside a Selector
 
 In the path of a request an operator the API does not know is a `404 not found`: `GET /v1/products~arr`, `GET /v1/products~len`, `GET /v1/products~first/name~arr` and `GET /v1/products~take(1)~just(name)~arr` all answer `404`. Inside a selector (a `~with` or `~just` argument, a mapped type body, a webhook's selectors and side-effect writes) it is **not** an error: it resolves to an empty value with a `200`, and everything after it receives nothing. `GET /v1/products~take(1)~with(x:$this~arr)` answers `200` with `"x": null`. There is no diagnostic in the response, and — inside a sync webhook — no entry in the run log.
@@ -836,11 +840,11 @@ Accept: application/x-ndjson;stream=true
 
 A client that branches on `204` to mean "no results" reads the streamed `200` as a success carrying data, and then fails parsing an empty body. **Test for an empty body, not for a status code.** The same applies to `text/csv` and `application/sql`. JSON is the exception either way — an empty collection serializes to `[]`, which is not an empty body.
 
-The second difference is JSON-only: **a buffered `application/json` body ends with a newline, a streamed one does not** (`[{...}]\n` vs `[{...}]`). NDJSON, CSV and SQL rows already end in a newline, so for those three the buffered and streamed bodies are byte-identical and an exact-comparison client can diff raw bytes across the switch.
+The second difference is JSON-only: **a buffered `application/json` body ends with a newline, a streamed one does not** (`[{...}]\n` vs `[{...}]`). A buffered answer to a request with `orderby` and `limit` ends without the newline too when it carries `X-Has-More: true`, or when its `fields` list does not name the member it orders by ([Streaming](../features/streaming.md#two-response-differences-when-you-switch-to-streamtrue)). NDJSON, CSV and SQL rows already end in a newline, so for those three the buffered and streamed bodies are byte-identical and an exact-comparison client can diff raw bytes across the switch.
 
 Five related points:
 
-- **A mid-stream failure cannot change the status code.** Once the first chunk is on the wire the response is `200`, so a failure part-way through is delivered inside the body and the collection is silently short. A streaming client must check for it before treating an export as complete. A buffered request fails cleanly with a proper error status instead.
+- **A mid-stream failure does not change the status code.** A request whose first record cannot be built answers an ordinary error status. A failure on any later record answers `200` with the records before it and the marker, so the collection is silently short. A streaming client must check for it before treating an export as complete. A buffered request fails cleanly with a proper error status instead.
 - **Where that marker lands depends on the content type.** On the line-delimited formats (`application/x-ndjson`, `text/csv`, `application/sql`) it is one more line at the end. On `application/json` the array closes itself and the marker is its **last element** — so the body still parses, and a client that only checks "did `JSON.parse` succeed?" will load a truncated export as if it were complete. Check `.[-1]["@type"]`.
 - **Key detection on `@type`, not on the other fields.** Both streamed markers carry `@type`, `error` and `innerError`, but `processedCount` is `application/json`-only and `failedAtIndex` is **reserved** — it is declared on the model, so a generated client and a schema browser both show it, but no response carries it on any content type. So `if (last.processedCount !== undefined)` never fires on an NDJSON, CSV or SQL export, and a check on `failedAtIndex` never fires anywhere — either one waves a truncated export through as complete. Test `"@type": "mid-stream error"` and read `innerError` for the cause ([field matrix](../features/streaming.md#which-fields-each-form-carries)).
 - **`innerError` is an ordinary error body** — `@type` discriminator included, identical on every format to what the same failure would have returned as an HTTP error response. Whatever handler you already have for error bodies reads it unchanged.
@@ -1141,7 +1145,7 @@ The identifiers are correct. A `POST` of a list is an upsert ([one object or a l
 DELETE /v1/no-such-collection/anything    → 200, empty body
 ```
 
-But where it does route, the body **is** evidence, and this is the one place a scope gap reports itself. `DELETE` counts the removals that were carried out, so a target the token cannot write reports zero rather than claiming a deletion. The sharpest case is a token that reaches the parent but not the member hanging off it — nothing in the status distinguishes these three:
+But where it does route, the body **is** evidence, and this is the one place a scope gap reports itself. A `DELETE` that removes nothing reports zero, so a target the token cannot write reports zero rather than claiming a deletion. The sharpest case is a token that reaches the parent but not the member hanging off it — nothing in the status distinguishes these three:
 
 ```bash
 DELETE /v1/products/{sku}/prices/{key}
@@ -1152,9 +1156,9 @@ DELETE /v1/products/{sku}/prices/{key}
 
 A price that has started is ended by a `DELETE`, not removed: it stays in the product's `prices` with `to` at the time of the request. See [Prices → Ending and Deleting a Price](working-with/prices.md#ending-and-deleting-a-price).
 
-`products:write` reaches the product and not the price, so the removal is a genuine no-op and the count says so. A response with **no body at all** means the same thing as a zero — nothing was removed. See [What a `DELETE` reports](overview.md#what-a-delete-reports) for the full contract, including why a count of `1` still means *a setter ran* rather than *a record is gone*.
+`products:write` reaches the product and not the price, so the removal is a genuine no-op and the count says so. A response with **no body at all** means the same thing as a zero — nothing was removed. See [What a `DELETE` reports](overview.md#what-a-delete-reports) for the full contract, including why a count of `1` does not say that a record is gone.
 
-So the status code cannot distinguish "written" from "silently dropped", and a scope problem never looks like a permission problem. **Read the value back after any write whose target might be read-only** — that round-trip, not the `200`, is the confirmation. It matters most for an exactly-once sync marker: a dedup that trusts the `200` re-sends the same records on every run, forever, with no error anywhere to show for it. `DELETE` is the one method exempt from this, because its count already is the round-trip.
+So the status code cannot distinguish "written" from "silently dropped", and a scope problem never looks like a permission problem. **Read the value back after any write whose target might be read-only** — that round-trip, not the `200`, is the confirmation. It matters most for an exactly-once sync marker: a dedup that trusts the `200` re-sends the same records on every run, forever, with no error anywhere to show for it. A `DELETE` that answers `0` or no body needs no read: nothing was removed. One that answers `1` does ([gotcha 105](#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which)).
 
 **What no status can tell you, [`/v1/scopes`](overview.md#checking-what-a-key-can-do-v1scopes) can.** A read-only resource and its writable twin sit at the same path and answer a `GET` identically, so probing an endpoint cannot answer "may this key write products?". Asking directly can, in one request and without touching data:
 
@@ -1352,7 +1356,7 @@ Three related points:
 
 - **This is not a scope problem, so `/v1/scopes` will not find it.** The member is inert for every token, including one holding `write:api`. Gotcha 41's symptom, a different cause.
 - **A member the type does not declare has the same shape, and `~just()` cannot tell you.** A write naming a member the schema does not have is a `200` that stores nothing, and `~just(member)` answers `{"@type": "POS profile", "member": null}` — the same body a declared-but-unset member gives, so a read-back check that looks only at the member you named passes. The one read that tells the two apart is `~withAll`: a declared member is a key in that body, an undeclared one is absent. The settings a back-office POS profile editor shows are on the API, with two exceptions: `benchTiles`, the tile editor's pool of unassigned tiles (never rendered, so never on the wire), and a device permission as a tile's `requiredPermission` (the API takes user permissions only). Before concluding a setting is missing, check the OpenAPI document's `POS profile` schema or the `~withAll` body rather than a `~just()` of the name. See [The profile's settings](../guide/examples/pos.md#the-profiles-settings).
-- **A `DELETE` on the inert member does report the truth.** `DELETE /v1/pos-profiles/{id}/functions` answers `{"deletedCount": 0}`, because the count reports removals that were carried out rather than removals that were attempted — see [What a `DELETE` reports](overview.md#what-a-delete-reports). It is the one response on this member that is not a flat `200`.
+- **A `DELETE` on the inert member does report the truth.** `DELETE /v1/pos-profiles/{id}/functions` answers `{"deletedCount": 0}`, because a `DELETE` that removes nothing reports `0` — see [What a `DELETE` reports](overview.md#what-a-delete-reports). It is the one response on this member that is not a flat `200`.
 
 Related: [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200), [gotcha 47](#47-a-declared-type-key-is-not-always-one-you-can-write) — the same "the schema says it exists" trap one level up, on a type rather than a member, [POS profiles](../guide/examples/pos.md#the-profiles-settings), [POS tile sets](../guide/examples/pos.md#pos-tile-sets), [The deprecated `manifest`](../guide/examples/product-packages.md#the-deprecated-manifest).
 
@@ -1632,7 +1636,7 @@ GET /v1/trade-orders~where(customer/identifiers/com.example.storeId=DOWNTOWN,sta
 
 Measured on four orders for one supplier and store — `["Committed"]`, `["Committed", "Fulfilled"]`, `["Fulfilled"]`, `["New"]`: `status=Committed` returns the first only; `status=~Committed` returns the first two. Neither form says how much of an order is where; for that read `items~with(statusDetails)`.
 
-A delivery's `status` is also an array, but a delivery has one status at a time, so `~where(status=Delivered)` is enough there.
+A delivery's `status` is also an array. A delivery approved through the API is approved whole and reads one status. In the back office its rows can be approved one by one, and until the last one is approved the delivery reads both statuses, `["Delivered", "New"]`: `~where(status=Delivered)` finds the deliveries that are approved whole, `~where(status=~New)` those with a row still to approve.
 
 Related: [Orders → Status Behavior](working-with/orders.md#status-behavior), [Working with Purchasing → Finding Purchase Orders](working-with/purchasing.md#finding-purchase-orders), [Operators → `~where`](operators-catalog.md#wherepredicates).
 
@@ -1866,6 +1870,7 @@ Related: [Assortments → The assortment a store actually uses](working-with/ass
 
 ---
 
+<a id="66-assortmentowner-null-means-itself-and-delete-on-it-clears-nothing"></a>
 ## 66. `assortmentOwner: null` Means "Itself", and `DELETE` on It Does the Same
 
 On a store or company, `null` is a setting: "this agent uses its own assortment". It is not "inherit from the level above", and there is no request that clears a setting on an agent. A `DELETE` on a store that names an owner clears that owner (`deletedCount` `1`): `assortmentOwner` then reads `null`, the store uses its own assortment, and a product created by a key on the store lands there. Only on a store already at `null` does it clear nothing.
@@ -2276,7 +2281,7 @@ PATCH /v1/trade-orders/{id}/actions  {"createPayment": {"method": {…}, "transa
 PATCH /v1/trade-orders/{id}/actions  {"createPayment": {"method": {…}, "amount": "999", …}}      → 400   Amount exceeds the unpaid amount (125).
 ```
 
-These are the answers on an approved order. On an order that is still `New` each call answers `200` and leaves a payment order that is not settled against the order: read `payments` back.
+These are the answers on an approved order. On an order that is still `New` the two bare calls answer `200`, each leaving a payment order that is not settled against the order, and the third is still `400`: read `payments` back.
 
 A repeat with the same `transactionId` under the same method is a silent no-op, so a retry is safe. A refund that is not tied to a cancelled or returned unit is `reversePayment`, not a negative `createPayment`.
 
@@ -2330,6 +2335,7 @@ Related: [Operators → `~just`](operators-catalog.md), [Resource Patterns → D
 
 ---
 
+<a id="98-a-malformed-identifier-key-fails-the-whole-request"></a>
 ## 98. A Malformed Identifier Key Fails the Whole Request (retired)
 
 Retired. The number is kept so that the gotchas after it keep theirs. See [gotcha 40](#40-a-malformed-identifier-key-fails-the-whole-request).
@@ -2352,7 +2358,8 @@ Related: [Platform Takeaways](platform-takeaways.md).
 
 ---
 
-## 101. Without `media:write`, an Image or File Write Under a Product Is a Silent `200`
+<a id="101-without-mediawrite-an-image-or-file-write-under-a-product-is-a-silent-200"></a>
+## 101. Without `media:write`, an Image or File Write Under a Product Is Not Refused and Stores Nothing
 
 `POST /v1/products/{key}/images`, `POST /v1/products/{key}/files` and `POST /v1/agents/{key}/attachments` need `media:write` beside the product's or agent's own write scope. Without it the write is not refused and stores nothing: one object answers `204` with no body, a list answers `200` `[[]]` — the same shape as [gotcha 41](#41-a-write-under-a-read-only-scope-is-a-silent-200). Read the sub-collection back after the write. An inline image or file is at most 20 MiB; a proxy in front of a hosted tenant may cap the request body lower, so keep each one well under and send fewer per request.
 
@@ -2848,6 +2855,7 @@ Related: [Pulling Changes Without Losing Any → Pick the route and its mode](..
 
 ---
 
+<a id="129-a-rule-written-at-v1configaudit-log-rules-answers-200-and-makes-no-rule"></a>
 ## 129. A Rule Written at `/v1/config/audit-log-rules` Without Its Kind Answers `201` or `200` and Makes No Rule
 
 `/v1/config/audit-log-rules` is a list of the audit log rules of both kinds. A `POST` there whose body has no `@type` answers `201` with the rule's members, and a `PUT` answers `200`. The rule is in no list afterwards and audits nothing:
@@ -4355,7 +4363,7 @@ Related: [Product Packages](../guide/examples/product-packages.md).
 
 ## 217. A Variant Made Through a Family's `variants` Gets No GTIN
 
-Whatever `autoGtin` says, a variant created by an entry of `variants` reads `"gtin": []`. `ensureVariants` gives a new variant its GTIN at once where `autoGtin` is in effect and the key's `node` is the company that owns a GTIN-13 series: the variant takes the next code of that series. Under a key without a `node`, a key whose `node` is a company that owns no series, or a key whose `node` is a store of the company that owns the series, the call answers `200` all the same and the variant reads `"gtin": []`. For a variant made through `variants`, issue one with `actions.issueTo` on the GS1 series.
+Whatever `autoGtin` says, a variant created by an entry of `variants` reads `"gtin": []`. `ensureVariants` gives a new variant its GTIN at once where `autoGtin` is in effect and the assortment owner of the key's `node` owns a GTIN-13 series: the variant takes the next code of that series. The assortment owner is the node itself when it uses its own assortment, else the owner it follows, so a key on a store that follows the company that owns the series issues from it. Under a key without a `node`, or a key whose `node` is a store or a company that uses its own assortment and owns no series, the call answers `200` all the same and the variant reads `"gtin": []`. For a variant made through `variants`, issue one with `actions.issueTo` on the GS1 series.
 
 Related: [Working with Products](working-with/products.md), [From a Family to Its Variants](../guide/examples/product-variants.md).
 
@@ -4451,7 +4459,7 @@ PATCH /v1/pos-functions/posFunctionId=order~just(collectInStoreStores)
 {"collectInStoreStores": {"add": [{"identifiers": {"com.example.storeId": "STORE-001"}}]}}
 ```
 
-The same holds on every list met: `tileSetPlacements` of a POS profile, `labels` of a receipt (write them at `/v1/receipts/{id}/labels`), `productInstances` of a delivery row (a `quantity` sent in the same body is stored, the units are not), `applicableProductGroups` of a return reason, and `optionGroups`, `salesChannelRelations` and `imageRelations` of a product.
+The same holds on other lists: `tileSetPlacements` of a POS profile, `labels` of a receipt (write them at `/v1/receipts/{id}/labels`), `productInstances` of a delivery row (a `quantity` sent in the same body is stored, the units are not), `applicableProductGroups` of a return reason, and `optionGroups`, `salesChannelRelations` and `imageRelations` of a product.
 
 Related: [Operators → Projections on a write](operators.md#projections-on-a-write).
 

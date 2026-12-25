@@ -2,7 +2,7 @@
 
 **Scopes:** `retail:read` (receipts, payment methods), `customers:read` (a receipt's `seller` and `buyer`), `advanced` (mapped types, sync webhooks), `admin` (the OAuth2 client of the webhooks, and naming it on a webhook), `geo:write` (exchange rates), `products:read` (products), `supply-chains:write` (the lists of stores, people and companies); the tables are in [Credentials](../credentials.md#scope-names).
 
-This guide provides a comprehensive template for integrating CommerceOS receipt and sales data with Business Intelligence (BI) and analytics systems. It covers incremental data extraction, data shaping for analytics, handling returns and voids, currency normalization, late-arriving data, and streaming options.
+This guide provides a comprehensive template for integrating CommerceOS receipt and sales data with Business Intelligence (BI) and analytics systems. It covers incremental data extraction, data shaping for analytics, handling returns, currency normalization, late-arriving data, and streaming options.
 
 ---
 
@@ -11,7 +11,7 @@ This guide provides a comprehensive template for integrating CommerceOS receipt 
 Sales analytics drives business decisions. When your BI system has access to accurate, timely receipt data from CommerceOS, you unlock:
 
 - **Real-time visibility** — Sales dashboards update within minutes
-- **Accurate reporting** — Returns, voids, and discounts are properly accounted
+- **Accurate reporting** — Returns and discounts are properly accounted
 - **Trend analysis** — Historical data enables forecasting and planning
 - **Store performance** — Compare locations, terminals, and staff
 - **Customer insights** — Purchase patterns tied to customer segments
@@ -28,7 +28,7 @@ This guide provides a production-ready integration template with copy-paste quer
 4. [Phase 1: Initial Data Export](#phase-1-initial-data-export)
 5. [Phase 2: Incremental Sync](#phase-2-incremental-sync)
 6. [Phase 3: Data Transformation](#phase-3-data-transformation)
-7. [Handling Returns and Voids](#handling-returns-and-voids)
+7. [Handling Returns](#handling-returns)
 8. [Currency and VAT Normalization](#currency-and-vat-normalization)
 9. [Late-Arriving Data Patterns](#late-arriving-data-patterns)
 10. [Webhook and Streaming Options](#webhook-and-streaming-options)
@@ -68,7 +68,7 @@ The investment in BI integration pays off through:
 ```
 Receipt
   ├── identifiers ────────────────── key, receiptID
-  ├── checkoutId ─────────────────── The POS checkout the receipt came out of (left out on imported receipts)
+  ├── checkoutId ─────────────────── The POS checkout the receipt came out of (left out on imported receipts and on till receipts from before the member)
   ├── seller (Agent) ─────────────── Store/company
   ├── buyer (Agent) ──────────────── Customer (if known)
   ├── posTerminal (POSTerminal) ──── Terminal that created receipt
@@ -124,7 +124,7 @@ Receipt
 | `totalDiscountAmount` | decimal | Discount analysis |
 | `items[].product` | reference | Product performance |
 | `items[].quantity` | decimal | Units sold |
-| `items[].restock` | boolean, nullable | Stock reconciliation: a return line with `false` never re-entered stock (`~with(restock)`) |
+| `items[].restock` | boolean, nullable | Stock reconciliation: a return line with `false` never re-entered stock (`~with(items~with(restock))`) |
 | `payments[].method` | string | Payment method mix: the method's id, such as `com.heads.card`. The payment method itself is `methodInfo`, asked for with `~with(methodInfo)` |
 
 ### Receipt vs Trade Order
@@ -251,7 +251,7 @@ Start each window a little before the end of the one before it and write what yo
 
 ### Streaming Export (Large Datasets)
 
-For very large datasets, use NDJSON streaming. The `;stream=true` parameter is what makes it incremental — lines are built as the collection advances, so a warehouse loader can begin writing rows immediately rather than waiting for the full export to be assembled:
+For very large datasets, use NDJSON streaming. The `;stream=true` parameter is what makes it incremental — lines are built as the collection advances, so the first lines arrive when the first 200 receipts have been read, and a warehouse loader can begin writing rows without waiting for the full export to be assembled:
 
 ```bash
 curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
@@ -287,7 +287,7 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 **Receipt Level:**
 - [ ] `identifiers.key` — Primary key
 - [ ] `identifiers.receiptID` — Display ID
-- [ ] `checkoutId` — The checkout the receipt came out of; the Return and the Sale receipt of one basket share it; an imported receipt has no such key in the export (`?fields=all` and `~withAll` leave it out): load the column as optional
+- [ ] `checkoutId` — The checkout the receipt came out of; the Return and the Sale receipt of one basket share it; an imported receipt, or a till receipt written before receipts carried the member, has no such key in the export (`?fields=all` and `~withAll` leave it out): load the column as optional
 - [ ] `timestamp` — Transaction time
 - [ ] `type` — `Sale`, `Return`, `Mixed` or `Other` — non-essential, needs `~with(type)`
 - [ ] `seller.identifiers` — Store reference
@@ -305,14 +305,14 @@ Two things to settle before this feeds a warehouse loader. **An array-valued mem
 - [ ] `items[].description` — Line description
 - [ ] `items[].quantity` — Units
 - [ ] `items[].unitAmount` — Unit price (excl. VAT)
-- [ ] `items[].unitAmountInclVat` — Unit price (incl. VAT), pre-discount — non-essential, needs `~with(unitAmountInclVat)`
-- [ ] `items[].unitAmountAfterDiscountInclVat` — Net unit price (incl. VAT) — non-essential, needs `~with(unitAmountAfterDiscountInclVat)`
+- [ ] `items[].unitAmountInclVat` — Unit price (incl. VAT), pre-discount — non-essential, needs `~with(items~with(unitAmountInclVat))`
+- [ ] `items[].unitAmountAfterDiscountInclVat` — Net unit price (incl. VAT) — non-essential, needs `~with(items~with(unitAmountAfterDiscountInclVat))`
 - [ ] `items[].salesAmount` — Sales amount (excl. VAT)
 - [ ] `items[].taxAmount` — Tax amount for line
 - [ ] `items[].totalAmount` — Line total (incl. VAT)
 - [ ] `items[].discountAmount` — Discount amount
 - [ ] `items[].vatPercentage` — Tax rate
-- [ ] `items[].restock` — Return line: `true` went back into stock, `false` kept aside, `null` not a return — non-essential, needs `~with(restock)`
+- [ ] `items[].restock` — Return line: `true` went back into stock, `false` kept aside, `null` not a return — non-essential, needs `~with(items~with(restock))`
 
 Note: an export reads `discounts` and `instances` with `~with(items~with(discounts,instances))`, every line in one read. `~with(items)` alone answers each line without them. One line's array can also be read at its position, `/v1/receipts/{id}/items/0/discounts`. `fields=all` and `~withAll` on the receipt do not add the non-essential members of the lines.
 
@@ -604,8 +604,8 @@ The mapped type is addressed by its name as an identifier: `PUT /v1/mapped-types
 ### Extracting Item-Level Data
 
 ```bash
-# Get receipt with items expanded
-GET /v1/receipts/{receipt-key}~with(items~with(product))
+# Get receipt: a plain read holds the items, each with its product
+GET /v1/receipts/{receipt-key}
 
 # Or use just() for specific fields
 GET /v1/receipts/{receipt-key}~with(items~just(product,quantity,unitAmount,totalAmount,discountAmount,vatPercentage))
@@ -613,7 +613,8 @@ GET /v1/receipts/{receipt-key}~with(items~just(product,quantity,unitAmount,total
 
 ---
 
-## Handling Returns and Voids
+<a id="handling-returns-and-voids"></a>
+## Handling Returns
 
 ### Return Receipts
 
@@ -655,7 +656,7 @@ Returns create separate receipts with negative amounts. The body below is what a
 
 ### Identifying Returns in Analytics
 
-A receipt reads what it is in `type`: `Sale`, `Return`, `Mixed` or `Other`. It is not in a plain read: ask with `~with(type)`, and load it as `transaction_type`. `GET /v1/receipts~where(type=Return)` answers the return receipts. Do not read it from the payments: a sale receipt can carry a `REFUND` payment (money handed back on a sale), and a return receipt can carry a `PAYMENT` beside its `REFUND`. Do not read it from the sign alone either: a receipt of type `Other` can have a total of `0`.
+A receipt reads what it is in `type`: `Sale`, `Return`, `Mixed` or `Other`. It is not in a plain read: ask with `~with(type)`, and load it as `transaction_type`. `GET /v1/receipts~where(type=Return)` answers the return receipts. Do not read it from the payments: a sale receipt can carry a `REFUND` payment (money handed back on a sale), and a return receipt can carry a `PAYMENT` beside its `REFUND`.
 
 ```sql
 SELECT
@@ -673,13 +674,15 @@ WHERE transaction_type = 'Return'
 SELECT
   date_trunc('day', timestamp) as sales_date,
   store_key,
-  SUM(CASE WHEN total_amount >= 0 THEN total_amount ELSE 0 END) as gross_sales,
-  SUM(CASE WHEN total_amount < 0 THEN ABS(total_amount) ELSE 0 END) as returns,
+  SUM(CASE WHEN transaction_type = 'Sale' THEN total_amount ELSE 0 END) as gross_sales,
+  SUM(CASE WHEN transaction_type = 'Return' THEN -total_amount ELSE 0 END) as returns,
   SUM(total_amount) as net_sales
 FROM fact_receipt_header
 GROUP BY 1, 2
 ORDER BY 1 DESC
 ```
+
+The two sums go by `transaction_type`, not by the sign of the total. An exchange at a till, one item back and one item sold in the same cart, is two receipts of one checkout, a `Return` and a `Sale`, and each goes to its own sum: the till writes no `Mixed` receipt for it. A receipt of type `Other` or `Mixed` is in `net_sales` only.
 
 ### Analyzing Return Receipts
 
@@ -922,7 +925,7 @@ WHERE COALESCE(s.source_count, 0) != COALESCE(d.dw_count, 0)
 
 ### Before the Webhooks
 
-The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `retail:read` reads the receipts and `customers:read` reaches the agents a receipt names as `seller` and `buyer`.
+The webhooks below read as the OAuth2 client `bi-receipt-export`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`. `retail:read` reads the receipts and `customers:read` reaches the agents a receipt names as `seller` and `buyer`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
@@ -1120,7 +1123,7 @@ CREATE TABLE fact_receipt_header (
     total_payable_amount DECIMAL(18,2),
     total_paid_amount DECIMAL(18,2),
     transaction_type VARCHAR(10), -- the receipt's type: Sale, Return, Mixed, Other
-    checkout_id VARCHAR(36), -- shared by the Return and Sale receipt of one basket; NULL on imported receipts
+    checkout_id VARCHAR(36), -- shared by the Return and Sale receipt of one basket; NULL on imported receipts and on till receipts from before the member
     loaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -1334,8 +1337,8 @@ POST /v1/receipts/@find
 # Note: Chaining /after/{ts}/before/{ts} is NOT supported; use ~where operators instead
 GET /v1/receipts~where(timestamp>2024-12-01T00:00:00Z)~where(timestamp<2024-12-31T23:59:59Z)~count
 
-# Get receipt with items and payments
-GET /v1/receipts/{id}~with(items~with(product),payments,vatGroups)
+# Get receipt with items, payments and VAT groups (a plain read holds items and payments)
+GET /v1/receipts/{id}~with(vatGroups)
 
 # Get receipts with customer info
 GET /v1/receipts~with(buyer~with(name))~orderBy(timestamp:desc)~take(100)
@@ -1343,8 +1346,8 @@ GET /v1/receipts~with(buyer~with(name))~orderBy(timestamp:desc)~take(100)
 # Get return receipts only
 GET /v1/receipts~where(type=Return)~orderBy(timestamp:desc)~take(100)
 
-# Get receipts by payment method (requires filtering after fetch)
-GET /v1/receipts~with(payments)~orderBy(timestamp:desc)~take(500)
+# Get receipts by payment method
+GET /v1/receipts~where(payments~where(method=com.heads.card)~count)~orderBy(timestamp:desc)~take(500)
 ```
 
 ### Streaming Queries

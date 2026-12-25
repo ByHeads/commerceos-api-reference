@@ -44,7 +44,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 | [Serial Number Tracking](./examples/serial-number-tracking.md) | Track individual units by serial number | Quick start: configure, receive, sell, read back |
 | [Product Instances & Tracking](./examples/product-instances-tracking.md) | Serial numbers, batches, instance types | MobileDevice, Artifact, productInstances, batch tracking |
 | [Point of Sale](./examples/pos.md) | Terminals, carts, sessions, supervisor control, profiles, tile sets, receipts, devices, printers | Tile layouts, receipt creation, payment terminals |
-| [Users & Auth](./examples/users.md) | Users, credentials, permissions, roles, role assignments, OAuth2, auth providers | User management, authentication (needs the `admin` scope — see the [provisioning guide](./provisioning-users.md)) |
+| [Users & Auth](./examples/users.md) | Users, credentials, permissions, roles, role assignments, OAuth2, auth providers | User management, authentication (needs the `admin` scope, and a scope that reads agents beside it — see the [provisioning guide](./provisioning-users.md)) |
 | [Configuration](./examples/configuration.md) | Countries, languages, templates, mapped types, dynamic properties, webhooks | System settings, integrations |
 | [Build a payment integration](./examples/payment-epi.md) | A payment provider integration: sample server, the call set, setup in CommerceOS, go-live checklist | Sequence diagram, contract reference, conformance fixtures, [four more flows and troubleshooting](./examples/payment-epi/flows.md) |
 | [Loyalty EPI reference](./examples/loyalty-epi.md) | A loyalty provider integration: the calls CommerceOS makes, the session key, capability flags | `identify`, `member-search`, `on-identify`, rewards; shares the lifecycle, headers and errors of the payment EPI |
@@ -79,7 +79,7 @@ Comprehensive curl examples demonstrating the full capabilities of the CommerceO
 first (`~count(status=Active)`).
 
 Every *other* operator takes an argument, and there the parentheses are not the point — the argument is. `~take`,
-`~orderBy`, `~distinctBy` and `~map` refuse to run without one (`400`, with a message naming the operator); the rest
+`~orderBy`, `~distinctBy`, `~map` and `~renderTemplate` refuse to run without one (`400`, with a message naming the operator); the rest
 answer `200` and run with no argument at all, so `products~where` returns the whole collection unfiltered and
 `products~just` strips every member. See
 [gotcha 9](../reference/common-gotchas.md#9-parentheses-are-forbidden-on-parameterless-operators-and-a-missing-argument-is-not-always-an-error).

@@ -665,7 +665,7 @@ curl "https://example.app.heads.com/oauth2/v1/.well-known/openid-configuration"
   "jwks_uri": "https://example.app.heads.com/oauth2/v1/.well-known/jwks.json",
   "revocation_endpoint": "https://example.app.heads.com/oauth2/v1/revoke",
   "introspection_endpoint": "https://example.app.heads.com/oauth2/v1/introspect",
-  "scopes_supported": ["read:api", "write:api", "me", "org:read", "…", "admin", "debug", "openid", "profile", "email", "phone", "address", "identity"],
+  "scopes_supported": ["read:api", "write:api", "me", "org:read", "…", "admin", "openid", "profile", "email", "phone", "address", "identity"],
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],

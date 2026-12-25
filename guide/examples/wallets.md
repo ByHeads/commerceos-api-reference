@@ -1551,7 +1551,7 @@ The answer is `200`:
 
 A card of 350 that has paid 20 twice at a till reads `"available": "310"` in the same read.
 
-**To pay an order through the API with such a card** ([`createWalletPayment`](../../reference/working-with/orders.md#available-actions)), name the number as the issue answered it: the digits alone, without spaces and without a prefix.
+**To pay an order through the API with such a card** ([`createWalletPayment`](../../reference/working-with/orders.md#available-actions)), name the number as the issue answered it: the digits alone, without spaces and without a prefix. Pay an order that is `Reserved` or approved: on an order that is `New`, `Unreserved` or `Cancelled` the amount is taken off the card and nothing is settled on the order ([Working with Orders → `createWalletPayment` and the order's status](../../reference/working-with/orders.md#createwalletpayment-and-the-orders-status)).
 
 You hold a key for every card you moved, and a number cannot be issued twice.
 

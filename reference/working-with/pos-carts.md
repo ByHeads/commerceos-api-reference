@@ -147,13 +147,13 @@ GET /v1/pos-terminals/posTerminalName=Kassa%201/session
 | Member | Values | Notes |
 |---|---|---|
 | `mode` | `Manned`, `Self-checkout` | The profile's mode. Absent when the terminal has no profile |
-| `status` | `age-restriction`, `locked`, `paying`, `loyalty-pending`, `reward-pending`, `help-requested`, `alert`, `shopping`, `receipt`, `completing`, `available` | The first that applies, in that order. `available` on a fresh or reset till, `shopping` with lines in the cart, `locked` under a supervisor lock. A self-checkout that reads the customer's card on its start screen can also read `card-reading`. Treat a value outside this list as possible |
+| `status` | `age-restriction`, `locked`, `paying`, `loyalty-pending`, `reward-pending`, `help-requested`, `alert`, `card-reading`, `shopping`, `receipt`, `completing`, `available` | The first that applies, in that order. `available` on a fresh or reset till, `shopping` with lines in the cart, `locked` under a supervisor lock, `card-reading` on a self-checkout whose start screen asks for the payment method and is reading the customer's card. Treat a value outside this list as possible |
 | `locked`, `lockReason` | `true` with `manual`, `spot-check`, `cancelled`, `printer-error` or `age-restriction` | Only ever set on a self-checkout. `lockReason` is absent when not locked |
 | `helpRequested` | boolean | The customer asked for help at the lane |
 | `ageRestrictionPending`, `pendingAgeRestriction`, `ageRestrictionReasons` | `true`, `18`, `"Alcohol"` | See [Age control](#age-control). The last two are absent when no line is restricted |
 | `sessionActive` | boolean | A self-checkout customer's session. Lines added through the API do not start one |
 | `frozen`, `currentTask` | `true` and a task name | While a task is queued at the till. Cart writes are refused, see [A frozen terminal](#a-frozen-terminal) |
-| `cardAcquisitionStatus` | `Pending` | The lane's card tap ahead of the amount: "The state of a tap-before-amount card acquisition, `Pending` while one is in flight; empty otherwise." Often absent. Test for `Pending`: every other value, and absence, mean no tap is in flight |
+| `cardAcquisitionStatus` | `Pending`, `Acquired`, `Failed` | The till's card tap ahead of the amount: `Pending` while one is in flight, `Acquired` while the payment terminal holds a card that no payment has used, `Failed` after a read that failed. Often absent. Test for `Pending`: every other value, and absence, mean no tap is in flight |
 | `alert` | `{ message, customerMessage, tone }` | When the lane shows an alert. Absent otherwise |
 | `turnedOn` | boolean | Started for the day |
 | `cart` | the cart's default projection | Absent when there is none |
@@ -564,9 +564,9 @@ Refused with `409`:
 - a loyalty session (`The cart has a loyalty session; discard it at the till, which cancels the session.`)
 - a discard that passes these checks while the terminal still keeps the cart: `The cart cannot be discarded: it has moved money or the terminal is frozen.` The checks above normally answer first
 
-For a pending card tap, the description of `discardCart` says: "Refused (409) when the cart is empty, has moved money (its `hasPayments`), or has side effects only the till can undo: a pending card acquisition or a loyalty session."
+A pending card tap does not refuse it: the discard goes through and releases the card at the payment terminal.
 
-With payments in the cart, a pending card tap or a loyalty session, `parkCart` stays open, and so does the supervisor's `unclog`. A supervisor lock does **not** stop a discard.
+With payments in the cart or a loyalty session, `parkCart` stays open, and so does the supervisor's `unclog`. A supervisor lock does **not** stop a discard.
 
 ---
 
@@ -591,7 +591,7 @@ Every action takes `true`; `lock` also takes a reason.
 | `{"resetSession": true}` | `200`; the active cart is gone, `status: "available"`, `locked: false`, `sessionActive: false`, `helpRequested: false`. A cart already parked at the lane stays parked. Works under a supervisor lock |
 | `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear. On a terminal without a cart: `200`, nothing is parked, and a `TradeParked` audit event is written all the same |
 
-`resetSession` is described as "Refused (409) when the cart has moved money (its `hasPayments`), the terminal is frozen, or the cart has a pending card acquisition or a loyalty session (see `discardCart`)." `unclog` is the action for those cases.
+`resetSession` is refused with `409` when the cart has moved money (its `hasPayments`), the terminal is frozen, or the cart has a loyalty session. `unclog` is the action for those cases. A pending card tap does not refuse it.
 
 **A cart that `unclog` parked is resumable at that lane only**, unless it carried a wider visibility: another terminal's `resumeCart` answers `409` `The cart is parked for another terminal.` To continue the sale at another terminal, send three requests:
 
@@ -694,7 +694,7 @@ The till cancels a loyalty session when it empties a cart. The API cannot: while
 
 The till also removes a member's customer from the cart and ends the loyalty session with it. The API cannot end the session, so `{"customer": null}` on such a cart answers `409` (see [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)). The one request that does cancel a loyalty session is the supervisor's `denyAgeRestriction` on a lane that cancels on denial.
 
-A pending card tap (`session.cardAcquisitionStatus` is `"Pending"`) leaves `parkCart` and `unclog` open; `unclog` ends the tap. The descriptions of `discardCart` and `resetSession` name a pending card acquisition among what they refuse with `409`.
+A pending card tap (`session.cardAcquisitionStatus` is `"Pending"`) stops nothing: `discardCart`, `resetSession`, a `DELETE` of the last line, `parkCart` and `unclog` all go through, and the card is released at the payment terminal. A `DELETE` of the last line on a self-checkout with an active session keeps the card for that session.
 
 ---
 

@@ -150,7 +150,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 > **`X-Request-Map` works on `PUT` only**
 >
-> A `POST` or a `PATCH` that carries the header fails, and nothing is stored. A header that names no active mapped type answers `404`. See [Mapped Types → Request Mapping](../../reference/mapped-types.md#request-mapping-x-request-map).
+> A `POST` or a `PATCH` that carries the header answers `500` `internal error` with `details` `There is no active transaction.`, and nothing is stored. A header that names no mapped type, or one without a body, answers `404` `There is no active mapped type with name '<name>'`, and nothing is written. `active` is not read: a mapped type that reads `"active": false` still maps the body. See [Mapped Types → Request Mapping](../../reference/mapped-types.md#request-mapping-x-request-map).
 
 ---
 
@@ -1289,7 +1289,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": {"com.myapp.userId": "user-mock-integration"},
-    "agent": {"identifiers": {"key": "<integration-db-key>"}},
+    "agent": {"identifiers": {"key": "<integration key>"}},
     "oauth2Clients": [{
       "identifiers": {"clientID": "mock-integration-client"},
       "scopes": ["me", "geo:read", "orders.sales:write", "orders.payments:write", "payment-records:write", "payment-means:read", "com.example.mock:write"],

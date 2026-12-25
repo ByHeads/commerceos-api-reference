@@ -10,7 +10,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 
 **Applies to:** OpenAPI root object (top-level)
 
-**Purpose:** Groups tags for Scalar UI organization. Tags are grouped by scope (e.g., Products, POS, Configuration), making navigation easier in documentation UIs that support this extension.
+**Purpose:** Groups tags for Scalar UI organization. Tags are grouped by scope (e.g., Products, Point of Sale, Configuration), making navigation easier in documentation UIs that support this extension.
 
 **Structure:** An array of objects, each with a `name` (group display name) and `tags` (array of tag names in that group).
 
@@ -496,7 +496,7 @@ A property whose type is a fixed set of literal values — a product status, a r
 
 That is the whole property. **None of the five extensions above appears on it**, and neither does the standard `readOnly` keyword — where a `$ref`-typed property such as `product.name` carries `x-pillow-type` and its `readOnly` flag alongside the type reference. On a property with an `enum`, `enum` and `nullable` are the only machine-readable facts, and the `description` is where the meaning of the individual values is written down.
 
-One other property shape is bare in the same way: the `@type` discriminator, a fixed string on every type. A property published as an `anyOf` union of several models carries no `x-pillow-type` and no `readOnly`; fifteen of the twenty are members of an `actions` object and carry `x-cos-method`.
+One other property shape is bare in the same way: the `@type` discriminator, a fixed string on every type. A property published as an `anyOf` union of several models carries no `x-pillow-type` and no `readOnly`; twelve of the twenty are members of an `actions` object and carry `x-cos-method`, and three (`description` of `member metadata`, `member schema` and `type description`) carry `x-cos-required`.
 
 **Four of the five cost you nothing** — two are recorded elsewhere in the spec, and two have no instances to record:
 
@@ -508,7 +508,7 @@ One other property shape is bare in the same way: the `@type` discriminator, a f
 | `x-cos-method` | Nothing to read: no member with a fixed set of values is a method |
 | `x-cos-essential` | **Nothing.** This is the one with live instances. |
 
-**Fifteen members with a fixed set of values are not in a plain read**, and nothing in the spec says so:
+**Seventeen members with a fixed set of values are not in a plain read**, and nothing in the spec says so:
 
 - `receipt.type`
 - `receipt item.type`
@@ -517,6 +517,8 @@ One other property shape is bare in the same way: the `@type` discriminator, a f
 - `trade order.underdeliveryPolicy` and `overdeliveryPolicy`
 - the same two on `trade order item`
 - `supplierStatus`, `customerStatus`, `underdeliveryPolicy` and `overdeliveryPolicy` on `trade relationship`
+- `file.accessControl`
+- `assortment context.receiptPaper`
 
 Ask for them with `~with(…)` or a `fields=` list. Nothing in the spec records that — on a property with an `enum` the extension is not emitted at all, and an absent one is indistinguishable from a member that simply never stated the flag. The member lists in [Type members](type-members.md) mark them, and are the fallback for anything the spec cannot say.
 
@@ -566,4 +568,4 @@ When generating documentation:
 | `x-cos-readonly` | Property schemas | Read-only property |
 | `x-cos-method` | Property schemas, method type schemas | A member that is called: what the call takes, answers, and whether it stores |
 
-> **The five property extensions apply to `$ref`-typed properties**; `x-cos-method` is also on the `anyOf` members of an `actions` object. A property published as an inline schema with an `enum` carries none of them — see [Properties with a fixed set of values](#properties-with-a-fixed-set-of-values-carry-none-of-these).
+> **The five property extensions apply to `$ref`-typed properties**; `x-cos-method` is also on the `anyOf` members of an `actions` object, and `x-cos-required` on three `anyOf` properties. A property published as an inline schema with an `enum` carries none of them — see [Properties with a fixed set of values](#properties-with-a-fixed-set-of-values-carry-none-of-these).

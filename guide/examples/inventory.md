@@ -111,7 +111,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.h
   -d '{"replace": []}'
 ```
 
-This applies to list members whose elements are addressed by key or identifier (e.g., `stockRoots`, `labels`, `categories`). It does not empty `prices`, `customerGroups` or an agent's `users`; see [gotcha 22](../../reference/common-gotchas.md#22-clearing-array-properties). Do not clear `assortmentRoots` this way; see [Working with Assortments](../../reference/working-with/assortments.md#do-not-write-assortmentroots).
+This applies to list members of references (e.g., `stockRoots`, `labels`, `categories`). It does not empty `prices`, `customerGroups`, an agent's `users`, a delivery's `items` or the read-only lists (`contactPersons`, `subRelationships`); see [gotcha 22](../../reference/common-gotchas.md#22-clearing-array-properties). Do not clear `assortmentRoots` this way; see [Working with Assortments](../../reference/working-with/assortments.md#do-not-write-assortmentroots).
 
 ---
 
@@ -444,7 +444,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 
 ### Stock Adjustments — Time-relative queries
 
-A posted stock adjustment is immutable, and `/after/` and `/before/` read it by time. The time is the adjustment's `timestamp`: for an adjustment posted at once the one the body gives, for a draft the moment it was posted. An adjustment written today with yesterday's `timestamp` is not in `/after/<this morning>`. A delta poll by `/after/` finds every adjustment only if every writer sends the current time; otherwise page through `/v1/stock-adjustments` or keep the keys. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) reads `"timestamp": null` and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
+A posted stock adjustment is immutable, and `/after/` and `/before/` read it by time. The time is the adjustment's `timestamp`: for an adjustment posted at once the one the body gives, for a draft the moment it was posted. An adjustment written today with yesterday's `timestamp` is not in `/after/<this morning>`. A delta poll by `/after/` finds every adjustment only if every writer sends the current time; otherwise page through `/v1/stock-adjustments` or keep the keys. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) has no `timestamp` in a plain read (named in `~just` or `~with` it reads `null`) and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
 
 ```bash
 # Default mode: adjustments whose timestamp is after the given ISO timestamp
@@ -477,12 +477,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 
 ## Stock Resets
 
-Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset writes off the whole stock of the owner: for each product (or for the one named in `product`) it posts a stock adjustment, with the reason `StockReset`, that takes the `physicalQuantity` of every place under the owner's stock roots to `0`, child places included. The owner's default stock goes down by the same quantities. Nothing is deleted: the earlier adjustments stay, and the reset's own adjustments are read at `/v1/stock-adjustments`.
+Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots, child places included: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product: goods in another stock of the owner stay in that stock, and the default stock ends below zero by them; units on an order that is `Reserved` or `Committed` are not written off, and `availableQuantity` ends below zero by them. Nothing is deleted: the earlier adjustments stay, and the reset's own adjustment is read at `/v1/stock-adjustments`.
 
 > **Note:** PATCH is also accepted for this endpoint.
 
 ```bash
-# Reset all stock for an owner (every product at every place under the owner's stock roots reads 0 afterwards)
+# Reset all stock for an owner (every product at every place under the owner's stock roots reads physicalQuantity 0 afterwards)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
@@ -504,7 +504,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
 >
 > Returns `{ "success": true }` on completion.
 >
-> **Note:** Stock reset does NOT accept `stockPlace` or `quantity` parameters. It operates on all stock places under the owner's stock roots (optionally limited to `product`) and posts adjustment rows, each a `Decrease` with the reason `StockReset`, that take every `physicalQuantity` to `0`. It deletes no transaction.
+> **Note:** Stock reset does NOT accept `stockPlace` or `quantity` parameters. It operates on all stock places under the owner's stock roots (optionally limited to `product`) and posts adjustment rows, each a `Decrease`, or an `Increase` where the balance was negative, with the reason `StockReset`, that take every `physicalQuantity` to `0`. It deletes no transaction.
 >
 > **Error responses:**
 > - `400 Bad Request` with `"Missing argument: owner"` if owner is not provided

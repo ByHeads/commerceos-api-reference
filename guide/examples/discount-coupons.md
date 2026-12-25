@@ -59,7 +59,7 @@ When a cart presents a coupon code, the engine resolves the code to a coupon, ch
 | `redeemedOn` | date-time (read-only) | "When the coupon was last redeemed; cleared when its last remaining redemption is given back." |
 | `lastRedeemedBy` | identifiers (read-only) | "The identifiers of the receipt that last redeemed the coupon (`/v1/receipts/<key>`), when the sale was on one." |
 
-A plain `GET /v1/discount-coupons` shows `status`, `time` and `reversible` beside the members above it in the table. `maxRedemptions` and `redemptions` read as strings (`"maxRedemptions": "1", "redemptions": "0"`). `exhausted` is not in a plain read and not in the schema: ask for it with `~with(exhausted)`.
+A plain `GET /v1/discount-coupons` holds `identifiers`, `status`, `issuer`, `time`, `pattern`, `stackable`, `redemptions` and `reversible`, and `name`, `code`, `beneficiary` and `maxRedemptions` when they hold a value. `maxRedemptions` and `redemptions` read as strings (`"maxRedemptions": "1", "redemptions": "0"`). `exhausted` is not in a plain read and not in the schema: ask for it with `~with(exhausted)`.
 
 > **Read-only fields.** `redemptions`, `exhausted`, `redeemedOn` and `lastRedeemedBy` are maintained by the system. A body that names one is accepted and the value is not stored.
 
@@ -86,7 +86,7 @@ curl -X PUT -u ":banana" \
   -d '{
     "identifiers": {"com.heads.id": "member-voucher"},
     "issuer": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "beneficiary": {"identifiers": {"com.myapp.customerId": "CUST-001"}},
+    "beneficiary": {"identifiers": {"com.heads.id": "customer-001"}},
     "name": "Member voucher"
   }'
 ```
@@ -508,7 +508,7 @@ The shape of the answer (an illustration; the amount depends on the sale):
 }
 ```
 
-A discount's `rule`, `amountInclVat` and `amountExclVat` are not in this read; ask for them with `discounts~with(rule,amountInclVat,couponUses~with(coupon))`.
+A discount's `rule`, `amountInclVat` and `amountExclVat` are not in this read; ask for them with `discounts~with(rule,amountInclVat,amountExclVat,couponUses~with(coupon))`.
 
 Each `couponUses` entry has five fields: `coupon` (a reference to the discount coupon, expandable with `~with(coupon)`), `enteredCode` (the literal string the customer entered or that was scanned at the POS), `amount` and `amountInclVat` (read-only: "The discount this use earned across the whole sale", excluding and including VAT) and `reversed` (read-only: "Whether the redemption this use caused has been given back — everything it discounted was returned and the coupon is reversible, or the sale was cancelled").
 

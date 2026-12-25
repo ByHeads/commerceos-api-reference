@@ -279,7 +279,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.exampl
   }]'
 ```
 
-`200`; the client reads back with `"secret": "********"` and `"scopes": ["me", "orders.sales:read"]`. The webhook takes the `scopes`, the `node` and the user that holds the client; without a `node` no run starts. It asks the token endpoint for nothing: `secret`, `grants` and `isConfidential` are there for a client that also asks for tokens, and can be left out of one that only runs a webhook ([Sync Webhooks → Authorized Scopes](../reference/sync-webhooks.md#authorized-scopes)).
+`200`; the client reads back with `"secret": "********"` and `"scopes": ["me", "orders.sales:read"]`. The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../reference/common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). The webhook takes the `scopes`, the `node` and the user that holds the client; without a `node` no run starts. It asks the token endpoint for nothing: `secret`, `grants` and `isConfidential` are there for a client that also asks for tokens, and can be left out of one that only runs a webhook ([Sync Webhooks → Authorized Scopes](../reference/sync-webhooks.md#authorized-scopes)).
 
 Then the webhook:
 

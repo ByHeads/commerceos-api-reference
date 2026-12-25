@@ -91,7 +91,7 @@ A discount's default read is `reason`, `amount`, `couponUses`, `manual`, `notes`
 
 Get discount totals without expanding per-item detail.
 
-The plain read of a receipt holds no discount or surcharge total. Its members are `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. The receipt totals are read with `~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)` or `~just(…)`. The items, each with `discountAmount` and `surchargeAmount`, are in the plain read; they need no expansion.
+The plain read of a receipt holds no discount or surcharge total. Its members are `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt, or a till receipt written before receipts carried the member, has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. The receipt totals are read with `~with(totalDiscountAmount,totalDiscountAmountInclVat,totalDiscountAmountExclVat)` or `~just(…)`. The items, each with `discountAmount` and `surchargeAmount`, are in the plain read; they need no expansion.
 
 ```bash
 # The plain read, with the three discount totals added
@@ -381,7 +381,7 @@ The first request answers the same entry with `reason` and `amountExclVat` only.
 | `amountExclVat` | decimal | yes | Surcharge amount excluding VAT |
 | `amountInclVat` | decimal | no, `~with(amountInclVat)` | Surcharge amount including VAT |
 | `vatAmount` | decimal | no, `~with(vatAmount)` | VAT portion of the surcharge |
-| `count` | decimal | no, `~with(count)` | Number of times the surcharge rule was applied (typically equals item quantity for per-unit surcharges) |
+| `count` | decimal | no, `~with(count)` | The line's quantity, negative on a return line |
 | `rule` | object? | no, `~with(rule)` | The surcharge rule. |
 
 ---
@@ -675,7 +675,7 @@ Unlike discounts, surcharges are always automatic — they're applied by surchar
 
 ### Surcharges have `count`, discounts don't
 
-The `count` on a surcharge reflects how many times the surcharge rule was applied (typically equals item quantity for per-unit surcharges like pant). Discounts don't have an equivalent count field.
+The `count` on a surcharge is the line's quantity, negative on a return line: a return of one bottle reads `"count": "-1"`. Discounts don't have an equivalent count field.
 
 ### Receipt-level vs item-level surcharges
 

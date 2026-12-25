@@ -68,7 +68,7 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 | **Manual Discount** | A discount entered by hand. It is written in the order's `manualDiscounts` and names its lines in `discountedItems`; each line reads it in `manualDiscount` |
 | **Payment** | A financial transaction settling part or all of an order |
 | **Shipment** | A shipment order: goods moved from a source place to a destination place. An order fulfilled with `tryFulfill` has none |
-| **Committed** | Order status indicating approval and stock reservation |
+| **Committed** | Order status of an approved order: its units are out of the seller's `availableQuantity` and `totalQuantity` |
 | **Fulfilled** | Order status indicating delivery completion |
 | **Trade Record** | The ledger's log of an action taken on an order — a reservation, delivery, return or cancellation, and the quantity it moved. See [Trade Records](../trade-records.md) |
 
@@ -105,6 +105,8 @@ Trade orders represent sales or purchase transactions between agents. Orders tra
 │ ReturnFulfilled │
 └─────────────────┘
 ```
+
+The diagram shows the usual path. `tryFulfill` also fulfills a `New`, `Reserved` or `Unreserved` order in one call, and `Unreserved` is in the table below.
 
 ### Status Reference
 
@@ -767,7 +769,7 @@ The line's `seller`. The order-level `sellers` is the set of the lines' sellers 
 | `records` | One trade record, action `Reserve` | One trade record, action `Commit` |
 | `pickingOrders` | One, `status ["New"]`, `issuer` the seller store, its item's `source` and `destination` the store's stock place | Same — the till raises a picking order for **both** delivery modes |
 | `shipments` | `[]` | `[]` |
-| Stock level at the seller store | `reservedQuantity` up by the line quantity | Unchanged — see [What happens next](#what-happens-next-per-delivery-mode) |
+| Stock level at the seller store | `reservedQuantity` up and `availableQuantity` down by the line quantity; `totalQuantity` and `physicalQuantity` unchanged | `availableQuantity` and `totalQuantity` down by the line quantity; `reservedQuantity` and `physicalQuantity` unchanged |
 | POS slip | One, `slipKind "order"`, action `Reserve` with the product name and quantity, `paymentRecords []`. No receipt | No slip. One receipt, for the prepayment |
 
 Read `payments` and `balanceAmount` for whether an order is paid; do not infer it from `status`. A `Committed` order with `payments: []` and a negative `balanceAmount` is unpaid.
@@ -798,7 +800,7 @@ It documents the advance, not a sale. A receipts reader that books `totalAmount`
 - `pickingOrders []` — the picking order is gone once the line is fulfilled. `shipments []`.
 - While the picking order is there, its rows can be begun, finished and cancelled through the API under `logistics:write`: see [Purchasing → Picking Rows](purchasing.md#picking-rows).
 - A second receipt, this one with the full `totalAmount`, its line's `orderItems` pointing at the order line and `orders` at the order, now `Fulfilled`. **This is the receipt to count as the sale.**
-- Stock level at the seller store: `totalQuantity` down by the line quantity, `reservedQuantity` back down.
+- Stock level at the seller store, pay-later order: `totalQuantity` down by the line quantity, `reservedQuantity` back down, `availableQuantity` as it was. Pay-now order: the level stays as it read after the cart was completed. For both, `physicalQuantity` at the store's stock root is down by the line quantity.
 - No new POS slip.
 
 There is nothing for the integration to write. Do not send `tryFulfill` to a collect-in-store order from the API; the till is what hands the goods over, and what `tryFulfill` does to such an order was not run.
@@ -1385,7 +1387,7 @@ POST /v1/trade-orders
 
 ### Manual Discounts
 
-`manualDiscounts` is taken in the body that creates the order and, while the lines it names are `New`, in a `PATCH` of the order or a `POST` to `/v1/trade-orders/{id}/manualDiscounts`; each element names its lines in `discountedItems`. A line's `manualDiscount` names a discount by reference. A line carries one manual discount. When two elements of `manualDiscounts` name the same line, the later one replaces the earlier on that line: read `manualDiscounts` and the lines' `discountAmountInclVat` back.
+`manualDiscounts` is taken in the body that creates the order and, while the lines it names are `New`, in a `PATCH` of the order or a `POST` to `/v1/trade-orders/{id}/manualDiscounts`; each element names its lines in `discountedItems`. A line's `manualDiscount` names a discount by reference. Two discounts on one line are under [Discount Stacking](#discount-stacking).
 
 ```bash
 # Get order with discounts
@@ -1464,7 +1466,7 @@ PATCH /v1/trade-orders/{identifier}/actions
 
 | Action | Payload | Effect |
 |--------|---------|--------|
-| `tryApprove` | `true` | Commits the order (reserves stock); assigns own GTINs where `autoGtin` asks for them |
+| `tryApprove` | `true` | Commits the order (takes its units out of the seller's `availableQuantity` and `totalQuantity`); assigns own GTINs where `autoGtin` asks for them |
 | `tryFulfill` | `true` | Fulfills all eligible items (committing `New`, `Reserved` and `Unreserved` items first as needed) and moves the physical units from each item's source place to its destination place |
 | `tryCancel` | `true` | Cancels a wholly `Committed` order and credits the money paid towards the cancelled units back on their payments; `400` on any other order, and when that refund has to be made elsewhere |
 | `cancelRemainder` | `true` | Cancels the committed, not yet fulfilled part of every item — the open remainder of a partly received purchase order; `400` when nothing is outstanding; credits as `tryCancel` does |
@@ -1478,7 +1480,7 @@ PATCH /v1/trade-orders/{identifier}/actions
 | `sendDocumentEmail` | E-mail object | E-mails the order, rendered with a template. See [E-mailing an Order](#e-mailing-an-order) |
 | `applyHeaderTermsToItems` | `true` | Gives every row the order's own payment term and delivery term. See [Policies, Terms and Contacts](#policies-terms-and-contacts) |
 | `createPayment` | Payment object | Records a payment against the order; `amount` defaults to what is still owed |
-| `createWalletPayment` | Wallet payment object | Creates a payment using a wallet (gift card, store credit, voucher). See [Gift Cards & Vouchers](../../guide/examples/wallets.md) for how a wallet is created. |
+| `createWalletPayment` | Wallet payment object | Creates a payment using a wallet (gift card, store credit, voucher). See [Gift Cards & Vouchers](../../guide/examples/wallets.md) for how a wallet is created, and [`createWalletPayment` and the order's status](#createwalletpayment-and-the-orders-status) for what it does on each order status: on an order that is not `Reserved` or approved the wallet is debited and nothing is settled. |
 | `reversePayment` | Reversal object | Refunds part of a payment recorded on the order, referenced to that payment, for units released without a credit |
 | `changeDeliveryAddress` | Address object | Updates delivery address |
 | `changeInvoiceAddress` | Address object | Updates invoice address |
@@ -1492,7 +1494,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 **Effects:**
 - Sets status to `Committed`
-- Reserves stock for order items
+- Takes the units out of the seller's `availableQuantity` and `totalQuantity`; `reservedQuantity` does not move, and `physicalQuantity` at the stock root stays until the order is fulfilled. On a `Reserved` order the units are out of `availableQuantity` since the reservation: the approval takes them out of `totalQuantity` and `reservedQuantity`. These are the figures of the store's row in the product's `stockLevels`. The product's `stockAccounts` row for the stock counts the units of a `Reserved` and of a `Committed` order alike in `reservedQuantity` and keeps them in `totalQuantity` until the order is fulfilled: see [Stock → Stock Reservations](stock.md#stock-reservations)
 - Triggers downstream workflows
 
 **Preconditions:**
@@ -1515,7 +1517,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 **Effects:**
 - Sets status to `Cancelled`
-- Releases stock reservations
+- Puts the units back into the seller's `availableQuantity` and `totalQuantity`
 - Credits the money paid towards the cancelled units back on each of their payments: a `Committed` order of two lines (125 and 375) paid in full with two `createPayment` calls, the first for the last line (`items`, 375) and the second bare (125), reads, after `tryCancel`, `status ["Cancelled"]`, `balanceAmount "0"`, and each payment order `creditedAmount` equal to its `limitAmount` with `status ["Credited", "Debited"]`. `creditedAmount` is not in a payment's default body — read `GET /v1/trade-orders/{id}/payments~withAll` or `~with(payments~with(creditedAmount))`. On an order whose second payment was not counted in `balanceAmount` (see [Split Payments](#split-payments)) the cancellation credits less than was debited: one line of 2 × 375 paid with `amount` 500 and then 250 reads, after `tryCancel`, `creditedAmount` 250 on the payment of 500 and 250 on the payment of 250. After `tryCancel` read each payment order's `creditedAmount`
 
 **Preconditions:**
@@ -1672,6 +1674,9 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 - Any items included in the payload must belong to the order
 - The order must be approved or `Reserved` first. On a `Reserved` order (one created with `reservedUntil`) the payment is settled against the order as on an approved one: it is in `payments` with `["Debited"]`, `balanceAmount` goes from the amount owed to `"0"`, and both read the same after `tryApprove`. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`, `balanceAmount` reads `"0"` before and after it and the full amount as owed once the order is approved, and the payment order reads `"orders": []`. Read `payments` back after a payment, or approve first. A `tryApprove` that was refused leaves the order `New`, so a payment sent after it lands here.
 
+<a id="createwalletpayment-and-the-orders-status"></a>
+**`createWalletPayment` and the order's status.** `createWalletPayment` is checked against the wallet only (`400` `Payment amount cannot be zero.`, `400` `Insufficient wallet balance (<n> available).`), never against what the order owes. On an order that is `Reserved` or approved it is settled against the order as `createPayment` is: the payment is in `payments` and `balanceAmount` goes to `"0"`. On an order that is `New`, `Unreserved` or `Cancelled` it answers `200`, with or without `amount`, takes the amount off the wallet and settles nothing: the order's `payments` stays `[]`, `balanceAmount` reads `"0"`, the payment order reads `"orders": []`, and a `New` order that is approved afterwards reads the full amount as owed. An `amount` above what a reserved or an approved order still owes is taken off the wallet whole: an order that owes 125, paid with `"amount": "200"`, reads `balanceAmount` `"0"` and a payment order with `limitAmount` `"200"`, and the wallet holds 200 less. Pay an order that is `Reserved` or approved, send no more than is owed, and read the order's `payments` and the wallet's `balance` back.
+
 **Default amount: what is still owed.** Without `amount`, the payment is what is still owed on the listed `items`, or on the whole order when `items` is omitted — not the lines' amounts. On an order of two lines, 125 and then 375 incl. VAT (`balanceAmount "-500"`), with the first payment for the last line:
 
 | Call | Answer |
@@ -1717,7 +1722,7 @@ A negative `amount` is not capped: it records an **unreferenced payout** — a p
 
 This makes `createPayment` safe to retry after a network blip or partial-success response — resend the same `transactionId` (with the same args, or even different args) and you get exactly-once payment creation.
 
-> **Note:** This contract covers `createPayment` only. The sibling `createWalletPayment` action has its own semantics and is not covered here.
+> **Note:** This `transactionId` contract covers `createPayment` only; `createWalletPayment` is not covered by it. What `createWalletPayment` does on each order status is under [`createWalletPayment` and the order's status](#createwalletpayment-and-the-orders-status).
 
 ### Reverse a Payment (reversePayment)
 
@@ -1772,7 +1777,7 @@ PATCH /v1/trade-orders/com.example.orderId=ORD-001/actions
 
 **Effects:**
 - Fulfills every eligible item on the order, committing `New`, `Reserved` and `Unreserved` items first as needed
-- For physical product instances, moves the units from each item's source place to its destination place: the sold units leave the seller's stock **and its stock root's place**, and land on the buyer's place. Every line carries both places — an item inherits its order's `source` and `destination`, an item whose seller or buyer changes gets that party's place — and a party's place is its stock root, else the place of its main or delivery address, else a stock root created for it on the spot. A sale of 2 to a person with no address and no stock root therefore reads `physicalQuantity` 7 before and **5** after at the seller's stock root, and the person then has a stock root of their own. `availableQuantity` at the seller moves at approval (7 → 5 for the 2 reserved), `physicalQuantity` at fulfilment
+- For physical product instances, moves the units from each item's source place to its destination place: the sold units leave the seller's stock **and its stock root's place**, and land on the buyer's place. Every line carries both places — an item inherits its order's `source` and `destination`, an item whose seller or buyer changes gets that party's place — and a party's place is its stock root, else the place of its main or delivery address, else a stock root created for it on the spot. A sale of 2 to a person with no address and no stock root therefore reads `physicalQuantity` 7 before and **5** after at the seller's stock root, and the person then has a stock root of their own. `availableQuantity` at the seller moves at approval (7 → 5 for the 2 units), `physicalQuantity` at fulfilment
 - Lines that are not eligible are left where they are, so a partly fulfilled order keeps both statuses (see [Status Behavior](#status-behavior))
 - `Cancelled`, `Fulfilled` and returned units are left as they are. After one unit of a `Committed` line of two is cancelled with `cancelItems`, `tryFulfill` answers `200`, the line reads `Cancelled 1` and `Fulfilled 1` and the order `["Cancelled", "Fulfilled"]`; the same call again answers `200` and moves nothing
 - On a **purchase order** it receives everything ordered into the customer store's stock and onto its place with no delivery document — the shortcut for goods that arrived exactly as ordered. See [Working with Purchasing](purchasing.md#receive-everything-without-a-document-tryfulfill)
@@ -2041,7 +2046,7 @@ An action that is refused answers `400` with the reason in `details`, and moves 
 }
 ```
 
-A `tryApprove` or `tryFulfill` on an order that is in no state for it (an order that is already `Committed`, `Fulfilled` or `Cancelled`, and `tryApprove` on an `Unreserved` one) answers `200` and changes nothing — read `status` back (see each action above). An approval that is refused answers `400` with the reason after `Could not approve order.`: a line that no VAT rate covers, as when the seller is a store without an address (`No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.`); a `storeTransfer` order that is no transfer between two stores of one organization, or whose stores are not set up for it; `autoGtin` products that need more codes than the buyer's series hold; and a purchase order past a hard order limit of a hazard class. The texts are under [Action-Specific Errors](#action-specific-errors) below. Stock is no reason for either answer. A cancel action that cannot cancel answers `400`: see [What the Cancel Actions Answer](#what-the-cancel-actions-answer). At an action's own address (`PUT …/actions/tryFulfill` with the body `true`) the answer is `200` `null` or `204`; neither is the outcome, the order is. The refusal texts of `cancelItems`, `createPayment` and `reversePayment` are listed under their sections; the [refund gate](#cancel-order-trycancel) texts apply to every action that credits a payment. A `sellerStock` change on a line that is no longer `New` is a `409` `state conflict` with `info.status`.
+A `tryApprove` or `tryFulfill` on an order that is in no state for it (`tryApprove` on an order that is already `Committed`, `Fulfilled`, `Cancelled` or `Unreserved`; `tryFulfill` on one that is already `Fulfilled` or `Cancelled`) answers `200` and changes nothing — read `status` back (see each action above). An approval that is refused answers `400` with the reason after `Could not approve order.`: a line that no VAT rate covers, as when the seller is a store without an address (`No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.`); a `storeTransfer` order that is no transfer between two stores of one organization, or whose stores are not set up for it; `autoGtin` products that need more codes than the buyer's series hold; and a purchase order past a hard order limit of a hazard class. The texts are under [Action-Specific Errors](#action-specific-errors) below. Stock is no reason for either answer. A cancel action that cannot cancel answers `400`: see [What the Cancel Actions Answer](#what-the-cancel-actions-answer). At an action's own address (`PUT …/actions/tryFulfill` with the body `true`) the answer is `200` `null` or `204`; neither is the outcome, the order is. The refusal texts of `cancelItems`, `createPayment` and `reversePayment` are listed under their sections; the [refund gate](#cancel-order-trycancel) texts apply to every action that credits a payment. A `sellerStock` change on a line that is no longer `New` is a `409` `state conflict` with `info.status`.
 
 ---
 
@@ -2212,20 +2217,22 @@ GET /v1/trade-orders/com.example.orderId=ORD-001/shipments
 
 ### Where Shipment Orders Come From
 
-**`tryFulfill` fulfils the order directly and raises no shipment order** — the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and `GET …/shipments` stays `[]` (see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers)) — and `POST /v1/shipment-orders` does not create a usable shipment: the collection has no `create`, so a body carrying `sender`, `receiver`, `items` and the rest is **dropped** and all you get back is an identifier shell with none of the fields you sent.
+A shipment order is made by CommerceOS when a store transfer is received with `receiveInternal`. A sale, `tryFulfill` and the receipt of a purchase order make none, and a `POST` makes an identifier shell.
+
+**`tryFulfill` fulfils the order directly and raises no shipment order** — the order reads `Fulfilled`, the sold units leave the seller's stock and its stock root's place, and `GET …/shipments` stays `[]` (see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers)) — and `POST /v1/shipment-orders` does not create a usable shipment: a body carrying `sender`, `receiver`, `items` and the rest is **dropped**, and what comes back is an identifier shell with none of the members you sent.
 
 `createShipment` is not a trade order action: sending `{"createShipment": true}` is dropped — `200`, no shipment order. Outbound goods are booked as a delivery on `/v1/deliveries`. A shipment order is read; `release` is its one action.
 
 ### Releasing Shipments
 
-`release` is the one action of a shipment order. On a shipment order made by a `POST` it answers `200` and changes nothing; a shipment order made when a store transfer is received already reads `["Acquired"]`, and `release` answers `200` and leaves it so. Such a shipment order carries no identifier of yours: address it by its `identifiers.key`.
+`release` is the one action of a shipment order. On a shipment order made by a `POST` it answers `200`, `status` stays `[]`, and each call leaves a shipment record with `"actions": []` in `/v1/shipment-records`; a shipment order made when a store transfer is received already reads `["Acquired"]`, and `release` answers `200` and leaves it so. Such a shipment order carries no identifier of yours: address it by its `identifiers.key`.
 
 ```bash
 PATCH /v1/shipment-orders/<key>/actions
 {"release": true}
 ```
 
-> **Note:** `release` is the only action available on shipment orders, and it is the only write a shipment order takes. Its contents are written by CommerceOS when a store transfer is received with `receiveInternal`; a sale and the receipt of a purchase order make no shipment order — see [Where Shipment Orders Come From](#where-shipment-orders-come-from).
+> **Note:** `release` is the only action available on shipment orders, and it is the only write a shipment order takes.
 
 See the [Stock guide](stock.md) for detailed shipment management.
 
@@ -2444,7 +2451,7 @@ Overrides apply to all items in the batch. If different items need different ret
 
 **Targeting a specific product instance**
 
-Each item entry accepts an optional `productInstance` field for IMEI-tracked or otherwise serialized lines. Resolution honours `identifiers` and `serialNumber`; other product-instance fields (`quantity`, `batch`, `domain`) are accepted in the body but ignored. Omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of it (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
+Each item entry accepts an optional `productInstance` for a line that holds named units. Name the unit by its key (`{"identifiers": {"key": "…"}}`, read with `~with(instances)`), or by `serialNumber` on a line of a product with serial number registration; a unit of a product without it is not found by a serial number, also not by its IMEI (`400` `Invalid productInstance — could not resolve to an instance on this item.`). Other product-instance members (`quantity`, `batch`, `domain`) are accepted in the body but ignored. Omit `productInstance` to return the whole line, or give `returnedQuantity` to return a part of it (see [Returning a Part of a Line](#returning-a-part-of-a-line)).
 
 ```jsonc
 {
@@ -2455,8 +2462,7 @@ Each item entry accepts an optional `productInstance` field for IMEI-tracked or 
         "reason": { "identifiers": { "com.example.id": "defective" } }
       },
       "productInstance": {
-        "identifiers": { "key": "{product-instance-key}" },
-        "serialNumber": "IMEI-987654321098765"
+        "identifiers": { "key": "{product-instance-key}" }
       }
     }]
   }
@@ -2820,6 +2826,8 @@ All `400`, the text in `details`, nothing moved:
 | `addManualFreight`, `addManualDuty`, `removeManualCost` | `State either percentage or amount.`, `A duty takes a percentage.`, `The document has no such cost.`, … | See [Freight and Duty](#freight-and-duty) |
 | `sendDocumentEmail` | `A template is required: name one in "templateId".`, `A text is required: give one in "body".`, … | See [E-mailing an Order](#e-mailing-an-order) |
 | `tryApprove` | `Could not approve order. An internal order requires two different stores.`, `Could not approve order. The stores must belong to the same organization.` | `storeTransfer: true` on an order that is no transfer between two stores of one organization |
+| `tryApprove` | `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` | A line that no VAT rate covers |
+| `tryApprove` | `Exceeding the allowed maximum order point is not possible: <product names>` | A purchase order past a `Hard` order limit of a hazard class ([Dangerous Goods](dangerous-goods.md#the-order-limit-of-a-hazard-class)) |
 | `createPayment` | `Amount exceeds the unpaid amount (<n>).` | Explicit `amount` beyond what is still owed |
 | `createPayment` | `Nothing to pay: nothing is owed on the listed items.` | A bare call on a fully paid order or lines |
 | `createPayment` | `Nothing to pay: the listed items are not priced yet.` | A bare call when a listed line is not priced yet. With an `amount` the call answers `200` and leaves a payment order that is not settled against the order |
@@ -3239,7 +3247,7 @@ The answer says nothing of the outcome. Read the order: `"status": ["Committed"]
 PATCH /v1/trade-orders/com.example.orderId=ORD-MOBILE-2024-001/actions
 {
   "createPayment": {
-    "transactionId": "STRIPE-PI-ABC123",
+    "transactionId": "TXN-MOBILE-001",
     "timestamp": "2024-12-15T14:33:00Z",
     "method": {"identifiers": {"methodId": "com.heads.cash"}},
     "currency": {"identifiers": {"currencyCode": "SEK"}},

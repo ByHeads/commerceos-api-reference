@@ -180,16 +180,15 @@ This example was not run: the utility writes the file in the browser.
 - Collections are stored as JSON arrays.
 - Singletons are stored as the API answers them: a JSON object, `null` for a document never written, an array for `/v1/config/validation-rules`.
 
-A record that has no identifier but its key is made a second time when the export is imported into the installation it came from: the target holds no record with that identifier, so the write makes one. A record without an identifier of its own is doubled this way; a second import of the same file changes nothing more. On another installation the record is made once. Give every record an identifier of your own before you export.
+A record that has no identifier but its key is made a second time when the export is imported into the installation it came from: the target holds no record with that identifier, so the write makes one. A second import of the same file changes nothing more. On another installation the record is made once. Give every record an identifier of your own before you export.
 
 ---
 
 ## Export Flow
 
 1. Authenticate (reuse existing OAuth2/API key flows).
-2. The fixed whitelist is shown grouped by category.
-3. Render a collapsible, grouped selection list with checkboxes.
-4. On export:
+2. The whitelist is shown as a collapsible list grouped by category, with a checkbox for each resource.
+3. On export:
    - For each selected resource:
      - Fetch it: `GET <path>~withAll` for a collection, `GET <path>?fields=all` for a singleton. Both answer every member; on a `/v1/config` document `?fields=all` and `~withAll` answer the same body.
      - Store the answer in `resources/*.json`, with the masks, the keys and the one user taken out ([Resource files](#export-format-zip)).
@@ -229,7 +228,7 @@ A record that has no identifier but its key is made a second time when the expor
 - A user is written with the credentials in its record: local credentials, API key credentials, OAuth2 clients, PIN credentials and scan token credentials are made on the target, each without its secret ([Users and their credentials](#users-and-their-credentials)).
 - A user's `agent` that the target lacks is made by the write of the user, with the members the export holds. Users come before integrations in the order above, so an integration that holds a user is made at the users step, with the `status` the export read.
 - `status` of an integration is taken as written. An integration exported as `Active` reads `Active` on the target after the `PUT`, before any `install` was sent to it.
-- A `PUT` of `null` at a `/v1/config` document that exists changes nothing.
+- A `PUT` of `null` at a `/v1/config` document that exists changes nothing. At a document the target never wrote it makes the document: it reads as an object from then on, where it read `null` ([gotcha 117](../reference/common-gotchas.md#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put)). Leave a file that holds `null` out of the import when the target's document must stay unwritten.
 
 **What the import takes for granted:**
 - Import zip matches the exported format (no signing needed).
@@ -295,7 +294,7 @@ When importing resources:
 `GET /v1/users~withAll` answers each user with all its credentials: local, API key, OAuth2 clients, PIN and scan token among them. The export holds them with their identifiers, scopes and grants and without `password`, `apiKey`, `secret`, `pin` and `token`.
 
 - Imported to an installation that lacks the user, the `PUT` answers `200` and makes the user, its agent and its credentials, PIN and scan token credentials among them. Each is made without a secret: `GET /v1/local-credentials/username=<name>/password`, `GET /v1/oauth2-clients/clientID=<id>/secret`, `GET /v1/apikey-credentials/<identifier>/apiKey`, `GET /v1/pin-credentials/<identifier>/pin` and `GET /v1/scan-token-credentials/<identifier>/token` each answer `200` `null`. The secrets are written afterwards.
-- Imported over the user it was exported from, nothing of the credentials changes: the three secrets still read `"********"` and the API key still authenticates.
+- Imported over the user it was exported from, nothing of the credentials changes: each secret still reads `"********"` and the API key still authenticates.
 - `userId` is in the export and is written as it reads: a `PUT` of an array at `/v1/users` that makes a user stores the `userId` the element names, where the installation would otherwise give the next number of its own. That holds when `userId` is the first identifier in `identifiers`, or the only one; after another identifier it is not stored, and the installation gives its next number. The answer of that `PUT` does not show it; a `GET` of the user does. On a user that exists, a `userId` in the body changes nothing. (A `PUT` at one user's address, `/v1/users/<identifier>`, does not take a `userId` for a new user: it answers `200` and the installation gives its own.)
 
 ### User Implications
@@ -357,8 +356,10 @@ The import UI displays a warning banner when any EPI integration resources are s
 
 - Appears dynamically based on checkbox selection (shows when EPI integrations are checked, hides when unchecked)
 - Explains that OAuth2 clients must exist before the `install` action can succeed
-- Lists the required manual steps: create OAuth2 clients, configure per-integration auth, notes that `/v1/oauth2-clients` is excluded from export/import. The clients of exported users are made by the import of `/v1/users`, without their secrets
+- Lists the required manual steps: create OAuth2 clients, configure per-integration auth, notes that `/v1/oauth2-clients` is excluded from export/import
 - Uses a warning-styled box (amber/yellow) to draw attention without blocking the flow
+
+The banner leaves one thing out: the clients of exported users are made by the import of `/v1/users`, without their secrets ([Users and Their Credentials](#users-and-their-credentials)).
 
 ---
 

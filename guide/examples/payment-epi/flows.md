@@ -157,7 +157,7 @@ allowed too. The payment order then exists with no records.
 
 ## What the cashier sees
 
-Captures from a manned till with Piggy Bank installed: one line of 15.00, paid in part with the test amounts.
+What CommerceOS records for a manned till with Piggy Bank installed: one line of 15.00, paid in part with the test amounts.
 
 | Step | Capture |
 |---|---|

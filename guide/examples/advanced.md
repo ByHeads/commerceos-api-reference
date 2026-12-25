@@ -89,23 +89,20 @@ Content-Type: application/json
 
 The agent finder looks up by `email`, `phone` or `nationalId`, or by `search`, a full-text term, which does find by name (`{"search": "Smith"}`); a name member only narrows what `email`, `phone` or `nationalId` found, and alone it finds nobody.
 
-Resources with find endpoints:
+Nine collections have a finder:
 - `/v1/agents/find`
-- `/v1/companies/find`
-- `/v1/customer-groups/find`
-- `/v1/customers/find`
+- `/v1/audit-log-entries/find`
+- `/v1/authn-attempts/find`
 - `/v1/deliveries/find`
 - `/v1/payment-orders/find`
-- `/v1/people/find`
 - `/v1/receipts/find`
 - `/v1/shipment-orders/find`
-- `/v1/stores/find`
-- `/v1/suppliers/find`
-- `/v1/systems/find`
 - `/v1/trade-orders/find`
 - `/v1/trade-relationships/find`
 
-Every finder follows one rule: `{}` answers everything, a filter whose named members are all `null` answers nothing, and a call without a body answers `400`. With an array of filters as the body and a path after `@find`, the finder answers once for each filter. See [Resource Patterns → Finders](../../reference/resource-patterns.md#finders).
+The OpenAPI document lists `find` on seven more collections: `people`, `companies`, `stores`, `systems`, `customer-groups`, `customers` and `suppliers`. A call there finds nothing: it answers `200` `null` for every body. To look up a person, a company or a store call the finder of `agents`; to look up a customer or a supplier call the finder of `trade-relationships`.
+
+Each of the nine follows one rule: `{}` answers everything, a filter whose named members are all `null` answers nothing, and a call without a body answers `400`. With an array of filters as the body and a path after `@find`, the finder answers once for each filter. See [Resource Patterns → Finders](../../reference/resource-patterns.md#finders).
 
 ---
 
@@ -181,7 +178,8 @@ The API supports SQL-compatible output serialization for exporting data to MSSQL
 
 > **Specification:** See [SQL Export](../../features/sql-export.md) for the complete SQL export specification.
 
-### SqlStatement Intermediary Format
+<a id="sqlstatement-intermediary-format"></a>
+### The Statement Objects
 
 The SQL serializer consumes an array of statement objects representing SQL operations:
 
@@ -299,9 +297,9 @@ The serializer writes each value by its JSON type:
 
 ### Content Negotiation
 
-The SQL serializer accepts `SqlStatement[]` as input, not raw API objects. To produce SQL output, you must use a **mapped type** that transforms data into the `SqlStatement[]` intermediary format.
+`application/sql` prints statement objects, not records. To produce SQL, map the collection with a **mapped type** whose body answers statement objects.
 
-**Important:** Raw API resources like `/receipts` return receipt objects, not SQL statements. Requesting `Accept: application/sql` against raw resources will fail because the serializer expects `SqlStatement[]` input.
+**Important:** Raw API resources like `/receipts` return receipt objects, not SQL statements. `Accept: application/sql` on a plain resource such as `/v1/receipts` answers `400`.
 
 **Default CSV Mapped Types:**
 
@@ -455,11 +453,11 @@ The `application/vnd.ms-sqlserver.csv` content type produces RFC 4180 compliant 
 
 ```csv
 ReceiptObjectID,SellerID,SellerName,ReceiptDate,Total,Currency
-1001,S001,Store Stockholm,2024-12-18T10:30:00.000Z,1250,SEK
-1002,S001,Store Stockholm,2024-12-18T11:45:00.000Z,890.5,SEK
+1001,S001,Store Stockholm,2024-12-18T10:30:00.000,1250,SEK
+1002,S001,Store Stockholm,2024-12-18T11:45:00.000,890.5,SEK
 ```
 
-A value is quoted only where it holds a comma, a quote or a line break.
+A value is quoted only where it holds a comma, a quote or a line break. A time mapped as text (`timestamp/str`) prints as in JSON, with the `Z`.
 
 Import into SQL Server:
 ```sql

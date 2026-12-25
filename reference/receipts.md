@@ -47,8 +47,6 @@ Receipts can be imported into CommerceOS via `POST /v1/receipts`. This is typica
 | `relationship` | trade relationship | The receipt's trade relationship |
 | `items[].discounts` | array | Discounts of the line, each with a `reason` and an `amount`. Each is stored as a fixed-amount manual discount with that reason |
 
-> **Note:** While `payments` is not enforced as required by the API, most POS receipts include at least one payment record.
-
 A line takes `product`, `quantity`, `unitAmount` and `discounts`. The `amount` of a line discount is taken per unit and including VAT, and the line reads it back as its discount amount excluding VAT: `"amount": "20"` on a line of `quantity` 2 at 25 % VAT is a discount of 40 including VAT, 32 excluding.
 
 `payments[].method` names a payment method by its `methodId`. An id that no payment method has is not refused: the import creates a payment method with that id and no name. Create your payment methods first, or check `GET /v1/payment-methods/methodId=<id>`.
@@ -136,7 +134,7 @@ GET /v1/receipts~orderBy(timestamp)~take(200)
 
 ### Using Receipt Identifiers
 
-A receipt has two identifiers, `key` and `receiptID`, and is addressed by either:
+A receipt has two identifiers of the server's, `key` and `receiptID`, and is addressed by either, or by an identifier of your own once it has one:
 
 | Identifier | Description | Example |
 |------------|-------------|---------|
@@ -192,13 +190,13 @@ GET /v1/receipts?orderby=timestamp:desc&limit=200&offset=400
 
 **Query Parameter Normalization**
 
-Query parameters can be mixed with path operators—the system normalizes them into a canonical order:
+Query parameters can be mixed with path operators. The path operators run first, in the order written; the query parameters are then added after them in this order:
 
 ```
 format → where → orderBy → fields → skip → take → simpleJust
 ```
 
-This means sorting (orderBy) always runs before pagination (skip/take), ensuring consistent results regardless of URL parameter order. For example:
+Among query parameters, sorting (orderBy) runs before pagination (skip/take), whatever their order in the URL. A `~take` in the path runs before an `?orderby=`. For example:
 
 ```bash
 # These produce equivalent results:
@@ -260,7 +258,7 @@ GET /v1/receipts/{id}~withAll~with(items~with(discounts,instances,restock))
 |-------|------|-------------|
 | `identifiers.key` | string | Database key |
 | `identifiers.receiptID` | string | Printed receipt ID |
-| `checkoutId` | string | The checkout that produced the receipt, shared by every document of one POS finalize. In the plain read of a receipt a till made; left out of the plain read of an imported receipt |
+| `checkoutId` | string | The checkout that produced the receipt, shared by every document of one POS finalize. In the plain read of a receipt a till made; left out of the plain read of an imported receipt and of a till receipt written before receipts carried the member |
 | `checkoutSiblings` | array | The other receipts of the same checkout (`~with(checkoutSiblings)`) |
 | `seller` | agent | Store or company that sold |
 | `buyer` | agent | Customer |
@@ -785,11 +783,11 @@ Both refer to the same line. Two *independent* picks — "earliest related recei
 
 ## Receipts of One Checkout (`checkoutId` and `checkoutSiblings`)
 
-One POS finalize can write more than one document. A return-and-purchase basket is never netted into a single receipt: the till writes a **Return receipt** and a **Sale receipt**, and a checkout that also prints slips writes those beside them. Every document of one finalize shares a `checkoutId`:
+One POS finalize can write more than one document. A return-and-purchase basket is never netted into a single receipt: the till writes a **Return receipt** and a **Sale receipt**, and a checkout that also prints slips writes those beside them. A period report counts the two apart, the Return receipt in its return figures and the Sale receipt in its sales figures ([Sales Reports → Period Reports](sales-reports.md#period-reports)). Every document of one finalize shares a `checkoutId`:
 
 > `checkoutId`: The identifier of the checkout that produced this receipt: every document of one POS finalize shares it (the Return and the Sale receipt of a return-and-purchase basket, a receipt and its slips). Null on receipts created before the member existed and on imported receipts.
 
-`checkoutId` is read-only. A plain `GET` of a receipt that has one carries it; a receipt without one (an imported receipt) leaves the key out of a plain `GET`, of `~withAll` and of `?fields=all`, and reads `"checkoutId": null` where the request names the member: `~with(checkoutId)`, `~just(identifiers,checkoutId)`, the path `…/checkoutId`, or a `~where` on it (`/v1/receipts~where(!checkoutId)` answers each receipt with the `null` key). The receipts themselves are one hop away through `checkoutSiblings`, which is read-only and **non-essential** — request it with `~with(checkoutSiblings)`, or navigate through it as a path segment:
+`checkoutId` is read-only. A plain `GET` of a receipt that has one carries it; a receipt without one (an imported receipt, or a till receipt written before receipts carried the member) leaves the key out of a plain `GET`, of `~withAll` and of `?fields=all`, and reads `"checkoutId": null` where the request names the member: `~with(checkoutId)`, `~just(identifiers,checkoutId)`, the path `…/checkoutId`, or a `~where` on it (`/v1/receipts~where(!checkoutId)` answers each receipt with the `null` key). The receipts themselves are one hop away through `checkoutSiblings`, which is read-only and **non-essential** — request it with `~with(checkoutSiblings)`, or navigate through it as a path segment:
 
 > `checkoutSiblings`: The other receipts of the same checkout, for example the Return receipt beside the Sale receipt of a return-and-purchase basket. Empty when `checkoutId` is null. Not in the default body: reach it with `~with(checkoutSiblings)` or as a path segment.
 
@@ -824,7 +822,7 @@ The second projection answers, for a Sale receipt rung up together with a return
 }
 ```
 
-and the last request answers the Return receipt's `payments`. They are the payments of the whole basket as the till settled it, not one refund of the returned amount: for a return of 20 beside a purchase of 149.25 the Return receipt reads a `PAYMENT` of `129.25` in the customer's tender and a `REFUND` of `-149.25` in `com.heads.store-credit` (sum −20, the receipt's `totalAmount`), and the Sale receipt reads a `PAYMENT` of `149.25` in `com.heads.store-credit`. An export sums the payments of both receipts by method, and leaves `com.heads.store-credit` out to get what the customer paid.
+and the last request answers the Return receipt's `payments`. They are the payments of the whole basket as the till settled it, not one refund of the returned amount: for a return of 20 beside a purchase of 149.25 the Return receipt reads a `PAYMENT` of `129.25` in the customer's tender and a `REFUND` of `-149.25` in `com.heads.store-credit` (sum −20, the receipt's `totalAmount`), and the Sale receipt reads a `PAYMENT` of `149.25` in `com.heads.store-credit`. Where the return is the larger, a return of 149.25 beside a purchase of 3.75, the Return receipt reads a `REFUND` of `-145.5` in the method of the payment it refunds and a `REFUND` of `-3.75` in `com.heads.store-credit` (sum −149.25), and the Sale receipt reads a `PAYMENT` of `3.75` in `com.heads.store-credit`. Either way the Sale receipt is paid in full in `com.heads.store-credit` and the Return receipt reads the same amount as a `REFUND` in that method, so the two sum to zero over the checkout. An export sums the payments of both receipts by method, and leaves `com.heads.store-credit` out to get what the customer paid.
 
 What to expect at the edges:
 
@@ -877,6 +875,7 @@ The receipt-level `orders` is effectively the union across every line, so it can
 | A line settling one order line | One order item |
 | A line correlated with more than one order line | Several order items |
 | A line of an imported receipt (`POST /v1/receipts`) | One order item, under a scope that reads orders; `[]` under `retail:read` |
+| A line of a return receipt | One order item under a scope that reads orders: the return line of the till's cart, in the status `ReturnFulfilled` |
 
 An empty array is not an error: it is what a key that does not read orders gets on every line. Treat it as such when building joins, and don't assume `orderItems~first` resolves.
 
@@ -1142,7 +1141,7 @@ GET /v1/receipts/after/2025-02-01T00:00:00.000Z~take(500)~withAll~with(items~wit
 
 ### Streaming Large Exports
 
-For large exports, use NDJSON with `;stream=true` — lines are built as the collection advances, so the first receipt arrives immediately instead of after the whole export has been assembled:
+For large exports, use NDJSON with `;stream=true` — lines are built as the collection advances, so the first lines arrive when the first 200 receipts have been read instead of after the whole export has been assembled:
 
 ```bash
 # Stream receipts as newline-delimited JSON
@@ -1157,7 +1156,7 @@ curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
 
 Two things change when you add `;stream=true`: an empty result comes back as `200` with an empty body rather than `204`, and a failure part-way through arrives as a final `{"@type": "mid-stream error", ...}` line on an otherwise successful response. Check for that line before loading an export — see [Streaming](../features/streaming.md).
 
-Or use CSV for tabular export. `;stream=true` works there too — the header row goes out first, then each data row as the collection advances:
+Or use CSV for tabular export. `;stream=true` works there too — the header row goes out first, then the rows a read batch (200) at a time:
 
 ```bash
 # Export as CSV (flattened structure)

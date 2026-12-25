@@ -502,7 +502,7 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/ne
 |---|---|
 | The member exists and the scopes reach the panel | Its value |
 | The member does not exist on a panel the scopes reach, or the scopes do not reach the panel | The text `null` — the request goes on |
-| No panel has the name, under `admin` or `admin:read` | `404` `No config panel is named <name>`, strict or not, in the short form and the long |
+| No panel has the name, under `admin` or `admin:read` | `404` `No config panel is named <name>`, strict or not, in the short form and the long, where the placeholder stands in the path of a request. In a selector of a mapped type the short form reads `null` and only the long form answers `404` ([Mapped Types](../mapped-types.md#6-context-references)); in a sync webhook the run fails ([Sync Webhooks](../sync-webhooks.md#configuration-for-a-webhook-config-panels)) |
 | `{<panel>/<member>!}` — strict — and the member resolves to nothing | `400 Placeholder {<panel>/<member>} resolved to nothing (strict)` |
 | A `secret` member under `admin:read` alone | `********` — a URL template still interpolates the mask |
 | A `secret` member under the panel's own scope or `admin` | The value in clear |

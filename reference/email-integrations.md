@@ -178,7 +178,7 @@ Configuration errors direct users to the unified settings page:
 | SMTP active but misconfigured | "SMTP is active but not properly configured. Missing: url, username. Configure it in Settings → Integrations → Email, or disable this provider." |
 | MS Graph active but misconfigured | "Microsoft Graph is active but not properly configured. Missing: clientId, senderEmail. Configure it in Settings → Integrations → Email, or disable this provider." |
 
-Note: The "Missing: ..." portion lists the specific fields that failed validation. `senderEmail` in the message is the member `defaultSender`.
+> **Note:** The "Missing: …" part lists the members that failed validation. `senderEmail` in the message is the member `defaultSender`.
 
 ---
 

@@ -111,7 +111,12 @@ Before tracking can work, products need to be configured with an **instance type
 
 - a store with an address (here `com.example.storeId=stockholm`), and an address on the supplier of a delivery;
 - a stock place of that store (`com.example.id=stockholm-store`);
+- the store's stocks `com.example.id=default-stock` and `com.example.id=display-stock`, posted in that order before the first stock adjustment of 4.1: the first stock posted to a store is its default stock, and a stock adjustment made before it gives the store a default stock without an identifier of yours. Section 4.5 moves the units of 4.1 out of `default-stock`;
 - the stock adjustment reasons named in the rows (`restock`, `damaged`, `purchase-receipt`, `sold`);
+- a batch for every batch identifier a request names, each with its `batchNumber` and its product. Section 2.4 creates `batch-milk-2026-03`; `batch-milk-2026-02` (of `MILK-WHOLE-1L`), `batch-insulin-2026-03` (of `INSULIN-PEN-3ML`) and `batch-yogurt-2026-w12` are created the same way. A unit that names a batch that does not exist is refused with `400`;
+- for 6.3, the product `YOGURT-VANILLA-200G` and a stock place for each of two stores (`com.example.id=store-stockholm`, `com.example.id=store-gothenburg`);
+- for 4.6, a stock count `com.example.id=count-phones` with the row `com.example.id=count-item-phones`, and the user `com.example.userId=anna` who counts;
+- for 4.7 and 5.1, a receipt `com.example.receiptId=RCP-2026-001` from a sale of tracked units;
 - the customers named on the orders;
 - a VAT class on each product, as in the bodies below. Without a VAT class the order is created and cannot be approved.
 
@@ -188,7 +193,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 MobilePlan instances have:
 - **`subscriber`** — the person subscribing to the plan
 - **`device`** — reference to the MobileDevice this plan is bound to (set this on input via `domain.device.serialNumber`)
-- **`phoneImei`** — the IMEI of the plan's phone, equivalent to `device.[MobileDevice::imei]`. `domain.phoneImei` on a new plan unit is accepted and stored, without a line for the phone before it. It does not bind the plan to the phone unit of another line; `domain.device.serialNumber` does.
+- **`phoneImei`** — the IMEI of the plan's phone. `domain.phoneImei` on a new plan unit is accepted and stored, without a line for the phone before it. It does not bind the plan to the phone unit of another line; `domain.device.serialNumber` does.
 
 > **Important:** When selling a phone with a plan, the phone item (MobileDevice) must appear **before** the plan item (MobilePlan) in the items array. See [Section 4.4](#44-mobiledevice--mobileplan-bundling).
 
@@ -805,7 +810,7 @@ After observations are recorded, the stock count item shows both quantity-level 
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-phones~with(items~with(expectedInstances,countedInstances,overageInstances,shortageInstances))"
 ```
 
-Response (excerpt: the stock count, with one of its items). The figures are an example of the shape: on a tenant where sections 4.1 to 4.5 were run, the place holds other units than these three.
+Response (excerpt: the stock count, with one of its items), an illustration: after sections 4.1 to 4.5 the place holds other units than these three.
 
 ```json
 {
@@ -856,7 +861,7 @@ Receipts contain instance data for tracked products. Use `~with(items~with(produ
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=RCP-2026-001~with(items~with(productInstances~with(product)))"
 ```
 
-On a receipt the two lists are read-only. A `POST /v1/receipts` whose line carries `productInstances` or the legacy `instances` answers `200` and stores nothing of them: the line reads one unit with an empty `serialNumber` and empty `domain` members. An imported receipt carries no unit data.
+On a receipt `productInstances` and the legacy `instances` are read-only: a `POST /v1/receipts` whose line carries either is accepted (`201` for one object, `200` for a list) and stores nothing of them: the line reads one unit with an empty `serialNumber` and empty `domain` members. An imported receipt carries no unit data.
 
 Response (excerpt):
 
@@ -993,8 +998,8 @@ The three `409` rows answer the same to a `replace` that holds units, and the ro
 On an order line and a receipt line the units are read with `~with(productInstances)`; a stock adjustment row, a stock transfer row and a stock count observation carry them in a plain read.
 
 ```bash
-# Stock adjustment with instances expanded
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.id=adj-phones-001~with(items~with(productInstances))"
+# Stock adjustment: the units are in a plain read
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.id=adj-phones-001"
 
 # Trade order with instances expanded
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2026-001~with(items~with(productInstances))"
@@ -1031,7 +1036,7 @@ The `domain` field contains all properties specific to the instance type. It's a
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `phoneImei` | string | IMEI of the associated phone (computed from `device.[MobileDevice::imei]`) |
+| `phoneImei` | string | The IMEI of the plan's phone: that of the bound `device`, or the value sent on a new plan unit |
 | `device` | MobileDevice reference | The phone this plan is bound to |
 | `subscriber` | person reference | The plan subscriber |
 
@@ -1048,11 +1053,11 @@ Artifact defines `serialNumber` as its own domain property. When you read instan
 When reading transaction items in bulk, expand instances across all items:
 
 ```bash
-# Get all stock adjustment items with instances
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~with(productInstances)~take(100)"
+# Get all stock adjustment items with their instances
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~take(100)"
 
-# Get all items for a specific product with instances
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments~with(items~with(productInstances))~take(50)"
+# Get the stock adjustment items of one product with their instances
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~where(product/identifiers/com.example.sku=IPHONE-15-128)~take(50)"
 ```
 
 You can also use `~just()` to limit the response to only instance-related fields:
@@ -1285,20 +1290,28 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 A line's units are set when the line is made and cannot be written afterwards: a `PATCH` of `items[].productInstances` on an existing line answers `200` and changes nothing. A read with `~with(items~with(productInstances))` shows the line's unit with `"serialNumber": ""`, as before the `PATCH`.
 
-Make the line with its `productInstances` when the unit is known: create the order when the warehouse has picked the unit, or create the line at picking time.
+Make the line with its `productInstances` when the unit is known: create the order when the warehouse has picked the unit, or add a new line at picking time. A new line has an identifier of its own: a body that names `item-laptop`, the line of Step 1, addresses that line, and its serial number is dropped with `200`. A `POST` to the order's `items` answers `201` and the new line reads its unit:
 
-```json
-{
-  "identifiers": { "com.example.itemId": "item-laptop" },
-  "product": { "identifiers": { "com.example.sku": "LAPTOP-PRO-15" } },
-  "quantity": 1,
-  "productInstances": [
-    {
-      "quantity": 1,
-      "serialNumber": "SN-LAPTOP-2026-00042"
-    }
-  ]
-}
+```bash
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=WEB-ORD-2026-001/items" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": { "com.example.itemId": "item-laptop-picked" },
+    "product": { "identifiers": { "com.example.sku": "LAPTOP-PRO-15" } },
+    "quantity": 1,
+    "productInstances": [
+      {
+        "quantity": 1,
+        "serialNumber": "SN-LAPTOP-2026-00042"
+      }
+    ]
+  }'
+```
+
+The line of Step 1 is still on the order. While it is `New`, a `DELETE` removes it (`200`, `"deletedCount": 1`):
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=WEB-ORD-2026-001/items/com.example.itemId=item-laptop"
 ```
 
 ### 6.3 Pharma / Food — Batch Tracking for Recalls

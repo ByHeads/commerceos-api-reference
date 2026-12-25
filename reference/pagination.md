@@ -119,7 +119,8 @@ no value for the sort field, so there is nothing to resume from; the next item s
 a cursor would resume past it; or the request rendered an item the sort value cannot be read from, which is what a
 path-operator projection does when it does not reach the sort field — `~just(name)` stalls under
 `orderby=identifiers/key` and mints under `orderby=name`
-([where the sort value comes from](#requirements-and-notes)). A walk written as "repeat while `X-Has-More` is true"
+([where the sort value comes from](#requirements-and-notes)). A page that ends on a sort value of digits only is a
+fourth cause (below). A walk written as "repeat while `X-Has-More` is true"
 spins on a request it cannot advance; one written as "repeat while a cursor is present" stops mid-collection and
 reports success. Loop on the cursor, and read the two headers together: **a missing `X-Cursor-Next` on a page
 reporting `X-Has-More: true` means stop and treat the walk as incomplete.** It is not the end of one, and retrying
@@ -149,7 +150,8 @@ GET /v1/products?limit=50&orderby=identifiers/key&after=<token>
 cursor while `X-Has-More` is still `true` is the stalled walk described above, and should be surfaced rather than
 treated as the end. Read `X-Has-More: false` as a walk over the *whole* collection only when the sort field is unique
 and always present — sorting `:desc` on a field that is sometimes empty ends the walk early and still reports
-completion, which is the one failure in this section that says nothing at all.
+completion, which is one of the two failures in this section that say nothing at all (the other is a sort value of
+digits only, above).
 
 Cursor pagination combines with the rest of the query pipeline — `~where` filters and a `:desc` sort direction work as
 usual, as long as every request in the walk uses the *same* query apart from `after`. Projections compose too: a `fields=` list may
@@ -228,7 +230,7 @@ end of the very first page and the walk never starts. Note that this is a requir
 ([what you can sort on](operators-catalog.md#orderbyselectordesc)); it is carrying a position from one request to the
 next that needs a value on every item.
 
-**Sorting `:desc` on such a member is the one failure in this section that is silent, so treat it as the thing to get
+**Sorting `:desc` on such a member is silent, as a sort value of digits only is, so treat it as the thing to get
 right first.** Descending, the items holding no value sort last — but the resume request filters on the sort field
 (`field < lastValue`), and an item that holds no value at all does not pass that filter. The walk therefore never
 reaches them: it ends on the last item that *has* a value, reports `X-Has-More: false`, and is indistinguishable from
@@ -489,7 +491,7 @@ the refusal of any filter key that no type declares, and not the refusal of a re
 a request carrying no pagination parameters at all.
 
 **To keep in mind.** `X-Has-More: false` is a complete walk only on a sort field that is unique and always
-present; `X-Has-More: true` with no `X-Cursor-Next` means the walk cannot continue on this sort field, not that it is
+present and holds no value of digits only; `X-Has-More: true` with no `X-Cursor-Next` means the walk cannot continue on this sort field, not that it is
 done ([the stalled-walk state](#walking-a-collection)); and a descending sort over a sometimes-empty field drops the
 items holding no value and still reports completion
 ([gotcha 26](common-gotchas.md#26-cursor-pagination-stops-early-on-a-non-unique-sort-field)).

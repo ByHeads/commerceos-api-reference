@@ -272,7 +272,7 @@ A place posted without a parent and without an owner belongs to no organization,
 
 ### Shipment Order Fields
 
-`tryFulfill` creates no shipment order, and `POST /v1/shipment-orders` creates only an identifier shell. Over the API they are **read and released** — see [Shipment Orders](#shipment-orders). The following fields are exposed:
+`tryFulfill` creates no shipment order, and `POST /v1/shipment-orders` creates only an identifier shell. Over the API they are **read** — see [Shipment Orders](#shipment-orders). The following fields are exposed:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -945,7 +945,7 @@ PATCH /v1/stock-adjustments/com.example.adjustmentId=ADJ-7
 ```
 
 - `posted` is read-only: `PATCH {"posted": true}` answers `200` and the draft stays a draft. A second `post` answers `200` and changes nothing.
-- `GET /v1/stock-adjustments~where(posted=false)` lists the drafts. A draft reads `"timestamp": null`.
+- `GET /v1/stock-adjustments~where(posted=false)` lists the drafts. A draft has no `timestamp` in a plain read; named in `~just` or `~with` it reads `null`.
 - A draft written again with a list of rows needs an identifier on each row: rows with identifiers are updated in place, a row without one is refused and the draft keeps its rows.
 - Once posted, the rows are closed: a `PATCH` or `DELETE` of a row and a new row answer `409`.
 - Under `stock:read`, `actions.post` answers `200` and posts nothing.
@@ -1178,9 +1178,11 @@ Order cancelled (tryCancel on a Committed order)
 - Order fulfilled: `physicalQuantity -= orderQty`.
 - Order cancelled (`tryCancel` on a `Committed` order): `availableQuantity += orderQty`. `tryCancel` on an order that is `Reserved` or `New` answers `400` `Cannot cancel order: Only a wholly committed order can be cancelled as a whole.` and the reservation stays.
 
+Which member shows the held units depends on the read. In the store's row of the product's `stockLevels` a `Reserved` order counts in `reservedQuantity` and stays in `totalQuantity`; an approval takes the units out of `totalQuantity` as well, and `reservedQuantity` reads without them. In the product's `stockAccounts` row for the stock the units of a `Reserved` and of a `Committed` order both count in `reservedQuantity` and stay in `totalQuantity` until the order is fulfilled. A product with 8 units at a store and 1 of them on a `Committed` order reads `totalQuantity` `"7"`, `reservedQuantity` `"0"`, `availableQuantity` `"7"` in `stockLevels`, and `"8"`, `"1"`, `"7"` in `stockAccounts`.
+
 ### Automatic Reservations
 
-An order reserves stock when it is approved, or when it is created with `reservedUntil`:
+An order holds stock when it is approved, or when it is created with `reservedUntil`:
 
 ```bash
 # Create and approve the order ("actions": {"tryApprove": true}), or create it with reservedUntil
@@ -1211,14 +1213,14 @@ The stock is the seller's: the entry to read is the one at the seller's stock ro
 
 ## Stock Reset
 
-Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset takes the stock of the owner to zero: for every product (or the one named in `product`) at every place under the owner's stock roots it books an adjustment row that offsets the whole balance, with the reason `StockReset`: a `Decrease` of what is there, an `Increase` of a negative balance. After it every entry of the owner reads `"physicalQuantity": "0"`, `"availableQuantity": "0"`. Nothing is specified beyond the owner and the product; `stockPlace` and `quantity` in the body are ignored and the answer is still `200`.
+Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product. Goods in another stock of the owner stay in that stock, and the default stock ends below zero by them. Units on an order that is `Reserved` or `Committed` are not written off either: a product with 3 units on such orders reads `"physicalQuantity": "0"`, `"availableQuantity": "-3"` after the reset, and a second reset leaves it so. Fulfill or cancel the owner's open orders and move the goods of its other stocks to the default stock before a reset, and read `stockAccounts` after it. Nothing is specified beyond the owner and the product; `stockPlace` and `quantity` in the body are ignored and the answer is still `200`.
 
 > **Note:** PATCH is also accepted for this endpoint.
 
 ### Reset All Stock for Owner
 
 ```bash
-# Takes all stock of the owner to zero
+# Takes the physicalQuantity of every product at the owner's places to zero
 POST /v1/stock-reset
 {
   "owner": {"identifiers": {"com.example.companyId": "OUR-COMPANY"}}
@@ -1228,7 +1230,7 @@ POST /v1/stock-reset
 ### Reset Specific Product
 
 ```bash
-# Takes the owner's stock of one product to zero
+# Takes the physicalQuantity of one product at the owner's places to zero
 POST /v1/stock-reset
 {
   "owner": {"identifiers": {"com.example.companyId": "OUR-COMPANY"}},
@@ -1378,7 +1380,7 @@ GET /v1/shipment-orders/<key>/items~with(statusDetails)
 
 ### Shipment Records
 
-Records log shipment events via `actions`, a list of strings. A record with no action reads `[]`. There is no record of a creation.
+Records log shipment events via `actions`, a list of strings. A record with no action reads `[]`: it is what a `release` on a shipment order made by a `POST` leaves, and it belongs to no shipment order's `records`. There is no record of a creation.
 
 ```bash
 GET /v1/shipment-records~take(1)
@@ -1410,7 +1412,7 @@ PATCH /v1/shipment-orders/{id}/actions
 {"release": true}
 ```
 
-`release` on a shipment order made by a `POST` answers `200` and changes nothing: `status` stays `[]` and no record is made.
+`release` on a shipment order made by a `POST` answers `200`: `status` stays `[]` and the shipment order's `records` stay empty. Each such call leaves a shipment record with `"actions": []` in `/v1/shipment-records`.
 
 > **Note:** Only `actions.release` is available on the shipment order resource. Actions like `ship`, `deliver`, and `cancel` are not supported. Release is also the only write a shipment order takes — no write to `/v1/shipment-orders` creates the shipment's content: a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body, and the fulfilment of an order with `tryFulfill` makes no shipment order.
 
@@ -1418,7 +1420,7 @@ PATCH /v1/shipment-orders/{id}/actions
 
 | Action | Stock Effect |
 |--------|--------------|
-| Shipment appears (order already reserved) | No change |
+| A shipment order is made (`receiveInternal`, or a counted approval of the receiving delivery) | The units received leave the transport place and reach the receiving store's stock root |
 
 ---
 
@@ -1513,7 +1515,7 @@ POST /v1/incoterm-delivery-terms
 
 Omit the code there and you get a term that belongs to none of the eleven: it stays an `incoterm delivery term`, and `incotermCode` reads `null` — the member is absent from the response rather than carrying a placeholder, so a body read from one term and posted as another does not carry a code it should not have. Such a term appears in `/v1/incoterm-delivery-terms` and `/v1/delivery-terms` and in no code-specific collection; setting a code later moves it into one.
 
-`/v1/delivery-terms` has no `incotermCode` member, so a code sent there is dropped in silence and the term is created with none — the ordinary unrecognised-member behaviour ([gotcha 39](../common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)).
+`/v1/delivery-terms` has no `incotermCode` member, so a code sent there is dropped in silence and the term is created with none — the ordinary unrecognised-member behaviour ([gotcha 46](../common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works)).
 
 ### An Unusable Code Is a `400`
 
@@ -1612,7 +1614,7 @@ Shipment orders reference a carrier as an `agent` (typically a company). There i
 | Change row of draft | PATCH | `/v1/stock-adjustment-items/{id}` | Product, place, reason, direction, quantity, notes |
 | Delete row of draft | DELETE | `/v1/stock-adjustment-items/{id}` | Take a row out |
 | Post draft | PATCH | `/v1/stock-adjustments/{id}` + `{"actions": {"post": true}}` | Book the rows |
-| Reset stock | POST | `/v1/stock-reset` | Take all stock of an owner, or its stock of one product, to zero (PATCH also accepted) |
+| Reset stock | POST | `/v1/stock-reset` | Take the `physicalQuantity` of all stock of an owner, or of its stock of one product, to zero (PATCH also accepted) |
 
 ### Stock Revaluations
 
@@ -1678,7 +1680,7 @@ The queue is described in the [Stock & Inventory Guide, The Count Queue](../../g
 |-----------|--------|----------|----------|
 | List shipments | GET | `/v1/shipment-orders~take(50)` | Browse shipments |
 | Get shipment | GET | `/v1/shipment-orders/{id}` | Single shipment |
-| Release shipment | PATCH | `/v1/shipment-orders/{id}/actions` + `{"release": true}` | Release for fulfillment |
+| Release shipment | PATCH | `/v1/shipment-orders/{id}/actions` + `{"release": true}` | The one action; it changes nothing on a shipment order that reads `["Acquired"]` or `[]` |
 | Get items | GET | `/v1/shipment-orders/{id}/items` | Line items |
 | Get records | GET | `/v1/shipment-orders/{id}/records` | Event log |
 | Find shipments | POST | `/v1/shipment-orders/@find` | Incremental sync (modifiedTag only) |
@@ -1957,7 +1959,7 @@ Create your reasons first and check the spelling: a row that names a reason that
    GET /v1/shipment-orders/<key>~with(orders,items,records)
    ```
 
-**Checkpoint:** the order reads `Fulfilled`.
+**Checkpoint:** the shipment orders of received store transfers are read, each `["Acquired"]`, and the `modifiedTag` of the last answer is kept.
 
 ---
 
@@ -2230,8 +2232,8 @@ POST /v1/stock-adjustments
 | Sequence | Correct Order |
 |----------|---------------|
 | 1 | Create trade order |
-| 2 | Approve order (reserves stock) |
-| 3 | Fulfil the order (`{"tryFulfill": true}`); there is no `createShipment`. This is where the stock goes down |
+| 2 | Approve order (takes its units out of `availableQuantity` and `totalQuantity`) |
+| 3 | Fulfil the order (`{"tryFulfill": true}`); there is no `createShipment`. This is where `physicalQuantity` goes down |
 
 `tryFulfill` fulfils the order without a shipment order: the seller's stock and its stock root's place are debited at fulfilment, the units land on the buyer's place, and there is nothing to release — see [gotcha 57](../common-gotchas.md#57-tryfulfill-moves-physicalquantity-from-the-sellers-place-to-the-buyers) and [Where Shipment Orders Come From](#where-shipment-orders-come-from). A delivery's `approve` and a return's `fulfill` move the physical units the same way, so a stock entry or a stocktake after a goods receipt books nothing: the place quantity follows fulfilments and returns.
 

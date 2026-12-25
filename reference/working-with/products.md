@@ -74,7 +74,7 @@ Products  ↔  Prices (which sellers can sell at what price)
 | **PLU** | Price Look-Up code - commonly used for produce and bulk items |
 | **Assortment Context** | Per-owner settings including article number and supplier |
 | **Instance Type** | Classification that determines tracking behavior (e.g., "MobileDevice" enables IMEI tracking) |
-| **Instance Properties** | Pre-defined variant properties (e.g., size: "M", color: "Blue") |
+| **Instance Properties** | The product's values for the properties of its instance types (e.g. `storage` of a `MobileDevice`). A variant's size and color are `attributes` |
 | **VAT Class** | Country-neutral classification (Food, Books, Standard rate) that the VAT rules of each area key on; set on the product or inherited from its group |
 | **Stock Level** | Quantity of product at a specific location |
 
@@ -318,7 +318,7 @@ PUT /v1/products/com.example.sku=PROD-001
 }
 ```
 
-> **Important:** Use namespaced identifiers (e.g., `com.example.sku`) for all external IDs. Bare keys like `{"sku": "..."}` are invalid.
+> **Important:** Use namespaced identifiers (e.g., `com.example.sku`) for all external IDs. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier.
 
 ---
 
@@ -418,7 +418,7 @@ GET /v1/products/com.example.sku=PRODUCE-001~with(plu)
 
 ### Getting a GTIN from your own series
 
-A tenant that owns a GS1 company prefix registers it as a GS1 series (`/v1/gs1-series`, `codeType` `GTIN13`). A product can then be given a code from that series automatically, the first time an order for it is approved, instead of being created with one. A variant that a family makes with [`ensureVariants`](#creating-variant-products) gets its code at once, when it is made, if `autoGtin` is in effect for it and the key's `node` is the company that owns the series; a key without a `node`, a key on a company that owns no series and a key on a store of the owning company make the variant without a GTIN. Codes can also be taken on request: see [Codes on request](#codes-on-request). The switch is `autoGtin`, a member of every product group node (a product group, a product family and a product):
+A tenant that owns a GS1 company prefix registers it as a GS1 series (`/v1/gs1-series`, `codeType` `GTIN13`). A product can then be given a code from that series automatically, the first time an order for it is approved, instead of being created with one. A variant that a family makes with [`ensureVariants`](#creating-variant-products) gets its code at once, when it is made, if `autoGtin` is in effect for it and the assortment owner of the key's `node` owns the series. The assortment owner of a node is the node itself when it uses its own assortment, else the owner it follows (see [Assortments → How a Store Finds Its Assortment](assortments.md#how-a-store-finds-its-assortment)): a key on a store that follows the company that owns the series acts as that company. A key without a `node`, and a key on a store or a company that uses its own assortment and owns no series, make the variant without a GTIN. Codes can also be taken on request: see [Codes on request](#codes-on-request). The switch is `autoGtin`, a member of every product group node (a product group, a product family and a product):
 
 > Whether this product, or the products in this group or family, get a GTIN from the buyer's own GS1 series when an order for them is approved: read, the setting in effect (its own, else the nearest ancestor's; null when neither has one); written, the node's own setting, cleared with null.
 
@@ -453,12 +453,12 @@ Two calls hand out codes without an order, both under `products:write`. Under `p
 
 | Member | Type | Description |
 |---|---|---|
-| `owner` | reference | The owner of the series to issue from. Left out, the company the key is bound to: the key's `node`. The owner is taken as it is: a key bound to a store issues from the store's own series, not from those of the company above it |
+| `owner` | reference | The owner of the series to issue from. Left out, the assortment owner of the key's `node`: the node itself when it uses its own assortment, else the owner it follows. A key on a store that follows its company takes the company's codes; a key on a store that uses its own assortment issues from the store's own series. An `owner` that the body names is taken as it is |
 | `codeType` | string | `GTIN12`, `GTIN13`, `GLN` or `SSCC`; `GTIN13` when omitted |
 | `count` | number | How many codes to issue, 1 to 1000; 1 when omitted |
 
 ```bash
-# Two codes from the GTIN-13 series of the company the key is bound to
+# Two codes from the GTIN-13 series of the assortment owner of the key's node
 PATCH /v1/gs1-series/issue
 {"count": 2}
 # -> 200
@@ -518,7 +518,7 @@ GET /v1/products/com.example.sku=NIB~just(gtin)     # -> {"@type": "product", "g
 | A group or a category among `products` | `400` `A GTIN is issued to a product, a product family or a package: '<name>' is none of these.` |
 | A series that is not a GTIN series | `400` `Only a GTIN series can issue product GTINs.` |
 | More nodes than the series has codes left | `409` `The series has only <n> numbers left.` Nothing is issued |
-| A series whose owner is not the company the key is bound to | `409` `This GS1 series belongs to another organization.` The company compared is the key's `node`: a key bound to the company that owns the series answers `200`, and a key bound to another company, or to a store of the owning company, answers this `409` |
+| A series whose owner is not the assortment owner of the key's `node` | `409` `This GS1 series belongs to another organization.` The organization compared is the assortment owner of the key's `node`: a key on the company that owns the series, or on a store or a company that follows it, answers `200`; a key on a store or a company that uses its own assortment answers this `409`. A key without a `node` is not refused |
 | A series that does not exist | `404` |
 
 ---
@@ -637,10 +637,10 @@ PATCH /v1/product-families/com.example.familyId=TEE/ensureVariants
 A variant that the family makes:
 
 - has `status` `Active`
-- is named after the family and each of its values: the value's title in the language of the key's user (the user's preferred language, else the installation's default), or the value's key when it has no title there (`Tee White S`)
+- is named after the family and each of its values: the value's title in the language of the key's user (the user's preferred language, else the tenant's default), or the value's key when it has no title there (`Tee White S`)
 - is in every assortment the family is in, with the family's article number followed by each value's code, or the value's key when it has no code (`TEE-1-WH-S`: the value `White` has the code `WH`, the value `S` has none). Codes and titles of a list's values are set on the list: see [Defining a property](#defining-a-property)
 - starts with the family's `attributes`, and has its value for each dimension in `attributes` too
-- gets a GTIN at once from the GTIN-13 series of the key's company when `ensureVariants` makes it, `autoGtin` is in effect for it and the key's `node` is the company that owns the series. A key without a `node`, a key on a company that owns no series and a key on a store of the owning company make the variant without a GTIN (`200`, `"gtin": []`), and so does an entry of the family's `variants` list (below)
+- gets a GTIN at once when `ensureVariants` makes it, `autoGtin` is in effect for it and the assortment owner of the key's `node` owns a GTIN-13 series: the node itself when it uses its own assortment, else the owner it follows. A key on a store that follows the company that owns the series issues from that series. A key without a `node`, and a key on a store or a company that uses its own assortment and owns no series, make the variant without a GTIN (`200`, `"gtin": []`), and so does an entry of the family's `variants` list (below)
 
 A value that the dimension's list does not have yet is added to the list. The family's `variantValues` do not change by it: `Black` and `L` above are not among them afterwards. A second `{}` call answers `{"variants": []}`: send the combinations to get each one's variant.
 
@@ -682,7 +682,7 @@ POST /v1/products
 
 A tenant defines its own attributes of products — a season, a material, a collection — in the back office or through the API (see [Defining a property](#defining-a-property)). `attributes` on a product carries the product's values for them, keyed by the attribute's qualified name:
 
-> The values this product has for the tenant-defined attributes of products, by the attribute's qualified name (e.g. `Product::xSeason`). A text, number or boolean attribute takes a value of that kind, and one that takes its values from a list takes the key of a value; a tenant-defined list gets a key it does not have yet as a new value. Null clears an attribute, and attributes left out are untouched.
+The member holds the values this product has for the tenant-defined attributes of products, by the attribute's qualified name (for example `Product::xSeason`). A text, number or boolean attribute takes a value of that kind, and one that takes its values from a list takes the key of a value; a tenant-defined list gets a key it does not have yet as a new value. Null clears an attribute, and attributes left out are untouched.
 
 ```bash
 # Write two attributes; the others the product has stay as they are
@@ -699,9 +699,9 @@ GET /v1/products/com.example.sku=TSHIRT-M-BLUE~with(attributes)
 
 A list attribute takes the **key** of one of its values, and a key the list does not have yet is added to the list as a new value — a catalogue feed can write a season it has not registered first. The member is distinct from `instanceProperties`, which are the properties of the product's instance type (`MobileDevice::storage`), not attributes of the product.
 
-Refusals, all `400` with the text under `details`:
+Refusals, all `400`, with the text under `details` unless said:
 
-| Request | `details` |
+| Request | Answer |
 |---|---|
 | A name no attribute has, or a name without the `Product::` prefix | `Attribute '<name>' not found.` |
 | A non-numeric string for a number attribute | `400` `failed coercion`, no `details`: `failedCoercions[0]` has `path` the attribute's name and `message` `The input value was not a valid number` |
@@ -769,7 +769,7 @@ PUT /v1/elements/types/xColourEnum/enum/White/code
 # -> 200 "WH"
 ```
 
-Values and codes are trimmed. Give a list's values their codes and titles before a family makes variants from them: the article number takes each value's code and the name its title, and the value's key stands in for either. The name takes the title in the language of the key's user (the user's preferred language, else the installation's default), or the value's key when the value has no title there: with the titles above, a variant made under a key whose user reads `sv-SE` is named with `Röd`, one made under a key whose user reads `en-US` with `Red`.
+Values and codes are trimmed. Give a list's values their codes and titles before a family makes variants from them: the article number takes each value's code and the name its title, and the value's key stands in for either. The name takes the title in the language of the key's user (the user's preferred language, else the tenant's default), or the value's key when the value has no title there: with the titles above, a variant made under a key whose user reads `sv-SE` is named with `Röd`, one made under a key whose user reads `en-US` with `Red`.
 
 Refusals, all `400` with the text under `details`, unless said:
 
@@ -1004,7 +1004,7 @@ GET /v1/product-families/com.example.familyId=IPHONE-16~with(variants)
 
 **Which values the variants take.** For a dimension whose property takes its values from a list, `variantValues` on the family says which of the list's values this family's variants come in, as arrays of value keys by the dimension's qualified name. A group carries the same member for the families under it:
 
-> The values variants in this family take in each dimension that takes its values from a list, as arrays of value keys by the dimension's qualified name (e.g. `{ "Product::size": ["S", "M"] }`). Read, the lists in effect: its own, or else those of the nearest group above that lists any. Written, its own list for each dimension given; a list equal to the one it gets from the group above is not stored, and an empty array or null clears it. A tenant-defined list gets a key it does not have yet as a new value.
+The member holds the values variants in this family take in each dimension that takes its values from a list, as arrays of value keys by the dimension's qualified name (for example `{ "Product::xSize": ["S", "M"] }`). Read, the lists in effect: its own, or else those of the nearest group above that lists any. Written, its own list for each dimension given; a list equal to the one it gets from the group above is not stored, and an empty array or null clears it. A tenant-defined list gets a key it does not have yet as a new value.
 
 ```bash
 # The sizes and colours this family comes in. Product::xSize and Product::xColour are
@@ -1117,7 +1117,7 @@ A group carries settings for everything below it. Beside `vatClass`, `variantVal
 
 | Member | Description |
 |---|---|
-| `property` | "The qualified name of the bound property (e.g. `Product::xSeason`), a published property of products. A group binds a property once" |
+| `property` | The qualified name of the bound property (for example `Product::xSeason`), a published property of products. A group binds a property once |
 | `optionality` | `Optional` or `Mandatory`: "Whether a product of the group must have a value for the property. `Optional` when left out" |
 | `defaultValue` | "The value the group gives the property by default: a text, number or boolean for a property of that kind, and the key of a value for a property that takes its values from a list. Null or left out when the group gives none" |
 
@@ -2205,7 +2205,7 @@ POST /v1/trade-orders
     },
     {
       "product": {"identifiers": {"com.example.sku": "PLAN-5G-UNLIMITED"}},
-      "productInstances": [{"domain": {"phoneImei": "352916109123456"}}]
+      "productInstances": [{"domain": {"device": {"serialNumber": "352916109123456"}}}]
     }
   ]
 }
@@ -2252,11 +2252,11 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 
 4. **Query param and operator mixing is supported:**
    ```bash
-   # Valid - mixing is allowed with canonical normalization
+   # Valid: the path operators run first, the query parameters are added after them
    GET /v1/products~orderBy(name)?limit=10
 
-   # Normalization order: format -> where -> orderBy -> fields -> skip -> take -> simpleJust
-   # The above normalizes to: ~orderBy(name)~take(10)
+   # Order of the query parameters: format -> where -> orderBy -> fields -> skip -> take -> simpleJust
+   # The above runs as: ~orderBy(name)~take(10)
 
    # Also valid
    GET /v1/products~orderBy(name)~take(10)
@@ -2277,7 +2277,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 
 | Mistake | Result | Fix |
 |---------|--------|-----|
-| Bare identifier keys | 400 Bad Request | Use `com.namespace.key` format |
+| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` answer `200`, drop the identifier and make a new object on every repeat | Use `com.namespace.key` format |
 | Direct GTIN indexing | 404 Not Found | Use `~where(gtin~any(=...))~first` |
 | Missing `~with` for PLU | No `plu` in the answer | Add `~with(plu)` |
 | Wrong instance type | Order validation fails | Check product's instanceType |

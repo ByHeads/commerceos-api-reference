@@ -74,7 +74,7 @@ PUT /agents/@find/results
 
 `nationalId` finds a person by its `personalNumber` and a company by its `organizationNumber`. The whole text is compared as it is stored: a person whose `personalNumber` reads `198506151239` is not found by `19850615-1239`.
 
-`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email` or `phone` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. `name` narrows a company by the sound of the name it stores; a person is not found with it: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
+`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email`, `phone` or `nationalId` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. `name` narrows a company by the sound of the name it stores; a person is not found with it: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
 
 ---
 
@@ -191,8 +191,8 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | | `email` | text | The email address of the agent to search for |
 | | `phone` | text | The phone number of the agent to search for |
 | | `nationalId` | text | The national identification number of the agent to search for: the `personalNumber` of a person, the `organizationNumber` of a company. It is compared as the whole text, as stored |
-| | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email` or `phone` found; alone it finds nobody |
-| | `name` | text | A name, matched by sound against the name a company stores. It narrows what `email` or `phone` found; alone it finds nobody, and a person is not found with it |
+| | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody |
+| | `name` | text | A name, matched by sound against the name a company stores. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody, and a person is not found with it |
 | | `modifiedTag` | modified tag | Beside another member it filters nothing; alone it answers no agent |
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
 | | `keywords` | text | Words to search the orders for. It finds an order by the value of an identifier of the order, by the name of an agent on it (supplier, customer, buyer) and by the name of a product on its lines. It does not find by `customersReference`, by an identifier of a line or by an identifier of a product |
@@ -402,7 +402,7 @@ PATCH /v1/products
 
 **`PUT` with an empty array is not a way round it.** `PUT /v1/products []` answers `200` and writes nothing — a `PUT` of an array on a root collection is element-wise, exactly like `POST`, so an empty body is zero elements rather than an instruction to empty the collection. The [Choosing an Operation](#choosing-an-operation) row that pairs `replace: []` with `PUT []` describes a member array; on a root collection one is a `400` and the other is a silent no-op, and neither clears anything.
 
-To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. `{"deletedCount": 0, "info": "Nothing happened"}` or an answer without a body says nothing was removed (a product, for instance, is not deletable). `{"deletedCount": 1, …}` says the resource did something, which is not always a removal: read the record. See [What a `DELETE` reports](overview.md#what-a-delete-reports) and [gotcha 105](common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
+To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. `{"deletedCount": 0, "info": "Nothing happened"}` or an answer without a body says nothing was removed (a product, for instance, is not deletable). `{"deletedCount": 1, …}` says only that the resource took the `DELETE`, which is not always a removal: read the record. See [What a `DELETE` reports](overview.md#what-a-delete-reports) and [gotcha 105](common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ### Several roots in one body: `PATCH /v1`
 
@@ -539,7 +539,7 @@ The answer is `400` `failed coercion` with one entry: `"path": ":1"`, `"targetTy
 | Clear the array entirely | `replace` with `[]` (or `PUT []`) |
 | Detach a single element you already have the key for | `DELETE /v1/{collection}/{key}/{member}/{itemKey}` |
 
-`DELETE` removes a single element; `remove` is the bulk/declarative form and the one that matches by arbitrary identifier. A `DELETE` reports what it removed — `{"deletedCount": 1, ...}` when the element was detached, `0` (or no body at all) when the key matched nothing, when the element was already detached by an earlier call, or when the token's scopes do not reach the member. `remove` reports nothing of the kind: it is idempotent by design and answers `200` whether or not the element was there. See [What a `DELETE` reports](overview.md#what-a-delete-reports).
+`DELETE` removes a single element; `remove` is the bulk/declarative form and the one that matches by arbitrary identifier. A `DELETE` reports what it removed — `{"deletedCount": 1, ...}` when the element was detached, `0` (or no body at all) when the key matched nothing, when the element was already detached by an earlier call, or when the token's scopes do not reach the member. `remove` reports nothing of the kind: it is idempotent and answers `200` whether or not the element was there. See [What a `DELETE` reports](overview.md#what-a-delete-reports).
 
 ---
 
@@ -995,7 +995,7 @@ GET /v1/products/com.example.sku=WIDGET-001~with(com.example.tracking)
 GET /v1/products/com.example.sku=WIDGET-001/com.example.tracking
 ```
 
-**Projection on open objects is exhaustive.** `~just` and `fields=` on an `identifiers` node, on a config panel and on a key-value document answer only what they name: `identifiers~just(key)` leaves every external identifier out unless it is named, an unnamed key is left out, and a named member that has no value is `null`. `~with`, `~without` and `fields=all` are not exhaustive: they answer the external identifiers too. See [`~just`](operators-catalog.md#justselectors).
+**Projection on open objects is exhaustive.** `~just` and `fields=` on an `identifiers` node, on a config panel and on a key-value document answer only what they name: `identifiers~just(key)` leaves every external identifier out unless it is named, an unnamed key is left out. A named member that has no value is `null` on a config panel and a key-value document, and is left out of an `identifiers` node. `~with`, `~without` and `fields=all` are not exhaustive: they answer the external identifiers too. See [`~just`](operators-catalog.md#justselectors).
 
 **`~withAll` and `fields=all` do not include them**, which is the one place those two do not mean "everything". An audit of what a record carries has to name its dynamic properties explicitly, and the registry is where to get the list.
 
@@ -1514,7 +1514,7 @@ The `createPayment` action has these requirements:
 | `amount` | **Optional.** If omitted, defaults to what is still owed on the listed items, or on the whole order; an amount beyond that is refused with `400`. Must be non-zero if specified. |
 | `items` | If specified, all items must belong to this order |
 | Single seller/buyer | Order must have exactly one seller and one buyer |
-| Order status | The order is `Reserved` or approved. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]` |
+| Order status | The order is `Reserved` or approved. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`. An `amount` above the amount of the listed lines is refused with `400` on a `New` order too |
 
 ```json
 // Example createPayment action
@@ -1682,31 +1682,31 @@ A `supplier` reference without a `name` that matches nothing is refused with `40
 Both `customerRelations` and `supplierRelations` accept the same `/before/` and `/after/` path filters as the global `/v1/trade-relationships` collection, scoped to the parent agent:
 
 ```bash
-# Customer relationships (this agent is the supplier) modified after a cutoff
+# Customer relationships (this agent is the supplier) made after a cutoff
 GET /v1/agents/{id}/customerRelations/after/2025-01-01T00:00:00Z
 
-# Customer relationships modified before a cutoff
+# Customer relationships made before a cutoff
 GET /v1/agents/{id}/customerRelations/before/2025-03-01T00:00:00Z
 
-# Supplier relationships (this agent is the customer) modified after a cutoff
+# Supplier relationships (this agent is the customer) made after a cutoff
 GET /v1/agents/{id}/supplierRelations/after/2025-01-01T00:00:00Z
 ```
 
 The agent-scoped variants also work on the concrete `/people`, `/companies`, and `/stores` collections (e.g. `/v1/companies/{id}/customerRelations/after/{ts}`).
 
-The filter is on the time the relationship was last modified **and** on the agent's role:
+The filter is on the time the relationship was made **and** on the agent's role. The read lists a relationship when it is made. A later `PATCH` of its members answers `200`, is stored, and does not bring the relationship back into the list: see [gotcha 114](common-gotchas.md#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
 
-- `/agents/SUPPLIER-A/customerRelations/after/{ts}` returns only relationships where `SUPPLIER-A` is the `supplierAgent` **and** the relationship was modified after `ts`. It does **not** include relationships where some other agent is the supplier, nor relationships where this agent appears as the `customerAgent` — for that, use `supplierRelations`.
+- `/agents/SUPPLIER-A/customerRelations/after/{ts}` returns only relationships where `SUPPLIER-A` is the `supplierAgent` **and** the relationship was made after `ts`. It does **not** include relationships where some other agent is the supplier, nor relationships where this agent appears as the `customerAgent` — for that, use `supplierRelations`.
 
 **Mode parameter** — matches the global `/v1/trade-relationships` endpoint:
 
 - `before/<ts>` / `after/<ts>` (no parens) = `before(modify)/<ts>` — the default.
-- `before(modify)/<ts>` / `after(modify)/<ts>` — explicit; filters on last-modification time.
+- `before(modify)/<ts>` / `after(modify)/<ts>` — explicit; for a trade relationship the time is that of its making, and a later `PATCH` does not move it.
 - `(create)` and `(status)` answer `404` with the `details` `Supported modes: modify`.
 
 See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behaviour.
 
-**Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by the time of the last modification. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
+**Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by the time each relationship was made. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
 
 ---
 
@@ -2083,8 +2083,8 @@ Receipts are primarily read-only after creation. Use projections and ordering to
 # Recent receipts ordered by timestamp
 GET /receipts~orderBy(timestamp:desc)~take(20)
 
-# Receipts with expansions
-GET /receipts~with(items,payments)~take(10)
+# Receipts with an expansion (the items and the payments are in the plain read)
+GET /receipts~with(vatGroups)~take(10)
 ```
 
 ### Date-Indexed Access
@@ -2115,7 +2115,7 @@ GET /receipts~where(timestamp>=2024-12-01T00:00:00Z)~where(timestamp<=2024-12-31
 
 ## Shipments
 
-A shipment order is read and released over the API. `tryFulfill` on an order makes none; an order's fulfilment is read from its `status` and `statusDetails`.
+A shipment order is read over the API; `release` is its one action and changes nothing on the shipment orders that exist. `tryFulfill` on an order makes none; an order's fulfilment is read from its `status` and `statusDetails`.
 
 **Concept focus:** This section covers how shipments behave (orders, records, items, and delivery terms). Use your tenant's `/api-docs` for the canonical endpoint list.
 

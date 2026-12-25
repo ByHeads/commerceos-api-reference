@@ -33,7 +33,7 @@ GET /v1/products~with(prices,categories)
 - Selectors support nested paths: `~with(items~with(product))`
 - Multiple fields are comma-separated
 - Use for expanding relations without fetching all fields
-- **A name the resource does not declare comes back as `null` rather than as an error**, so `"X": null` is not evidence that `X` exists. Same for `~just` and for a `~where` predicate. To settle it, [sort on the name](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)
+- **A name the resource does not declare comes back as `null` rather than as an error**, so `"X": null` is not evidence that `X` exists. Same for `~just`. A `~where` predicate on such a name is refused with `400`. To settle it, [sort on the name](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)
 - A selector may be a single-quoted **string literal**, optionally continued with a `/` member chain or a `~` pipe: `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)`: the argument list is split at the character, bare or percent-encoded. Percent-encode `?` as `%3F` inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point)
 
 ---
@@ -70,15 +70,15 @@ GET /v1/products~without(gtin,status)
 ```
 
 **Notes:**
-- Useful for removing audit fields or other clutter
+- Useful for leaving members out of the answer
 - Works on default fields and expanded fields
-- **A name the resource does not declare is a silent no-op**, so a typo ships the very field you meant to drop — for the audit-field case above, the clutter is still in the response and nothing says so:
+- **A name the resource does not declare is a silent no-op**, so a typo ships the very field you meant to drop — for the example above, `status` is still in the response and nothing says so:
   ```
   GET /v1/products~without(status)~take(1)       # status is gone
   GET /v1/products~without(statuS)~take(1)       # status is still there; 200, no error
   GET /v1/products~without(nosuchfield)~take(1)  # unchanged
   ```
-  [`~orderBy` is the test](#orderbyselectordesc) for whether the name exists. The same silence covers [`~where`](#wherepredicates), which at least leaves a `null` behind to notice ([why](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)), and [`~distinctBy`](#distinctbyselector), which leaves nothing at all — and discards every item but one
+  [`~orderBy` is the test](#orderbyselectordesc) for whether the name exists; [`~where`](#wherepredicates) and [`~distinctBy`](#distinctbyselector) refuse an unknown name with `400` too
 - **A nested path removes its first segment, not its leaf.** `~without(identifiers/com.example.sku)` drops the entire `identifiers` object — the primary `key` with it — and it does so whether or not that identifier exists. There is no *path* spelling that keeps part of a nested object: the projections all act on the root ([details](#orderbyselectordesc)), so `~just(name,identifiers/key)` does not give you a trimmed object either; it returns the key hoisted under the name `identifiers`
 - **Nesting the operator does keep the rest.** Write `~without` inside the projection instead of writing a path, and it acts on the nested object rather than on its root:
   ```
@@ -123,7 +123,7 @@ GET /v1/products~just(name,status)
   GET /v1/context/kv/com.example.settings/doc~just(a,zz)
   → {"a":1,"zz":null}                                                                                 # zz was never written
   ```
-  So `~just(key)` on `identifiers` is the way to read a record without its external identifiers, and `fields=none` on the node is `@type` alone. The `null` for an unknown name [separates nothing](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists): `identifiers~just(com.heads.seedId)` — one character of case — answers `{"@type":"common identifiers"}`, the same answer as for a well-formed key no record carries: the identifier you meant is gone and no member says so. `receiptText~just(sv_SE)`, `~just(zz-ZZ)` and `~just(de-DE)` (a typo, no such locale, a real locale with no translation) all answer `200` with a `null` under the name echoed. `~with`, `~without` and `fields=all` are unchanged: [`~without`](#withoutselectors) drops the key you name and keeps the rest. A value that renders without a `@type` — `instanceProperties`, `{"currencyCode":"SEK","divisible":false,"faceValue":1}` — is not an open object in this sense, and no nested operator reaches into it: `~just`, `~without` and an invented name alike return it whole
+  So `~just(key)` on `identifiers` is the way to read a record without its external identifiers, and `fields=none` on the node is `@type` alone. An unknown name under `identifiers` [leaves nothing behind](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists): `identifiers~just(com.heads.seedId)` — one character of case — answers `{"@type":"common identifiers"}`, the same answer as for a well-formed key no record carries: the identifier you meant is gone and no member says so. `receiptText~just(sv_SE)`, `~just(zz-ZZ)` and `~just(de-DE)` (a typo, no such locale, a real locale with no translation) all answer `200` with a `null` under the name echoed. `~with`, `~without` and `fields=all` are unchanged: [`~without`](#withoutselectors) drops the key you name and keeps the rest. A value that renders without a `@type` — `instanceProperties`, `{"currencyCode":"SEK","divisible":false,"faceValue":1}` — is not an open object in this sense, and no nested operator reaches into it: `~just`, `~without` and an invented name alike return it whole
 - It is not interchangeable with `?fields=` on a [cursor walk](pagination.md#requirements-and-notes), because the sort
   value is fetched behind the scenes only for a request carrying a `fields=` list. Without one the cursor is minted
   only if the `orderby` selector can be read from what you projected: `~just(name)` alongside `orderby=identifiers/key`
@@ -345,11 +345,11 @@ GET /v1/trade-orders~orderBy(customer/name)
 > only the head of a path, and it checks an empty collection too — see the [`~where` notes](#wherepredicates).
 >
 > **The sort is a test, and so is the filter.** `~orderBy(X)~take(1)` against a non-empty collection is a `400` if and only if the
-> resource does not declare `X`. No response body answers that question: naming an undeclared member in a projection
+> resource does not declare `X` (or, for an identifier namespace or a dynamic property, no item holds a value). No response body answers that question: naming an undeclared member in a projection
 > returns `"X": null` — the operator echoes back the name you gave it — while `fields=all` *omits* a declared member
 > that happens to be empty. So a `null` proves nothing and an absence proves nothing
-> ([worked example](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). Two cases the `400`
-> does not reach are in the notes below.
+> ([worked example](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). One case the `400`
+> does not reach is in the notes below: an empty collection.
 
 **Where the empty ones land.** An item with no value for the sort field sorts **first** ascending and **last**
 descending. It is a straight reversal, not a "nulls always last" convention:
@@ -401,15 +401,15 @@ ascending, the empty block is at the head, so a walk over a sparse member can st
   ```
   The answer is `Invalid sort key '<key>': field not found` in each case, so it does not say which of the two was wrong.
 
-  **Two operators reject on the shape; the rest do not.** `~orderBy` and [`~distinctBy`](#distinctbyselector) both answer `400` for `identifiers/com.example.orders.id` — `Invalid sort key …` and `Invalid distinct key …` respectively. `~where`, `~just`, `~with`, `~without` and `fields=` all take it at `200`, and what they do with it differs, no two of them agreeing. `~where` adds the literal path as a member name and leaves the real `identifiers` object alone. The projections act on the path's **first segment** instead — `~just`, `~with` and `fields=` render whatever the path resolved to *under the root's name*, so a leaf that resolves to nothing replaces the whole `identifiers` object with `null`, and `~without` drops that object outright. That last one is the same collapse that turns `identifiers` into a bare key string on a `fields=identifiers/key` walk. So a key that a filter or a projection accepts can still be a `400` on a sort — and accepting it is not free: under `~with` or `~without` it costs you the object you already had.
+  **Two operators refuse a malformed key; the rest do not.** `~orderBy` and [`~distinctBy`](#distinctbyselector) both answer `400` for `identifiers/com.example.orders.id` — `Invalid sort key …` and `Invalid distinct key …` respectively. `~where`, `~just`, `~with`, `~without` and `fields=` all take it at `200`, and what they do with it differs, no two of them agreeing. `~where` adds the literal path as a member name and leaves the real `identifiers` object alone. The projections act on the path's **first segment** instead — `~just`, `~with` and `fields=` render whatever the path resolved to *under the root's name*, so a leaf that resolves to nothing replaces the whole `identifiers` object with `null`, and `~without` drops that object outright. That last one is the same collapse that turns `identifiers` into a bare key string on a `fields=identifiers/key` walk. So a key that a filter or a projection accepts can still be a `400` on a sort — and accepting it is not free: under `~with` or `~without` it costs you the object you already had.
 
   **On a write the same shape is refused outright:** a malformed key in `identifiers`, on the record or on a reference inside it, fails the whole request with `400 failed coercion` naming the key, and nothing is stored. See [A Malformed Identifier Key Is Refused](overview.md#a-malformed-identifier-key-is-refused).
 
   A `null` root is not itself a diagnosis, though: `~just(name,parentGroup/name)` renders `"parentGroup": null` on a product with no parent group, and sorting on that same path is a `200`. The sort is still the only test.
 
-  **Well formed, and held by no item: `400` too.** An identifier namespace (and a dynamic property) is admitted as a sort key when at least one item of the collection holds a value under it. One that no item holds is a `400` `Invalid sort key '<key>': field not found`, the same as a malformed one: `~orderBy(identifiers/com.example.nope)~take(1)` over products answers it, and so does `?orderby=identifiers/com.example.nope&limit=1&fields=name`. A case slip inside a namespace you own is refused the same way: of `com.example.itemId` and `com.example.itemID`, the one the items hold sorts with a `200` and the other is a `400`. So the `400` tests "no item of this collection holds it", not the key's shape, and its text cannot tell a malformed key from a well-formed one nobody holds.
+  **Well formed, and held by no item: `400` too.** An identifier namespace (and a dynamic property) is admitted as a sort key when at least one item of the collection holds a value under it. One that no item holds is a `400` `Invalid sort key '<key>': field not found`, the same as a malformed one: `~orderBy(identifiers/com.example.nope)~take(1)` over products answers it, and so does `?orderby=identifiers/com.example.nope&limit=1&fields=name`. A case slip inside a namespace you own is refused the same way: of `com.example.itemId` and `com.example.itemID`, the one the items hold sorts with a `200` and the other is a `400`. So a sort key under `identifiers/` is a `400` when no item holds a value under it. A malformed key is one that no item can hold, so it is always a `400`. The text is the same in both cases.
 
-  **Malformed, so `400` — and the message misattributes the cause.** `com.example.orders.id` is perfectly ordinary reverse-domain notation, and it is rejected on shape alone, before any identifier is consulted. The `details` read `Invalid sort key 'identifiers/com.example.orders.id': field not found`, the same text a well-formed key that no item holds gets, when here it means "that is not a key I will accept". Count the segments before you go looking for the data. Typos *inside* a typed path are caught the same way — `identifiers/kye`, `prices/nosuchthing` and `nosuchparent/key` are all `400`.
+  **Malformed, so always `400`.** `com.example.orders.id` is perfectly ordinary reverse-domain notation, and with its four segments it is a key no item can hold. The `details` read `Invalid sort key 'identifiers/com.example.orders.id': field not found`, the same text a well-formed key that no item holds gets. Count the segments before you go looking for the data. Typos *inside* a typed path are caught the same way — `identifiers/kye`, `prices/nosuchthing` and `nosuchparent/key` are all `400`.
 - Collects all items in memory before sorting — not suitable for very large collections
 - **Blocks the short-circuit.** A `~take`/`~first` after a sort still waits for the whole collection to be sorted; that is inherent, since the top N cannot be known without seeing every row. If you need *any* N rows rather than the *first* N, leave `~orderBy` out and the request stops early ([details](operators.md#limiters-stop-the-scan-early)).
 
@@ -1110,9 +1110,7 @@ This is equivalent to:
 GET /v1/products~orderBy(name)~take(2)
 ```
 
-**Important:** Because query parameters are translated after path operators, the canonical order ensures:
-- Sorting (`orderBy`) always runs **before** pagination (`skip`/`take`)
-- This happens regardless of URL parameter order
+**Important:** among query parameters, sorting runs before pagination, whatever their order in the URL. A path operator runs before every query parameter: `~take(2)?orderby=name` takes two and then sorts them.
 
 **Example - parameter order doesn't matter:**
 ```

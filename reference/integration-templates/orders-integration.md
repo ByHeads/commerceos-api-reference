@@ -117,7 +117,7 @@ Trade order status is a read-only string array that reflects the current state o
 
 > **Note:** `tryCancel` only works on an order that is wholly `Committed`; a partly fulfilled order takes `cancelRemainder` (the open rest of every line) or `cancelItems` (a target per line). A cancel action that cannot cancel answers `400`: `tryCancel` on any order that is not wholly `Committed`, `cancelRemainder` when nothing is approved and not yet delivered, `cancelItems` when the target asks for more and no unit is left. Read `status` before a retry. See [What the Cancel Actions Answer](../working-with/orders.md#what-the-cancel-actions-answer). Address changes are only allowed on `New` or `Reserved` orders: on a `Committed` order the action answers `200` and the address stays as it was, so read it back.
 >
-> **Record payments on an approved or a reserved order.** On a `Reserved` order `createPayment` and `createWalletPayment` are settled against the order: the payment is in `payments`, `balanceAmount` goes to `"0"`, and both read the same after `tryApprove`. On a `New` order neither is. `createPayment` answers `200` and records a payment order, the order's `payments` stays `[]`, and after approval `balanceAmount` reads the full amount as owed. `createWalletPayment` answers `200` and takes the amount off the wallet, and the order's `payments` stays `[]` all the same: the customer's card is charged and the order is not paid. Approve first, then pay. See [Phase 2: Payment Handling](#phase-2-payment-handling).
+> **Record payments on an approved or a reserved order.** On a `Reserved` order `createPayment` and `createWalletPayment` are settled against the order: the payment is in `payments`, `balanceAmount` goes to `"0"`, and both read the same after `tryApprove`. On a `New` order neither is. `createPayment` answers `200` and records a payment order, the order's `payments` stays `[]`, and after approval `balanceAmount` reads the full amount as owed. `createWalletPayment` answers `200` and takes the amount off the wallet, and the order's `payments` stays `[]` all the same: the customer's card is charged and the order is not paid. It does the same on an order that is `Unreserved` or `Cancelled`, and it takes an `amount` above what the order owes off the wallet whole: see [Working with Orders → `createWalletPayment` and the order's status](../working-with/orders.md#createwalletpayment-and-the-orders-status). Approve first, then pay. The table lists each action at its usual moment: a payment is also settled against an order that is `Fulfilled` and still owes. See [Phase 2: Payment Handling](#phase-2-payment-handling).
 
 **Item-Level Status:**
 Each item has `statusDetails`, one row per phase the line is split across, each carrying the quantity in that phase — so a line of 3 with 2 delivered reads `[{"quantity":"2","status":"Fulfilled"},{"quantity":"1","status":"Committed"}]`. This is what makes partial fulfilment measurable rather than just visible: the order-level `status` array tells you *which* phases are in play, and only `statusDetails` tells you how much is in each. See [Per-Line Status Breakdown](../working-with/orders.md#per-line-status-breakdown-statusdetails).
@@ -259,11 +259,12 @@ External System                    CommerceOS
       │     {tryFulfill: true}         │
       │ ───────────────────────────────►
       │                                │ Fulfil → Fulfilled
-      │  8. Webhook: order status      │
+      │  8. Read or webhook by time:   │
+      │     order status               │
       │ ◄───────────────────────────────
 ```
 
-Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time. A shipment webhook applies only where shipment orders exist: an order fulfilled with `tryFulfill` reads `shipments` `[]`, and a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
+Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or a webhook that selects by time ([Pulling Changes Without Losing Any](../../guide/pulling-changes.md)); the [status webhook](#status-webhook-push-model) of this guide sends an order once, when it is `Committed`. A webshop order has no shipment order: an order fulfilled with `tryFulfill` reads `shipments` `[]`, and a `POST` to `/v1/shipment-orders` makes an identifier shell with nothing of the body. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from).
 
 ---
 
@@ -279,6 +280,7 @@ Content-Type: application/json
   "identifiers": {
     "com.acme.order-id": "WEB-2024-123456"
   },
+  "labels": [{"identifiers": {"com.acme.label-id": "webshop"}}],
   "supplier": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}},
   "customer": {"identifiers": {"com.acme.customer-id": "CUST-001"}},
   "sellers": [{"identifiers": {"com.acme.store-id": "WAREHOUSE-MAIN"}}],
@@ -294,6 +296,20 @@ Content-Type: application/json
 
 The answer is `200` with the order, `status` `["New"]`. The examples of this guide assume what a tenant needs before its first order: the supplier company, the seller store with that company as its `owner`, the customer, and products with a VAT class and a price (see [Working with Products](../working-with/products.md), [Working with Prices](../working-with/prices.md) and [Working with VAT](../working-with/vat.md)). Their amounts assume `WIDGET-001` at 199.00 and `GADGET-002` at 99.50 including VAT, so this order totals 398.00 and the next one 497.50. `currency` is required: an order without it is refused with `400`.
 
+The orders of the webshop carry a label, `webshop`, so that the orders of one channel can be selected ([Batch Status Check](#batch-status-check)). Make the label once, before the first order:
+
+```bash
+POST /v1/labels
+Content-Type: application/json
+
+{
+  "identifiers": {"com.acme.label-id": "webshop"},
+  "title": "Webshop"
+}
+```
+
+The answer is `201` with the label. Each body of this guide that creates a webshop order names it in `labels`, and the order reads the label with `~with(labels)`. A label that an order names and no request has made is created by that reference, without a `title`: make it first.
+
 ### Order with Full Details
 
 > **Note:** `deliveryAddresses` and `invoiceAddresses` each take a list of at most one address, in the create body and in a `PATCH` or `PUT` of the order while it is `New` or `Reserved`. The address is applied to the order and to all its lines; on any later status the write is ignored, and two addresses are refused with `400` `A trade order supports at most one delivery address.` The `changeDeliveryAddress` / `changeInvoiceAddress` actions do the same for one address and are shown below as the alternative. An order created without them reads the customer's main address as its delivery address when the customer has one, and no invoice address.
@@ -307,6 +323,7 @@ Content-Type: application/json
   "identifiers": {
     "com.acme.order-id": "WEB-2024-123457"
   },
+  "labels": [{"identifiers": {"com.acme.label-id": "webshop"}}],
   "supplier": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}},
   "customer": {"identifiers": {"com.acme.customer-id": "CUST-002"}},
   "sellers": [{"identifiers": {"com.acme.store-id": "WAREHOUSE-MAIN"}}],
@@ -648,7 +665,7 @@ GET /v1/shipment-orders/{shipment-key}~with(items,orders,status,records)
 
 ### Release Shipment
 
-`release` is the only action a shipment order takes. On a shipment order made by a `POST` it answers `200` and changes nothing: `status` stays `[]` and no record is made.
+`release` is the only action a shipment order takes. On a shipment order made by a `POST` it answers `200`: `status` stays `[]` and the shipment order's `records` stay empty. Each such call leaves a shipment record with `"actions": []` in `/v1/shipment-records`.
 
 ```bash
 PATCH /v1/shipment-orders/{shipment-key}/actions
@@ -708,7 +725,7 @@ GET /v1/trade-orders~where(labels~any(identifiers/com.acme.label-id=webshop))~ta
 
 ### Before the Webhooks
 
-Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the three clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`.
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the two clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=ORDER-SYNC`). The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`.
 
 ```bash
 POST /v1/users/com.acme.user-id=ORDER-SYNC/oauth2Clients
@@ -724,16 +741,11 @@ Content-Type: application/json
     "identifiers": {"clientID": "order-created-webhook"},
     "scopes": ["geo:read", "orders.sales:read", "customers:read", "products:read"],
     "node": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}}
-  },
-  {
-    "identifiers": {"clientID": "shipment-completed-webhook"},
-    "scopes": ["logistics:write", "orders.sales:read"],
-    "node": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}}
   }
 ]
 ```
 
-`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the three clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
+`ACME-RETAIL` is the company the orders of this guide name as `supplier`; name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the two clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`.
 
 A webhook takes four things from its client:
 
@@ -748,9 +760,8 @@ A webhook takes four things from its client:
 |--------|--------|------------------------|
 | `order-status-push` | `orders.sales:write` | Reads the trade orders and writes the `then.set` marker on each |
 | `order-created-webhook` | `orders.sales:read`, `customers:read`, `products:read`, `geo:read` | `orders.sales:read` reads the trade orders and their items. `customers:read` reads the `customer` of each order, `products:read` the `product` of each item. `geo:read` reads the `currency` of each order: without it the orders are sent without `currency` |
-| `shipment-completed-webhook` | `logistics:write`, `orders.sales:read` | `logistics:write` reads the shipment orders and writes the `then.set` marker on each. `orders.sales:read` reads the `orders` of each shipment order |
 
-Under `orders.sales:read` alone, `order-status-push` sends the orders, reports success and writes no marker, so every run sends them again; `shipment-completed-webhook` does the same under `logistics:read`. A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read` beside `advanced`: under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
+Under `orders.sales:read` alone, `order-status-push` sends the orders, reports success and writes no marker, so every run sends them again. A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read` beside `advanced`: under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
 
 None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
 
@@ -835,7 +846,7 @@ Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-202
 | CommerceOS Status | Webshop Status | Customer Message |
 |-------------------|----------------|------------------|
 | New | pending | Order received |
-| Reserved | confirmed | Order confirmed, awaiting pickup (placed at the till, pay later) |
+| Reserved | confirmed | Order confirmed, awaiting pickup (created with `reservedUntil`, or placed at the till with pay later) |
 | Committed | confirmed | Order confirmed, preparing |
 | Fulfilled | delivered | Order delivered |
 | Cancelled | cancelled | Order cancelled |
@@ -843,17 +854,7 @@ Each order is sent as its own `POST` with the mapped body, `{"orderId": "WEB-202
 
 `status` is a list: a partly fulfilled order reads `["Committed", "Fulfilled"]`, and an order with a return carries `ReturnCommitted`, `ReturnFulfilled` or `ReturnCancelled` beside or in place of `Fulfilled`. Map the list, not one value.
 
-Two of those rows come from the till rather than from the API. A customer order the cashier places with **pay later** is `Reserved` — no expiry, no payment yet, `balanceAmount` negative — until the customer collects it at the line's `seller` store, when the till takes the payment and the order goes `Fulfilled`. The same order cancelled at the till reads `Unreserved`, not `Cancelled`; `tryCancel` from the API leaves a `Reserved` order untouched. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfils it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. Read the delivery mode off each line's `deliveryAddresses` (`[]` = collect in store, one address = ship to customer), and only `tryFulfill` the shipped ones. Every open cart at a till is also a `New` order, without a `suppliersId` — filter with `~where(identifiers/suppliersId)` before mapping `New` to "pending". See [Working with Orders → Orders Placed at the Till](../working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
-
-**Shipment-Based Status Mapping:**
-
-This mapping applies only where shipment orders exist. An order made and fulfilled as this guide shows reads `shipments` `[]`: for it, map the trade order's status above. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where an installation has shipment orders, query those associated with the trade order:
-
-| Shipment Status | Webshop Status | Customer Message |
-|-----------------|----------------|------------------|
-| `Acquired` | delivered | Order delivered |
-
-> **Note:** `status` is a list. A shipment order made when a store transfer is received reads `["Acquired"]`; one made by a `POST` reads `[]`. Only the `release` action is exposed via the API; there are no `ship` or `deliver` actions.
+`Unreserved`, and one way to `Reserved`, come from the till rather than from the API. A customer order the cashier places with **pay later** is `Reserved` — no expiry, no payment yet, `balanceAmount` negative — until the customer collects it at the line's `seller` store, when the till takes the payment and the order goes `Fulfilled`. The same order cancelled at the till reads `Unreserved`, not `Cancelled`; `tryCancel` from the API leaves a `Reserved` order untouched. On an `Unreserved` order `tryApprove` answers `200` and changes nothing, while `tryFulfill` commits and fulfils it in one call: an integration that treats `Unreserved` as cancelled must not send `tryFulfill` for it. Read the delivery mode off each line's `deliveryAddresses` (`[]` = collect in store, one address = ship to customer), and only `tryFulfill` the shipped ones. Every open cart at a till is also a `New` order, without a `suppliersId` — filter with `~where(identifiers/suppliersId)` before mapping `New` to "pending". See [Working with Orders → Orders Placed at the Till](../working-with/orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer).
 
 ---
 
@@ -922,7 +923,7 @@ PATCH /v1/trade-orders/com.acme.order-id=WEB-2024-123456/actions
 - The transaction ID is read on the payment order as `identifiers.processorsId.id`; `~where(transactionId=…)` on `/v1/payment-orders` is `400` `Invalid where key 'transactionId': field not found`.
 - A request without `transactionId` is still rejected (`"Payment transaction ID is required."`) and cannot benefit from idempotent retry.
 - Integration-backed payment methods are still rejected even on retry — the integration check runs before the idempotency check.
-- The sibling `createWalletPayment` action has its own semantics and is not covered by this contract.
+- This `transactionId` contract covers `createPayment` only; `createWalletPayment` is not covered by it. What `createWalletPayment` does on each order status is under [Working with Orders → `createWalletPayment` and the order's status](../working-with/orders.md#createwalletpayment-and-the-orders-status).
 
 See [Retry and idempotency](../working-with/orders.md#create-payment) on the canonical reference for the full contract.
 
@@ -997,77 +998,6 @@ PUT /v1/sync-webhooks/com.acme.sync-id=order-created-webhook
 
 `out` is written as `{"http": {…}}` and the webhook runs as its `oauth2Client`, as in [Status Webhook (Push Model)](#status-webhook-push-model). This selection carries no marker, so every run sends the first 50 `New` orders again, open till carts among them: add a `then.set` marker and its filter as the status webhook does, or select by time ([Pulling Changes Without Losing Any](../../guide/pulling-changes.md)).
 
-### Shipment Completed → Update External System
-
-Track fulfilment on the trade order: its `status` and `statusDetails`, its trade records, or the status webhook selected by time ([Status Webhook (Push Model)](#status-webhook-push-model)).
-
-The webhook of this section applies only where shipment orders exist. `tryFulfill` creates none: an order made and fulfilled as this guide shows has `shipments` `[]`, and this webhook selects nothing for it. See [Working with Orders → Where Shipment Orders Come From](../working-with/orders.md#where-shipment-orders-come-from). Where the installation has shipment orders, first create a mapped type:
-
-```bash
-# Step 1: Create the mapped type for shipment data
-PUT /v1/mapped-types/com.acme.mapped-type=shipment-completed-map
-{
-  "identifiers": {
-    "mappedTypeName": "com.acme.shipment-completed-map",
-    "com.acme.mapped-type": "shipment-completed-map"
-  },
-  "active": true,
-  "body": {
-    "shipmentId": "identifiers/key",
-    "orderId": "orders~first/identifiers/com.acme.order-id",
-    "status": "status",
-    "trackingUrl": "carriersTrackingUrl"
-  }
-}
-```
-
-`orderId` reaches the shipment's first order with `~first`. A position, as in `orders/0/…`, reads `null` in a mapped type.
-
-```bash
-# Step 2: Retrieve the mapped type's database key
-GET /v1/mapped-types/com.acme.mapped-type=shipment-completed-map~just(identifiers)
-# Response includes: { "identifiers": { "key": "...", ... } }
-```
-
-```bash
-# Step 3: Create the sync webhook referencing the mapped type by database key
-PUT /v1/sync-webhooks/com.acme.sync-id=shipment-completed-webhook
-{
-  "identifiers": {"com.acme.sync-id": "shipment-completed-webhook"},
-  "name": "Shipment Completed Notification",
-  "description": "Notify when shipments are completed",
-  "when": "api/v1/now/+=0:2:0",
-  "repeat": true,
-  "maxAttempts": 3,
-  "in": {
-    "url": "api/v1/shipment-orders~where(identifiers/com.acme.shipped-notified=null)~with(orders,status)~take(50)"
-  },
-  "map": {
-    "identifiers": {"key": "<mapped-type-db-key>"}
-  },
-  "out": {
-    "http": {
-      "method": "POST",
-      "url": "https://your-webshop.example.com/webhooks/shipments/completed",
-      "auth": {
-        "authorizationHeader": "Bearer WEBHOOK_SECRET"
-      }
-    }
-  },
-  "then": {
-    "set": {
-      "identifiers": {
-        "com.acme.shipped-notified": "'true'"
-      }
-    }
-  },
-  "oauth2Client": {"identifiers": {"clientID": "shipment-completed-webhook"}},
-  "verboseLogging": false
-}
-```
-
-The selection takes every shipment order that does not carry the marker, whatever its status: the receiver reads `status` in the body. After the `2xx` the shipment order carries `com.acme.shipped-notified` and the next run leaves it out.
-
 ### Webhook Security Best Practices
 
 1. **Use HTTPS** — Always use secure endpoints
@@ -1089,7 +1019,7 @@ A starting point, not a limit of the server:
 |-----------|------------|
 | Order queries | 50-100 per page |
 | Bulk status updates | 100-500 per batch |
-| NDJSON streaming | 1000+ items |
+| NDJSON, one object per line | 1000+ items |
 
 ### Peak Traffic Handling
 
@@ -1165,6 +1095,7 @@ Content-Type: application/json
   "identifiers": {
     "com.acme.order-id": "COMPLETE-ORDER-001"
   },
+  "labels": [{"identifiers": {"com.acme.label-id": "webshop"}}],
   "supplier": {"identifiers": {"com.acme.company-id": "ACME-RETAIL"}},
   "customer": {"identifiers": {"com.acme.customer-id": "CUST-VIP-001"}},
   "sellers": [{"identifiers": {"com.acme.store-id": "WAREHOUSE-MAIN"}}],
@@ -1261,7 +1192,7 @@ PATCH /v1/trade-orders/com.acme.order-id=PAYMENT-FLOW-001/actions
 }
 ```
 
-> **Note:** `release` is the only action a shipment order takes. On a shipment order made by a `POST` it answers `200` and changes nothing: `status` stays `[]` and no record is made. `POST /v1/shipment-orders` creates only an identifier shell. There is no `createShipment` — sending it is dropped — and outbound goods are booked as a delivery on `/v1/deliveries`.
+> **Note:** `release` is the only action a shipment order takes. On a shipment order made by a `POST` it answers `200`: `status` stays `[]` and the shipment order's `records` stay empty. Each such call leaves a shipment record with `"actions": []` in `/v1/shipment-records`. `POST /v1/shipment-orders` creates only an identifier shell. There is no `createShipment` — sending it is dropped — and outbound goods are booked as a delivery on `/v1/deliveries`.
 
 ### Verification Queries
 

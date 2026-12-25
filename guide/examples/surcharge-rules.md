@@ -463,7 +463,7 @@ A customer buys 2x Coca-Cola 33cl (1 SEK pant deposit each) on a 25 % line. A su
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2026-00042~with(items~with(surchargeAmountInclVat,surchargeAmountExclVat,surcharges~with(rule,amountInclVat,vatAmount,count)))"
 ```
 
-One item of the answer:
+One item of such an answer (an illustration: the figures follow from 2 × 9.92 net, a deposit of 1 including VAT for each unit and 25 % VAT; the reason is shortened to its name):
 
 ```json
 {
@@ -509,10 +509,10 @@ One item of the answer:
 | `surcharges[].amountExclVat` | This rule's surcharge amount excluding VAT. |
 | `surcharges[].amountInclVat` | This rule's surcharge amount including VAT. |
 | `surcharges[].vatAmount` | VAT portion of this rule's surcharge. |
-| `surcharges[].count` | How many times the rule was applied. Equals quantity for per-unit surcharges (2 bottles = count 2). |
+| `surcharges[].count` | The line's quantity, negative on a return line (2 bottles = count 2). |
 | `surcharges[].rule` | Reference to the surcharge rule that generated this surcharge. |
 
-> **How `count` works:** For per-unit surcharges like pant, `count` equals the item quantity. If the customer buys 2 bottles with a 1 SEK pant deposit, `count` is `"2"` and `amountInclVat` is `"2"` (2 x 1 SEK); on a 25 % line that is `amountExclVat` `"1.6"` and `vatAmount` `"0.4"`.
+> **How `count` works:** `count` is the line's quantity, negative on a return line. If the customer buys 2 bottles with a 1 SEK pant deposit, `count` is `"2"` and `amountInclVat` is `"2"` (2 x 1 SEK); on a 25 % line that is `amountExclVat` `"1.6"` and `vatAmount` `"0.4"`.
 
 ---
 

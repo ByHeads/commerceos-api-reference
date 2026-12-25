@@ -381,7 +381,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 ### Instance Properties Write Rules
 
 `instanceProperties` values must follow these rules:
-- **Property names must exist** — use `Type::property` format (e.g., `SecurityTagged::instruction`), with a type the installation has
+- **Property names must exist** — use `Type::property` format (e.g., `SecurityTagged::instruction`), with a type the tenant has
 - **Supported types:** `string`, `number`, `boolean` only
 - **Unknown properties return 400 Bad Request**
 
@@ -968,15 +968,17 @@ The modes and their values are in [Working with Products → Copy Templates](../
 `/v1/gs1-series/issue` hands out the next codes of an owner's series, and `actions.issueTo` on a series gives a GTIN to each product it is handed that has none.
 
 ```bash
-# The next two GTIN-13 codes of the series of the company the key is bound to. The codes are taken and attached to nothing
+# The next two GTIN-13 codes of the series of the assortment owner of the key's node. The codes are taken and attached to nothing
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/issue" \
   -H "Content-Type: application/json" \
   -d '{"count": 2}'
 # {"@type": "gs1 series issue results", "codes": ["7350014000019", "7350014000026"]}
 
 # A GTIN from one series for each product that has none; nib has one and keeps it
-# The series must be owned by the company the key is bound to (the key's node); under a key bound to
-# another company, or to a store, the call answers 409, details: "This GS1 series belongs to another organization."
+# The series must be owned by the assortment owner of the key's node: the node itself when it uses its own
+# assortment, else the owner it follows. A key on a store that follows the owning company acts as that company;
+# under a key on a store or a company that uses its own assortment the call answers 409,
+# details: "This GS1 series belongs to another organization."
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.myapp.seriesId=main-gtin13" \
   -H "Content-Type: application/json" \
   -d '{"actions": {"issueTo": {"products": [

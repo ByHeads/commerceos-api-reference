@@ -1,6 +1,6 @@
 # Streaming
 
-By default, the API buffers all results before sending the response. For large datasets or batch mutations, you can opt in to **streaming** to receive data incrementally as it becomes available. This lowers time-to-first-byte and lets clients begin processing results before the full response is ready.
+By default, the API buffers all results before sending the response. For a large collection you can opt in to **streaming** to receive the answer of a read incrementally, as the collection is read. This lowers time-to-first-byte and lets clients begin processing results before the full response is ready. The answer of a write starts after the last chunk is written, and `;stream=true` on `Accept` only decides how that answer is delivered.
 
 `;stream=true` on the `Accept` header makes the *computation* incremental for every collection format — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`. The items are serialized and sent a read batch (200 records) at a time, rather than the whole collection being built first.
 
@@ -152,7 +152,7 @@ application/json              → [{...},{...}]\n
 application/json;stream=true  → [{...},{...}]
 ```
 
-A buffered JSON answer that carries the cursor headers (`?orderby=…&limit=…`) ends with `]` and no newline, like the streamed form.
+A buffered `application/json` answer to a request with `orderby` and `limit` ends with `]` and no newline when it carries `X-Has-More: true`, and also when the request has a `fields` list that does not name the member it orders by. A last page whose `fields` list, if it has one, names that member ends with the newline like any other buffered body. A client that compares bytes trims one trailing newline.
 
 The line-oriented formats already end each row with a newline, so for `application/x-ndjson`, `text/csv` and `application/sql` the two forms are **byte-identical** — an exact-comparison client can diff raw bytes across the switch. Only JSON needs the trailing newline trimmed (or the comparison done on parsed values rather than text). A line-normalizing comparison is not needed for the other three formats.
 
@@ -203,7 +203,7 @@ A `POST`, `PATCH` or `PUT` whose body is an **array** is split into transaction 
 
 Despite living on this page, chunking is not a streaming feature. It applies to every array write — buffered or streamed, JSON or NDJSON or CSV. A body that is a single object is a single transaction and none of this applies to it.
 
-A write of 25,000 items or more does not answer the items. Read them back.
+A `POST`, `PATCH` or `PUT` whose body is an array of 25,000 elements or more writes them all and answers `200` with a list of one element that holds only `@type` (`[{"@type": "brand"}]` from `/v1/brands`, and the one line `{"@type": "brand"}` as NDJSON) in place of the written items. Nothing in the answer says how many were written. An array of 24,999 elements answers every item. Read them back.
 
 ### An Error Status Does Not Mean Nothing Was Written
 
@@ -291,9 +291,9 @@ A buffered error body carries **no per-item counters** — neither `processedCou
 
 ### With Streaming
 
-**Streaming does not change how a request fails.** Everything decided before the first byte of the body — authentication, an unknown collection, a malformed query or cursor token, a bad parameter value, a first record that cannot be built, and **every mutation** — still produces an ordinary HTTP error response with the correct status code and the usual error body, exactly as it would without `stream=true`. A `GET` of a collection that does not exist is a `404` whether or not you asked for streaming, and a batch mutation that fails on an item still answers with a normal `4xx`: a mutation does all of its writing before the response body starts, so the status line is still free to carry the failure.
+**Streaming does not change how a request fails.** Everything decided up to and including the first record — authentication, an unknown collection, a malformed query or cursor token, a bad parameter value, a first record that cannot be built, and **every mutation** — still produces an ordinary HTTP error response with the correct status code and the usual error body, exactly as it would without `stream=true`. A `GET` of a collection that does not exist is a `404` whether or not you asked for streaming, and a batch mutation that fails on an item still answers with a normal `4xx`: a mutation does all of its writing before its answer starts, so the status carries the failure.
 
-The one exception is a failure that strikes *while the collection is being read out*, after the `200` status line and headers have already gone on the wire. There is no status code left to change at that point, so the failure is appended to the body instead. It is a record that cannot be built: a mapped type whose selector fails on one record of the collection, a SQL statement with a value that cannot be written. Handle it because it is the one failure a `200` will not tell you about. The response is **truncated, not corrupted**: everything delivered before the marker is valid.
+The one exception is a failure on a record after the first. A request whose first record cannot be built answers an ordinary error status. A failure on any later record answers `200` with the records before it and the marker. It is a record that cannot be built: a mapped type whose selector fails on one record of the collection, a SQL statement with a value that cannot be written. Handle it because it is the one failure a `200` will not tell you about. The response is **truncated, not corrupted**: everything delivered before the marker is valid.
 
 **The marker covers the read machinery too, not just the data.** A streamed collection is read one batch at a time, each in its own read transaction ([How it works](#how-it-works)), and a failure of one of *those* transactions between batches produces exactly the same marker — array closed for `application/json`, one more line for everything else. There is nothing extra for a client to do: "check the last line" already covers it. It is worth knowing only because it means the marker is the complete account of how a streamed `GET` can go wrong after the `200`.
 
@@ -392,7 +392,7 @@ The rows above describe the **outer** marker. `innerError` itself always carries
 
 ### Mid-Stream Errors on a Streamed Export
 
-This is the practical cost of streaming a `GET`. Once the first line is on the wire the status is already `200`, so a fault that strikes while the rest of the collection is being read out cannot change it. It arrives as a final line instead:
+This is the practical cost of streaming a `GET`. A fault on any record after the first answers `200` with the records before it. It arrives as a final line:
 
 ```json
 {"@type":"mid-stream error","error":"An error occured while streaming the response body. The status code and headers might still indicate success.","innerError":{"@type":"bad request","error":"The request was invalid and could not be processed.","details":"Placeholder {com.example.vendor/tenantCode} resolved to nothing (strict)"}}
@@ -444,7 +444,7 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 ### When to Avoid Streaming
 
 - **Small requests:** For collections under a few hundred items, buffered mode is simpler with proper error handling.
-- **Atomic error handling:** When you need a clean HTTP status code on failure, use buffered mode. Or use `X-Transaction-Count: all` to ensure all-or-nothing semantics.
+- **Atomic error handling:** When you need a clean HTTP status code on failure, use buffered mode.
 - **Clients keyed on `204`:** an empty streamed collection is `200` with an empty body (see [Two response differences](#two-response-differences-when-you-switch-to-streamtrue)).
 - **Snapshot consistency:** streaming reads use batched transactions, so one response can mix two states of the data. For a consistent point-in-time view — a reconciliation extract, a period close — use the default buffered mode (see [A streamed response is not a point-in-time snapshot](#a-streamed-response-is-not-a-point-in-time-snapshot)).
 - **Client libraries that don't support NDJSON:** a standard JSON parser expects a complete array, so NDJSON needs a line-by-line reader. This is a reason to prefer `application/json;stream=true` over NDJSON — not a reason to avoid streaming: the JSON form still parses in one go, it just cannot be parsed incrementally.
@@ -453,10 +453,14 @@ In every row the error is a JSON document, and on an NDJSON request it is a sing
 ### Decision Guide
 
 ```
-Need to process > 1000 items?
-  ├── Yes → Use streaming (Accept with stream=true)
-  │   └── Need all-or-nothing? → Add X-Transaction-Count: all
-  └── No  → Use default buffered mode
+A read: a long export behind a first-byte timeout?
+  ├── Yes → Use streaming (Accept with stream=true) and check the last line
+  └── No, or the export needs one moment in time or a real error status
+          → Use default buffered mode
+
+A write: is a partial write worse than none?
+  ├── Yes → Add X-Transaction-Count: all (whether the answer is streamed or not)
+  └── No  → Leave the chunk size as it is
 ```
 
 ---
@@ -482,7 +486,7 @@ curl -fsSL "https://example.app.heads.com/api/v1/products~just(identifiers,stock
   -H "Accept: application/json;stream=true" \
   -u ":banana"
 
-# CSV, streamed — header row first, then rows as the collection advances
+# CSV, streamed — header row first, then the rows a read batch (200) at a time
 curl -fsSL "https://example.app.heads.com/api/v1/products~just(identifiers,name)" \
   -H "Accept: text/csv;stream=true" \
   -u ":banana"
@@ -515,10 +519,11 @@ curl -fsSL -X PUT https://example.app.heads.com/api/v1/products -u ":banana" \
 EOF
 ```
 
-### Stream With Custom Chunk Size
+<a id="stream-with-custom-chunk-size"></a>
+### A Custom Chunk Size
 
 ```bash
-# 50 items per transaction, streamed
+# 50 items per transaction; the answer is delivered streamed
 curl -fsSL -X PATCH https://example.app.heads.com/api/v1/products -u ":banana" \
   -H "Content-Type: application/json" \
   -H "Accept: application/json;stream=true" \
@@ -540,4 +545,5 @@ response — the line-oriented formats do not carry them even when buffered.
 
 Also different on a streamed response: an empty result is `200` with an empty body rather than `204 No Content`, and a
 streamed `application/json` body does not end with the newline the buffered one carries (the line-oriented formats are
-byte-identical either way; a buffered JSON answer that carries the cursor headers ends without the newline too). See [Two response differences](#two-response-differences-when-you-switch-to-streamtrue).
+byte-identical either way; a buffered JSON answer to a request with `orderby` and `limit` ends without the newline too
+when it carries `X-Has-More: true`, or when its `fields` list does not name the member it orders by). See [Two response differences](#two-response-differences-when-you-switch-to-streamtrue).

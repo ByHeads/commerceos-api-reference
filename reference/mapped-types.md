@@ -15,6 +15,7 @@ This document covers the storage model, lookup rules, and the selector language 
 A mapped type `body` can be:
 - **A single object** — the standard mapping definition where keys are output field names and values are selectors
 - **An array** (pipeline) — a sequence of transformations applied in order
+- **A string**: one selector, where the answer is a single value
 
 ### Array Body (Pipeline)
 
@@ -32,7 +33,7 @@ When `body` is an array, its elements are steps. They are applied in order, each
 
 **The steps over one element** (`<element>~map(<name>)`): the steps run in order on the element. `"~first"` of one object is that object.
 
-**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. `$root` reads the collection as it reached the `~map`: with the body `[{"n": "name", "all": "$root~count"}, "~first"]`, `GET /v1/products~take(3)~map(<name>)` answers `{"n": "Widget", "all": 3}`. `$prior` is the collection before a `~where` or a `~take` in the path: `"$prior~count"` in the same request counts every product. Read [Aggregation with $root](#aggregation-with-root) for the two.
+**Inside the template of the first step**, a bare name (`name`) and `$this` read the element. `$prior` reads what the element stands in, the collection: `"$prior~count"`, `"$prior~first/name"`, `"$prior~map(com.example.receipt-row)"`. `$root` reads the collection as it reached the `~map`: with the body `[{"n": "name", "all": "$root~count"}, "~first"]`, `GET /v1/products~take(3)~map(<name>)` answers `{"n": "Gadget", "all": 3}`. `$prior` is the collection before a `~where` or a `~take` in the path: `"$prior~count"` in the same request counts every product. Read [Aggregation with $root](#aggregation-with-root) for the two.
 
 **One object for a whole collection.** Write one template whose members all read `$prior`, then `"~first"`:
 
@@ -120,7 +121,7 @@ Array values resolve each element as a selector:
 
 ```json
 {
-  "labels": ["tags/0", "tags/1", "tags/2"],
+  "labels": ["tags~first", "tags~last"],
   "mixedData": ["name", "status", "'constant'"]
 }
 ```
@@ -135,7 +136,7 @@ Each element in the array is resolved independently, producing an array of value
 - `identifiers.mappedTypeName` is the canonical name used by `~map(...)` and `X-Request-Map`. Write it with a dot (`com.example.product-export`): see Lookup below.
 
 **Body storage**
-- `body` reads as it was written: one object, or an array of steps.
+- `body` reads as it was written: one object, an array of steps, or one selector as a string.
 - Within object bodies, array values in properties are treated as collections to resolve.
 
 **Lookup**
@@ -227,7 +228,7 @@ Mapped type bodies are objects whose values can be selectors or nested mappings.
 
 Selectors behave like API paths:
 - `identifiers/receiptID`
-- `items/count/str`
+- `items~count/str`
 - `discounts~map(com.heads.receipt-item-discount-line)/*line~join(;)`
 
 Selectors may start with:
@@ -302,7 +303,7 @@ Special prefixes navigate the data graph:
 - `$this` -> current item
 - `$prior` -> parent item (repeatable: `$prior/$prior/...`)
 - `$root` -> the input of the `~map` the selector runs in; `$root/$prior/<member>` reads the owner of the mapped collection ([details](#root-the-input-of-the-map))
-- `$index` -> the position of the current item in the list it stands in, from 0, inside a `~map` over a list. Over a top-level collection that a `~where` filtered it is not the position among the elements mapped (eight products kept by a filter read `90`, `91`, `107`, `141` to `145`, also after `~take` and `~orderBy`), and over one element it is no number. Number rows in a mapped type reached through `~map` over a list of the object (`items~map(<name>)`).
+- `$index` -> the position of the current item in the list it stands in, from 0, inside a `~map` over a list. Over a top-level collection that a `~where` filtered it is not the position among the elements mapped: it is the element's position in the collection before the filter, also after `~take` and `~orderBy`; over one element it is no number. Number rows in a mapped type reached through `~map` over a list of the object (`items~map(<name>)`).
 
 Names headed by `$` work inside `{...}` too: `name/+={$index}`, `name/=={$root~first/name}`.
 
@@ -313,7 +314,7 @@ Example from default mapped types:
 
 > **In a sync webhook's `then.set`, these mean something different.** Selectors in a side-effect value are evaluated after delivery, so `$this` is the `out` **response data** and `$prior` is the **source object**. See [`then.set` key routing](sync-webhooks.md#thenset-key-routing). A member whose selector resolves to `undefined` is left out of the write, at any depth — a nested identifier the response does not carry stays on the record instead of being cleared; `null` clears.
 
-**Config panel members.** `{<panel>/<member>}` in a selector reads a config panel member under the caller's scopes — `{com.example.vendor/tenantCode}`, shorthand for `{api/v1/context/com.example.vendor/tenantCode}`. A missing member resolves to nothing: a selector that is the placeholder alone answers `null`, a placeholder joined with `+` adds nothing (`"'x-'+{com.example.vendor/tenantCode}"` answers `"x-"`), and inside a member argument it is the text `null` (`"name/+={com.example.vendor/tenantCode}"` answers the name followed by `null`). The same holds for the short form on a name that is no panel; the long form `{api/v1/context/<name>/<member>}` on a name that is no panel answers `404` `No config panel is named <name>`. `{<panel>/<member>!}` is strict and fails the resolution. See [Working with the Configuration Store → Placeholders](working-with/configuration-store.md#placeholders).
+**Config panel members.** `{<panel>/<member>}` in a selector reads a config panel member under the caller's scopes — `{com.example.vendor/tenantCode}`, shorthand for `{api/v1/context/com.example.vendor/tenantCode}`. A missing member resolves to nothing: a selector that is the placeholder alone answers `null`, a placeholder joined with `+` adds nothing (`"'x-'+{com.example.vendor/tenantCode}"` answers `"x-"`), and inside a member argument it is the text `null` (`"name/+={com.example.vendor/tenantCode}"` answers the name followed by `null`). The same holds for the short form on a name that is no panel; the long form `{api/v1/context/<name>/<member>}` on a name that is no panel answers `404` `No config panel is named <name>` (under a key that reads every panel; in the path of a request the short form answers `404` too, see [Placeholders](working-with/configuration-store.md#placeholders)). `{<panel>/<member>!}` is strict and fails the resolution. See [Working with the Configuration Store → Placeholders](working-with/configuration-store.md#placeholders).
 
 ### 7) Variables
 
@@ -342,7 +343,7 @@ Mapping values can be objects (nested mappings) or arrays:
 ```
 {
   "address": { "line1": "addresses/main/line1" },
-  "tags": ["labels/0", "labels/1"]
+  "tags": ["labels~first", "labels~last"]
 }
 ```
 
@@ -389,7 +390,7 @@ Mapped type body:
 
 - The body is one object or a list of them, on the collection or on one element (`PUT /v1/products/com.example.sku=P-1`). The answer is a list in each case
 - A second `PUT` of the same body updates the same products
-- A header that names no active mapped type answers `404` `There is no active mapped type with name '<name>'`, and nothing is written
+- A header that names no mapped type, or one without a body, answers `404` `There is no active mapped type with name '<name>'`, and nothing is written. `active` is not read: a mapped type that reads `"active": false` still maps the body
 - **The header works on `PUT` only.** A `POST` or a `PATCH` that carries it answers `500` `internal error` with `details` `There is no active transaction.`, and nothing is stored: after such a `POST` of a new product, a `GET` at its identifier answers `200` `null`
 
 ### Alternative: Client-Side Preprocessing

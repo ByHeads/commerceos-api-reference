@@ -4,7 +4,7 @@ A **credential** is one way for a [user](users.md) to prove who they are. A user
 
 There are ten credential types. They differ in what identifies the record and what secret (if any) the API stores.
 
-> **Every write here needs the `admin` scope.** `users:read` grants read-only access to local, retail, Entra ID and generic OIDC credentials and nothing else. `admin:read` reads all nine credential collections and OAuth2 clients, secrets masked, and the links and codes of local credentials, sign-in attempts, lockouts, the audit log and system tasks, and cannot write any of them; see [The two restricted twins](#the-two-restricted-twins-integrationsread-and-adminread). Both scopes also reach every config panel and key-value store under `/v1/context` — `admin` in clear, `admin:read` masked; see [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes). There is no `users:write`. See [Users → Scopes](users.md#scopes).
+> **Every write here needs the `admin` scope**, and the `node` of a key or a client is stored only when the key that writes it also reads agents ([Users → Scopes](users.md#scopes)). `users:read` grants read-only access to local, retail, Entra ID and generic OIDC credentials and nothing else. `admin:read` reads all nine credential collections and OAuth2 clients, secrets masked, and the links and codes of local credentials, sign-in attempts, lockouts, the audit log and system tasks, and cannot write any of them; see [The two restricted twins](#the-two-restricted-twins-integrationsread-and-adminread). Both scopes also reach every config panel and key-value store under `/v1/context` — `admin` in clear, `admin:read` masked; see [Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes). There is no `users:write`. See [Users → Scopes](users.md#scopes).
 
 ---
 
@@ -259,7 +259,7 @@ PUT /v1/users/com.example.userId=U-1
 → 200 { "@type": "user", …, "localCredentials": [{ "@type": "local credentials", "identifiers": { "key": "7c1d09ab…", "username": "ada" }, "passwordResetRequired": false, "password": "********", "actions": { "@type": "local credentials actions" } }], … }
 ```
 
-- **It is written under `admin`**, which `write:api` holds, as every write here. Under `users:read`, `admin:read` and `read:api` a `PATCH` with it answers `200`, a `PUT` at its own path answers `204`, and nothing is stored: the earlier password still signs in.
+- **It is written under `admin`**, which `write:api` holds, as every write here. The body of the example also creates the person: that takes `supply-chains:write` beside `admin`. Under `admin` alone the answer is `200`, the user and its credentials are made, and the user has no `agent`: the person is not created. Under `users:read`, `admin:read` and `read:api` a `PATCH` with it answers `200`, a `PUT` at its own path answers `204`, and nothing is stored: the earlier password still signs in.
 - **Where it is written.** In the body that creates the credentials (inside a new user, or `POST` or `PUT` under `/v1/users/{user}/localCredentials`), in a `PATCH` or `PUT` of credentials that exist, in a list, one text for each element, and at its own path, where `PUT /v1/local-credentials/username=ada/passwordHash` with the text answers `200` `null`. A path in [`PUT /v1/write`](write-and-read.md) writes it too.
 - **No read answers the text.** A plain read, `~withAll` and `~with(passwordHash)` leave the name out, `~just(passwordHash)` answers `{"@type": "local credentials"}`, and `GET …/passwordHash` answers `200` `null`, under every scope. The answer to the write holds neither the salt nor the hash. What a read shows is `"password": "********"`: the credentials have a password.
 - **A text other than the one stored acts as a written password.** Every link and code of the credentials that was not used is revoked (`active: false` with `revokedAt`), and the user is signed out. Beside `"actions": {"revokeLinksAndCodes": true}` in the same body, the revoked links and codes read the caller in `revokedBy`; without it they read no `revokedBy`.
@@ -275,7 +275,7 @@ The refusals are in [the table below](#refusals-on-local-credentials).
 
 #### The links and codes
 
-Every link and code is readable: as `bindingGrants` on the credentials (`~with(bindingGrants)`, or `GET …/bindingGrants`), and for the whole tenant at `/v1/local-credentials-binding-grants`. The collection is read under `admin` and `admin:read`, answers `404` under `users:read`, and is not in the OpenAPI document. Nothing in it can be written: a `PATCH` answers `200` and changes nothing, and a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
+Every link and code is readable: as `bindingGrants` on the credentials (`~with(bindingGrants)`, or `GET …/bindingGrants`), and for the whole tenant at `/v1/local-credentials-binding-grants`. The collection is read under `admin` and `admin:read`, answers `404` under `users:read`, and is among no OpenAPI document's paths (the document's models hold its type, `local credentials binding grant`). Nothing in it can be written: a `PATCH` answers `200` and changes nothing, and a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
 
 | Member | Type | What it is |
 |---|---|---|
@@ -438,7 +438,7 @@ POST /v1/users/com.example.userId=U-1/apikeyCredentials
 | `name` | A text that tells the key apart from the user's other keys; the back office's user page shows it. Optional. In a plain read when it is set; `null` clears it |
 | `apiKey` | The key value itself. **You supply it** — the API does not generate one. Write-only; no read ever returns it |
 | `scopes` | The fine-grained scopes this key may use. An empty list means the key cannot authenticate at all |
-| `node` | The organizational node the key acts within. Optional. It also decides where new products land: a product created without an `assortmentOwners` array goes into the assortment of the owner of this node, and a key without a node puts it in none. See [The default owner on create](working-with/assortments.md#the-default-owner-on-create) |
+| `node` | The organizational node the key acts within. Optional. Under a key that holds `admin` alone the write answers `200` and stores no `node`: read it in the answer. It also decides where new products land: a product created without an `assortmentOwners` array goes into the assortment of the owner of this node, and a key without a node puts it in none. See [The default owner on create](working-with/assortments.md#the-default-owner-on-create) |
 
 **Capture the key value when you write it.** The API never hands it back, so if the value is lost the credential has to be replaced with a new one.
 
@@ -556,7 +556,7 @@ One thing a read twin never gets is the member of a write scope that is not a co
 | `ageRestriction` of a discount rule | `discounts.system:*` | `products:read` |
 | `applicableProductGroups` of a discount reason | `discounts.system:*` or `discounts.manual:*` | `products:read`. A list written without it leaves the reason with no groups |
 
-Under `retail:read` or `retail:write` a receipt row asked for `orderItems` answers the order rows when the caller also holds `orders.sales:read`, and `[]` without it. Not read under a read scope: every `actions` member, the `configuration` of an EPI configuration and of its assignment, the `data` of a file and of an image, and the `code` of a wallet.
+Under `retail:read` or `retail:write` a receipt row asked for `orderItems` answers the order lines when the caller also holds a scope that reads sales orders (`orders.sales:read` or `orders.sales:write`), and `[]` without one. Not read under a read scope: every `actions` member, the `configuration` of an EPI configuration and of its assignment, the `data` of a file and of an image, and the `code` of a wallet.
 
 ##### What each read twin opens
 

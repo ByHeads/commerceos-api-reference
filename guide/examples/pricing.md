@@ -18,12 +18,17 @@ Curl examples for prices (net or including VAT), currencies, and VAT classes.
 | Collection | To read | To write |
 |---|---|---|
 | `/v1/prices` | `prices.sales:read`, `prices.purchase:read` or `prices:read` | `prices:write` |
+| `/v1/price-change-reasons` | `prices:read` | `prices:write` |
+| `/v1/products` | `products:read` | `products:write` |
+| `/v1/trade-orders` | `orders.sales:read` | |
 | `/v1/currencies` (and `/v1/countries`, `/v1/fx-pairs`, `/v1/fx-rates`) | `geo:write` | `geo:write` |
 | `/v1/currency-denominations` | `pos:read` | `pos:write` |
 | `/v1/vat-classes`, `/v1/vat-areas` and the other VAT collections (rules, rate defaults, registrations) | `products:read` | `products:write` |
 | `/v1/company` | `org:read` | |
 
 There is no `/v1/currencies` route under `geo:read`: a key needs `geo:write` also to list currencies.
+
+A price keeps only the references the key reaches: `products:read` for its `products`, `geo:read` for its `currency`, and a scope that reaches the agents (`org:read` for your own company and stores, `customers:read` for customers and customer groups) for `sellers` and `buyers`. A reference the key does not reach is dropped, and the write still answers `201` or `200`: under `prices:write` alone a price is stored for no product, no seller and no buyer, in USD, so a price meant for one customer is a price for everybody. Read `sellers`, `buyers`, `currency` and `~with(products)` back after the first write under a new key.
 
 ---
 

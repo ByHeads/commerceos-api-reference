@@ -406,7 +406,7 @@ Response `200`:
 
 `count` is the number of payments: seven card payments for 2 790. `amount` is the amount in less the amount out.
 
-The value `Card` is there only when the payment method `com.heads.card` existed with that name before the receipts were imported. Where the import made the method itself, the method has no name: the filter `"values": ["Card"]` answers `"rows": []`, and without the filter the card payments are the rows of `{"id": "Unknown", "name": "Unknown"}`, with the same figures (`4` / `1650` and `3` / `1140`). Read the values of `payment_method` with `dimensionValues` before you filter on one.
+The value `Card` is there only when the payment method `com.heads.card` existed with that name before the receipts were imported. Where the import made the method itself, the method has no name: the filter `"values": ["Card"]` answers `"rows": []`, and without the filter the card payments are the rows of `{"id": "Unknown", "name": "Unknown"}`, with the same figures (`4` / `1650` and `3` / `1140`) when the cash method has a name; where the import made both methods, the card and the cash payments share the `Unknown` rows. Read the values of `payment_method` with `dimensionValues` before you filter on one.
 
 A payment dimension and a discount dimension in one read answer `400` `Payment and discount dimensions cannot be combined in one read.`
 

@@ -739,7 +739,7 @@ GET /v1/deliveries/com.example.deliveryId=GR-1~just(totalAmount,totalAmountExclV
 
 | Member | Values | Notes |
 |---|---|---|
-| `status` | `New` \| `Delivered` | On the item and on the document. An array, as on trade orders — but a delivery has one status at a time, so `~where(status=Delivered)` is enough. |
+| `status` | `New` \| `Delivered` | On the item and on the document. An array, as on trade orders. A delivery approved through the API is approved whole and reads one status. In the back office its rows can be approved one by one, and until the last one is approved the delivery reads both statuses, `["Delivered", "New"]`: `~where(status=Delivered)` finds the deliveries that are approved whole, `~where(status=~New)` those with a row still to approve. `~where(status=New)` does not find a delivery that reads both. |
 | `discrepancy` | `ZeroDelivery` \| `Underdelivery` \| `Overdelivery` \| `None` | On the item and on the document. The document aggregates every non-`None` value its lines carry, so a delivery with one short line and one surplus line reads `["Overdelivery", "Underdelivery"]`. A delivery whose lines were all removed reads `["None"]`. |
 
 ### Several Rows for One Order Row
@@ -845,7 +845,7 @@ PATCH /v1/deliveries/{identifier}/actions
 
 | Action | Payload | Effect | Errors |
 |---|---|---|---|
-| `approve` | `true` | Posts the received quantities: the units move into the receiver's stock **and onto the receiver's place** (its stock root), and status becomes `["Delivered"]`; a stock count or a stock entry afterwards finds them there, so an echo of the shelf count writes nothing. Unless already registered, stamps `actualArrivalTime` when the receiver is in the organization hierarchy under the root organization, otherwise `actualDepartureTime` when the sender is; neither when no party is. Idempotent once `Delivered`. What happens to a shortfall is the order's `underdeliveryPolicy`: `"Cancel"` auto-cancels the undelivered remainder (the order then reads `["Cancelled", "Fulfilled"]`); `"LeaveOpen"` (default) leaves it `Committed` for a later delivery. | `409` when a line received more than was ordered and the order's `overdeliveryPolicy` is `"Reject"` — nothing moves and status stays `["New"]`. `409` on a mixed status. `400` on a delivery with no items. |
+| `approve` | `true` | Posts the received quantities: the units move into the receiver's stock **and onto the receiver's place** (its stock root), and status becomes `["Delivered"]`; a stock count or a stock entry afterwards finds them there, so an echo of the shelf count writes nothing. Unless already registered, stamps `actualArrivalTime` when the receiver is in the organization hierarchy under the root organization, otherwise `actualDepartureTime` when the sender is; neither when no party is. Idempotent once `Delivered`. What happens to a shortfall is the order's `underdeliveryPolicy`: `"Cancel"` auto-cancels the undelivered remainder (the order then reads `["Cancelled", "Fulfilled"]`); `"LeaveOpen"` (default) leaves it `Committed` for a later delivery. | `409` when a line received more than was ordered and the order's `overdeliveryPolicy` is `"Reject"` — nothing moves and status stays `["New"]`. `409` `Only a delivery in status New can be approved.` on a delivery that has rows in both statuses (`["Delivered", "New"]`). `400` on a delivery with no items. |
 | `registerArrival` | `true` or an ISO 8601 timestamp | Stamps `actualArrivalTime` (`true` means now). No stock effect. | `400` on an unparsable timestamp |
 | `registerDeparture` | `true` or an ISO 8601 timestamp | Stamps `actualDepartureTime`. No stock effect. | `400` on an unparsable timestamp |
 | `addItemsFromOrder` | `{ "order": {…} }`, or a list of them | Adds every committed row of the named order. See [One Delivery for Several Orders](#one-delivery-for-several-orders). | Listed there |
@@ -962,9 +962,9 @@ WIDGET ordered 10 at 40, counted 12, `overdeliveryPolicy` `Accept`:
 
 | Where | Reads |
 |---|---|
-| Delivery line | `quantity "12"`, `expectedQuantity "10"`, `remainingQuantity "0"`, `["Overdelivery"]`, `totalAmount "480"` (before and after approval) |
-| Order | `["Fulfilled"]`, `deliveryDiscrepancy: ["Overdelivery"]`, `totalAmount` unchanged `"1002.5"`; the line still `quantity "10"`, `totalAmount "400"` |
-| The order's trade records (`GET …/records`) | one record for the approval, WIDGET as two items: `Fulfill` `quantity "10"`, `amount "400"` and `Fulfill` `quantity "2"`, `amount "0"` |
+| Delivery line | `quantity "12"`, `expectedQuantity "10"`, `remainingQuantity "0"`, `["Overdelivery"]`, `totalAmount "600"` (before and after approval) |
+| Order | `["Fulfilled"]`, `deliveryDiscrepancy: ["Overdelivery"]`, `totalAmount` unchanged `"1253.13"` (`totalAmountExclVat` `"1002.5"`); the line still `quantity "10"`, `totalAmount "500"` |
+| The order's trade records (`GET …/records`) | one record for the approval, WIDGET as two items: `Fulfill` `quantity "10"`, `amount "500"` and `Fulfill` `quantity "2"`, `amount "0"` |
 | Store stock | 12 |
 
 The surplus is received into stock at no value; the order's quantities and totals do not change. The delivery line's own `totalAmount` values all 12 at the line's unit amount including VAT — the order line's price, unless one was written on the delivery line — so **do not sum delivery lines to reconcile an invoice — use the order.** What the delivery itself is worth as counted is in its `totalAmount` and `totalAmountExclVat`, and its freight and duty in `totalFreightAmount` and `totalDutyAmount`: see [Reading a Delivery](#reading-a-delivery).
@@ -1050,9 +1050,13 @@ Leave a member out when it has no value. A filter whose named members are all `n
 Counting a line moves the delivery's tag, `registerArrival` moves it, and approving moves it again, so a poll on the tag sees drafts being counted as well as approvals. A write of `sendersId` alone does not move it. Filter on `status` for approvals only:
 
 ```bash
-# Approved deliveries only — a delivery has one status, so = is enough here
+# Deliveries that are approved whole
 GET /v1/deliveries~where(status=Delivered)
+# Deliveries of which nothing is approved
 GET /v1/deliveries~where(status=New)
+# Deliveries with a row still to approve: a delivery whose rows were approved
+# one by one in the back office reads ["Delivered", "New"] until the last one is
+GET /v1/deliveries~where(status=~New)
 
 # By sender
 GET /v1/deliveries~where(sender/identifiers/com.example.companyId=ACME-SUPPLIES)
@@ -1437,7 +1441,7 @@ With 3 sent and 2 counted, the delivery reads `["Delivered"]`, `discrepancy ["Un
 
 ### Picking Rows
 
-A picking order has rows, and each row is addressed at `/v1/picking-order-items/{key}`. A row reads its `identifiers` and `actions` in a plain `GET`, beside `product`, `quantity`, `source`, `destination` and `status`. A row reads `source` and `destination` under `admin`. Under `orders.sales:write`, `logistics:read`, `logistics:write`, `products:read`, `stock:read` or `stock:write`, and `supply-chains:read` together, a row reads `product` and neither of the two, and `~just(source,destination)` answers both as `null`. `logistics:read` reads picking orders, their rows and `/v1/picking-records`; `logistics:write` reads the picking orders and rows too, runs the actions and deletes. `/v1/picking-records` answers `404` under `logistics:write` alone: hold `logistics:read` beside it to read the records. Under the logistics scopes alone it reads without `product` as well, and the order's `pickingOrders` is out of reach: `/v1/trade-orders` takes an order scope.
+A picking order has rows, and each row is addressed at `/v1/picking-order-items/{key}`. A row reads its `identifiers` and `actions` in a plain `GET`, beside `product`, `quantity`, `source`, `destination` and `status`. A row reads `source` and `destination` under `admin`. Under `orders.sales:write`, `logistics:read`, `logistics:write`, `products:read`, `stock:read` or `stock:write`, and `supply-chains:read` together, a row reads `product` and neither of the two, and `~just(source,destination)` answers both as `null`. `logistics:read` reads picking orders, their rows and `/v1/picking-records`; `logistics:write` reads the picking orders and rows too, runs the actions and deletes. `/v1/picking-records` answers `404` under `logistics:write` alone: hold `logistics:read` beside it to read the records. Under the logistics scopes alone a row reads without `product` as well, and the order's `pickingOrders` is out of reach: `/v1/trade-orders` takes an order scope.
 
 | Action | What it does |
 |---|---|

@@ -96,7 +96,7 @@ PUT /v1/products
 ]
 ```
 
-For larger catalogs, use NDJSON to stream batch updates:
+For larger catalogs, send the batch updates as NDJSON, one object per line:
 
 ```bash
 # Batch upsert products (NDJSON)
@@ -486,7 +486,7 @@ PUT /v1/stock-adjustment-reasons
 
 ### Before the Webhooks
 
-The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the clients on the integration's user, here `com.northwind-retail.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`.
+The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the clients on the integration's user, here `com.northwind-retail.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`.
 
 `bc-receipt-export` holds `retail:read` to read the receipts and `customers:read` to reach the agents a receipt names as `seller` and `buyer`; under `org:read` in its place the receipts are sent without them. `bc-stock-sync` holds `stock:read` to read the stock adjustments, and three scopes for what an adjustment names: `customers:read` for its `owner`, `products:read` for the `product` of each item and `geo:read` for its `place`. Without one of them the adjustments are sent with that member left out.
 
@@ -699,7 +699,7 @@ Be aware of required fields for key resources:
 
 ### Query Layer: Canonical Normalization Order
 
-Query parameters and operators **can be mixed**; the system normalizes all parameters into a canonical order:
+Query parameters and operators **can be mixed**; the query parameters are put into a canonical order and run after the path operators:
 
 `format → where → orderBy → fields → skip → take → simpleJust`
 

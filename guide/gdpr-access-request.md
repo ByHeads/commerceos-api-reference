@@ -146,7 +146,7 @@ What the parts hold:
 | Part | What it is |
 |---|---|
 | `name`, `nationalIds`, `nationalities` | The person's name, national IDs and nationalities |
-| `emailAddresses`, `phoneNumbers`, `postalAddresses` | Every e-mail address, phone number and postal address of the person: the lists of step 2. A phone number is the number without its role. `postalAddresses` has one entry for each address: one string without its role, its parts separated by the control character U+001B (`\u001b` in the JSON): country, an empty part, postal code, city, line 1, an empty part |
+| `emailAddresses`, `phoneNumbers`, `postalAddresses` | Every e-mail address, phone number and postal address of the person: the lists of step 2. A phone number is the number without its role. `postalAddresses` has one entry for each address: one string without its role, its parts separated by the control character U+001B (`\u001b` in the JSON): country, region, postal code, city, line 1, line 2. A part the address does not have is empty: the address of the example has no region and no line 2 |
 | `relationships` | The trade relationships in which the person is the customer: the supplier by name, the two consents, and the period. An open end reads `+275760-09-13T00:00:00.000Z`, not `null` |
 | `orders` | The orders in which the person is either party, each with its order number (`suppliersId`), time, parties, currency, total and lines |
 | `payments`, `shipments`, `receipts` | The payments, shipments and receipts in which the person is either party. This customer has none |

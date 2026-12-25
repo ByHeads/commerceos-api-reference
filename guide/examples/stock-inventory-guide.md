@@ -216,6 +216,16 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.exampl
 ]
 ```
 
+The rest of this guide books in `default-stock` wherever a request names no `stock`, so make it the default again:
+
+```bash
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stocks/com.example.id=default-stock" \
+  -H "Content-Type: application/json" \
+  -d '{ "default": true }'
+```
+
+Response `200`, the stock with `"default": true`; the store's stocks then read `default-stock` with `"default": true` and `consignment-stock` with `"default": false`.
+
 `default` is not in a plain `GET` of a stock: ask for it with `~just(default)` or `~with(default)`.
 
 | Request | Answer |
@@ -708,10 +718,12 @@ Response:
       "name": "Partner Handbag A"
     },
     "physicalQuantity": "10",
-    "availableQuantity": "10"
+    "availableQuantity": "0"
   }
 ]
 ```
+
+The handbags are in the consignment stock, so the default stock has none of them free.
 
 - **`physicalQuantity`**: everything at the place, in every stock.
 - **`availableQuantity`**: what the owner's default stock has free at it (goods in another stock of the owner are in the physical figure and not in the available one). It is what can be sold: the total less what is reserved, and 0 for the owner's transport stock.
@@ -1141,8 +1153,6 @@ A line's `product` and `place` can be changed while the count is `New` or `Ongoi
 | a line without `product` | `400` `A stock count row needs a product.` |
 | a line for a product at a place the count already has a line for | `409` `The stock count already has a row for this product at this place.` |
 | a `PATCH` of `product` or `place` of a line once the count is not `New` or `Ongoing` | `409` `The product and place of a line cannot be changed in this state.` |
-| a change to an `Approved` count | `An approved stock count cannot be changed.` |
-| a change to a `Cancelled` count | `A cancelled stock count cannot be changed.` |
 | a line once the count is not `New` or `Ongoing` | `409` `Rows can only be added while the stock count is New or Ongoing.` |
 | `POST /v1/stock-count-items` without a parent | `400` `A stock count item must be created under a stock count (POST /v1/stock-counts/{id}/items) or reference its parent.` |
 | `DELETE` of a counted line | `409` `Counted rows are kept; send the row to the queue instead.` |
@@ -1363,7 +1373,9 @@ The next observation on the line ends the wait. After an observation of 11 the s
 | `requestRecount` on a line that is uncounted or excluded | `409` `Only counted rows that are not excluded can be recounted.` |
 | `withdrawRecount` on a line with no recount asked for | `409` `No recount is requested on this row.` |
 | `requestRecount` on a line of a `Cancelled` count | `409` `A cancelled stock count cannot be recounted.` |
-| `requestRecount` on a line of an `Approved` count | `An approved stock count cannot be recounted.` |
+| `requestRecount` on a line of an `Approved` count | `409` `An approved stock count cannot be recounted.` |
+| `withdrawRecount` on a line of an `Approved` count | `409` `An approved stock count cannot be changed.` |
+| `withdrawRecount` on a line that awaits a recount, on a `Cancelled` count | `409` `A cancelled stock count cannot be changed.` |
 | `approve` while a line waits | `409` `Stock count has 1 line(s) awaiting recount; count them again before approving.` |
 
 > **Note:** `expectedQuantity` is a **snapshot** captured at the time of the first observation, not a live value. Later stock movements won't change it.
@@ -1477,7 +1489,7 @@ Response `200`: the count with `"status": ["Approved"]` and the line with `"expe
 | `approve` while a line awaits a recount | `409` `Stock count has 1 line(s) awaiting recount; count them again before approving.` |
 | `approve` with a line outside tolerance | `409` `Stock count is outside tolerance on 1 count(s); elevated approval is required.` |
 | `approve` on a count without lines | `409` `There are no rows to approve.` |
-| `approve` with lines that have no product or no place | `Stock count has 1 row(s) without product or place; fix or exclude them before approving.` |
+| `approve` with lines that have no product or no place | `409` `Stock count has 1 row(s) without product or place; fix or exclude them before approving.` |
 | `approve` on a `Cancelled` count | `409` `A cancelled stock count cannot be approved.` |
 | `cancel` on an `Approved` count | `409` `An approved stock count cannot be cancelled.` |
 | `resume` on an `Approved` or `Cancelled` count | `409` `An approved or cancelled stock count cannot be resumed.` |
@@ -2422,7 +2434,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/c
 
 ## Part 7: Stock Resets — Emergency Reconciliation
 
-Stock reset is a **method endpoint** that creates offsetting adjustments across all stock places owned by an agent. Use it for:
+Stock reset is a **method endpoint** that posts one offsetting adjustment for an owner, with a row for each product at every place under the owner's stock roots. Use it for:
 
 - **Initial setup**: Zeroing out test data before going live
 - **Catastrophic data issues**: When stock levels are fundamentally wrong
@@ -2455,9 +2467,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   }'
 ```
 
-> **Warning:** Stock reset does **not** delete transaction history. It books adjustment rows with the reason `StockReset` that offset the whole balance of every product at every place of the owner: after it every entry of the owner reads `physicalQuantity` `0`. The history before the reset stays.
+> **Warning:** Stock reset does **not** delete transaction history. It posts one stock adjustment in the owner's default stock, with a row for each product at each place under the owner's stock roots: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. The history before the reset stays.
 
-The reset books every place of the owner down to `physicalQuantity` 0, against the owner's default stock only. Where part of the goods at a place is in another stock of the owner, the default stock ends below zero by that part and the other stock keeps it: read `stockAccounts` after a reset, not the place entries alone, and move the goods back to the default stock with a stock transfer before the reset.
+`availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product. Goods in another stock of the owner stay in that stock, and the default stock ends below zero by them: read `stockAccounts` after a reset, not the place entries alone, and move the goods back to the default stock with a stock transfer before the reset. Units on an order that is `Reserved` or `Committed` are not written off either: a product with 3 units on such orders reads `"physicalQuantity": "0"`, `"availableQuantity": "-3"` after the reset. Fulfill or cancel the owner's open orders before a reset.
 
 **Stock Reset Fields:**
 
@@ -2949,7 +2961,7 @@ What an approved order and a committed stock transfer do to the three is in [3.5
 
 - **`instance` is a single object, not an array.** For tracked products in stock adjustments, the `instance` field is a single dynamic object (e.g., `{ "imei": "..." }`). For multiple instances, use `productInstances` (an array).
 
-- **Stock reset doesn't delete transactions.** It books adjustment rows with the reason `StockReset` that take every entry of the owner to `physicalQuantity` `0`, against the owner's default stock only. The full history — including all pre-reset adjustments — remains intact and queryable.
+- **Stock reset doesn't delete transactions.** It posts one stock adjustment in the owner's default stock, with rows of the reason `StockReset` that take every entry of the owner to `physicalQuantity` `0`; `availableQuantity` ends below zero by goods in another stock of the owner and by units on open orders. The full history — including all pre-reset adjustments — remains intact and queryable.
 
 - **Adjustment direction has a precedence order, and the sign of `quantity` comes last.** The item's own `direction` wins, then the reason's `direction`, then the sign. A positive quantity with a `Decrease` reason decreases. A negative quantity with an `Increase` direction is a `400`. See [3.2 Decreasing Stock → Direction precedence](#32-decreasing-stock).
 

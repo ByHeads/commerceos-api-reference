@@ -271,7 +271,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 | **elements** | The types, properties and methods of the API under `/v1/elements`; a property of products is defined under it. See [Defining a property of products](../guide/examples/products.md#defining-a-property-of-products). |
 | **advanced** | Mapped types and sync webhooks for custom data transformations and integrations. See [`mapped-types.md`](mapped-types.md), [`mapped-types-dry-run.md`](mapped-types-dry-run.md), and [`sync-webhooks.md`](sync-webhooks.md). |
 
-> **Note:** Scopes control what API clients can access. Most `:write` scopes have a `:read` twin that exposes the same collections read-only. `calendars:write` has none, and `geo:read` does not reach the time zones that `geo:write` lists. `me`, `advanced` and `config` have no read variant; `integrations` and `admin` have restricted ones. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin) for the full table, and your OAuth2 client configuration for assigned scopes.
+> **Note:** Scopes control what API clients can access. Most `:write` scopes have a `:read` twin that exposes the same collections read-only. `calendars:write` and `pos.supervisor:write` have none, and `geo:read` does not reach the time zones that `geo:write` lists. `me`, `advanced`, `config` and `elements` have no read variant; `integrations` and `admin` have restricted ones. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin) for the full table, and your OAuth2 client configuration for assigned scopes.
 
 ---
 
@@ -606,7 +606,7 @@ The entity-level cousin of this is [gotcha 41](common-gotchas.md#41-a-write-unde
 | `{"deletedCount": 0, "info": "Nothing happened"}` | nothing was removed |
 | *no body at all* | nothing was removed |
 
-The count is the number of removals that were carried out. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, and for a well-formed database key that no record has (`DELETE /v1/labels/key=293b89c28afe25c848741fdce347a641`); no body for an identifier that nobody carries (`DELETE /v1/labels/com.example.labelId=NOPE`) and for an ill-formed key (`key=123`). A `DELETE` of a member that is already empty has nothing to write and reports `0`.
+A `DELETE` that removes nothing reports `0` or answers without a body: `0` where the target is there and is not removed, and for a well-formed database key that no record has (`DELETE /v1/labels/key=293b89c28afe25c848741fdce347a641`); no body for an identifier that nobody carries (`DELETE /v1/labels/com.example.labelId=NOPE`) and for an ill-formed key (`key=123`). A `DELETE` of a member that is already empty has nothing to write and reports `0`.
 
 **A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, and a clear that turned out to have nothing to write each report zero. Most records that cannot be removed report zero too (a product, a person, a trade order), but not all of them: a product group, a product family and a product category answer `1` and read as before.
 
@@ -660,7 +660,7 @@ Here a `1` does not even say that anything was called. Never use `DELETE` on a m
 | Accept Header | Shorthand | Use Case |
 |---------------|-----------|----------|
 | `application/json` | `json` | Default, buffered response |
-| `application/x-ndjson` | `ndjson` | Streaming, line-delimited |
+| `application/x-ndjson` | `ndjson` | Line-delimited; large exports with `;stream=true` |
 | `text/csv` | `csv` | Tabular export |
 | `text/plain` | `txt` | A single text value, unquoted (see below) |
 | `text/html` | `html` | A single text value in a minimal HTML document (see below) |
@@ -778,7 +778,7 @@ Accept: text/csv;arrayDelimiter=/
 # Quote with single quotes instead of double quotes
 Accept: text/csv;quoteChar='
 
-# Emit the header row and then each data row as the collection advances
+# Emit the header row, then the rows a read batch (200) at a time
 Accept: text/csv;stream=true
 ```
 
@@ -1030,7 +1030,7 @@ Node gives up when the headers of a response pass 16 kB. So:
 - Treat a header overflow as a refused request. Nothing was written. To read why, send the request again with a client that takes large headers.
 - Keep a large value out of a write that carries other values, where you can: a refusal of one member quotes what was sent for it.
 
-> **Not the same thing as a mid-stream error.** Everything above is the ordinary HTTP error response — the status code is real and the body is the whole response. A `"@type": "mid-stream error"` element instead appears *inside* an otherwise successful `200` body, when a failure strikes after the headers are already on the wire. Both are line-framed for NDJSON, so one line-oriented reader handles both; only the status code distinguishes them. See [Streaming → Error handling](../features/streaming.md#4-error-handling).
+> **Not the same thing as a mid-stream error.** Everything above is the ordinary HTTP error response — the status code is real and the body is the whole response. A `"@type": "mid-stream error"` element instead appears *inside* an otherwise successful `200` body, when a streamed read fails on a record after the first. Both are line-framed for NDJSON, so one line-oriented reader handles both; only the status code distinguishes them. See [Streaming → Error handling](../features/streaming.md#4-error-handling).
 
 ### Error Types
 
@@ -1108,7 +1108,7 @@ Three details worth knowing before you write the switch:
 - **A `403` carries `"@type": "forbidden"` and `authorizedScopes`.** It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([Refusals](working-with/configuration-store.md#refusals), [Answering a GDPR Access Request](../guide/gdpr-access-request.md)); the export lists the scopes the key lacks. Everywhere else a missing scope is a `404`, and a token that is short a scope does not get refused: the resources its scopes do not cover are simply absent from the graph it can see, so a read or a write against one is a `404` whatever the path spelling (a `DELETE` answers `200` and removes nothing: see [What a `DELETE` Reports](#what-a-delete-reports)), and a write that landed on a read-only twin is a `200` that persists nothing. **Confirm a write by reading the value back, not by its status** — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200), and ask [`/v1/scopes`](#checking-what-a-key-can-do-v1scopes) what the key actually holds. A `403` without an error body in the shape above did not come from the API: it came from something in front of it — a gateway, proxy or load balancer.
 - **`failedCoercions` is a list, not a message.** This is the one type that carries **no `details` member at all** — its `error` string says only that *something* could not be converted, and everything specific is in the list. (Its sibling refusal for a value outside a named vocabulary is a `bad request`, which does the opposite: the specifics are in `details`.) Each entry describes one value that could not be converted — `success`, `targetType`, `inputValue`, `inputType`, `path` (where in the body it sat) and `message` — so it is the fastest way to find which member was wrong, and reading it is the whole point of the type. Three things to know before you rely on the shape:
     - **A member typed as a fixed set of values contributes one entry per value it would have accepted**, each naming that value in `targetType`. Sending `"status": "Nonsense"` to a product returns three entries at `path` `/status`, for `'Active'`, `'Inactive'` and `'Pending'` — so the list doubles as the vocabulary you missed. That is where to look when the message itself names nothing: a *free-string* member checked against a named vocabulary is a `bad request` whose `details` spells the values out, while a fixed-set member is refused here first and says it in the body instead.
-    - **`path` is a location in the body.** `/member` addresses a member of the body's root object, `:index` addresses an element of an array body, and the two compose left to right:
+    - **`path` is a location in the body.** `/member` addresses a member of the body's root object, `:index` addresses an element of an array body — of the chunk it was written in, when the body is longer than one chunk (200 elements unless `X-Transaction-Count` says otherwise) — and the two compose left to right:
 
       | Request | `failedCoercions[].path` |
       |---|---|
@@ -1119,7 +1119,7 @@ Three details worth knowing before you write the switch:
 
       Row two is the one to read carefully. A **lone object** sent to a collection is wrapped into a one-element list before anything is validated, so it reads `:0/amount` and not `/amount`. Only a `PATCH` or `PUT` against an already-addressed resource — row one — produces the bare `/member` form. A reader who takes "`:index` for an element of an array" literally will expect `/amount` for row two and go looking in the wrong place.
 
-      **Coercion stops at the first failure, and that is deliberate.** `[bad, ok, bad]` reports `:0/status`; `[ok, bad, bad]` reports `:1/status`. Fix the one it names and re-send — the index that comes back next time is how you tell you made progress. So the list enumerates every bad *member* of the first bad element, not every bad element.
+      **Coercion stops at the first failure, and that is deliberate.** `[bad, ok, bad]` reports `:0/status`; `[ok, bad, bad]` reports `:1/status`. Fix the one it names and re-send — the index that comes back next time is how you tell you made progress. The index starts over in each chunk, so on a body longer than one chunk it does not count from the top of the file; under `X-Transaction-Count: all` the whole body is one chunk. So the list enumerates every bad *member* of the first bad element, not every bad element.
     - **`inputType` names the kind of the value where `inputValue` only shows it.** It is the JSON type of what arrived — `string`, `number`, `boolean`, `null`, `array`, `object` — or, for a value the server produced itself that a JSON body could never have carried, `date-time` or `decimal`. `inputValue` is serialized, so a date and the ISO text of that same date look identical in it; `inputType` is what tells the two apart:
 
       ```json
@@ -1150,7 +1150,7 @@ Three details worth knowing before you write the switch:
 - A value containing the delimiter, the quote character or a newline is quoted; an array member is always quoted, whatever it holds — see [CSV serializer parameters](#csv-serializer-parameters)
 - `delimiter`, `arrayDelimiter` and `quoteChar` change the field separator, the separator *inside* an array field, and the quote character. A comma, a semicolon and whitespace are separators in the header itself, so a delimiter of one of them must be quoted — `;delimiter=";"` ([Gotcha 45](common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header))
 - Empty collections yield empty output (no header) — `204 No Content` buffered, `200` with an empty body when `;stream=true`
-- Add `;stream=true` to emit the header row and then each data row as the collection advances
+- Add `;stream=true` to emit the header row, then the rows a read batch (200) at a time
 - Single item yields header + 1 data row
 - A failed request answers with a JSON error body, never CSV rows ([Error response framing](#error-response-framing))
 
@@ -1199,15 +1199,15 @@ Without `stream=true`, all items are read from the database within a single tran
 | `application/x-ndjson; stream=true` | After the first read batch (200 records) — the lines are built a batch at a time |
 | `application/json; stream=true` | After the first read batch (200 records) — the array elements are built a batch at a time |
 | `text/csv; stream=true` | After the first read batch (200 records) — header row, then the rows a batch at a time |
-| `application/sql; stream=true` | After the first `batchSize` group |
+| `application/sql; stream=true` | After the first read batch (200 `batchSize` groups), or at the end of the collection |
 | `text/plain`, `text/html` | No collection path; `stream=true` does nothing |
 
 **Key point:** the win is time-to-first-byte, and the reason it matters is connection liveness — a long-running query behind a proxy or client with a first-byte timeout stays alive because the first chunk ships early. It is *not* a way to parse a JSON array incrementally (a JSON array is only parseable once you hold all of it — use NDJSON for that), and it does *not* bound server memory.
 
 **On a small collection that reads without a failure there is no observable difference.** For `application/sql` what is sent is a whole `batchSize` group (default 1000), so lower `batchSize` if you want bytes sooner. See [When the first bytes leave](../features/streaming.md#when-the-first-bytes-leave).
 
-Streaming trades the guarantees above for that latency: items are read in batches across separate read transactions (so no single-point-in-time snapshot), and a failure after the first byte cannot change the status code. It arrives as a `mid-stream error` object inside the body — appended as one more line on the line-delimited formats, or as the **last element of the array** on `application/json`.
+Streaming trades the guarantees above for that latency: items are read in batches across separate read transactions (so no single-point-in-time snapshot), and a failure on any record after the first answers `200` with the records before it (a request whose first record cannot be built answers an ordinary error status). It arrives as a `mid-stream error` object inside the body — appended as one more line on the line-delimited formats, or as the **last element of the array** on `application/json`.
 
-**Two envelope differences** catch integrators switching an existing call to `stream=true`: an empty result is `200` with an empty body rather than `204 No Content` (JSON excepted — it serializes to `[]`), and a buffered `application/json` body ends with a newline the streamed one does not have. For the line-oriented formats the two forms are byte-identical, so an exact-comparison client can diff raw bytes across the switch; only JSON needs the trailing newline accounted for.
+**Two envelope differences** catch integrators switching an existing call to `stream=true`: an empty result is `200` with an empty body rather than `204 No Content` (JSON excepted — it serializes to `[]`), and a buffered `application/json` body ends with a newline the streamed one does not have (a buffered answer to a request with `orderby` and `limit` can end without it too: see [Streaming](../features/streaming.md#two-response-differences-when-you-switch-to-streamtrue)). For the line-oriented formats the two forms are byte-identical, so an exact-comparison client can diff raw bytes across the switch; only JSON needs the trailing newline accounted for.
 
 > **Streaming in depth:** For transaction chunking, batch mutations, `X-Transaction-Count` header, and mid-stream error handling, see [`features/streaming.md`](../features/streaming.md).

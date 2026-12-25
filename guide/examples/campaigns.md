@@ -191,7 +191,7 @@ Response `200`. Each price reads the window's `start` and `end` as its `from` an
 ]
 ```
 
-**Look at the answer.** Under a key without `prices:write` the request answers `200` with no price in it and stores nothing. The key must also reach what the price names. A product, a seller or a currency it does not reach is dropped with `200`: the price is then stored for no product and no seller, in the tenant's default currency. Read `sellers`, `products` and `currency` of each price back after the first write under a new key.
+**Look at the answer.** Under a key without `prices:write` the request answers `200` with no price in it and stores nothing. The key must also reach what the price names. A product, a seller or a currency it does not reach is dropped with `200`: the price is then stored for no product and no seller, in USD, the currency of a price that names none. Read `sellers`, `currency` and `~with(products)` of each price back after the first write under a new key: `products` is not in a plain read of a price.
 
 A bound price reads its campaign in `period`, and the prices of one campaign are found through it:
 
@@ -488,7 +488,7 @@ The campaign itself stays. A period cannot be deleted: `DELETE /v1/campaigns/com
 | 2 | `400` | `A responsible of a period must be an agent that holds a user.` | `responsibles` names an agent without a user: a customer, a store |
 | 2 | `200` | (none) | `responsibles` written by a key that does not reach the agents is not stored, and reads `[]` under such a key. Add `users:read` |
 | 3 | `200` | (none) | `salesPrices` written without `prices:write` beside `periods:write`: no price is made. Under `periods:read` without `prices:read` the list reads `[]` |
-| 3 | `200` | (none) | A price in `salesPrices` names a product, a seller or a currency that the key does not reach: the price is stored for no product and no seller, in the tenant's default currency. Give the key the scopes that reach them and read `sellers`, `products` and `currency` back |
+| 3 | `200` | (none) | A price in `salesPrices` names a product, a seller or a currency that the key does not reach: the price is stored for no product and no seller, in USD, the currency of a price that names none. Give the key the scopes that reach them and read `sellers`, `currency` and `~with(products)` back |
 | 3 | `400` | `The purchase prices of a period are read-only.` | A write to `purchasePrices` |
 | 4 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | A new order without `currency` |
 | 4 | `200` | (none) | The sale takes the ordinary price: the campaign price is less specific than it (no `sellers`, no `buyers`, or a node above the product), or the window does not cover the time of the sale |

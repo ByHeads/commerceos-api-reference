@@ -327,7 +327,7 @@ The fetch is sent with body `[{ "query": "active" }]`.
 
 By default, any 4xx or 5xx response from the `out.http` target aborts the entire webhook run — the failing item and every remaining item in the batch are left undelivered, and the task scheduler retries the whole run (see [Retries & Failure Handling](#retries--failure-handling)). Some integrations need to tolerate specific statuses instead — e.g. a `404 Not Found` on a target where the upstream resource has been removed should typically be skipped, not abort the rest of the batch.
 
-Set `fail` on the `out.http` request to declare which statuses skip vs. stop:
+Set `fail` on the `out.http` request to declare what a status does: skip the item, stop the run, or count as an answer:
 
 ```json
 {
@@ -348,7 +348,7 @@ Set `fail` on the `out.http` request to declare which statuses skip vs. stop:
 | Value | Behaviour |
 |-------|-----------|
 | `"skip"` | Log the failure and continue with the next item. The failed item is **not** delivered, and its `then.set` is **not** applied. |
-| `"stop"` | Abort the whole webhook run. This is the historical / default behavior. |
+| `"stop"` | Abort the whole webhook run. This is the default. |
 | `"success"` | Treat the status as a final answer. `then.set` runs exactly as after a `2xx`, with the parsed error body as the response, and the run goes on to the next item. |
 
 **Precedence.** An exact status code wins over a wildcard. Any status not matched by an exact key or a wildcard key defaults to `"stop"`. Omitting `fail` entirely ⇒ every 4xx/5xx stops (the unchanged default, equivalent to `{ "4xx": "stop", "5xx": "stop" }`).
@@ -1106,7 +1106,7 @@ A single `then.set` can mix both. The following clears a flag on the source prod
 - **Defined members**: Any writable member on the source type (e.g., `name`, `status`)
 - **Pre-defined dynamic properties**: Top-level namespaced keys that have been defined via `properties.dynamic` (e.g., `com.example.lastSynced` if that property has been created on the type)
 
-> **Important:** `properties.dynamic.com.example.synced` is **not valid**. The `properties` member exposes metadata about defined properties, not actual values. To set a namespaced dynamic property value, use it as a top-level key (e.g., `"com.example.synced": "'2024-01-15'"`: a value in `then.set` is a selector, and a fixed text is written in single quotes; without them nothing is written and the run still ends as a success) — but only if the property has been pre-defined via `properties.dynamic`.
+> **Important:** `properties.dynamic.com.example.synced` is **not valid**. The `properties` member exposes metadata about defined properties, not actual values. To set a namespaced dynamic property value, use it as a top-level key (e.g., `"com.example.synced": "'2024-01-15'"`) — but only if the property has been pre-defined via `properties.dynamic`. A text value in `then.set` is read as a selector on the receiver's answer. A fixed text is written inside single quotes, `"'2024-01-15'"`. Without them the words `true` and `false` are read as booleans (on an identifier, which is a text, the run then fails after the send with `Error while executing: Type mismatch`), and any other text is read as a member of the answer. When the answer has no such member, a member inside an object such as `identifiers` is left out and the run ends as a success; a key at the top level of `then.set` is written as `null`, which clears the member, unless the key ends in `?`.
 
 Defining it is a separate deploy-time step with its own scope requirement: `PATCH /v1/{collection}/properties/dynamic` needs that collection's **write** scope, and under a read scope it answers `200` and registers nothing. A webhook whose `then.set` writes an undefined property is silent in the same way — the run succeeds and the value is not stored. See [Dynamic Properties](resource-patterns.md#dynamic-properties) and [gotcha 43](common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
 
@@ -1181,7 +1181,8 @@ window opens.
 }
 ```
 
-- Window keys: `[weekdays ]HH:MM-HH:MM`, one clause of the same grammar as a store's `openingHours`.
+- Window keys: `[weekdays ]HH:MM-HH:MM`, one clause of a store's `openingHours` grammar, except that the
+  days may be left out here; a store's clause must name its days.
   Weekdays `Mo Tu We Th Fr Sa Su`, ranges `Mo-Fr`, lists `Sa,Su`; none means every day. Plain hyphen, no
   seconds. Start inclusive, end exclusive; an end before the start wraps past midnight (`22:00-06:00`);
   `00:00-24:00` is a whole day.
@@ -1353,7 +1354,7 @@ Previous run was aborted by operator request.
 
 That string is informational — it records why the run ended, not that anything is broken. `errorDetails` reads `{"stage": "abort", "reason": "operator", "timestamp": "…"}` beside it, and `lastFailed` stays `null`.
 
-The abort is recorded on a webhook that has a schedule. On a paused webhook (`"when": "never"`) whose run was started by `runOnce`, the run stops and nothing is stored: `error`, `lastError`, `lastFailed` and `errorDetails` read `null`, and only `lastFinished` is set.
+The abort is recorded on a webhook that has a schedule. On a paused webhook (`"when": "never"`) the run stops and nothing is stored: `error`, `lastError`, `lastFailed` and `errorDetails` read `null`, and only `lastFinished` is set.
 
 #### Stopping a runaway webhook for good
 
@@ -1374,6 +1375,8 @@ curl -X PATCH -u ":banana" \
 ```
 
 In that order the aborted run has no schedule to return to. Reverse the order and the webhook simply starts again on its next tick. To bring it back afterwards, restore the schedule directly or call [`reactivate`](#operator-methods).
+
+After this sequence the abort leaves no `error` and no `errorDetails`: read `lastFinished` and `lastSuccess` to tell a stopped run from one that finished.
 
 ### Resume After Failure
 
@@ -1490,7 +1493,7 @@ curl -X POST -u ":banana" \
 
 ## System Configuration (`/v1/config/api`)
 
-A handful of sync-webhook timings are **system-wide**, not per-webhook. They live on the `API config` singleton at `GET /v1/config/api` and apply to every webhook on the tenant. There is no per-webhook override — the per-webhook knobs are `maxAttempts`, `repeat`, `when` and `backoff` ([Retry Configuration](#retry-configuration), [Scheduling](#scheduling), [Idle backoff](#idle-backoff)).
+A handful of sync-webhook timings are **system-wide**, not per-webhook. They live on the `API config` singleton at `GET /v1/config/api` and apply to every webhook on the tenant. There is no per-webhook override, except for idle backoff, which a webhook's `backoff` sets for that webhook; the other per-webhook knobs are `maxAttempts`, `repeat` and `when` ([Retry Configuration](#retry-configuration), [Scheduling](#scheduling), [Idle backoff](#idle-backoff)).
 
 All nine fields are optional: eight numbers and one boolean, `webhookIdleBackoffEnabled`. Leaving a field unset (or setting it to `null`) means "use the default"; the defaults are what a healthy deployment should run with, so change them only in response to an observed problem.
 
@@ -1785,7 +1788,7 @@ POST /v1/mapped-types
 }
 ```
 
-A value in `then.set` is a selector. A fixed text is written in single quotes, as `'true'` is in step 4 above; without them the value resolves to nothing and the member is left out, and the run still ends as a success.
+A text value in `then.set` is read as a selector on the receiver's answer. A fixed text is written inside single quotes, as the date above is (and `'true'` in [4. Apply Post-Sync Actions](#4-apply-post-sync-actions-then)). Without them the words `true` and `false` are read as booleans (on an identifier, which is a text, the run then fails after the send with `Error while executing: Type mismatch`), and any other text is read as a member of the answer. When the answer has no such member, a member inside an object such as `identifiers` is left out and the run ends as a success; a key at the top level of `then.set` is written as `null`, which clears the member, unless the key ends in `?`.
 
 ### Testing with a Sandbox Endpoint
 
@@ -1952,7 +1955,7 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `400` with the details `` `receive.verification` is required: an unverified delivery is never stored.`` | A write names `receive` without `verification`, a `PATCH` of one member of `receive` among them | Send `receive` whole |
 | `400` with the details `` `receive.pathToken` must name a config panel secret by its path (e.g. `com.partner.configuration/pathToken`).``, or the like for `receive.verification.secret` | The member holds a value that is not of the shape `<panel>/<member>` | Put the value in a `secret` member of a config panel and name the member |
 | `abort` rejected with `400` | No run is in flight — `inFlightSince` is empty or has gone stale | Nothing is running to stop. To prevent *future* runs, pause the webhook (`when: "never"`). See [Aborting a Run in Progress](#aborting-a-run-in-progress) |
-| `"Previous run was aborted by operator request."` in `error` | An operator called `abort` and the run stopped at its next checkpoint, up to half a minute after the request | Informational, not a failure — no attempt was consumed and `lastStart` is unchanged. It clears on the next clean run |
+| `"Previous run was aborted by operator request."` in `error` | An operator called `abort` on a webhook that has a schedule, and the run stopped at its next checkpoint, up to half a minute after the request | Informational, not a failure — no attempt was consumed and `lastStart` is unchanged. It clears on the next clean run |
 
 ### What went wrong in a run
 
@@ -1977,7 +1980,7 @@ On a webhook that has not failed, both read `null`:
 | `config` | The webhook's configuration | — | Correct the webhook or the config panel it names ([Common Errors](#common-errors)) |
 | `unreachable` | A target could not be reached | `endpoint` (`in`, `out`, `signin` or `token`) and `url` | Check the address and the network; the run is repeated without consuming an attempt ([Unreachable target](#unreachable-target--webhookunreachableretryms)) |
 | `schedule` | `when` did not resolve to a time | `when`, with `reason` or `result` | Correct `when` ([Scheduling with `when`](#scheduling-with-when)) |
-| `abort` | An operator stopped the run of a webhook that has a schedule. On a paused webhook the abort stores no `errorDetails` | `reason` (`operator`) and `timestamp` | Nothing: see [Aborting a Run in Progress](#aborting-a-run-in-progress) |
+| `abort` | An operator stopped the run of a webhook that has a schedule. On a paused webhook the abort stores no `errorDetails` | `reason` (`operator`) | Nothing: see [Aborting a Run in Progress](#aborting-a-run-in-progress) |
 
 A run that passed over one item's failure and then ended on another error describes the error that ended the run (stage `run`), not the earlier item's.
 

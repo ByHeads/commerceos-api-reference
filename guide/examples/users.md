@@ -7,7 +7,7 @@ Curl examples for users, user roles, role assignments, and OAuth2 clients.
 
 > **See also:** [Examples Index](../examples.md) | [Provisioning guide](../provisioning-users.md) | [Users](../../reference/users.md) | [Credentials](../../reference/credentials.md) | [Roles & Permissions](../../reference/user-roles.md)
 
-> **Every write on this page needs the `admin` scope, and a write that names an agent needs a scope that reads agents beside it.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. A user's `agent`, and the `node` of a key, a client or an assignment, need a key that also holds `admin:read`, `users:read` or `supply-chains:read`. Under `admin` alone a `POST /v1/users` with an `agent` answers `201` (`200` for a list body) and the user has no `agent`: read the member in the answer. Creating the person takes `supply-chains:write` beside `admin`. See [Users → Scopes](../../reference/users.md#scopes).
+> **Every write on this page needs the `admin` scope, and a write that names an agent needs a scope that reads agents beside it.** `users:read` is read-only and covers users plus local, retail, Entra ID and generic OIDC credentials; there is no `users:write`. A user's `agent`, and the `node` of a key, a client or an assignment, need a key that also holds a scope that reads agents, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). Under `admin` alone a `POST /v1/users` with an `agent` answers `201` (`200` for a list body) and the user has no `agent`: read the member in the answer. Creating the person takes `supply-chains:write` beside `admin`. See [Users → Scopes](../../reference/users.md#scopes).
 
 > **What must exist.** The examples write under the user they create, `com.myapp.userId=USER-001`. They name things the page does not make: the people `com.myapp.personId=PERSON-001` and `PERSON-002`, the store `com.heads.id=store1` and the role `userRoleID=admin`. Create them first, or put your own identifiers in their place. A reference to a store or a role that is not there is not refused. A key's or an assignment's `node` that names no agent makes one: a store without a name when the reference carries `"@type": "store"`, an object of type `agent` when it carries no `@type`. An assignment whose `role` names no role makes a role with that `userRoleID`, no name and no permissions, and the user holds that empty role.
 
@@ -76,7 +76,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp
 
 # Delete user (deactivates the user, does not purge)
 # Note: DELETE deactivates the user (sets inactive) but does not remove the record.
-# Subsequent GET by key still resolves the user (with inactive status). While it is
+# A later GET by key still answers the user; ask with ~with(inactive) to read
+# "inactive": true. While it is
 # inactive its API keys answer 401 and its OAuth2 clients get invalid_client from the
 # token endpoint; {"inactive": false} brings them back.
 curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/users/com.myapp.userId=USER-001"
@@ -331,12 +332,14 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/auth-providers/
 # is not empty on an instance that has started. Read it and pick from it.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-permissions"
 
-# Create permissions of your own beside them
+# Create permissions of your own beside them. No application reads a permission
+# of your own: a role opens something in the back office or at the till only
+# through permissions from the list (cos.login.backoffice, cos.products.edit, …)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-permissions" \
   -H "Content-Type: application/json" \
   -d '[
-    {"identifiers": {"permissionName": "cos.pos.operate"}},
-    {"identifiers": {"permissionName": "cos.receipts.view"}}
+    {"identifiers": {"permissionName": "com.example.pos.operate"}},
+    {"identifiers": {"permissionName": "com.example.receipts.view"}}
   ]'
 
 # /v1/authz-permissions is the polymorphic parent set — user permissions are
@@ -368,7 +371,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-roles" \
     "identifiers": {"userRoleID": "cashier"},
     "name": "Cashier",
     "permissions": [
-      {"identifiers": {"permissionName": "cos.pos.operate"}}
+      {"identifiers": {"permissionName": "com.example.pos.operate"}}
     ]
   }'
 # Name permissions that exist (here one of those created above). A POST of a role
@@ -383,39 +386,39 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/user
 # Update user role permissions
 # Permissions are user permission objects (NOT string arrays).
 # A bare array in a PATCH or PUT of the role ADDS the permissions it names and
-# drops none: the role holds cos.pos.operate and cos.receipts.view after this.
+# drops none: the role holds com.example.pos.operate and com.example.receipts.view after this.
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
   -d '{
     "permissions": [
-      {"identifiers": {"permissionName": "cos.receipts.view"}}
+      {"identifiers": {"permissionName": "com.example.receipts.view"}}
     ]
   }'
 
 # Grant one more capability, leaving the rest of the role alone: the same, said with add
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
-  -d '{"permissions": {"add": [{"identifiers": {"permissionName": "cos.receipts.view"}}]}}'
+  -d '{"permissions": {"add": [{"identifiers": {"permissionName": "com.example.receipts.view"}}]}}'
 
 # Withdraw one
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
-  -d '{"permissions": {"remove": [{"identifiers": {"permissionName": "cos.receipts.view"}}]}}'
+  -d '{"permissions": {"remove": [{"identifiers": {"permissionName": "com.example.receipts.view"}}]}}'
 
 # Set the exact set (drops anything unlisted): replace ...
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier" \
   -H "Content-Type: application/json" \
   -d '{"permissions": {"replace": [
-    {"identifiers": {"permissionName": "cos.pos.operate"}},
-    {"identifiers": {"permissionName": "cos.receipts.view"}}
+    {"identifiers": {"permissionName": "com.example.pos.operate"}},
+    {"identifiers": {"permissionName": "com.example.receipts.view"}}
   ]}}'
 
 # ... or a PUT of the list at the role's permissions
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/user-roles/userRoleID=cashier/permissions" \
   -H "Content-Type: application/json" \
   -d '[
-    {"identifiers": {"permissionName": "cos.pos.operate"}},
-    {"identifiers": {"permissionName": "cos.receipts.view"}}
+    {"identifiers": {"permissionName": "com.example.pos.operate"}},
+    {"identifiers": {"permissionName": "com.example.receipts.view"}}
   ]'
 ```
 

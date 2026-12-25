@@ -116,7 +116,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/deliveries" \
 
 > **Receiving a purchase order.** What arrives against a purchase order is booked as a delivery on `/v1/deliveries`, and what goes back to the supplier as a return on `/v1/returns` — both documents with their own numbers and their own approval step. A purchase order can also carry references, notes and under/overdelivery policies. The one-request receipt above is for an integration that already knows the counted quantities; the step-by-step recipe, the "one open delivery per order line" warning and the rest are in [Working with Purchasing](../../reference/working-with/purchasing.md).
 
-Each request below stands alone; they are not steps of one run. After `tryCancel` the order is `Cancelled` and the later actions answer `400`.
+Each request below stands alone; they are not steps of one run: after `tryCancel` the order is `Cancelled`, and an action sent to it then either changes nothing (`tryApprove`, `tryFulfill`: `200`) or is refused (`400`).
 
 ```bash
 # Order actions - approve order (use tryApprove, not confirm)
@@ -200,7 +200,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/befo
 
 > **Default:** `modify` — the request returns orders whose **last edit** falls in the range. Add `(create)` when you specifically want **placement time** instead. For incremental sync (re-fetching everything that changed since your last poll), the default is what you want; for daily aggregations of orders placed each day, use `(create)`.
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade orders — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of trade orders — they are index-backed and the canonical pattern. To combine a time with another predicate, put the predicate after the time path: `/v1/trade-orders/after/<time>~where(…)`.
 
 ### Per-line status breakdown
 
@@ -490,13 +490,13 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-relations
 
 ### Trade Relationships — Time-relative queries
 
-Trade relationships (the long-lived supplier/customer linkage between two agents, created as above) support `/before/` and `/after/` for picking up newly added or recently amended relationships during a CRM sync.
+Trade relationships (the long-lived supplier/customer linkage between two agents, created as above) support `/before/` and `/after/` for picking up newly added relationships during a CRM sync. `/v1/trade-relationships/after/<time>` lists a relationship when it is made. A later `PATCH` of its members answers `200`, is stored, and does not bring the relationship back into the list: see [gotcha 114](../../reference/common-gotchas.md#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after). To learn of changed relationships, pull the relationships you keep whole on a schedule, paged on `identifiers/key`, and compare them with your copy.
 
 ```bash
-# Default mode: relationships modified after the given ISO timestamp
+# Default mode: relationships made after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Relationships modified before a cutoff
+# Relationships made before a cutoff
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 
@@ -509,10 +509,10 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationshi
 The same `/before/` and `/after/` filters are available on an agent's `customerRelations` and `supplierRelations` sub-collections, scoped to that agent's role:
 
 ```bash
-# Our customers (this company is the supplier) amended since the last sync
+# Our customers (this company is the supplier) added since the last sync
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=OUR-COMPANY/customerRelations/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Our suppliers (this company is the customer) amended before a window end
+# Our suppliers (this company is the customer) added before a window end
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=OUR-COMPANY/supplierRelations/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 
@@ -1133,7 +1133,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 > **Split payments:** When `createPayment` is an array, each entry creates a separate payment order. Each payment needs its own `transactionId`, `timestamp`, `method`, and `currency`. The `items` and `amount` fields scope the payment to specific order items and values.
 >
-> **A second payment on an order may not be counted in `balanceAmount`.** The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`. The two payments above are for the same line, so check them this way. The form that is counted, each payment naming its lines in `items` with the last line paid first, is in [Working with Orders → Split Payments](../../reference/working-with/orders.md#split-payments).
+> **A second payment on an order may not be counted in `balanceAmount`.** The order then keeps reading an amount owed and takes payments beyond its total, and a cancellation credits less than was debited. After a split payment read `payments` and add up `debitedAmount`; do not rely on `Nothing to pay`. After `tryCancel` read each payment order's `creditedAmount`. The two payments above are for the same line, so check them this way. The form that is counted, the last line paid first and named in `items`, then a bare payment for what is still owed, is in [Working with Orders → Split Payments](../../reference/working-with/orders.md#split-payments).
 
 ---
 
@@ -1204,14 +1204,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/supp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/suppliersId=1000000~just(status,reservedUntil,deliveryAddresses,items~just(identifiers/key,deliveryAddresses,seller~just(name,identifiers/key),statusDetails))"
 # (@type left out)
 # {"status":["Reserved"],"reservedUntil":null,
-#  "deliveryAddresses":[{"line1":"Alsta Björklunda 7", ...}],          <- the customer's address on file (union)
-#  "items":[{"identifiers":"4f24…","deliveryAddresses":[],            <- [] = collected in the seller store
-#            "seller":{"name":"Shade Stockholm","identifiers":"4b47…"},
+#  "deliveryAddresses":[{"line1":"Delivery Street 123", ...}],         <- the customer's address on file (union)
+#  "items":[{"identifiers":"{itemKey}","deliveryAddresses":[],        <- [] = collected in the seller store
+#            "seller":{"name":"Store 001","identifiers":"{storeKey}"},
 #            "statusDetails":[{"quantity":"1","status":"Reserved"}]}]}
 
 # Same members through the items collection, or on the line itself
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/suppliersId=1000000/items?fields=all"
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items/4f2407ec3b07ff2a2f424434818ebc73~with(seller,buyer,deliveryAddresses,statusDetails)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items/{itemKey}~with(seller,buyer,deliveryAddresses,statusDetails)"
 
 # Everything an integration needs to route till orders, in one call - classify each line in the client
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(identifiers/suppliersId)~just(identifiers/suppliersId,status,balanceAmount,items~just(product/name,quantity,statusDetails,seller~just(identifiers/key,name),deliveryAddresses))~take(50)"
@@ -1226,7 +1226,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/fin
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(status=~Reserved)~take(50)"
 
 # Incremental polling, carts filtered out (a cart is a New order without a number)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2026-09-23T16:00:00Z~where(identifiers/suppliersId)~take(100)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/after/2025-03-01T16:00:00Z~where(identifiers/suppliersId)~take(100)"
 
 # Collect from ship, server-side: nested per-line filters (the flat items/deliveryAddresses… forms match nothing)
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~where(items~where(deliveryAddresses~first/line1)~count)~take(50)"    # at least one shipped line
@@ -1235,8 +1235,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders~wher
 # A pay-now order: the prepayment receipt books a zero sale and carries the payment
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~first~just(identifiers,totalAmount,items~just(product/name,totalAmount,orderItems~just(identifiers/key)),payments~just(amount),orders~just(identifiers/suppliersId,status))"
 # (@type left out)
-# {"identifiers":{"key":"…","receiptID":"GPG00000000001"},"totalAmount":"0",
-#  "items":[{"product":"Apple AirPods med Lightning (3.gen)","totalAmount":"0","orderItems":[{"identifiers":"fdcf…"}]}],
+# {"identifiers":{"key":"…","receiptID":"EXA00000000001"},"totalAmount":"0",
+#  "items":[{"product":"Product 2","totalAmount":"0","orderItems":[{"identifiers":"{itemKey}"}]}],
 #  "payments":[{"amount":"2190"}],"orders":[{"identifiers":"1000001","status":["Committed"]}]}
 
 # Ship to customer: after the goods have left the seller store, fulfil the order (no shipment order is raised)
@@ -1245,10 +1245,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/su
   -d '{"tryFulfill": true}'
 
 # Set a line's delivery mode through the API while it is New or Reserved: [] = collect in store, one address = ship
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items/4f2407ec3b07ff2a2f424434818ebc73" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items/{itemKey}" \
   -H "Content-Type: application/json" \
   -d '{"deliveryAddresses": []}'
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items/4f2407ec3b07ff2a2f424434818ebc73" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-items/{itemKey}" \
   -H "Content-Type: application/json" \
   -d '{"deliveryAddresses": [{"line1": "Testgatan 1", "postalCode": "11122", "cityName": "Stockholm", "countryCode": "SE"}]}'
 # Two addresses: 400 "A trade order item supports at most one delivery address."  Once Committed: 200, unchanged.
@@ -1267,7 +1267,7 @@ The stores the cashier may pick and the labels the tile applies are configured o
 
 - **sellers required**: Every trade order must have `sellers` — this determines where stock is picked from
 - **Read-only amounts**: Item amounts (`unitAmountInclVat`, `totalAmount`, etc.) are calculated from prices, unless `unitAmountExclVat` is set
-- **Manual unit amounts**: Set `unitAmountExclVat` to override computed pricing; value must be non-negative and uses decimal strings (e.g., `"129.00"`)
+- **Manual unit amounts**: Set `unitAmountExclVat` to override computed pricing; the value is not negative; a string (`"129.00"`) or a number is taken, and the answer reads a string without trailing zeros (`"129"`)
 - **Item mutations**: Lines are added (`POST`), written (`PATCH`), replaced (`PUT`) and removed (`DELETE`) at `/v1/trade-orders/{id}/items` while the order is unapproved; a line is removed only while it is `New`. `unitAmountExclVat` can be PATCHed on a `New` line; a line's `quantity` and `product` are not changed, remove the line and add another. See [Changing an Order Before It Is Approved](#changing-an-order-before-it-is-approved)
 - **Cancel actions**: A cancel action that cannot cancel answers `400`: read `status` before a retry. See [The Three Cancel Actions](#the-three-cancel-actions)
 - **Partial returns**: `returnedQuantity` on an item of `commitReturn` and `fulfillReturn` is a target for the line, as `cancelledQuantity` is for `cancelItems`. See [Returning a Part of a Line](#returning-a-part-of-a-line)

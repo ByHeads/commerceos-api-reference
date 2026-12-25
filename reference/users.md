@@ -15,10 +15,10 @@ Read the [scope story](#scopes) before you start — it determines what a given 
 | Read users, and read local / retail / Entra ID / generic OIDC credentials | `users:read` |
 | Read users, systems, OAuth2 clients and every credential collection, secrets masked; the links and codes of local credentials, sign-in attempts, lockouts, the audit log and system tasks | `admin:read` |
 | Anything else in this area — create a user, attach credentials, set a password, define a role, assign a role | `admin` |
-| Write a member that names an agent that exists: a user's `agent`, the `node` of a key, a client or an assignment | `admin` and a scope that reads agents: `admin:read`, `users:read` or `supply-chains:read` |
+| Write a member that names an agent that exists: a user's `agent`, the `node` of a key, a client or an assignment | `admin` and a scope that reads agents, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well) |
 | Create the person a user points at, on its own or inside the user's body | `admin` and `supply-chains:write` |
 
-**`admin` alone does not make a user that can sign in.** Under a key that holds `admin` and no scope that reads agents, a `POST /v1/users` with an `agent` answers `200` and the user is stored without the agent. See [Creating a user](#creating-a-user).
+**`admin` alone does not make a user that can sign in.** Under a key that holds `admin` and no scope that reads agents, a `POST /v1/users` with an `agent` is not refused (`201` for one object, `200` for a list) and the user is stored without the agent. See [Creating a user](#creating-a-user).
 
 **There is no `users:write` scope.** User provisioning is an administrative operation, not something an ordinary integration key can do. A key scoped to `products:write` and `orders.sales:write` cannot create a user: its `POST /v1/users` answers `404`, as for a collection that is not there. Under `users:read` or `admin:read` the `POST` answers `400` `Found no matching 'user' using this index. Check identifiers.` Neither is a validation error — check the scope before you debug the request body.
 
@@ -111,7 +111,7 @@ POST /v1/users
 **The two requests need more than `admin`.**
 
 - The first needs `supply-chains:write` beside `admin`. Under `admin` alone it answers `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/agents"}`, and it is still `404` with `users:read` beside `admin`.
-- The second needs a scope that reads agents beside `admin`: `admin:read`, `users:read` or `supply-chains:read`. Under `admin` alone it answers `200`, the user in the answer has no `agent` member, and the user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: read `agent` in the answer.
+- The second needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). Under `admin` alone it answers `200` (`201` for a body of one object), the user in the answer has no `agent` member, and the user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: read `agent` in the answer.
 - A user without an agent cannot sign in, and its API keys and tokens answer `401` ([Anti-patterns](#anti-patterns)).
 - With `admin` and `users:read`, the second request answers `200` with the agent, and it is stored. With `admin` and `supply-chains:write`, the first answers `200` with the person, and the user written with that `agent` has it.
 - The same rule holds for every member that names an agent: the `node` of an API key, an OAuth2 client or a role assignment.
@@ -224,7 +224,7 @@ The API authorizes a request from the **scopes carried by the credential that ma
 
 - **Don't create a user without an agent.** The account has no name of its own; a user with an empty `agent` cannot be displayed sensibly, and authorization rejects a credential whose user has no holder: its API key answers `401`, and so does a token of its OAuth2 client, which the token endpoint still issues with `200`. See [OAuth2 → Access Tokens](oauth2.md#access-tokens).
 - **Don't expect a copied user to carry its secrets.** Credential secrets read back as a `********` placeholder, and that placeholder written back changes nothing: a secret that is set stays as it is, and one created with the placeholder is empty. So a user read and written back whole keeps its secrets, and a user copied elsewhere by its read has none — see [gotcha 33](common-gotchas.md#33-the-mask-written-back-to-a-secret-changes-nothing).
-- **Don't treat `DELETE` as a purge.** It deactivates. The user, its identifiers and its credentials all remain (refused while the account is inactive, working again when it is reactivated) — and the response is `{"deletedCount": 1, "info": "Deleted 1 items"}` either way, because the count reports that a setter ran rather than that a record is gone ([What a `DELETE` reports](overview.md#what-a-delete-reports)).
+- **Don't treat `DELETE` as a purge.** It deactivates. The user, its identifiers and its credentials all remain (refused while the account is inactive, working again when it is reactivated) — and the response is `{"deletedCount": 1, "info": "Deleted 1 items"}` either way, because the count does not say that a record is gone ([What a `DELETE` reports](overview.md#what-a-delete-reports)).
 - **Don't assume the default representation is complete.** Roles, PIN and scan-token credentials, `inactive`, labels and config all need `~with(...)` or `~withAll`.
 - **Don't expect a user's roles to constrain an API key.** Attaching a narrow role to a user does not narrow what its API key can reach; the key's `scopes` array does that.
 

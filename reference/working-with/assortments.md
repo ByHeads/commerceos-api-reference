@@ -159,7 +159,7 @@ PATCH /v1/stores/com.example.storeId=N2            # the store uses its own asso
 | When the agent is set to itself, the response to the write has no `assortmentOwner` member | Read it back with `~with(assortmentOwner)`; it reads `null` |
 | Changing the owner moves no products | See [Changing the owner of a store](#changing-the-owner-of-a-store) |
 
-> **Current behaviour.** `DELETE /v1/stores/{id}/assortmentOwner` on a store that names an owner answers `200 {"deletedCount": 1, "info": "Deleted 1 items"}` and does what `{"assortmentOwner": null}` does: the store becomes its own assortment owner (`assortmentOwner` reads `null`, the store is found by `~where(!assortmentOwner)`) and its tills stop reading the former owner's assortment. It does not put the store back to following its organisation. The owner is also not validated: an identifier that matches nothing creates a nameless agent and makes it the owner, `200`. Read the owner back after every write. Both may change.
+> **Current behaviour.** `DELETE /v1/stores/{id}/assortmentOwner` on a store that names an owner answers `200 {"deletedCount": 1, "info": "Deleted 1 items"}` and does what `{"assortmentOwner": null}` does: the store becomes its own assortment owner (`assortmentOwner` reads `null`, the store is found by `~where(!assortmentOwner)`) and its tills stop reading the former owner's assortment. It does not put the store back to following its organization. The owner is also not validated: an identifier that matches nothing creates a nameless agent and makes it the owner, `200`. Read the owner back after every write. Both may change.
 
 ### The tenant-wide default
 
@@ -642,7 +642,7 @@ GET /v1/products/{id}~just(name,assortmentOwners~just(name),assortmentContexts~j
 
 `primaryManufacturer` on a context is "the owner's primary manufacturer of the product, e.g. the factory that one of your suppliers makes it at: the one set here while it is one of the owner's manufacturers and has the product in its assortment, else the owner's only such manufacturer."
 
-Setting it takes one of the owner's manufacturers: a supplier of the owner whose trade relationship has `supplierIsManufacturer`. The write stores the company as the context's `primarySupplier` and puts the product in the manufacturer's assortment. The write also makes a row in `/v1/manufacturer-relationships` for the manufacturer. The `monitor` of the new row is the tenant's `supplierOwner` (`/v1/config/root-trade-relationship`), whichever organisation's context was written. When the key is bound to an organization, that organization gets the product in its own assortment.
+Setting it takes one of the owner's manufacturers: a supplier of the owner whose trade relationship has `supplierIsManufacturer`. The write stores the company as the context's `primarySupplier` and puts the product in the manufacturer's assortment. The write also makes a row in `/v1/manufacturer-relationships` for the manufacturer. The `monitor` of the new row is the tenant's `supplierOwner` (`/v1/config/root-trade-relationship`), whichever organization's context was written. When the key is bound to an organization, that organization gets the product in its own assortment.
 
 ```bash
 # MAKER is a supplier of COMPANY-A whose trade relationship has supplierIsManufacturer: true
@@ -808,7 +808,7 @@ The product paths work the same on `/v1/product-groups`, `/v1/product-families`,
 4. A write to `assortmentRoots` changes what the API and the back office list, and not what the till sells.
 5. A product also has to be `Active`, not `hidden` and not `hiddenInPos` to sell.
 6. `/stores/{id}/assortment` lists the store's own entries, not the assortment it uses.
-7. `assortmentOwner: null` means "itself", not "inherit". `DELETE` on it does what `null` does: the store gets its own assortment, and does not go back to following its organisation.
+7. `assortmentOwner: null` means "itself", not "inherit". `DELETE` on it does what `null` does: the store gets its own assortment, and does not go back to following its organization.
 8. An owner that follows another owner gets nothing of what is assigned to it.
 9. A company without `parent`, or a store without `owner`, is outside the tree. The tenant default does not reach it.
 10. A misspelt owner identifier creates a nameless agent, `200`. Read the owner back, or `GET` it first.
@@ -816,7 +816,7 @@ The product paths work the same on `/v1/product-groups`, `/v1/product-families`,
 12. Nothing on `assortmentContexts` removes.
 13. `PUT …/assortmentOwners` replaces the list, suppliers included.
 14. `minimumOrderQuantity` is gone. A write is accepted and dropped; naming it in `~just` reads `null`.
-15. Filters through `assortmentOwners` and `assortmentContexts` by anything but an identifier match nothing, and so does a negation through them.
+15. Filters through `assortmentOwners` and `assortmentContexts` by anything but an identifier match nothing, and a negation through them answers `400`.
 16. Writes on `/assortment` answer `500`. A context without `owner` is stored for the key's default owner, without its `articleNumber`.
 17. Too narrow a key reads as an empty assortment or as "uses its own"; see [Traps](#traps).
 18. Article numbers are not unique within an owner.

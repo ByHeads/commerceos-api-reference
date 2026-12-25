@@ -397,7 +397,7 @@ checkoutSiblings, siteName, buyerName, userName, posTerminalName, deviceName, pr
 manualNotes, deliveryMediums, lastPrintError
 ```
 
-A plain `GET` returns `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. Every other member is non-essential, among them `ordinal`, `prefix`, `currencyCode`, `relationship`, `user`, `device`, `posTerminal`, `labels`, `totalTaxAmount`, `totalDiscountAmount`, `totalPayableAmount`, `totalPaidAmount`, `totalExternalSettlementsAmount` and `vatGroups`.
+A plain `GET` returns `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt, or a till receipt written before receipts carried the member, has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. Every other member is non-essential, among them `ordinal`, `prefix`, `currencyCode`, `relationship`, `user`, `device`, `posTerminal`, `labels`, `totalTaxAmount`, `totalDiscountAmount`, `totalPayableAmount`, `totalPaidAmount`, `totalExternalSettlementsAmount` and `vatGroups`.
 
 ## Receipt Item Members
 
@@ -493,7 +493,7 @@ fx pair: identifiers, base, quote
 fx rate: identifiers, pair, entity, rate, effectiveFrom
 ```
 
-A plain `GET` of an fx pair returns `identifiers`; `base` and `quote` are asked for with `~with(base,quote)`. A plain `GET` of an fx rate returns all five members.
+A plain `GET` of an fx pair returns `identifiers`. `base` and `quote` are written and cannot be read back: `~with(base,quote)` reads both as `null`. A plain `GET` of an fx rate returns all five members.
 
 A trade order reads and writes `exchangeRate` and `fixedExchangeRate` (non-essential); a return has `exchangeRate`. See [Exchange Rates](working-with/exchange-rates.md).
 

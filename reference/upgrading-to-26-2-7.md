@@ -110,8 +110,6 @@ Part C ends with [Later builds of 26.2.3](#c7-later-builds-of-2623): what builds
 
 **Members.** `passwordHash` on local credentials, write-only and in no read.
 
-**In the OpenAPI document.** Two paths are new, `/read` and `/write`; no path is gone, and no verb and no scope of a path changed. Two schemas are new: `lowercase country code`, a text of two lower-case letters (`^[a-z]{2}$`) that a config panel's schema can use as a named type (the panel `com.heads.i18n` does), and `any`, an empty object type. A generator that lists schemas meets both. `error` has one more child type, `refused paths`, in its `x-child-types`: a client that switches on the `@type` of an error gets one more value, the `@type` of the `400` that `PUT /v1/write` answers for a refused path. The identifiers in the document's examples changed too: see [G1](#g1-identifiers).
-
 **Config panels.** The config panel `com.heads.i18n` says which countries a tenant is used in and which languages in each. On a tenant that has it and has written no country, `GET /v1/context/com.heads.i18n` answers `{}`; on a tenant without the panel the same request answers `404`. See [Configuration Store → Config Panel Values](working-with/configuration-store.md#config-panel-values).
 
 ### G8. Corrected in the reference
@@ -413,7 +411,7 @@ Local credentials read `"actions": {"@type": "local credentials actions"}` under
 
 ### C4. Wallets and payments
 
-- **A payment made with a gift card, a voucher or store credit reads its `means` as `"@type": "wallet payment means"`** with a `title` such as `Gift Card **** 244K`. It read `"@type": "payment means"` and `"title": "--"`. A client that picked wallet payments out by that type or that title does not find them: filter on `means/walletId` or `means/providerId`. `means/identifiers` of a wallet payment is gone; `walletId` and `providerId` stand on `means` itself. See [Receipts → Payments Structure](receipts.md#payments-structure).
+- **A payment made with a gift card, a voucher or store credit reads its `means` as `"@type": "wallet payment means"`** with a `title` such as `Gift Card **** 244K`. It read `"@type": "payment means"` and `"title": "--"`. A client that picked wallet payments out by that type or that title does not find them: filter on `means/walletId` or `means/providerId`. See [Receipts → Payments Structure](receipts.md#payments-structure).
 
 ### C5. Additive members, for strict consumers
 

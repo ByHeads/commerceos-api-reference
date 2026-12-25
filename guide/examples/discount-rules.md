@@ -24,7 +24,7 @@ A discount rule defines **when** and **how** discounts apply. Key properties:
 | `seller` / `buyer` | Scope the rule to specific sellers or buyer groups. The `buyer` condition accepts **customer group** identifiers (see [Customer Groups and Buyer Conditions](#customer-groups-and-buyer-conditions)). Use `include`/`exclude` arrays with identifier references. |
 | `currency` | Restrict to specific currencies (e.g., `{"currencyCode": "SEK"}`). Name the currencies here, or set `includesAllCurrencies`; a rule with no currency condition applies in all. |
 | `time` | Optional validity window with `start` and `end` dates (ISO format). Both bounds are optional; see [Updating a Rule's Validity Window](#updating-a-rules-validity-window) for the merge and validation rules when changing one. |
-| `phase` | Determines evaluation order. Rules in lower-priority phases apply first; higher-priority phases can stack on top. Include `identifiers`, `name`, and `priority`. |
+| `phase` | Determines evaluation order. Rules in lower-priority phases apply first; higher-priority phases can stack on top. Name a phase that exists by its identifier alone; a `name` or a `priority` in the rule's body writes the phase itself (see [Example 1](#example-1-employee-apparel-percentage-discount-category-based)). |
 | `items` | A **named map** of item groups. Each key (e.g., `"phone"`, `"plan"`) defines a group with `include`/`exclude` arrays, optional `atLeast`/`atMost` quantity constraints, and optional `worthAtLeast`/`worthAtMost` value thresholds. The value thresholds are compared in the rule's own base: with `includesTax: false` against the net value, with `includesTax: true` against the gross value including VAT and surcharges (see [Example 10](#example-10-cart-value-threshold-spend-x-get-discount-on-y)). Set `includeAll: true` to match all products without listing specific groups (see [Using `includeAll` for Cart-Wide Rules](#using-includeall-for-cart-wide-rules)). |
 | `where.equals` | Links item groups by matching property paths (e.g., ensuring a phone's IMEI matches a plan's phoneImei for bundle discounts). |
 | `effects` | Array of effect objects. Each effect must include `@type`, which items it targets, and how it applies. |
@@ -1733,7 +1733,7 @@ Restrictions filter on these members: `~where(notes=…)`, `~where(imposer/ident
 
 ## Discount Caps and Vouchers
 
-Discounts can be capped at three levels: per product, per rule and per effect. There is **no cap on the total discount amount** per rule or per order.
+Discounts are capped at two levels, per product and per effect, and a rule can be exempted from the product's cap. There is **no cap on the total discount amount** per rule or per order.
 
 | Level | Member | Where it lives | What it does |
 |---|---|---|---|

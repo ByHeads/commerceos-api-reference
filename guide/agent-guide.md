@@ -182,10 +182,12 @@ curl -u ":banana" -D - "https://example.app.heads.com/api/v1/products?limit=100&
 
 Cursor pages stay stable while the collection is being written to, and don't slow down as you go deeper. Loop on the
 presence of `X-Cursor-Next`, not on `X-Has-More` — `X-Has-More: true` with no cursor header means the walk *cannot*
-continue, and it is an error rather than the end of the collection. Six more things to watch: `limit` is required on
+continue, and it is an error rather than the end of the collection. Seven more things to watch: `limit` is required on
 every request; sorting on a non-unique field (e.g. `status`) stops the walk rather than skipping items, usually on
-page one, so check how much you got back; sorting `:desc` on a field that is sometimes empty is the one failure that
-reports `X-Has-More: false` without the items it never reached; a sort field holding a list, an object or a boolean is
+page one, so check how much you got back; sorting `:desc` on a field that is sometimes empty reports
+`X-Has-More: false` without the items it never reached; a sort value of digits only can end the walk early with
+`X-Has-More: false` too, so when the sort member can hold a value of digits only, check a finished walk against
+`~count`; a sort field holding a list, an object or a boolean is
 a `400` on the first request (sort on `identifiers/key`, never on `identifiers`); streamed responses never emit the
 cursor headers; and a `fields=` projection can be as narrow as you like — because that is the one spelling the API
 adds the sort value to for you, so prefer `fields=` on a request you intend to paginate. Without
@@ -225,7 +227,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example
 curl -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons"
 ```
 
-Use the identifier of a reason the list answers. A reason that no stock adjustment reason carries is not refused: the adjustment answers `201`, a reason with that identifier and no name or direction is created, and the row reads `"direction": "Increase"`.
+Use the identifier of a reason the list answers. An identifier that no stock adjustment reason carries is not refused: the adjustment answers `201`, a reason with that identifier and no name or direction is created, and the row reads `"direction": "Increase"`.
 
 **Step 3: Create the adjustment**
 ```bash
@@ -370,7 +372,7 @@ For serialized products (devices, SIM cards), use `instances` instead of `quanti
 
 **Scope:** the scopes of [recipe 3.2](#32-trade-order-creation-sales-order).
 
-**Before the request:** the order must be approved (`{"actions": {"tryApprove": true}}`, the order reads `Committed`) or `Reserved` (created with `reservedUntil`). A `createPayment` on an order that is still `New` answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`. The `transactionId` it was sent with cannot be used again for the order: a second `createPayment` with the same `transactionId`, sent after the approval, answers `200` and adds nothing either. Send a new `transactionId`, and read `payments` and `balanceAmount` back after every payment.
+**Before the request:** the order must be approved (`{"actions": {"tryApprove": true}}`, the order reads `Committed`) or `Reserved` (created with `reservedUntil`). A `createPayment` on an order that is still `New` answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]` (an `amount` above the amount of the listed lines is refused with `400` on a `New` order too). The `transactionId` it was sent with cannot be used again for the order: a second `createPayment` with the same `transactionId`, sent after the approval, answers `200` and adds nothing either. Send a new `transactionId`, and read `payments` and `balanceAmount` back after every payment.
 
 **Via Trade Order Actions (Recommended):**
 
@@ -446,7 +448,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/receipts" \
   }'
 ```
 
-**Required Receipt Fields:**
+**Receipt Fields:**
 - `identifiers.receiptID` - Unique receipt identifier
 - `prefix` - Receipt number prefix
 - `ordinal` - Receipt sequence number
@@ -536,6 +538,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
 > **Note:** Users do not have a `name` field. The user's display name comes from the linked agent (person).
 
 **Assign Role to User:**
+
+The role `cashier` and the store `com.heads.id=store1` exist before the request: an assignment that names a role or a store that does not exist creates it, a role without a name and permissions or an agent without a name (see [Role assignments](../reference/user-roles.md#role-assignments)).
+
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users/com.example.userId=USER-001/roleAssignments" \
   -H "Content-Type: application/json" \
@@ -602,7 +607,7 @@ Every resource has two types of identifiers:
 | People | `identifiers`, `fullName`, `givenName`, `familyName`, `personalNumber` |
 | Companies/Stores | `identifiers`, `name` |
 | Trade Orders | `identifiers`, `timestamp`, `supplier`, `customer`, `currency`, `invoiceAddresses`, `deliveryAddresses`, `items`, `status`, `totalAmount`, `balanceAmount` |
-| Receipts | `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments`, `externalSettlements` |
+| Receipts | `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt, or a till receipt written before receipts carried the member, has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments`, `externalSettlements` |
 | Users | `identifiers`, `agent`, and seven of the ten credential collections (`localCredentials`, `retailCredentials`, `bankIDCredentials`, `mobileCredentials`, `entraIdCredentials`, `oauth2Clients`, `apikeyCredentials`) — but **not** `roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config` or `posMode` |
 
 > **Note:** Essential fields are defined per type in the schema. The list above shows common examples. Use `~withAll` to retrieve all fields, or consult the OpenAPI spec for the complete schema.
@@ -762,7 +767,7 @@ These operators take no arguments - don't add `()`:
 
 `~array` is not on this list — it takes arguments, so `~array`, `~array()` and `~array('a','b')` are all valid; see
 [`~array`](../reference/operators-catalog.md#array). For the operators that *do* take an argument, leaving it off is
-rarely an error: only `~take`, `~orderBy`, `~distinctBy` and `~map` return a `400`, while `~where`, `~just` and the
+rarely an error: only `~take`, `~orderBy`, `~distinctBy`, `~map` and `~renderTemplate` return a `400`, while `~where`, `~just` and the
 rest answer `200` having done nothing.
 
 ### 5.3 Operators That Don't Exist
@@ -898,7 +903,7 @@ Body: {"email": "john@example.com"}
 | Accept Header | Format | Use Case |
 |---------------|--------|----------|
 | `application/json` | JSON array | Default, code parsing |
-| `application/x-ndjson` | NDJSON (line-delimited) | Streaming, large datasets |
+| `application/x-ndjson` | NDJSON (line-delimited) | Line-delimited; large exports with `;stream=true` |
 | `text/csv` | CSV | Spreadsheet export |
 | `text/plain` | Plain text | One text value, such as `…/name`. A collection, an object or a number answers `406` |
 | `text/html` | HTML | One text value in a bare HTML page. A collection, an object or a number answers `406` |
@@ -926,10 +931,10 @@ curl -u ":banana" -H "Accept: application/x-ndjson;stream=true" \
 | Accept Header | Behavior | First Byte | Use Case |
 |---------------|----------|------------|----------|
 | `application/json` | Buffered - waits for all items | After the whole body is built | Small datasets, simple parsing |
-| `application/json;stream=true` | One well-formed array, serialized incrementally | After the first record | Large exports, standard JSON parser |
+| `application/json;stream=true` | One well-formed array, serialized incrementally | After the first read batch (200 records) | Large exports, standard JSON parser |
 | `application/x-ndjson` | Line-delimited - one object per line | After the whole body is built | CLI pipelines |
-| `application/x-ndjson;stream=true` | Line-delimited, built incrementally | After the first record | Large exports, row-by-row processing |
-| `text/csv;stream=true` | Header row, then rows incrementally | After the first record | Large tabular exports |
+| `application/x-ndjson;stream=true` | Line-delimited, built incrementally | After the first read batch (200 records) | Large exports, row-by-row processing |
+| `text/csv;stream=true` | Header row, then rows incrementally | After the first read batch (200 records) | Large tabular exports |
 
 ### 7.3 Transaction and Streaming Semantics
 
@@ -945,9 +950,9 @@ Every collection format — JSON, NDJSON, CSV, SQL — serializes and sends the 
 
 The point is time-to-first-byte, and the reason it matters is that a long query behind a 60-second first-byte timeout gets killed having sent nothing. It does **not** let you parse a JSON array incrementally (use NDJSON for that), and it does **not** reduce server memory.
 
-It costs the guarantees above: reads are batched across separate transactions, and a failure after the first byte cannot change the status code. On the line-delimited formats it arrives as a final `{"@type": "mid-stream error", ...}` line; on `application/json` the array closes itself and the marker is its **last element**. Always check for it — a `200` does not mean the export is complete.
+It costs the guarantees above: reads are batched across separate transactions, and a failure on any record after the first answers `200` with the records before it (a request whose first record cannot be built answers an ordinary error status). On the line-delimited formats it arrives as a final `{"@type": "mid-stream error", ...}` line; on `application/json` the array closes itself and the marker is its **last element**. Always check for it — a `200` does not mean the export is complete.
 
-Two envelope differences to plan for when switching a call to `stream=true`: an empty result is `200` with an empty body instead of `204 No Content` (JSON excepted — it returns `[]`), and a buffered `application/json` body ends with a newline the streamed one lacks (NDJSON, CSV and SQL are byte-identical either way). See [Streaming](../features/streaming.md).
+Two envelope differences to plan for when switching a call to `stream=true`: an empty result is `200` with an empty body instead of `204 No Content` (JSON excepted — it returns `[]`), and a buffered `application/json` body ends with a newline the streamed one lacks (NDJSON, CSV and SQL are byte-identical either way; a buffered JSON answer to a request with `orderby` and `limit` can end without the newline too, so a client that compares bytes trims one trailing newline). See [Streaming](../features/streaming.md).
 
 **Spelling the parameter matters, and the two ways of getting it wrong fail in opposite directions.** A misspelled parameter *name* is ignored — `;strem=true` is a successful buffered response with no warning, so a stream that never streams is a name typo. An invalid *value* on a name the format recognizes is a `400` whose `details` names it: `;stream=truex` → `Invalid content type parameter 'stream=truex', which takes boolean?`. Two parameters also accept the literal token `null` for "use the default" — `application/sql;mode=null` and `application/json;numberHandling=null` — while an ordinary optional parameter such as `skipNulls` rejects it. See [Accept parameter tolerance](../reference/overview.md#accept-parameter-tolerance).
 
@@ -1012,13 +1017,14 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 
 ### 8.3 HTTP 409 Conflict
 
-**Meaning:** the request is refused by what is stored. Three bodies answer it, told apart by `@type`.
+**Meaning:** the request is refused by what is stored. Four bodies answer it, told apart by `@type`.
 
 | Error | Cause | Fix |
 |-------|-------|-----|
 | `state conflict`, with the reason in `details` and the state in `info` | The resource is in a state that does not take the write: a line that is no longer `New`, a delivery that is approved, a count that is closed | Read `details`; change the state first or leave the write. Sending it again unchanged answers the same |
 | "This resource, or a resource with these identifiers, already exists." | A single-object `POST` on a concept collection with an identifier that exists | Send the array body `[{…}]` — a bulk `POST` with a known identifier updates the record in place on every concept — or `PUT`, or a new identifier |
 | "More than one '<type>' carries the used identifier, so it names none of them." (`failed indexing`) | Two objects carry the same value of one identifier; a read or a write by it names neither | Find them with `~where(identifiers/<name>=<value>)`, reach each by its `key`, and take the identifier off one. See [An Identifier Value That Two Objects Carry Names Neither](../reference/overview.md#an-identifier-value-that-two-objects-carry-names-neither) |
+| `failed assertion`, with the paths in `failures` | An assertion sent to `/v1/assert` does not hold | Read `failures`; nothing was written by the request. See [Assert](../reference/assert.md) |
 
 ### 8.4 Common Request Mistakes
 
@@ -1028,7 +1034,7 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 | Missing `identifiers` wrapper | `201`/`200`, and an object nobody asked for | A reference written `{"com.example.id": "..."}` names nothing. On a trade order's `customer` the order is created (`201`) for a new agent without type, name or identifier. Write `{"identifiers": {"com.example.id": "..."}}`, and read the reference back in the answer |
 | Bare key inside `identifiers` | `400` for `sku`, `gtin`, `name` and `key`; `200` for `id`, `url` and `code` | A bare key inside `identifiers` is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key. |
 | Empty parentheses on a parameterless operator | `404` for `~flat()` — or, for `~distinct()` / `~typeless()` / `~withAll()` over a collection, a silent `200 null`, and for `~entries()` a silent `200 null` whatever the target. `~first()`, `~last()`, `~count()` and `~any()` answer as the bare operator | `~flat` not `~flat()`. `~array()` is not on this list — `~array` takes arguments |
-| Argument left off an argument-taking operator | `400` for `~take` / `~orderBy` / `~distinctBy` / `~map`; otherwise a silent `200` running the operator with no argument — `~where` filters nothing, `~just` keeps nothing | Supply the argument: `~take(2)`, `~where(status=Active)`, `~just(name)` |
+| Argument left off an argument-taking operator | `400` for `~take` / `~orderBy` / `~distinctBy` / `~map` / `~renderTemplate`; otherwise a silent `200` running the operator with no argument — `~where` filters nothing, `~just` keeps nothing | Supply the argument: `~take(2)`, `~where(status=Active)`, `~just(name)` |
 | Currency as string | 400 | `{"identifiers": {"currencyCode": "SEK"}}` |
 | Wrong reference field | `200`, and nothing is written | A member the type does not have is left out without a refusal: a store written with `parent` answers `200` and has no owner from it. Stores use `owner` |
 | POST vs PUT confusion | 409 or incomplete | A single-object POST creates only (`409` when it exists); an array POST, a PATCH on the collection and PUT update by identifier |

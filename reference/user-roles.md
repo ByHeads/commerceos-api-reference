@@ -12,7 +12,7 @@ user role assignment   gives a user that role at a node     Ada is Manager at St
 
 A permission is a capability. A role bundles permissions. An assignment gives one user one role, optionally scoped to one organizational node — so the same person can be a Manager at one store and a Cashier at another.
 
-> **All three collections are `admin`-scoped, read *and* write.** Unlike users and their credentials, there is no read-only variant: a `users:read` key cannot list roles, permissions or assignments at all, nor can `admin:read`. An assignment's `node` names an agent: the key that writes it needs a scope that reads agents beside `admin` (`admin:read`, `users:read` or `supply-chains:read`). See [Users → Scopes](users.md#scopes) and [Users → Creating a user](users.md#creating-a-user).
+> **All three collections are `admin`-scoped, read *and* write.** Unlike users and their credentials, there is no read-only variant: a `users:read` key cannot list roles, permissions or assignments at all, nor can `admin:read`. An assignment's `node` names an agent: the key that writes it needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). See [Users → Scopes](users.md#scopes) and [Users → Creating a user](users.md#creating-a-user).
 
 ---
 
@@ -62,6 +62,8 @@ The name has no meaning to the API itself: it is a token that the applications i
 
 ## User roles
 
+The server makes one role itself: `cos.heads`, which holds every permission the applications make. The other roles depend on how the tenant was set up. The default roles, `cos.cashier` among them, are there where a POS is in use. `GET /v1/user-roles` lists the roles of a tenant.
+
 ```bash
 GET  /v1/user-roles
 GET  /v1/user-roles/userRoleID=cashier
@@ -70,8 +72,8 @@ POST /v1/user-roles
   "identifiers": { "userRoleID": "cashier" },
   "name": "Cashier",
   "permissions": [
-    { "identifiers": { "permissionName": "cos.pos.operate" } },
-    { "identifiers": { "permissionName": "cos.receipts.view" } }
+    { "identifiers": { "permissionName": "com.example.pos.operate" } },
+    { "identifiers": { "permissionName": "com.example.receipts.view" } }
   ]
 }]
 ```
@@ -84,7 +86,7 @@ POST /v1/user-roles
 
 Two things trip people up:
 
-- **`permissions` holds objects, not strings.** Each element is a user-permission reference — `{"identifiers": {"permissionName": "…"}}` — not the bare name. A `["cos.pos.operate"]` array is not the same thing.
+- **`permissions` holds objects, not strings.** Each element is a user-permission reference — `{"identifiers": {"permissionName": "…"}}` — not the bare name. A `["com.example.pos.operate"]` array is not the same thing.
 - **There is no `description` member.** `name` is the only human-readable field.
 
 ```bash
@@ -103,24 +105,24 @@ PATCH /v1/user-roles/userRoleID=cashier
 ```bash
 # Grant one more capability, leave the rest alone
 PATCH /v1/user-roles/userRoleID=cashier
-{ "permissions": { "add": [ { "identifiers": { "permissionName": "cos.returns.process" } } ] } }
+{ "permissions": { "add": [ { "identifiers": { "permissionName": "com.example.returns.process" } } ] } }
 
 # Withdraw one
 PATCH /v1/user-roles/userRoleID=cashier
-{ "permissions": { "remove": [ { "identifiers": { "permissionName": "cos.returns.process" } } ] } }
+{ "permissions": { "remove": [ { "identifiers": { "permissionName": "com.example.returns.process" } } ] } }
 
 # Set the exact set (drops anything unlisted)
 PATCH /v1/user-roles/userRoleID=cashier
 { "permissions": { "replace": [
-  { "identifiers": { "permissionName": "cos.pos.operate" } },
-  { "identifiers": { "permissionName": "cos.receipts.view" } }
+  { "identifiers": { "permissionName": "com.example.pos.operate" } },
+  { "identifiers": { "permissionName": "com.example.receipts.view" } }
 ] } }
 
 # The same, as a PUT of the list
 PUT /v1/user-roles/userRoleID=cashier/permissions
 [
-  { "identifiers": { "permissionName": "cos.pos.operate" } },
-  { "identifiers": { "permissionName": "cos.receipts.view" } }
+  { "identifiers": { "permissionName": "com.example.pos.operate" } },
+  { "identifiers": { "permissionName": "com.example.receipts.view" } }
 ]
 ```
 
@@ -158,7 +160,7 @@ POST /v1/users/com.example.userId=U-1/roleAssignments
 | `role` | `user role?` | The role being granted |
 | `node` | `agent?` | The organizational node the role applies at. Written under a key that reads agents beside `admin`: read `node` in the answer |
 
-An assignment that names a role nobody has made creates it: a role with that `userRoleID`, no `name` and no permissions, and the user holds that empty role. A `node` that names no agent creates one, an object of type `agent` when the reference carries no `@type`. The answer is `201` either way: read `/v1/user-roles/userRoleID=<id>` and the store or company before you assign.
+An assignment that names a role nobody has made creates it: a role with that `userRoleID`, no `name` and no permissions, and the user holds that empty role. A `node` that names no agent creates one, an object of type `agent` when the reference carries no `@type`. The answer is `201` for one object and `200` for a list either way: read `/v1/user-roles/userRoleID=<id>` and the store or company before you assign.
 
 The subject — which user is being granted the role — comes from the URL you post to. Creating an assignment through `/v1/users/{id}/roleAssignments` is what attaches it to that user.
 
@@ -185,6 +187,8 @@ GET /v1/users/com.example.userId=U-1/roleAssignments
 ### The `node` scopes the assignment
 
 "Role assignment" on its own suggests a plain user↔role pair; `node` is what makes it more than that. It names the agent — usually a store or a company — that the role's permissions apply at.
+
+In the two examples the roles `manager` and `admin` and the stores `S-1` and `S-2` exist: an assignment that names one that does not creates it ([above](#role-assignments)).
 
 ```bash
 # Manager at one store, Cashier at another

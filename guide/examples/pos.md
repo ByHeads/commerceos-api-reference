@@ -457,7 +457,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles" \
 
 All five come back on the tile, and the nested `function` is resolved alongside them, so one read gives you both halves of the button.
 
-**A presentation member sent to the function is dropped in silence.** `iconKey`, `hotkey`, `order`, `color`, `visibility` and `visibleInPos` are not members of `POS function`, so a `POST` or `PATCH` naming them is a `200` that stores nothing — the ordinary [unrecognised-member](../../reference/common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists) behaviour. Addressing one directly says so:
+**A presentation member sent to the function is dropped in silence.** `iconKey`, `hotkey`, `order`, `color`, `visibility` and `visibleInPos` are not members of `POS function`, so a `POST` or `PATCH` naming them is a `200` that stores nothing — the ordinary [unrecognised-member](../../reference/common-gotchas.md#46-deprecated-does-not-tell-you-whether-a-member-still-works) behaviour. Addressing one directly says so:
 
 ```bash
 GET /v1/pos-functions/posFunctionId=void-sale/iconKey    # 404
@@ -1100,8 +1100,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts"
 # Get receipt by ID
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001"
 
-# Get receipt with items
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001~with(items)"
+# Get receipt with its VAT groups (the items and the payments are in the plain read)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001~with(vatGroups)"
 
 # Get receipt items
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/receiptID=RCP-2024-00001/items"
@@ -1232,7 +1232,7 @@ The same `/before/` and `/after/` pattern works for **many other collections** b
 
 ## Z Reports — Time-relative queries
 
-A Z report holds the sums of one till's report day. The server makes it in the night after the day ends (see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports)). No end of shift makes one. A terminal that is created gets its first one within seconds: an empty report for the report day before (`"serialNumber": 1`, `"empty": true`, `"receiptCount": "0"`). The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
+A Z report holds the sums of one till's report day. The server makes it in the night after the day ends (see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports)). No end of shift makes one. The `/before/` and `/after/` endpoints are the standard way to export them on a daily schedule.
 
 ```bash
 # Default mode: z-reports issued after the given ISO timestamp

@@ -11,17 +11,17 @@ How to create an account someone (or something) can sign in with, and give it th
 
 ## Before you start
 
-**You need the `admin` scope, and two more scopes beside it.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
+**You need the `admin` scope, and `supply-chains:write` beside it to create the person.** There is no `users:write`. A `users:read` key can read users and their local, retail, Entra ID and generic OIDC credentials; everything else on this page — creating a user, attaching credentials, setting a password, sending an invitation, defining a role, assigning it — requires `admin`.
 
 `admin` alone does not make a user that can sign in:
 
 | The write | Scopes on the key |
 |---|---|
 | The person ([step 1](#step-1--the-person), or a person inside the user's body) | `admin` and `supply-chains:write` |
-| Anything that names an agent that exists: a user's `agent` ([step 2](#step-2--the-user-account)), the `node` of a key, a client or an assignment ([step 6](#step-6--the-assignment)) | `admin` and a scope that reads agents: `admin:read`, `users:read` or `supply-chains:read` |
+| Anything that names an agent that exists: a user's `agent` ([step 2](#step-2--the-user-account)), the `node` of a key, a client or an assignment ([step 6](#step-6--the-assignment)) | `admin` and a scope that reads agents, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well) |
 
 - With a key that holds `admin` alone, `POST /v1/agents` with a person answers `404` `{"@type": "not found", "error": "The requested resource was not found.", "url": "/v1/agents"}`.
-- With a key that holds `admin` alone, `POST /v1/users` with an `agent` answers `200`, and the user in the answer has no `agent` member. The user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: **read `agent` in the answer.**
+- With a key that holds `admin` alone, `POST /v1/users` with an `agent` is not refused (`201` for one object, `200` for a list), and the user in the answer has no `agent` member. The user is stored without an agent, whether the person named exists or not. Nothing in the answer says so but the missing member: **read `agent` in the answer.**
 - A user without an agent cannot sign in, and its API keys and tokens answer `401`.
 - With `admin` and `users:read`, `POST /v1/users` with an `agent` that exists answers `200` with the agent, and it is stored; `POST /v1/agents` is still `404`.
 - With `admin` and `supply-chains:write`, `POST /v1/agents` answers `200` with the person, and the user written with that `agent` has it.
@@ -84,7 +84,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   }]'
 ```
 
-**Read `agent` in the answer.** The key needs a scope that reads agents beside `admin` (`admin:read`, `users:read` or `supply-chains:read`). Under `admin` alone the answer is `200` and the user has no `agent`: it cannot sign in, and its API keys and tokens answer `401`.
+**Read `agent` in the answer.** The key needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). Under `admin` alone the answer is `200` and the user has no `agent`: it cannot sign in, and its API keys and tokens answer `401`.
 
 The account gets a system-assigned `identifiers.userId` (`U00001`, `U00002`, …). The answer to the `POST` does not carry it: read the user to see it. It is read-only — you can address the user by it, but you cannot choose it. Use your own namespaced identifier as the handle your integration stores.
 
@@ -154,6 +154,8 @@ curl -X PATCH -u ":banana" \
   -d '{"identifiers": {"email": "ada@new.example.com"}}'
 ```
 
+The requests further down keep `ada@example.com`: if you run this change, address them at `ada@new.example.com`. At the old address they answer `404`.
+
 ---
 
 ## Step 4 — Permissions
@@ -164,14 +166,14 @@ A permission is a named capability. **The applications make their permissions wh
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/user-permissions"
 ```
 
-Create what you need:
+A permission of your own is read by no application. The two made here stand for permissions of an application of yours: the "Cashier" role of steps 5 and 6 opens nothing in the back office or at the till until it holds permissions from the list, such as `cos.login.backoffice` or `cos.products.edit`.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-permissions" \
   -H "Content-Type: application/json" \
   -d '[
-    {"identifiers": {"permissionName": "cos.pos.operate"}},
-    {"identifiers": {"permissionName": "cos.receipts.view"}}
+    {"identifiers": {"permissionName": "com.example.pos.operate"}},
+    {"identifiers": {"permissionName": "com.example.receipts.view"}}
   ]'
 ```
 
@@ -190,8 +192,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/user-roles" \
     "identifiers": {"userRoleID": "cashier"},
     "name": "Cashier",
     "permissions": [
-      {"identifiers": {"permissionName": "cos.pos.operate"}},
-      {"identifiers": {"permissionName": "cos.receipts.view"}}
+      {"identifiers": {"permissionName": "com.example.pos.operate"}},
+      {"identifiers": {"permissionName": "com.example.receipts.view"}}
     ]
   }]'
 ```
@@ -255,7 +257,7 @@ An account for a person should not start with a password that you chose and had 
 
 ### One request
 
-The person, the user, the credentials and the invitation can go in one `POST`. This is for an account that does not exist yet: it is another way than steps 1 to 3, not a continuation of them. Sent for the user of those steps, whose credentials at that address have a password, it answers `409` `These credentials already have a password. An invitation is for credentials without one.` The key needs `supply-chains:write` beside `admin` to create the person in the same request. For a person that exists, `agent` is the reference of [Step 2](#step-2--the-user-account).
+The person, the user, the credentials and the invitation can go in one `POST`. This is for an account that does not exist yet: it is another way than steps 1 to 3, not a continuation of them. Sent for the user of those steps while its credentials are at that address and have a password, it answers `409` `These credentials already have a password. An invitation is for credentials without one.`; after the e-mail change of step 3 it is not refused and adds second credentials, without a password, at the old address. The key needs `supply-chains:write` beside `admin` to create the person in the same request. For a person that exists, `agent` is the reference of [Step 2](#step-2--the-user-account).
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
@@ -360,7 +362,7 @@ curl -X PATCH -u ":banana" \
 
 Staff who sign in with a `username` have no address to send a link to: `sendInvitationEmail` answers `409` `These credentials have no email address to send the invitation to.` Issue a code instead and hand it over yourself. The user types it on the sign-in page under "Activate account".
 
-The user exists and has an agent ([Step 2](#step-2--the-user-account)), here `com.example.userId=U-2`. Credentials posted under an identifier that names no user are not refused: the answer is `200`, a user without an agent is made, and the code issuer then answers `409` `The user of these credentials has no agent.`
+Make the user first, with its agent, as in [Step 2](#step-2--the-user-account); the example calls it `com.example.userId=U-2`, the user of a second person. Credentials posted under an identifier that names no user are not refused: the answer is `200`, a user without an agent is made, and the code issuer then answers `409` `The user of these credentials has no agent.`
 
 ```bash
 curl -X POST -u ":banana" \
@@ -556,7 +558,7 @@ The body names two agents, the user's `agent` and the key's `node`: the key that
 
 ## Checklist
 
-- [ ] The key you are provisioning *with* has `admin`, a scope that reads agents (`admin:read`, `users:read` or `supply-chains:read`), and `supply-chains:write` if it creates the person (or the broad `write:api`)
+- [ ] The key you are provisioning *with* has `admin` and `supply-chains:write`; or, when the person exists, `admin` and a scope that reads agents, such as `users:read`, `admin:read` or `supply-chains:read` (or the broad `write:api`)
 - [ ] The answer to the user's write carries `agent`
 - [ ] The person or other agent exists before the user
 - [ ] The user's `agent` is set — an account with no holder cannot be used to authenticate

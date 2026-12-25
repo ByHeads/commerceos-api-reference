@@ -135,7 +135,7 @@ Variables that the mapping references via `$<name>`.
 
 > **Important: keys are bare names, no `$` prefix.** Write `"tenantCode": "demo"`, then reference it from the mapping as `"$tenantCode"`. The endpoint adds the `$` itself.
 
-Values are arbitrary JSON and are wrapped the same way `input` is wrapped.
+A value is any JSON: `$tenantCode` reads the value as given, and a member of an object value by path (`$seller/name`).
 
 ### `outputType` — optional, string
 
@@ -144,6 +144,7 @@ A COS API type name (`agent`, `trade order`, `product`, `discount coupon`, ...).
 - A type name the schema doesn't recognise produces a 400 (`Unknown outputType ...`). The error message hints at known types.
 - A valid type name with a structurally-wrong output **does not** produce a 400. The response is still 200 with a non-empty `validation.errors[]` array. This mirrors how inbound writes surface coercion failures.
 - Unknown keys in the resolved output are silently accepted, matching inbound-write semantics for types without additionals.
+- An empty `outputType` is accepted: the answer is `200` with `resolved`.
 
 ### `trace` — optional, boolean (default `false`)
 
@@ -266,29 +267,28 @@ The endpoint reads no stored data (no stored mapped type, no template), writes n
 
 ## Errors
 
-| Cause | Example request fragment | `details` message |
+| Cause | Example request fragment | Answer |
 |---|---|---|
 | Request body is not a JSON object | `"hello"` | `400` `failed coercion` |
-| Request body is `null` | `null` | `` Request body is missing required field `mapping`. `` |
-| Missing `mapping` | `{ "input": {} }` | `` Request body is missing required field `mapping`. `` |
-| Missing `input` | `{ "mapping": { "name": "name" } }` | `` Request body is missing required field `input`. `` |
-| `mapping` is `null` | `{ "mapping": null, "input": {} }` | `` `mapping` must not be null. `` |
-| `siblingMappings` is not an object | `{ "siblingMappings": [] }` | `` `siblingMappings` must be a JSON object keyed by mappedTypeName. `` |
-| `siblingMappings.<name>` is `null` | `{ "siblingMappings": { "x": null } }` | `` `siblingMappings.x` must not be null. `` |
-| `stubs` is not an object | `{ "stubs": [] }` | `` `stubs` must be a JSON object keyed by URL path. `` |
-| `templates` is not an object | `{ "templates": [] }` | `` `templates` must be a JSON object keyed by template ID. `` |
+| Request body is `null` | `null` | `400`, `details` `` Request body is missing required field `mapping`. `` |
+| Missing `mapping` | `{ "input": {} }` | `400`, `details` `` Request body is missing required field `mapping`. `` |
+| Missing `input` | `{ "mapping": { "name": "name" } }` | `400`, `details` `` Request body is missing required field `input`. `` |
+| `mapping` is `null` | `{ "mapping": null, "input": {} }` | `400`, `details` `` `mapping` must not be null. `` |
+| `siblingMappings` is not an object | `{ "siblingMappings": [] }` | `400`, `details` `` `siblingMappings` must be a JSON object keyed by mappedTypeName. `` |
+| `siblingMappings.<name>` is `null` | `{ "siblingMappings": { "x": null } }` | `400`, `details` `` `siblingMappings.x` must not be null. `` |
+| `stubs` is not an object | `{ "stubs": [] }` | `400`, `details` `` `stubs` must be a JSON object keyed by URL path. `` |
+| `templates` is not an object | `{ "templates": [] }` | `400`, `details` `` `templates` must be a JSON object keyed by template ID. `` |
 | `templates.<name>` is not a string | `{ "templates": { "tpl": 42 } }` | `400` `failed coercion`, `path` `dry-run/templates/tpl` |
-| `variables` is not an object | `{ "variables": [] }` | `` `variables` must be a JSON object keyed by variable name. `` |
+| `variables` is not an object | `{ "variables": [] }` | `400`, `details` `` `variables` must be a JSON object keyed by variable name. `` |
 | `outputType` is not a string | `{ "outputType": 42 }` | `400` `failed coercion`, `path` `dry-run/outputType` |
-| `outputType` is empty | `{ "outputType": "" }` | None: an empty `outputType` is accepted, and the answer is `200` with `resolved` |
 | `trace` is not a boolean | `{ "trace": "yes" }` | `400` `failed coercion`, `path` `dry-run/trace` |
-| Unterminated `~map(` in a selector | `{ "mapping": { "x": "items~map(unfinished" } }` | `` Selector contains unterminated `~map(` reference at position N: "...". `` |
-| Unterminated `~renderTemplate(` | `{ "mapping": { "x": "~renderTemplate(unfinished" } }` | `` Selector contains unterminated `~renderTemplate(` reference at position N: "...". `` |
-| Cyclic sibling mappings | `A → B → A` | `Cyclic sibling mapping detected: __top__ → A → B → A. Remove the cycle or restructure the mappings.` |
-| Missing sibling mapping | `~map(com.example.x)` with no entry | `` Mapping references `~map(com.example.x)` but `siblingMappings` does not include that name. Add it to `siblingMappings`. `` |
-| Any `~renderTemplate(...)` reference | `~renderTemplate(rcpt-se)` | `` `~renderTemplate(rcpt-se)` is not supported by the dry-run endpoint in v1. Resolve the rendered string upstream and pass it inline via `input` instead; full template injection is tracked for a future v2. `` |
-| Missing stub for an `api/v1/...` reference | `api/v1/now` with no stub | `` Mapping references cross-fetch path `api/v1/now` but `stubs` does not include that path. Add it to `stubs` with the JSON value the resolver should return. `` |
-| Unknown `outputType` | `"outputType": "totally-bogus"` | `` Unknown outputType `totally-bogus`. Pass a valid COS API type name (e.g. `agent`, `trade order`, `product`). `` |
+| Unterminated `~map(` in a selector | `{ "mapping": { "x": "items~map(unfinished" } }` | `400`, `details` `` Selector contains unterminated `~map(` reference at position N: "...". `` |
+| Unterminated `~renderTemplate(` | `{ "mapping": { "x": "~renderTemplate(unfinished" } }` | `400`, `details` `` Selector contains unterminated `~renderTemplate(` reference at position N: "...". `` |
+| Cyclic sibling mappings | `A → B → A` | `400`, `details` `Cyclic sibling mapping detected: __top__ → A → B → A. Remove the cycle or restructure the mappings.` |
+| Missing sibling mapping | `~map(com.example.x)` with no entry | `400`, `details` `` Mapping references `~map(com.example.x)` but `siblingMappings` does not include that name. Add it to `siblingMappings`. `` |
+| Any `~renderTemplate(...)` reference | `~renderTemplate(rcpt-se)` | `400`, `details` `` `~renderTemplate(rcpt-se)` is not supported by the dry-run endpoint in v1. Resolve the rendered string upstream and pass it inline via `input` instead; full template injection is tracked for a future v2. `` |
+| Missing stub for an `api/v1/...` reference | `api/v1/now` with no stub | `400`, `details` `` Mapping references cross-fetch path `api/v1/now` but `stubs` does not include that path. Add it to `stubs` with the JSON value the resolver should return. `` |
+| Unknown `outputType` | `"outputType": "totally-bogus"` | `400`, `details` `` Unknown outputType `totally-bogus`. Pass a valid COS API type name (e.g. `agent`, `trade order`, `product`). `` |
 
 A `500` is not an answer of a dry run that works as described. Report a `500` to Heads support.
 

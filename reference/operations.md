@@ -17,7 +17,7 @@ Two collections show the work the server does on its own. `/v1/system-tasks` lis
 
 - **Scopes:** `admin:read` reads; `admin` reads and writes (`write:api` holds `admin`). Other scopes answer `404`.
 - **The three writes need more than the scope**: `retryNow`, `unschedule` and `DELETE` need a caller whose user holds the Heads permission. See [Changing a task](#changing-a-task).
-- The collection is in no OpenAPI document.
+- The collection is among no OpenAPI document's paths: a generated client has no operation for it; the document's models hold the type `system task`.
 
 A task that runs once (`SendEmailTask`, a reservation's release) is deleted when it has run. A task that repeats (`PosCreateZReportTask`, one for each POS terminal; `OAuth2PurgeTask`; `WalletExpirySweepTask`) stays in the collection and reads its next time in `next`. So the collection holds the tasks that wait, run or fail, and a task with `attempts` `0` and a `next` in the future has not failed. `attempts` above `0` means the last attempt failed; the task is tried again at `next`.
 
@@ -200,7 +200,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliverie
 - **`Retrying` is not always "will be tried again".** Ask for `queued`: without it, a delivery that will never be sent looks like one that waits.
 - **A scope is not enough to change a system task.** `retryNow`, `unschedule` and `DELETE` answer `409` for a key that has no user or whose user lacks the Heads permission.
 - **Deleting a task does not fail its delivery.** The delivery stays `Pending` or `Retrying` with `queued: false`.
-- **`/v1/system-tasks` is in no OpenAPI document.** A generated client does not have it.
+- **`/v1/system-tasks` is among no OpenAPI document's paths.** A generated client has no operation for it; the document's models hold the type `system task`.
 
 ---
 

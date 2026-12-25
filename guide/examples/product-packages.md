@@ -40,11 +40,11 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 
 ## Section 1: Package Classes — CRUD and Standard Classes
 
-Package classes are classifications for packages. They are intentionally minimal — only `identifiers`, `name` and `active`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, keep them in your own system under the class's identifier.
+Package classes are classifications for packages. A class has `identifiers`, `name` and `active`, and no physical properties like dimensions, weight, or volume. If you need to track physical attributes, keep them in your own system under the class's identifier.
 
 ### Standard package classes
 
-An installation seeded with the standard package classes has these eight, each under the identifier `com.heads.seedID` (address `…/product-package-classes/com.heads.seedID=package-class-carton`). List `/v1/product-package-classes` to see what yours has.
+A tenant seeded with the standard package classes has these eight, each under the identifier `com.heads.seedID` (address `…/product-package-classes/com.heads.seedID=package-class-carton`). List `/v1/product-package-classes` to see what yours has.
 
 | `com.heads.seedID` | Name | Description |
 |------------|------|-------------|
@@ -123,6 +123,14 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-c
 > **Note:** `name` and `active` of a package class can be written with `PATCH`. Renaming a class does not rename the packages that took their name from it, see [A package class supplies a default name](#a-package-class-supplies-a-default-name).
 
 ---
+
+**What must exist** before the requests of the sections below. The page creates package classes, packages, one set, supply relations and two discount rules; everything else it names is there beforehand:
+
+- the product families `levis-501-family`, `sparkling-water-family` and `tropical-juice-family` with their variants (`LEVIS-501-32-32`, `LEVIS-501-34-34`, `TROP-MANGO-1L`, `TROP-PASSION-1L`), and the product `COLA-33CL`;
+- the products of the set (`burger`, `fries`, `soda`) and the products the two discount rules name;
+- the store `com.example.storeId=downtown` and the seller `com.example.id=ourcompany`;
+- a supplier company and a trade relationship between it and the store for each supplier, both carrying the same identifier: `supplier-acme`, `supplier-nordic-beverages` and `supplier-tropicana`;
+- for the pallet-level supply relation of Section 4, a package `sparkling-water-pallet` of `sparkling-water-family`, created as the packages of Section 2 are.
 
 ## Section 2: Product Packages — Creating and Managing
 
@@ -549,7 +557,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "phase": {
       "identifiers": { "com.example.id": "promotions" },
       "name": "Promotions",
-      "priority": "100"
+      "priority": 300
     },
     "time": {
       "start": "2024-01-01T00:00:00",
@@ -760,7 +768,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 - **Don't confuse `package discount rule effect` with product packages.** The former is about pricing bundles ("2 for 55 SEK"), the latter is about physical packaging ("carton of 10"). They are completely unrelated concepts that unfortunately share the word "package".
 
-- **A package class has no physical attributes.** It has no dimensions, weight, or volume members. Keep those in your own system, keyed by the identifier you gave the class (`com.myapp.classId`). Do not put a measure in an identifier: an identifier value names one class, so a second class with the same `com.myapp.widthCm` is refused with `409` as an object, and in a list body it overwrites the class that holds the value.
+- **A package class has no physical attributes.** It has no dimensions, weight, or volume members. Keep those in your own system, keyed by the identifier you gave the class (`com.example.id`). Do not put a measure in an identifier: an identifier value names one class, so a second class with the same `com.example.widthCm` is refused with `409` as an object, and in a list body it overwrites the class that holds the value.
 
 - **A package holds one product.** There is no mixed package and no multi-entry manifest — `product` and `size` are single-valued, and the unit-to-package conversion is exactly `size`. For a group of different products, reach for a [product set](#section-3-packages-vs-sets).
 
