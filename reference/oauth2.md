@@ -1,29 +1,8 @@
-# OAuth2: clients, tokens and the server
+# OAuth2: Clients, Tokens and the Server
 
 An integration that does not send a static API key asks the OAuth2 server of its tenant for a token and sends that. This page says what the server answers: its routes, the client record, the three grants, what the API checks when a token arrives, revocation, introspection, userinfo, discovery and the signing keys.
 
-Who writes a client, and how its secret reads, is in [Credentials → OAuth2 clients](credentials.md#oauth2-clients).
-
----
-
-## Table of Contents
-
-1. [The Server at a Glance](#the-server-at-a-glance)
-2. [Setting the Server Up](#setting-the-server-up)
-3. [The Client Record](#the-client-record)
-4. [How a Client Authenticates](#how-a-client-authenticates)
-5. [Client Credentials](#client-credentials)
-6. [The Authorization Code Flow](#the-authorization-code-flow)
-7. [Refresh](#refresh)
-8. [Access Tokens](#access-tokens)
-9. [Revocation](#revocation)
-10. [Introspection](#introspection)
-11. [Userinfo](#userinfo)
-12. [Discovery and the Key List](#discovery-and-the-key-list)
-13. [Signing Keys](#signing-keys)
-14. [Errors](#errors)
-15. [Sync Webhooks and OAuth2 Clients](#sync-webhooks-and-oauth2-clients)
-16. [Pitfalls](#pitfalls)
+Who writes a client, and how its secret reads, is in [Credentials → OAuth2 Clients](credentials.md#oauth2-clients).
 
 ---
 
@@ -48,6 +27,8 @@ The server answers beside the API, not under it. No API key reaches its routes; 
 - The routes are in no OpenAPI document. `GET` of `token`, `revoke` or `introspect`, and a path the server does not have, answer `404` with an empty body.
 - The pages a person signs in on, between `/authorize` and the redirect back (sign-in by password, link, one-time code or BankID, and registration), and the back-office page of the server's settings are not part of this reference.
 
+A route of a server that is off:
+
 ```
 GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 404  { "error": "not_found", "error_description": "The requested resource could not be found." }
@@ -60,7 +41,7 @@ GET https://example.app.heads.com/oauth2/v1/.well-known/jwks.json
 The configuration is one document, `/v1/config/oauth2`. It needs the scope `config`: under `admin` or `admin:read` without `config` the path is `404`.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/oauth2"
 ```
 ```json
 {
@@ -105,7 +86,7 @@ PUT /v1/config/oauth2
 
 ## The Client Record
 
-A client is a credential on a user. It is created under the user and read, changed and deleted at `/v1/oauth2-clients/clientID=<id>`. `admin` writes and reads it; `admin:read` reads it. No other scope has `/v1/oauth2-clients` or the member `oauth2Clients` of a user: both are `404`.
+A client is a credential on a user. It is created under the user and read, changed and deleted at `/v1/oauth2-clients/clientID=<id>`. `admin` writes and reads it; `admin:read` reads it. No other scope has `/v1/oauth2-clients`: it is `404`. Under `users:read` the member `oauth2Clients` of a user is there and reads `[]`, whatever clients the user holds.
 
 ```bash
 curl -X POST -u ":banana" \
@@ -143,7 +124,7 @@ curl -X POST -u ":banana" \
 | `grants` | string[] | The grant types the client may use: `client_credentials`, `authorization_code`, `refresh_token`. A name the server does not have is stored and never usable |
 | `scopes` | string[] | The scopes a token of the client can carry. Same names as [an API key's](credentials.md#scope-names), plus `openid`, `profile`, `email`, `phone`, `address` and `identity` for a login. The list reads back sorted |
 | `redirectURIs` | string[] | The addresses `/authorize` may send a browser back to. The list reads back sorted, and the first as it reads is the default |
-| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. A written `0` or `null` is the same as none: the member reads `0` and the token lives 3600 s |
+| `accessTokenLifetimeSeconds` | number | The life of an access token. Reads `0` until set, and the token then lives 3600 s. To go back to that, write `null`. A `0` written over a set lifetime is stored as a lifetime of 0 seconds: the member reads `0` as when unset, the token answers `expires_in` `0` or `-1` and every request with it is `401`. A `0` written where nothing is set changes nothing |
 | `refreshTokenLifetimeSeconds` | number | The life of a refresh token. Reads `0` until set, and the token then lives 2592000 s (30 days) |
 | `node` | agent | The company or store a token of the client acts within, whoever its user is |
 
@@ -158,7 +139,7 @@ curl -X POST -u ":banana" \
 - **Write `node` under a key that reads the agent.** Under a key that holds `admin` alone the answer is `200` and the client has no `node`; with `supply-chains:read` beside `admin` the `node` is stored. Read `node` in the answer.
 - **A list member is written whole.** `PATCH /v1/oauth2-clients/clientID=<id>` with `{"redirectURIs": ["https://app.example.com/cb", "http://127.0.0.1/cb"]}` replaces the list. `{"redirectURIs": {"add": […]}}` is `400` `failed coercion`.
 - **A `POST` that names a `clientID` that exists writes that client**: under the same user it changes it, and under another user it puts the same client on that user too. Give each client its own `clientID`, and keep a client on one user.
-- **`scopes` and `grants` take any string.** A scope outside the catalogue is stored, and a client-credentials request with no `scope` is then `400` `invalid_scope` naming it.
+- **`scopes` and `grants` take any string.** A scope outside the catalog is stored, and a client-credentials request with no `scope` is then `400` `invalid_scope` naming it.
 - **A scope cut from the client is cut from its issued tokens at the next request**, and from every later refresh:
 
 ```bash
@@ -170,7 +151,7 @@ curl -H "Authorization: Bearer eyJ…" "https://example.app.heads.com/api/v1/sco
 # → ["me"]
 ```
 
-**A client that no user holds.** A new client written at `/v1/oauth2-clients` with no user is stored, with `200`:
+**A client that no user holds.** A new client written at `/v1/oauth2-clients` with no user is stored (`201` for one object, `200` for a list):
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/oauth2-clients" \
@@ -199,7 +180,8 @@ No user holds it. The token endpoint answers `200` to it, and nothing takes the 
 - **A body is a form** (`Content-Type: application/x-www-form-urlencoded`) **or JSON** (`application/json`). Under any other content type, and under none, the body is not read: `/token` answers `400` `unsupported_grant_type`, `/introspect` `400` `invalid_request` (``Missing `token` parameter in request body``), `/revoke` `401`.
 - **A secret with `+`, `/`, `=`, `&` or a space** works in a form body, url-encoded, and under Basic.
 - **A secret with a colon works in the body only.** Under Basic, `/token` and `/introspect` answer `401` `invalid_client` to it. Generate secrets without a colon.
-- **A client is refused when its user is `inactive`.** A client that no user holds is not refused here.
+- **At `/token` and `/introspect` a client is refused when its user is `inactive` or it does not hold the grant.** A client that no user holds is not refused here.
+- **At `/revoke` (standard form) only a wrong client id or secret is refused**: a client of an inactive user, or one that does not hold the grant, still revokes.
 
 ```bash
 curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
@@ -215,7 +197,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 
 | Status | `error` | `error_details` | When |
 |---|---|---|---|
-| `401` | `invalid_client` | `Client has been revoked or is invalid.` | An unknown `client_id`; a wrong secret; a public client that sends a secret; a confidential client with no stored secret, whatever it sends; a client that does not hold the grant asked for; a client whose user is inactive; a deleted client |
+| `401` | `invalid_client` | `Client has been revoked or is invalid.` | An unknown `client_id`; a wrong secret; a public client that sends a secret; a confidential client with no stored secret, whatever it sends; at `/token` and `/introspect`, a client that does not hold the grant asked for and a client whose user is inactive; a deleted client |
 | `401` | `invalid_client` | `Confidential clients require client_secret.` | A confidential client that sends no secret, or an empty one, in the body or under Basic |
 | `400` | `invalid_request` | ``Check the `client_id` parameter`` | No client id at all, in the body or in a Basic header |
 | `400` | `invalid_request` | none; `error_description` is `The body is not JSON.` | A JSON content type and a body that does not parse, or no body |
@@ -240,20 +222,20 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 - **The client** must be confidential (`isConfidential: true`), hold a stored secret and hold the grant `client_credentials`. A client without `isConfidential`, or with it and no secret, gets `401` `invalid_client`.
 - **`scope`** is a space-separated list; in a JSON body it may also be an array. Left out, empty, only spaces, `[]` or `null`: the token carries every scope the client holds.
 - **`scope` given**: the token carries the scopes named that the client holds. A name the client lacks is dropped without an error; the answer's `scope` says what was granted, so read it.
-- **A name outside the catalogue refuses the whole request.** The catalogue is `scopes_supported` of [discovery](#discovery-and-the-key-list), plus the scope of a config panel or key-value store, `<name>:read` or `<name>:write`, such as `com.example.vendor:read`.
+- **A name outside the catalog refuses the whole request.** The catalog is `scopes_supported` of [discovery](#discovery-and-the-key-list), plus the scope of a config panel or key-value store, `<name>:read` or `<name>:write`, such as `com.example.vendor:read`.
 - **The answer** has `token_type` `"Bearer"`, `access_token`, `expires_in` and `scope`. There is no `refresh_token` and no `id_token`: when the token runs out, ask for a new one.
 - **`expires_in`** is the seconds left when the answer is built, a whole number: the client's lifetime or one less (`3599` or `3600` for a client that states none). Cache by it; do not compare it.
-- **`scope` in the answer** is in the catalogue's order, with the scopes of panels and stores last, not in the order asked for.
+- **`scope` in the answer** is in the catalog's order, with the scopes of panels and stores last, not in the order asked for.
 - With an `Origin` header the answer carries `Access-Control-Allow-Origin` with that origin.
 
 | `scope` in the token request | Answer |
 |---|---|
 | `me products:read`, both held | `200`, `"scope": "me products:read"` |
-| `products:read suppliers:read`, both held | `200`, `"scope": "suppliers:read products:read"`: the catalogue's order |
+| `products:read suppliers:read`, both held | `200`, `"scope": "suppliers:read products:read"`: the catalog's order |
 | `me stock:read`, `stock:read` not held | `200`, `"scope": "me"`: the scope the client lacks is dropped, and its collections are `404` for the token |
 | `stock:read` only, not held | `200`, `"scope": ""`. The API answers `401` to that token on every request |
 | none | `200` with every scope the client holds |
-| none, and the client holds a name outside the catalogue | `400` `invalid_scope` naming it. A request that names scopes of the catalogue the client holds still answers `200` |
+| none, and the client holds a name outside the catalog | `400` `invalid_scope` naming it. A request that names scopes of the catalog the client holds still answers `200` |
 | `me kv` | `400` `invalid_scope`, ``"error_details": "Check the `kv` scope(s)"``: there is no `kv` scope, and the whole request is refused |
 
 | Status | `error` | When |
@@ -304,7 +286,7 @@ GET https://example.app.heads.com/oauth2/v1/authorize?response_type=code&client_
 - **A valid request answers `302`** to the sign-in page of the same server, `/auth/s/…`. The server keeps no session: every authorization request goes through the sign-in.
 - **Send it by `GET`.** The route answers a `POST` too. A `POST` with the parameters in the query answers as the `GET` does. A `POST` with the parameters in a form body is checked and then sent to a sign-in page that carries no request (`Location: /auth/s/`), and no code comes of it.
 - **No consent screen follows.** A person who has signed in is sent back at once, to the redirect address with `code` and `state` added to the query the address already has: a registered `https://app.example.com/q?x=1` comes back as `https://app.example.com/q?x=1&code=…&state=…`.
-- **A scope the client does not hold is dropped without an error**; the token says what was granted. A scope outside the catalogue is an error.
+- **A scope the client does not hold is dropped without an error**; the token says what was granted. A scope outside the catalog is an error.
 - **A user who is `inactive` cannot sign in** and gets no code.
 
 **Redirect addresses.** The address sent and the registered one are compared as parsed URLs:
@@ -316,7 +298,7 @@ GET https://example.app.heads.com/oauth2/v1/authorize?response_type=code&client_
 | `https://app.example.com/x/../cb` (a dot segment) | Accepted |
 | `https://app.example.com/cb/`, `https://app.example.com:8443/cb`, `http://app.example.com/cb`, `https://app.example.com/cb?x=1`, `https://app.example.com/cb#f` | `401` `invalid_client`, `Invalid redirect_uri` |
 
-For a registered `http` address on `localhost` or `127.0.0.1` the port is not compared, so a desktop app can listen on any port: with `http://127.0.0.1/cb` registered, `http://127.0.0.1:51234/cb` is accepted. The path is still compared.
+For a registered `http` address on `localhost`, `127.0.0.1` or `[::1]` the port is not compared, so a desktop app can listen on any port: with `http://127.0.0.1/cb` registered, `http://127.0.0.1:51234/cb` is accepted. The path is still compared.
 
 **Where an error goes.** When the request names a known client and a `redirect_uri` that is one of its registered addresses, the error is a `302` to that address as it was sent (a loopback address keeps its port), with `error`, `error_description`, `error_details` when there is one, and `state` added to its query. In every other case the error is the JSON error at the route.
 
@@ -331,7 +313,7 @@ GET …/authorize?response_type=code&client_id=web-shop&redirect_uri=https%3A%2F
 | `invalid_client` | An unknown `client_id` (`Client has been revoked or is invalid.`); a `redirect_uri` that is not a registered one, or is no URL (`Invalid redirect_uri`) | | `401` JSON |
 | `invalid_request` | No `client_id` (``Check the `client_id` parameter``) | | `400` JSON |
 | `unauthorized_client` | The client does not hold `authorization_code` | Redirect | `401` JSON |
-| `invalid_scope` | A scope outside the catalogue | Redirect | `400` JSON |
+| `invalid_scope` | A scope outside the catalog | Redirect | `400` JSON |
 | `unsupported_response_type` | `response_type` `token`, `code id_token`, any other, or none | Redirect | `400` JSON |
 | `login_required` | `prompt` with a value other than `login`, such as `none` | Redirect | `400` JSON |
 | `invalid_request` | A `code_challenge` with `code_challenge_method` `plain` or none (``Must be `S256` ``) | Redirect | `400` JSON |
@@ -364,7 +346,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 - **`redirect_uri` is the text sent to `/authorize`**, character for character, not the registered one: a host sent in another case, or a loopback address sent with a port, is sent the same way here. When the authorization request had none, send the client's first registered address.
 - **`code_verifier`** is 43 to 128 characters of `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`; the challenge is its SHA-256 in base64url.
 - **The answer** has `token_type`, `access_token`, `refresh_token`, `expires_in`, `scope`, and `id_token` when the granted scopes hold `openid` and the agent of the user who signed in is a person ([The ID token](#the-id-token)). A client that does not hold the grant `refresh_token` gets a `refresh_token` all the same, and cannot use it.
-- **The scopes** are those of the authorization request that the client holds, in the catalogue's order.
+- **The scopes** are those of the authorization request that the client holds, in the catalog's order.
 - **The tokens are for the user who signed in.** A user deactivated between the sign-in and the exchange gets none.
 - **A refused exchange does not use the code up.** The same code, sent again correctly within its 60 seconds, is exchanged.
 
@@ -411,7 +393,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
 - **The answer has no `id_token`.**
 - **No `scope`, or an empty one**: the new tokens carry the scopes of the old.
 - **A narrower `scope` narrows them**, and they stay narrowed for the refreshes after it: a scope left out once cannot be asked for again.
-- **A scope the old token did not have** is `400` `invalid_scope` when the client holds it or it is outside the catalogue. A scope of the catalogue that the client does not hold is dropped without an error.
+- **A scope the old token did not have** is `400` `invalid_scope` when the client holds it or it is outside the catalog. A scope of the catalog that the client does not hold is dropped without an error.
 - **A refused refresh revokes nothing**: the session lives on with the tokens it had.
 - **What ends it**: the refresh token's time has passed; the token or its access token was revoked; it was rotated out; the client is deleted or does not hold the grant. While the user is inactive the refresh is refused, and a user set active again refreshes with the token they had.
 
@@ -662,7 +644,7 @@ curl "https://example.app.heads.com/oauth2/v1/.well-known/openid-configuration"
   "jwks_uri": "https://example.app.heads.com/oauth2/v1/.well-known/jwks.json",
   "revocation_endpoint": "https://example.app.heads.com/oauth2/v1/revoke",
   "introspection_endpoint": "https://example.app.heads.com/oauth2/v1/introspect",
-  "scopes_supported": ["read:api", "write:api", "me", "org:read", "…", "admin", "debug", "openid", "profile", "email", "phone", "address", "identity"],
+  "scopes_supported": ["read:api", "write:api", "me", "org:read", "…", "admin", "openid", "profile", "email", "phone", "address", "identity"],
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
@@ -673,7 +655,7 @@ curl "https://example.app.heads.com/oauth2/v1/.well-known/openid-configuration"
 ```
 
 - Every address is the issuer followed by the route. **Discovery follows `publicURL`**: a wrong `publicURL` gives a discovery document and an `iss` that name another host, while the routes answer where they are.
-- `scopes_supported` is the whole catalogue: `read:api`, `write:api`, every fine-grained scope, and the six login scopes. The scopes of config panels and key-value stores (`<name>:read`, `<name>:write`) are valid and are not in it.
+- `scopes_supported` is the whole catalog: `read:api`, `write:api`, every fine-grained scope, and the six login scopes. The scopes of config panels and key-value stores (`<name>:read`, `<name>:write`) are valid and are not in it.
 - `id_token_signing_alg_values_supported` is the one configured algorithm.
 
 ```bash
@@ -723,10 +705,11 @@ PATCH /v1/config/oauth2
 200  { "@type": "oauth2 config", …, "privateKeyPem": "********", "publicKeyPem": "-----BEGIN PUBLIC KEY-----\n…" }
 ```
 
-- Every token signed before it stops at the next request, the tokens under the retired keys included, and the key list holds the new key alone.
+- After a key pair is written, every token signed before it stops at the next request, the tokens under the retired keys included, and the key list holds the new key alone.
 - What a token from before answers: the API `401`; introspection `200` `{"active": false}`; `/userinfo` `401`; a refresh `400` `invalid_request`, `Cannot decrypt the refresh token`; the exchange of a code from before `400` `invalid_request` with `"error_description": "malformed jwt"`. `/revoke` answers `200` as it does for any token.
 - A client gets `401` on the API and must ask for a new token: client credentials at once, a login by signing in again (its refresh token is dead too).
-- A change of `algorithm` alone does the same. With an RSA key under `RS256`, a `PATCH` of `{"algorithm": "RS384"}` keeps the key and its `kid`, the key list reads `"alg": "RS384"`, and the API answers `401` to the `RS256` tokens.
+- A change of `algorithm` alone stops the tokens the current key signed under the old algorithm, and no others. With an RSA key under `RS256`, a `PATCH` of `{"algorithm": "RS384"}` answers `200` and keeps the key and its `kid`; the key reads `"alg": "RS384"` in the key list, and to the tokens it signed under `RS256` the API answers `401` and introspection `{"active": false}`. A token issued after the change works.
+- After a change of `algorithm` alone the key list still holds the retired keys, each with the algorithm it was retired under. A token under a retired key verifies until that key's time is out: the API answers `200` to it and introspection `"active": true`.
 - The tokens are refused for their signature. They are not removed: when the earlier key pair, or the earlier algorithm, is written back, the tokens signed under it that have not expired work again, and those signed in between stop.
 
 **What a client must do.**
@@ -756,12 +739,12 @@ Every error of the routes is a JSON object:
 |---|---|---|---|
 | `400` | `invalid_request` | `token`, `revoke`, `introspect`, `authorize` | A parameter is missing or wrong; a body that is not JSON; a used or expired code; a dead refresh token. `error_details` says which |
 | `400` | `invalid_grant` | `token`, `revoke` | A wrong `code_verifier`; a token of another client at `revoke` |
-| `400` | `invalid_scope` | `token`, `authorize` | A scope outside the catalogue; a refresh that asks for more than the token had |
+| `400` | `invalid_scope` | `token`, `authorize` | A scope outside the catalog; a refresh that asks for more than the token had |
 | `400` | `unsupported_grant_type` | `token` | A grant type the server does not have, or none; a body under a content type that is not read |
 | `400` | `unsupported_token_type` | `introspect` | A `token_type_hint` the server does not have |
 | `400` | `unsupported_response_type` | `authorize` | A response type other than `code` |
 | `400` | `login_required` | `authorize` | `prompt` other than `login` |
-| `401` | `invalid_client` | `token`, `revoke`, `introspect`, `authorize` | The client is unknown, sent a wrong secret or none, does not hold the grant, or its user is inactive; at `authorize` also an address that is not registered |
+| `401` | `invalid_client` | `token`, `revoke`, `introspect`, `authorize` | The client is unknown, sent a wrong secret or none; at `token` and `introspect` also a client that does not hold the grant or whose user is inactive; at `authorize` also an address that is not registered |
 | `401` | `unauthorized_client` | `authorize` | The client does not hold `authorization_code` |
 | `401` | `unauthorized` | `revoke`, `userinfo` | No token, or at `userinfo` one that is not taken. With a `WWW-Authenticate: Bearer` challenge |
 | `404` | `not_found` | all | The server is off; at `userinfo` also a user whose agent is no person |
@@ -802,7 +785,7 @@ A [sync webhook](sync-webhooks.md#authorized-scopes) names an OAuth2 client as i
 
 ## Related
 
-- [Credentials → OAuth2 clients](credentials.md#oauth2-clients): the client among the ten credential types, and how its secret reads
-- [Users → Deactivating a user](users.md#deactivating-a-user): what stops with the user
+- [Credentials → OAuth2 Clients](credentials.md#oauth2-clients): the client among the ten credential types, and how its secret reads
+- [Users → Deactivating a User](users.md#deactivating-a-user): what stops with the user
 - [Sync Webhooks → Authorized Scopes](sync-webhooks.md#authorized-scopes): the client of a webhook
 - [Overview → Authentication](overview.md#authentication): an API key and a bearer token side by side

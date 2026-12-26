@@ -41,11 +41,11 @@ An integration that only works with proposals (steps 7 to 9, 11 and 12) needs `s
 |---|---|
 | The supply relation of step 2 | Under the company's relationship. With the package on the store's relationship alone, the three proposals of step 8 read 44, 27 and 28 with `"package": null` instead of 42, 20 and 28 |
 | The currency and the supplier instruction of step 10 | The `defaultCurrency` and `defaultSupplierInstruction` of the company's relationship |
-| The order of steps 11 and 12 | `"customer"` is the company, the store reads in `buyers`, and `relationship` is the company's. `invoiceAddresses` still holds the store's main address |
+| The order of steps 11 and 12 | `"customer"` is the company, the store reads in `buyers`, and `relationship` is the company's. `invoiceAddresses` still holds the store's invoice address, or its main address when it has none |
 
 See [A store's order under the company's relationship](./suppliers.md#a-stores-order-under-the-companys-relationship).
 
-The answers below were read on Tuesday 22 December 2026, at about 02:50 UTC.
+In the answers below it is Tuesday 22 December 2026, about 02:50 UTC.
 
 ---
 
@@ -195,8 +195,8 @@ Response `200`:
    "profileScaling": "Verbatim", "adjustments": [] }]
 ```
 
-- `organisation` is the organisation of the key. A key without one names it in the body.
-- `priority` was left out and reads 10: the organisation's highest plus 10, and this is its first rule. A number that another rule of the organisation holds is refused: `400` `Priority 10 is already used by Dairy, min/max.`
+- `organisation` is the supplier owner of the key's organization: the organization itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule and its priority belong to the company, not the store. A key without an organization names it in the body.
+- `priority` was left out and reads 10: the organization's highest plus 10, and this is its first rule. A number that another rule of the organization holds is refused: `400` `Priority 10 is already used by Dairy, min/max.`
 - `site` has no `include`: the rule holds at every store. A rule without a `product` condition holds for every product in the same way: do not leave the condition out by accident.
 - **Read `product` in the answer.** If `include` reads `[]` although you sent the category, the key does not reach products: the request answered `200`, the condition was not stored, and the rule gives its policy to every product at every store. Delete the rule and send it again with a key that holds `products:read` beside `supply-chains:write`.
 
@@ -289,7 +289,7 @@ Before these requests `GET /v1/order-proposals` held no proposal for Store 1. Af
 | A `product` that does not exist | `400` `The product was not found; pass a reference to an existing one.` |
 | `product` without `site` | `400` `Name both "product" and "site", or neither.` |
 
-`POST /v1/order-proposal-recalculation` with `{}` is the daily run itself. It recalculates every holding of the tenant, makes the proposal of each product in a store's assortment that the rules give a policy, and removes the proposals of products whose rules give none any more. It also removes the proposal of a product that is not in the assortment the store uses, or is discontinued there: a run of one holding makes such a proposal, and it lasts until the next whole run. Leave the whole run to the job unless you mean all of that. A second one sent while one runs starts nothing and answers `200` `[]` at once.
+`POST /v1/order-proposal-recalculation` with `{}` is the daily run itself. It recalculates every holding of the tenant, makes the proposal of each product in a store's assortment that the rules give a policy, and removes the proposals of products whose rules give none any more. It also removes the proposal of a product that is not in the assortment the store uses, or is discontinued there. A run of one holding makes a proposal for a product that is not in the assortment, and it lasts until the next whole run. For a product that is discontinued in the assortment a run of one holding makes none: the answer is `200` `[]` and no proposal; a proposal that existed before the product was discontinued stays until the next whole run. Leave the whole run to the job unless you mean all of that. A second one sent while one runs starts nothing and answers `200` `[]` at once.
 
 ---
 
@@ -477,7 +477,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/supplier-instruc
          "instructions": "Mark every parcel with our order number. Deliveries on weekdays 07-15." }]'
 ```
 
-Response `200`. `issuer` is the organisation of the key:
+Response `200`. `issuer` is the supplier owner of the key's organization, the organization itself where no supplier owner reaches it:
 
 ```json
 [{ "@type": "supplier instruction",
@@ -646,7 +646,7 @@ Response `200`:
 
 A proposal is not deleted either: `DELETE /v1/order-proposals/<cheese>` answers `400` `An order proposal cannot be deleted; the recalculation removes the proposals of holdings that are no longer replenished.` Delete the rule, and the next daily run removes the proposal.
 
-**A decision holds for the day it was made.** If the cheese is decided today and not ordered until tomorrow, it still reads `Decided` then, and `placeOrders` counts it under `earlierDecision` instead of ordering it. See [Deciding](../../reference/working-with/replenishment.md#deciding) for how to make it tomorrow's.
+**A decision holds for the day it was made.** A decision that was not ordered on its day is withdrawn by the next recalculation (the daily run, a whole run or a run of that holding). Until that run it reads `Decided` and counts under `earlierDecision`; after it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day. See [Deciding](../../reference/working-with/replenishment.md#deciding).
 
 ---
 
@@ -674,7 +674,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | Status | Message | Cause |
 |---|---|---|
 | `404` | `The requested resource was not found.` | A `PATCH` of an assortment context for an owner that does not have the product. Add the owner to `assortmentOwners` first (step 1) |
-| `400` | `Priority 10 is already used by Dairy, min/max.` | A rule sent with a `priority` that another rule of the organisation holds. Leave `priority` out, or pick a free one |
+| `400` | `Priority 10 is already used by Dairy, min/max.` | A rule sent with a `priority` that another rule of the organization holds. Leave `priority` out, or pick a free one |
 | `400` | `The product already has an override at the site.` | A second exception for one product at one store |
 | `400` | `An override names exactly one product and one site and excludes none.` | The exception names more or less than one product and one site, or the key does not reach products and its one product was dropped. Hold `products:read` beside `supply-chains:write` (step 5) |
 | `200`, the rule reads `"product": {"include": [], …}` | none | The key does not reach products. The rule covers every product: delete it and send it with `products:read` (step 4) |
@@ -690,7 +690,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | `409` `state conflict` | `The proposal cannot be applied: it is already ordered or decided, or nothing has been computed for it.` | `applyProposal` on a proposal that has a decision. Withdraw it with `{"decidedQty": null}` first |
 | `400` | `Name the proposals to order in "proposals".` | `placeOrders` without proposals |
 | `400` | `Every proposal in "proposals" must match exactly one existing order proposal.` | A key in `proposals` that names no proposal. Nothing is ordered |
-| `200`, `"ordered": 0` | a counter says why | `withoutDecision`: no decision above zero. `alreadyOrdered`: ordered today. `earlierDecision`: decided on an earlier day |
+| `200`, `"ordered": 0` | a counter says why | `withoutDecision`: no decision above zero. `alreadyOrdered`: ordered today. `earlierDecision`: decided on an earlier day and not recalculated since; after the next recalculation the decision is withdrawn and the proposal counts under `withoutDecision` |
 | `200`, `"orders": []` with `ordered` above zero | none | The key reaches no orders. The orders are placed; read them with a scope such as `orders.sales:read` |
 | `409` `state conflict` | `Orders were placed for this proposal today; the decision opens again tomorrow.` | A decision on a proposal that was ordered today |
 | `400` | `An order proposal cannot be deleted; the recalculation removes the proposals of holdings that are no longer replenished.` | `DELETE` of a proposal |

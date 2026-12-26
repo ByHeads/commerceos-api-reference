@@ -30,7 +30,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/countries/country
 # List all cities
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/cities"
 
-# Create/update country
+# Update a country's name. A country cannot be made: every ISO 3166-1 alpha-2
+# code is there from the start, and a code outside the list answers 404
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/countries/countryCode=NO" \
   -H "Content-Type: application/json" \
   -d '{
@@ -68,7 +69,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/languages/languag
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates"
 
 # Get template by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates/templateId=default-receipt"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/templates/templateId=default-receipt-template-se"
 
 # Create a template. templateLanguage is LiquidJS, the language the server renders;
 # domainType names what the template renders, here a receipt
@@ -110,22 +111,22 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/mapped-types/mapp
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"mappedTypeName": "com.myapp.product-export"},
+    "identifiers": {"mappedTypeName": "com.example.product-export"},
     "body": {
-      "sku": "identifiers/com.myapp.sku",
+      "sku": "identifiers/com.example.sku",
       "name": "name",
       "price": "prices~first/amount"
     }
   }'
 
 # Use mapped type in query
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~map(com.myapp.product-export)~take(10)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~map(com.example.product-export)~take(10)"
 
 # One object for all receipts: a bundle of your own, an array body that ends in "~first"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"mappedTypeName": "com.myapp.receipt-bundle"},
+    "identifiers": {"mappedTypeName": "com.example.receipt-bundle"},
     "active": true,
     "body": [
       {
@@ -135,21 +136,21 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/mapped-types" \
       "~first"
     ]
   }'
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.myapp.receipt-bundle)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts~map(com.example.receipt-bundle)"
 # {"receipts": [{"Receipt ID": "EXA00000000001", …}, …], "items": [{"Receipt ID": "EXA00000000001", …}, …]}
 # The default mapped type com.heads.receipts-zip ends in "$first" and answers 200 null: do not use it
 
 # Map request bodies on write: a PUT whose body is mapped with the named mapped type
-# (body {"identifiers": {"com.myapp.sku": "sku"}, "name": "title", "status": "state"}) before it is written
+# (body {"identifiers": {"com.example.sku": "sku"}, "name": "title", "status": "state"}) before it is written
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products" \
   -H "Content-Type: application/json" \
-  -H "X-Request-Map: com.myapp.product-import" \
+  -H "X-Request-Map: com.example.product-import" \
   -d '[{"sku":"P-001","title":"Mapped Product","state":"Active"}]'
 ```
 
 > **`X-Request-Map` works on `PUT` only**
 >
-> A `POST` or a `PATCH` that carries the header fails, and nothing is stored. A header that names no active mapped type answers `404`. See [Mapped Types → Request Mapping](../../reference/mapped-types.md#request-mapping-x-request-map).
+> A `POST` or a `PATCH` that carries the header answers `500` `internal error` with `details` `There is no active transaction.`, and nothing is stored. A header that names no mapped type, or one without a body, answers `404` `There is no active mapped type with name '<name>'`, and nothing is written. `active` is not read: a mapped type that reads `"active": false` still maps the body. See [Mapped Types → Request Mapping](../../reference/mapped-types.md#request-mapping-x-request-map).
 
 ---
 
@@ -164,37 +165,37 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/properti
 # Register one (needs products:write)
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic" \
   -H "Content-Type: application/json" \
-  -d '{"com.myapp.tracking": {"propertyType": "string", "description": "Carrier tracking id"}}'
+  -d '{"com.example.tracking": {"propertyType": "string", "description": "Carrier tracking id"}}'
 
-# The response is the registry as it stands - if com.myapp.tracking is not in it,
+# The response is the registry as it stands - if com.example.tracking is not in it,
 # the write was dropped for want of a write scope. There is no error to catch.
 
 # Read one property's definition
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic/com.myapp.tracking"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic/com.example.tracking"
 
 # Change only the description - never re-register just to reword it
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic/com.myapp.tracking/description" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic/com.example.tracking/description" \
   -H "Content-Type: application/json" \
   -d '"Carrier tracking number"'
 
 # requiredOnCreate can go straight in the registration body above; this leaf sets it
 # without re-registering. Either way, a later registration that omits the flag clears it.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic/com.myapp.tracking/requiredOnCreate" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic/com.example.tracking/requiredOnCreate" \
   -H "Content-Type: application/json" \
   -d 'true'
 
 # Set the value on a record - a top-level namespaced key, not under properties
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=WIDGET-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET-001" \
   -H "Content-Type: application/json" \
-  -d '{"com.myapp.tracking": "TRK-99"}'
+  -d '{"com.example.tracking": "TRK-99"}'
 
 # Read it back - values are non-essential, and ~withAll does NOT include them
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=WIDGET-001~with(com.myapp.tracking)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET-001~with(com.example.tracking)"
 
 # Remove the registration - this also stops every stored value reading
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/properties/dynamic" \
   -H "Content-Type: application/json" \
-  -d '{"com.myapp.tracking": null}'
+  -d '{"com.example.tracking": null}'
 ```
 
 > **Two things that surprise people.** Registering under a scope that only *reads* the collection is a `200` that registers nothing, so a deploy step can stop working silently after a key is re-scoped — check the response body rather than the status ([gotcha 43](../../reference/common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200)). And re-registering a property with a *different* `propertyType`, or removing it, makes its values stop reading on every record of the concept at once; re-registering with the same `propertyType` is safe ([gotcha 44](../../reference/common-gotchas.md#44-retyping-a-dynamic-property-blanks-it-on-every-record)).
@@ -214,12 +215,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-methods/m
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-methods" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"methodId": "com.myapp.gift-card"},
+    "identifiers": {"methodId": "com.example.gift-card"},
     "name": "Gift Card"
   }'
 
 # Update payment method
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-methods/methodId=com.myapp.gift-card" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-methods/methodId=com.example.gift-card" \
   -H "Content-Type: application/json" \
   -d '{"name": "Store Gift Card"}'
 ```
@@ -237,7 +238,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "EMPLOYEE"},
+    "identifiers": {"com.example.reasonId": "EMPLOYEE"},
     "name": "Employee Discount"
   }'
 
@@ -247,21 +248,21 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "DAMAGED"},
+    "identifiers": {"com.example.reasonId": "DAMAGED"},
     "name": "Damaged",
-    "applicableProductGroups": [{"identifiers": {"com.myapp.groupId": "shoes"}}]
+    "applicableProductGroups": [{"identifiers": {"com.example.groupId": "shoes"}}]
   }'
-# 201 {"@type":"discount reason","identifiers":{…,"com.myapp.reasonId":"DAMAGED"},"name":"Damaged","active":true,
-#      "applicableProductGroups":[{"@type":"product group","identifiers":{…,"com.myapp.groupId":"shoes"},"name":"Shoes"}]}
+# 201 {"@type":"discount reason","identifiers":{…,"com.example.reasonId":"DAMAGED"},"name":"Damaged","active":true,
+#      "applicableProductGroups":[{"@type":"product group","identifiers":{…,"com.example.groupId":"shoes"},"name":"Shoes"}]}
 
 # Add one group, take one out. A plain list in a PATCH, or a PUT at
 # /discount-reasons/{id}/applicableProductGroups, replaces the list; [] empties it
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons/com.myapp.reasonId=DAMAGED" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons/com.example.reasonId=DAMAGED" \
   -H "Content-Type: application/json" \
-  -d '{"applicableProductGroups": {"add": [{"identifiers": {"com.myapp.groupId": "outlet"}}]}}'
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons/com.myapp.reasonId=DAMAGED" \
+  -d '{"applicableProductGroups": {"add": [{"identifiers": {"com.example.groupId": "outlet"}}]}}'
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/discount-reasons/com.example.reasonId=DAMAGED" \
   -H "Content-Type: application/json" \
-  -d '{"applicableProductGroups": {"remove": [{"identifiers": {"com.myapp.groupId": "shoes"}}]}}'
+  -d '{"applicableProductGroups": {"remove": [{"identifiers": {"com.example.groupId": "shoes"}}]}}'
 # The groups are products' side: reading them takes products:read beside the discount scope
 # (without it the list reads []), and a list written with a key that does not reach the
 # product groups answers 200 and leaves the reason with no groups. A reference to a group
@@ -274,7 +275,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/return-reasons"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/return-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "DEFECTIVE"},
+    "identifiers": {"com.example.reasonId": "DEFECTIVE"},
     "name": "Defective Product",
     "usedForReturns": true,
     "restock": false
@@ -283,18 +284,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/return-reasons" 
 # A return reason for certain product groups only. applicableProductGroups is in the plain read,
 # [] on a reason for every product: "The product groups this reason applies to. Empty means every
 # product. The till offers the reason for a product in one of the groups or below it."
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.myapp.reasonId=DEFECTIVE" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.example.reasonId=DEFECTIVE" \
   -H "Content-Type: application/json" \
-  -d '{"applicableProductGroups": [{"identifiers": {"com.myapp.groupId": "tools"}}]}'
+  -d '{"applicableProductGroups": [{"identifiers": {"com.example.groupId": "tools"}}]}'
 # 200, the reason
 
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.myapp.reasonId=DEFECTIVE~just(name,applicableProductGroups)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.example.reasonId=DEFECTIVE~just(name,applicableProductGroups)"
 # {"@type":"return reason","name":"Defective Product",
-#  "applicableProductGroups":[{"@type":"product group","identifiers":{"@type":"common identifiers","key":"…","com.myapp.groupId":"tools"},"name":"Tools"}]}
+#  "applicableProductGroups":[{"@type":"product group","identifiers":{"@type":"common identifiers","key":"…","com.example.groupId":"tools"},"name":"Tools"}]}
 
 # A list in a PATCH, or a PUT at /return-reasons/{id}/applicableProductGroups, replaces the list;
 # [] and null empty it. One group leaves the list with a DELETE; the group itself stays
-curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.myapp.reasonId=DEFECTIVE/applicableProductGroups/com.myapp.groupId=tools"
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/return-reasons/com.example.reasonId=DEFECTIVE/applicableProductGroups/com.example.groupId=tools"
 # 200 {"deletedCount": 1, "info": "Deleted 1 items"}
 
 # The reason is under retail:read and retail:write, and the groups are products' side: under
@@ -316,9 +317,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/delivery-terms"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fob-delivery-terms" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.termId": "FOB-STOCKHOLM"},
+    "identifiers": {"com.example.termId": "FOB-STOCKHOLM"},
     "location": {
-      "identifiers": {"com.myapp.placeId": "STOCKHOLM-PORT"}
+      "identifiers": {"com.example.placeId": "STOCKHOLM-PORT"}
     }
   }'
 
@@ -328,7 +329,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fob-delivery-ter
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/incoterm-delivery-terms" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.termId": "FOB-GOTHENBURG"},
+    "identifiers": {"com.example.termId": "FOB-GOTHENBURG"},
     "incotermCode": "FOB"
   }'
 
@@ -339,7 +340,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terms"
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terms" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.termId": "NET30"},
+    "identifiers": {"com.example.termId": "NET30"},
     "name": "Net 30"
   }'
 ```
@@ -369,16 +370,16 @@ See [The Status of a Code](../../reference/working-with/stock.md#the-status-of-a
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-channels"
 
 # Get sales channel by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-channels/com.myapp.channelId=webshop"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-channels/com.example.channelId=webshop"
 
 # Get sales channel products
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-channels/com.myapp.channelId=webshop/products"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-channels/com.example.channelId=webshop/products"
 
 # Create a sales channel
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sales-channels" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.channelId": "webshop"},
+    "identifiers": {"com.example.channelId": "webshop"},
     "name": "Online Webshop"
   }'
 ```
@@ -394,10 +395,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sales-channels" 
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups"
 
 # Get customer group by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.myapp.groupId=vip"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.example.groupId=vip"
 
-# Get customer group members (trade relationships in this group)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.myapp.groupId=vip/members"
+# Get customer group members: the trade relationships in this group whose supplier
+# is the group's owner. A relationship can be put in another agent's group with 201
+# (POST /v1/trade-relationships/<id>/groups); it is then in no group's members
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/com.example.groupId=vip/members"
 
 # Create a customer group
 # The owner is named by an external identifier of its own, or by its key (identifiers.key).
@@ -405,7 +408,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/customer-groups/c
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/customer-groups" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.groupId": "vip"},
+    "identifiers": {"com.example.groupId": "vip"},
     "name": "VIP Customers",
     "memberMoniker": "VIP",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}}
@@ -413,13 +416,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/customer-groups"
 
 # Assign a customer to a group (via trade relationship)
 curl -X POST -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-relationships/com.myapp.relId=REL-001/groups" \
+  "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=REL-001/groups" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.groupId": "vip"}}'
+  -d '{"identifiers": {"com.example.groupId": "vip"}}'
 
 # Remove a customer from a group
 curl -X DELETE -u ":banana" \
-  "https://example.app.heads.com/api/v1/trade-relationships/com.myapp.relId=REL-001/groups/com.myapp.groupId=vip"
+  "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=REL-001/groups/com.example.groupId=vip"
 ```
 
 ---
@@ -431,18 +434,18 @@ curl -X DELETE -u ":banana" \
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks"
 
 # Get sync webhook by ID
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync"
 
 # Create a sync webhook. It runs as an OAuth2 client that exists, is held by a
-# user, and has scopes and a node: without "oauth2Client" the answer is 201 and
-# the webhook parks itself at once ("when" reads "never", "error" says why)
+# user, and has scopes and a node: without "oauth2Client" the answer is 201 with "when" as written,
+# and the webhook parks itself within the next seconds: a read then shows "when": "never", and "error" says why
 # Make the client first, with POST /v1/users/<user>/oauth2Clients (Credentials → OAuth2 clients):
-# a "clientID" the tenant does not have is not refused. The answer is 200, a client of that
+# a "clientID" the tenant does not have is not refused. The answer is 201 (200 for a PATCH or PUT), a client of that
 # name is made with no scopes, no node and no user, and the webhook runs nothing
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.webhookId": "product-sync"},
+    "identifiers": {"com.example.webhookId": "product-sync"},
     "name": "Product Sync to ERP",
     "description": "Syncs new products to external ERP system",
     "oauth2Client": {"identifiers": {"clientID": "product-sync"}},
@@ -467,40 +470,40 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   }'
 
 # Update sync webhook
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync" \
   -H "Content-Type: application/json" \
   -d '{"repeat": false}'
 
 # then.set doing both jobs at once: write to another resource AND clear a flag
 # on the source product. Keys that look like a resource path (start with /, ~, $,
 # or api/...) are side-effect writes; every other key is patched onto the source.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync" \
   -H "Content-Type: application/json" \
   -d '{
     "then": {
       "set": {
-        "api/v1/stock-entries": "$this~map(com.myapp.inbound-stock-entry)~array",
-        "com.myapp.stockSyncRequested": false
+        "api/v1/stock-entries": "$this~map(com.example.inbound-stock-entry)~array",
+        "com.example.stockSyncRequested": false
       }
     }
   }'
 
 # Is a run executing right now, and is an abort pending?
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync~just(inFlightSince,abortRequestedAt,error)"
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync~just(inFlightSince,abortRequestedAt,error)"
 
 # Stop the run that is currently executing (400 if none is in flight).
 # The webhook keeps its schedule and runs again at the next `when`.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync" \
   -H "Content-Type: application/json" \
   -d '{"abort": true}'
 
 # Stop a runaway webhook for good: pause first, then abort — in that order the
 # aborted run has no schedule to return to.
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync" \
   -H "Content-Type: application/json" \
   -d '{"when": "never"}'
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.myapp.webhookId=product-sync" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks/com.example.webhookId=product-sync" \
   -H "Content-Type: application/json" \
   -d '{"abort": true}'
 ```
@@ -519,12 +522,17 @@ Retry *counts* are per-webhook (`maxAttempts`), but retry *timings* — the conc
 # List all shortened links
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/shortened-links"
 
-# Create shortened link (url + validTo required; shortenedLinkID is auto-generated)
+# Create shortened link (url + validTo required; shortenedLinkID is auto-generated).
+# validTo must be later than now: an earlier one is refused with
+# "The end date, if specified, must be greater than the start date."
+# The answer is 201 with identifiers.shortenedLinkID, validTo, shortenedLinkURL,
+# validFrom (the time of the request) and expirationRedirect.
+# A body without validTo is 400 "Missing validTo", one without url 400 "Missing URL".
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/shortened-links" \
   -H "Content-Type: application/json" \
   -d '{
     "url": "https://shop.example.com/promotions/summer-2024",
-    "validTo": "2025-12-31T23:59:59Z",
+    "validTo": "2030-12-31T23:59:59Z",
     "expirationRedirect": "https://shop.example.com/expired"
   }'
 ```
@@ -573,7 +581,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/config-panels" \
     "configuration": {
       "apiKey": "k-1",
       "defaultService": "standard",
-      "sender": {"name": "Shade AB", "city": "Stockholm"},
+      "sender": {"name": "Example AB", "city": "Stockholm"},
       "parcels": [{"weightKg": 2}]
     }
   }]'
@@ -622,13 +630,13 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
   -H "Content-Type: application/json" \
   -d '{"defaultService": "standard"}'
-# → { "apiKey": "********", "defaultService": "standard", "sender": { "name": "Shade AB", "city": "Göteborg" }, "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }] }
+# → { "apiKey": "********", "defaultService": "standard", "sender": { "name": "Example AB", "city": "Göteborg" }, "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }] }
 
 # An object written to a group is merged into the group
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/sender" \
   -H "Content-Type: application/json" \
   -d '{"city": "Stockholm"}'
-# → { "name": "Shade AB", "city": "Stockholm" }
+# → { "name": "Example AB", "city": "Stockholm" }
 
 # The declared type and description of a member
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/since~metadata"
@@ -644,7 +652,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config-panels/
 
 **The element.** `identifiers` (`name`, the COS `key`, any external identifiers; `name` never changes), `title` (a `localized text` — a string is `400`), `documentationUrl` (one absolute http or https URL, else `400 '…' is not an absolute http or https URL`; `null` or a `DELETE` of the member removes it), `schema`, `configurationType` (the type of the schema that `configuration` is an instance of), `configuration` and `configurationHash`. `title` and `documentationUrl` are presentation only — the back office titles the panel with the one and links the other — and neither is part of the hash; the hash changes with the values.
 
-**The schema** is written as the API's own type declarations are: types by name, each `{ "description", "members", "examples"? }`, a member `{ "type", "description", "title"?, "examples"?, "requiredOnCreate"?, "multiline"?, "hidden"?, "sortOrder"? }`. A member's `type` is a type expression (below). A map of free keys is a type with `additionals: { "key", "value" }`, each of the two a member with its own `type` and `description`. Descriptions and titles take a string (the en-US text) or the text by locale, `{"en-US": "…", "sv-SE": "…"}`. The back office labels a field by its `title`, keeps the `description` behind an info icon and uses the first of `examples` as the placeholder.
+**The schema** is written as the API's own type declarations are: types by name, each `{ "description", "members", "examples"? }`, a member `{ "type", "description", "title"?, "examples"?, "requiredOnCreate"?, "multiline"?, "hidden"?, "deprecated"?, "sortOrder"? }`. A member's `type` is a type expression (below). A map of free keys is a type with `additionals: { "key", "value" }`, each of the two a member with its own `type` and `description`. Descriptions and titles take a string (the en-US text) or the text by locale, `{"en-US": "…", "sv-SE": "…"}`. The back office labels a field by its `title`, keeps the `description` behind an info icon and uses the first of `examples` as the placeholder.
 
 **A type expression** is read like this:
 
@@ -887,7 +895,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/api" \
 curl -X GET -u ":banana" \
   "https://example.app.heads.com/api/v1/config/api~just(webhookInFlightWindowMs,webhookRecoveryIntervalMs,internalTooOldMaxRetries,internalTooOldRetryDelayMs)"
 
-# Tune sync-webhook timings (all optional numbers; unset reads back as the default).
+# Tune sync-webhook timings (all optional; unset reads back as the default).
 # On a tenant where /v1/config/api was never written the first write is a PUT: a PATCH answers 404
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/api" \
   -H "Content-Type: application/json" \
@@ -916,7 +924,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config/webshop" \
   }'
 ```
 
-The four sync-webhook timings on `/v1/config/api` are **tenant-wide** — they apply to every webhook and have no per-webhook override. See [System Configuration](../../reference/sync-webhooks.md#system-configuration-v1configapi) for what each one controls and when a change takes effect.
+The sync-webhook settings on `/v1/config/api` are **tenant-wide**: the four timings above, `webhookUnreachableRetryMs`, and the four idle-backoff members (`webhookIdleBackoffEnabled`, a boolean, and `webhookIdleBackoffAfter`, `webhookIdleBackoffFactor`, `webhookIdleBackoffMaxMs`). Only idle backoff has a per-webhook override, the webhook's `backoff`. See [System Configuration](../../reference/sync-webhooks.md#system-configuration-v1configapi) for what each one controls and when a change takes effect.
 
 ### The e-mail provider (`/v1/config/email`)
 
@@ -1057,7 +1065,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/config/analyti
 # → { "deletedCount": 1, "info": "Deleted 1 items" }
 ```
 
-An unknown keyword or type, or a text for `reoccurring` or `interval`, is `400` `Invalid data format. A value could not be coerced to the expected target type.` A `periodEnd` that is not after `periodStart` is `400` `The end date, if specified, must be greater than the start date.`
+An unknown keyword or type, or a text for `reoccurring` or `interval`, is `400` `Invalid data format. A value could not be coerced to the expected target type.` A `periodEnd` earlier than `periodStart` is `400` `The end date, if specified, must be greater than the start date.` An end equal to the start is stored, and reads back one millisecond later.
 
 ### The VAT reference pack (`/v1/config/tax-reference`)
 
@@ -1180,18 +1188,18 @@ The numbers the platform stamps on purchasing documents come from serials named 
 # Create a serial: PO-00001, PO-00002, ...
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/serials" \
   -H "Content-Type: application/json" \
-  -d '[{"identifiers": {"com.myapp.serialId": "PO-SERIAL"}, "prefix": "PO-", "nextOrdinal": 1, "length": 5}]'
+  -d '[{"identifiers": {"com.example.serialId": "PO-SERIAL"}, "prefix": "PO-", "nextOrdinal": 1, "length": 5}]'
 
 # Point the order configuration at it - the next purchase order reads identifiers.customersId "PO-00001"
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/root-order" \
   -H "Content-Type: application/json" \
-  -d '{"incomingTradeOrderSerial": {"identifiers": {"com.myapp.serialId": "PO-SERIAL"}}}'
+  -d '{"incomingTradeOrderSerial": {"identifiers": {"com.example.serialId": "PO-SERIAL"}}}'
 
 # Goods-receipt and supplier-return numbers the same way
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/root-order" \
   -H "Content-Type: application/json" \
-  -d '{"supplierDeliverySerial": {"identifiers": {"com.myapp.serialId": "GR-SERIAL"}},
-       "supplierReturnSerial": {"identifiers": {"com.myapp.serialId": "RET-SERIAL"}}}'
+  -d '{"supplierDeliverySerial": {"identifiers": {"com.example.serialId": "GR-SERIAL"}},
+       "supplierReturnSerial": {"identifiers": {"com.example.serialId": "RET-SERIAL"}}}'
 
 # Read the configuration back
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/root-order"
@@ -1225,7 +1233,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/root-order
 # → { "@type": "root order config", "exportOnApproval": true }
 
 # Back to the value of the organization above: the key of store A again
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/order" \
+curl -X PATCH -u ":<key bound to store A>" "https://example.app.heads.com/api/v1/config/order" \
   -H "Content-Type: application/json" \
   -d '{"exportOnApproval": null}'
 # → { "@type": "order config", "exportOnApproval": true }
@@ -1237,7 +1245,7 @@ A value that is no boolean is `400` `Invalid data format. A value could not be c
 
 ## EPI Integrations & Configurations
 
-To build the integration behind `baseUrl`, read [Build a payment integration](./payment-epi.md).
+To build the integration behind `baseUrl`, read [Build a Payment Integration](./payment-epi.md).
 
 ### OAuth2 Client Prerequisites
 
@@ -1248,7 +1256,7 @@ Installing an EPI integration requires a **confidential OAuth2 client** associat
 - The OAuth2 client has no secret (non-confidential)
 - The OAuth2 Server is not configured
 
-**Default OAuth2 Client Configuration (from API-gen seeds):**
+**The OAuth2 client of an integration in the Heads sample data:**
 
 | Field | Value |
 |-------|-------|
@@ -1259,7 +1267,7 @@ Installing an EPI integration requires a **confidential OAuth2 client** associat
 | **Refresh Token Lifetime** | 2592000 seconds (30 days) |
 | **Confidential** | `true` (client secret required) |
 
-> **Where these defaults come from:** the Heads sample data creates each EPI user with an embedded OAuth2 client that has the scopes and grants listed above. On your own CommerceOS, create the user and client yourself, as step 2 of [Build a payment integration](./payment-epi.md#5-connect-it-to-commerceos) shows.
+> **Where these defaults come from:** the Heads sample data creates each EPI user with an embedded OAuth2 client that has the scopes and grants listed above. On your own CommerceOS, create the user and client yourself, as step 2 of [Build a Payment Integration](./payment-epi.md#5-connect-it-to-commerceos) shows.
 
 ### Installation Flow
 
@@ -1280,8 +1288,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.userId": "user-mock-integration"},
-    "agent": {"identifiers": {"key": "<integration-db-key>"}},
+    "identifiers": {"com.example.userId": "user-mock-integration"},
+    "agent": {"identifiers": {"key": "<integration key>"}},
     "oauth2Clients": [{
       "identifiers": {"clientID": "mock-integration-client"},
       "scopes": ["me", "geo:read", "orders.sales:write", "orders.payments:write", "payment-records:write", "payment-means:read", "com.example.mock:write"],
@@ -1321,16 +1329,16 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-integration
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.configId": "company-mock-config"},
-    "integration": {"identifiers": {"key": "epi123456789012345678901234567890"}},
-    "node": {"identifiers": {"key": "agt123456789012345678901234567890"}},
+    "identifiers": {"com.example.configId": "company-mock-config"},
+    "integration": {"identifiers": {"key": "<integration key>"}},
+    "node": {"identifiers": {"key": "<node key>"}},
     "configuration": {
       "message": "You are Company Mock!"
     }
   }'
 
 # 5) Configure the integration for first-time setup
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.myapp.configId=company-mock-config" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.example.configId=company-mock-config" \
   -H "Content-Type: application/json" \
   -d '{"configure": true}'
 ```
@@ -1362,25 +1370,3 @@ curl -X PUT -H "Authorization: Bearer <integration token>" "https://example.app.
 ```
 
 A body of values must not carry `@if`, `@value` or `@resolveValue`: an EPI configuration stores them as keys beside the others. The rules, and the keys that read `********` by their name, are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#writing-an-epi-configurations-values).
-
----
-
-## Metrics: Sync Webhooks
-
-Example metrics emitted per webhook run using the webhook `logName`:
-
-```text
-cos_sync_webhook_runs_total{webhook_log_name="WebHook 'product-sync'",status="success"} 12
-cos_sync_webhook_runs_total{webhook_log_name="WebHook 'product-sync'",status="failure"} 2
-cos_sync_webhook_retries_total{webhook_log_name="WebHook 'product-sync'"} 1
-cos_sync_webhook_attempts_exhausted_total{webhook_log_name="WebHook 'product-sync'"} 0
-cos_sync_webhook_last_success_timestamp_ms{webhook_log_name="WebHook 'product-sync'"} 1734514825012
-cos_sync_webhook_last_failure_timestamp_ms{webhook_log_name="WebHook 'product-sync'"} 1734514750123
-cos_sync_webhook_duration_ms_bucket{webhook_log_name="WebHook 'product-sync'",le="1000"} 10
-cos_sync_webhook_duration_ms_bucket{webhook_log_name="WebHook 'product-sync'",le="+Inf"} 14
-```
-
-Notes:
-- Labels use `logName` for human-readable identification.
-- Do not include URLs, secrets, or error messages in labels.
-- Cardinality of 10-30 per tenant is acceptable.

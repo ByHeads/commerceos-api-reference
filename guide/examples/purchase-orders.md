@@ -11,7 +11,7 @@ Two purchase orders to one supplier, taken from the first request to stock on th
 
 ## Before You Start
 
-**The key.** Every request on this page was sent with one key that holds these scopes and has the receiving store as its `node` (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**The key.** Every request on this page was sent with one key that holds these scopes and has the receiving store as its `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|
@@ -29,9 +29,9 @@ Two steps look at the organization of the key: fixing the exchange rate (step 6)
 | Object | In this guide | What it needs |
 |---|---|---|
 | Your company | `com.example.companyId=OUR-COMPANY`, Nordic Home AB | `preferredCurrency` `SEK`: the currency it keeps its books in (see [Organization examples](organization.md)) |
-| The receiving store | `com.example.storeId=DOWNTOWN` | The company as `owner`, one stock root, and an address with its `countryCode` |
-| The supplier | `com.example.companyId=ACME-SUPPLIES`, a company in Denmark that invoices in DKK | Nothing more |
-| Three products | `com.example.sku=WIDGET`, `GADGET`, `LAMP` | A VAT class. The class and the store's country give each line its VAT rate, 25 % here: see [VAT](../../reference/working-with/vat.md) |
+| The receiving store | `com.example.storeId=DOWNTOWN` | The company as `owner` and one stock root |
+| The supplier | `com.example.companyId=ACME-SUPPLIES`, a company in Denmark that invoices in DKK | A `main` address with its `countryCode`, Denmark here: the supplier's country gives each line its VAT rate |
+| Three products | `com.example.sku=WIDGET`, `GADGET`, `LAMP` | A VAT class. The class and the supplier's country give each line its VAT rate, 25 % here: see [VAT](../../reference/working-with/vat.md) |
 | Two payment terms | `com.example.termId=net-30`, `net-10` | A name |
 
 No price list is involved: each order line carries its purchase price.
@@ -92,7 +92,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
 Response `200`, the relationship. The two delivery policies are not in a plain read. Ask for them:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=DOWNTOWN-ACME~just(underdeliveryPolicy,overdeliveryPolicy,defaultPaymentTerm,defaultSupplierInstruction)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=DOWNTOWN-ACME~just(underdeliveryPolicy,overdeliveryPolicy,defaultPaymentTerm,defaultSupplierInstruction)"
 ```
 
 Response `200`. `underdeliveryPolicy` was not sent and reads its default:
@@ -221,7 +221,7 @@ Each answers `200` with the order in status `["New"]`. The answer of `PO-1`, sho
 The delivery address is the order rule's. The terms and the policies are not in this answer; read what the order took:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,paymentTerm,supplierInstruction,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy,requestedArrivalTime,totalAmount,totalAmountExclVat,items~just(identifiers,paymentTerm,overdeliveryPolicy,requestedArrivalTime))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,paymentTerm,supplierInstruction,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy,requestedArrivalTime,totalAmount,totalAmountExclVat,items~just(identifiers,paymentTerm,overdeliveryPolicy,requestedArrivalTime))"
 ```
 
 Response `200`:
@@ -285,7 +285,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-order-ite
 Response `200`, the row. Read the order and its rows:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(supplierConfirmed,suppliersReference,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime,items~just(identifiers,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(supplierConfirmed,suppliersReference,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime,items~just(identifiers,requestedArrivalTime,confirmedArrivalTime,expectedDepartureTime,expectedArrivalTime))"
 ```
 
 Response `200`. The order reads the earliest of its rows' dates:
@@ -310,7 +310,7 @@ Response `200`. The order reads the earliest of its rows' dates:
 }
 ```
 
-A later write of a date on the order replaces the rows' own, so write the order first and the rows after it. The dates stay writable after the approval. `supplierConfirmed` is a flag for people and changes nothing about receiving. A write of the order's dates, references, notes or `supplierConfirmed`, or of a date or a note on one of its lines, does not move the order in `/v1/trade-orders/after/<time>` or in the finder's `modifiedTag`: a system that follows orders by time does not see this step. Lines added, priced or removed, the status actions, the address actions and a payment move it; the list is in [Pulling Changes, step 1](../pulling-changes.md#step-1--pick-the-route-and-its-mode) ([gotcha 128](../../reference/common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). The rule in full, with the refusal for a value that is no date, is in [The Four Dates](../../reference/working-with/orders.md#the-four-dates).
+A later write of a date on the order replaces the rows' own, so write the order first and the rows after it. The dates stay writable after the approval. `supplierConfirmed` records that the supplier has confirmed the order: "Whether the supplier has confirmed the order, letting the receiver accept the delivery wholesale instead of counting each item." The delivery of step 8 is made, counted and approved by the same requests for the confirmed order and for the other. A write of the order's dates, references, notes or `supplierConfirmed`, or of a date or a note on one of its lines, does not move the order in `/v1/trade-orders/after/<time>` or in the finder's `modifiedTag`: a system that follows orders by time does not see this step. Lines added, priced or removed, the status actions, the address actions and a payment move it; the list is in [Pulling Changes, step 1](../pulling-changes.md#step-1--pick-the-route-and-its-mode) ([gotcha 128](../../reference/common-gotchas.md#128-a-write-of-an-orders-dates-or-references-alone-does-not-move-it-in-after)). The rule in full, with the refusal for a value that is no date, is in [The Four Dates](../../reference/working-with/orders.md#the-four-dates).
 
 ---
 
@@ -327,7 +327,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 Response `200`, the order. The row follows, because it held the order's previous term:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(paymentTerm,items~just(paymentTerm))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(paymentTerm,items~just(paymentTerm))"
 ```
 
 ```json
@@ -367,7 +367,7 @@ Each answers `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(costs~just(identifiers,amount,percentage,distribution),totalFreightAmount,totalDutyAmount,totalAmount,totalAmountExclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(costs~just(identifiers,amount,percentage,distribution),totalFreightAmount,totalDutyAmount,totalAmount,totalAmountExclVat)"
 ```
 
 Response `200`:
@@ -376,8 +376,8 @@ Response `200`:
 {
   "@type": "trade order",
   "costs": [
-    {"@type": "manual duty", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.costId": "PO-1-DUTY"}, "amount": null, "percentage": "5", "distribution": "ByPrice"},
-    {"@type": "fixed manual freight", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.costId": "PO-1-FREIGHT"}, "amount": "300", "percentage": null, "distribution": "ByQuantity"}
+    {"@type": "fixed manual freight", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.costId": "PO-1-FREIGHT"}, "amount": "300", "percentage": null, "distribution": "ByQuantity"},
+    {"@type": "manual duty", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.costId": "PO-1-DUTY"}, "amount": null, "percentage": "5", "distribution": "ByPrice"}
   ],
   "totalFreightAmount": "300",
   "totalDutyAmount": "50",
@@ -395,7 +395,7 @@ The duty is 5 % of the 1000 without VAT. The costs stand beside the order's tota
 The orders are in DKK and the company keeps its books in SEK. An order reads the rate of the company's exchange rate journal, and a rate can be fixed on one order. While the journal holds no rate for the two currencies, an order reads none:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
 ```
 
 ```json
@@ -404,7 +404,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example
 
 ### 6a. The pair and a rate
 
-A pair is made once for two currencies. Read `/v1/fx-pairs` first: a second pair for the same two currencies makes every write of an order's rate fail, and a pair cannot be deleted.
+A pair is made once for two currencies. Read `/v1/fx-pairs` first: a second pair for the same two currencies makes every write of an order's rate fail, and a pair cannot be deleted. Make the pair before you fix a rate on any order in the two currencies: fixing a rate where no pair exists makes one, and the pair you post afterwards is then the second.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/fx-pairs" \
@@ -473,7 +473,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 Response `200`, the order. The two orders then read:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(fixedExchangeRate,exchangeRate)"
 ```
 
 ```json
@@ -481,7 +481,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(fixedExchangeRate,exchangeRate)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(fixedExchangeRate,exchangeRate)"
 ```
 
 ```json
@@ -525,7 +525,7 @@ Each answers `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status)"
 ```
 
 ```json
@@ -613,7 +613,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,actualArrivalTime,isArrivalRegistered,approvalTime)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,actualArrivalTime,isArrivalRegistered,approvalTime)"
 ```
 
 ```json
@@ -666,7 +666,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/delivery-items/
 Response `200`, the line with `"unitAmountExclVat": "240"`. The amounts of the lines are not in a plain read:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1/items~just(product~just(name),quantity,expectedQuantity,discrepancy,unitAmountExclVat,unitAmountInclVat,vatPercentage,totalAmount)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1/items~just(product~just(name),quantity,expectedQuantity,discrepancy,unitAmountExclVat,unitAmountInclVat,vatPercentage,totalAmount)"
 ```
 
 Response `200`:
@@ -680,7 +680,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,totalAmount,totalAmountExclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,totalAmount,totalAmountExclVat)"
 ```
 
 ```json
@@ -733,7 +733,7 @@ Response `200`, the line with `"quantity": "10"` and `"discrepancy": ["None"]`. 
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,actualArrivalTime,isArrivalRegistered,approvalTime,totalAmount,totalAmountExclVat)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=GR-1~just(status,discrepancy,actualArrivalTime,isArrivalRegistered,approvalTime,totalAmount,totalAmountExclVat)"
 ```
 
 Response `200`:
@@ -760,7 +760,7 @@ An approval is also refused with `409` when a row's order row was cancelled on i
 ## Step 13: What the Orders and the Stock Read
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,deliveryDiscrepancy,deliveries~just(identifiers,status),items~just(identifiers,status,statusDetails))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(status,deliveryDiscrepancy,deliveries~just(identifiers,status),items~just(identifiers,status,statusDetails))"
 ```
 
 Response `200`:
@@ -781,7 +781,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(status,deliveryDiscrepancy,totalAmount,deliveries~just(identifiers,status))"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2~just(status,deliveryDiscrepancy,totalAmount,deliveries~just(identifiers,status))"
 ```
 
 Response `200`. The price corrected in step 11 is on the delivery; the order keeps the total it was placed at, 4 × 312.50:
@@ -801,7 +801,7 @@ Response `200`. The price corrected in step 11 is on the delivery; the order kee
 The goods are in the store's stock. One product's level at the store:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET/stockLevels~where(location/identifiers/com.example.storeId=DOWNTOWN)~just(totalQuantity,availableQuantity)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET/stockLevels~where(location/identifiers/com.example.storeId=DOWNTOWN)~just(totalQuantity,availableQuantity)"
 ```
 
 ```json
@@ -827,7 +827,7 @@ Goods that have to go back after the receipt are a return made from the delivery
 | The rate `DKK-SEK-2026-12` (6a) | `DELETE /v1/fx-rates/com.example.fxId=DKK-SEK-2026-12`. The rate is removed, and an order that followed it reads `"exchangeRate": null` again: see [Changing and Removing a Rate](../../reference/working-with/exchange-rates.md#changing-and-removing-a-rate) |
 | The rate fixed on `PO-1` (6b) | `PATCH /v1/trade-orders/com.example.orderId=PO-1` with `{"exchangeRate": null}`. The order follows the journal again: see [The Exchange Rate of an Order](../../reference/working-with/exchange-rates.md#the-exchange-rate-of-an-order) |
 | The delivery `GR-1`, approved (steps 8 to 12) | Cannot be removed through the API. `DELETE /v1/deliveries/com.example.deliveryId=GR-1` answers `409` `Approved deliveries cannot be removed.` A delivery is deleted while it is `New` only: see [What Can Be Changed, and When](../../reference/working-with/purchasing.md#what-can-be-changed-and-when) |
-| 10 widgets, 5 gadgets and 4 lamps in the store's stock (step 12) | A return to the supplier, made from the delivery: `POST /v1/returns` with `[{"delivery": {"identifiers": {"com.example.deliveryId": "GR-1"}}}]` makes a `New` return with a line for each delivered line. Each line then takes a `reason`, and `execute` on the return takes the units out of the store's stock; an order that is returned whole reads `["ReturnFulfilled"]`. The return itself stays. See [Returns](../../reference/working-with/purchasing.md#returns) for the return's own steps |
+| 10 widgets, 5 gadgets and 4 lamps in the store's stock (step 12) | A return to the supplier, made from the delivery: `POST /v1/returns` with `[{"delivery": {"identifiers": {"com.example.deliveryId": "GR-1"}}}]` makes a `New` return with a line for each delivered line. A return takes `returns:write`, which the key of this guide does not hold. Each line then takes a `reason`, and `execute` on the return takes the units out of the store's stock; an order that is returned whole reads `["ReturnFulfilled"]`. The return itself stays. See [Returns](../../reference/working-with/purchasing.md#returns) for the return's own steps |
 
 A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 

@@ -11,7 +11,7 @@ Goods moved from one store of a chain to another, from the first request to stoc
 
 ## Before You Start
 
-**Three keys.** A transfer looks at the store of the key: the pick and the send are for the sending store, the receipt is for the receiving store, and a key bound to another store or to none is refused. The requests on this page were sent with three keys, each with a `node` (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**Three keys.** A transfer looks at the store of the key: the pick and the send are for the sending store, the receipt is for the receiving store, and a key bound to another store or to none is refused. The requests on this page were sent with three keys, each with a `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Key | `node` | Scopes | What it does here |
 |---|---|---|---|
@@ -26,8 +26,8 @@ Goods moved from one store of a chain to another, from the first request to stoc
 | Object | In this guide | What it needs |
 |---|---|---|
 | Your company | `com.example.companyId=NORDIC-HOME`, Nordic Home AB | Here it has `preferredCurrency` `SEK` (see [Organization examples](organization.md)) |
-| The sending store | `com.example.storeId=DOWNTOWN`, Downtown Store | The company as `owner`, a stock root (`com.example.placeId=DT-ROOT`) and a stock, its sales stock. Here it also has an address with its `countryCode` |
-| The receiving store | `com.example.storeId=HARBOUR`, Harbour Store | The same company as `owner`, a stock root (`HB-ROOT`) and a stock, its sales stock (`com.example.stockId=HB-SALES`). An address as the sending store |
+| The sending store | `com.example.storeId=DOWNTOWN`, Downtown Store | The company as `owner`, a stock root (`com.example.placeId=DT-ROOT`) and a stock, its sales stock. An address with a `countryCode` in which the products' VAT class has a rate; without it `tryApprove` answers `400` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` |
+| The receiving store | `com.example.storeId=HARBOUR`, Harbour Store | The same company as `owner`, a stock root (`HB-ROOT`) and a stock, its sales stock (`com.example.stockId=HB-SALES`). Here it has an address as the sending store; the order is approved with the address on the sending store alone |
 | Two products | `com.example.sku=WIDGET`, `GADGET` | A VAT class, and stock at the sending store: 20 widgets and 10 gadgets in `DT-ROOT` |
 
 A stock root is made with `POST /v1/stores/{id}/stockRoots` and a stock with `POST /v1/stores/{id}/stocks`: see [Purchasing → Setting Up the Stores](../../reference/working-with/purchasing.md#setting-up-the-stores). A store's first stock is its default stock, the one it sells from. The opening stock of this guide was written with [stock entries](../../reference/stock-entries.md).
@@ -35,7 +35,7 @@ A stock root is made with `POST /v1/stores/{id}/stockRoots` and a stock with `PO
 Before the first transfer the two products read this, under any of the three keys:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
 ```
 
 ```json
@@ -58,7 +58,7 @@ Goods on the way to a store are kept in a **transport stock** of that store, at 
 The transport stock must be a stock of the receiving store and not its default stock. Harbour has one stock, and it is the default:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR/stocks~with(default)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR/stocks~with(default)"
 ```
 
 ```json
@@ -131,7 +131,7 @@ Response `200`:
 Neither member is in a plain read, and neither is checked when it is written: the check comes when an order is approved. Read both back before the first order.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR~just(transportStock)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.storeId=HARBOUR~just(transportStock)"
 ```
 
 ```json
@@ -139,7 +139,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/stores/com.example.store
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stocks/com.example.stockId=HB-TRANSIT~with(transportPlace,default)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stocks/com.example.stockId=HB-TRANSIT~with(transportPlace,default)"
 ```
 
 ```json
@@ -178,7 +178,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 Response `200`. The order is `Committed`:
 
-```json
+```jsonc
 [{
   "@type": "trade order",
   "identifiers": {"@type": "trade order identifiers", "key": "<key>", "com.example.orderId": "TR-1001"},
@@ -213,7 +213,7 @@ The ordered units are reserved at the sending store. The widgets read 20 / 5 / 1
 
 And the same request sent before step 1 answers `400`, and no order is made:
 
-```json
+```jsonc
 {
   "@type": "bad request",
   "error": "The request was invalid and could not be processed.",
@@ -221,6 +221,8 @@ And the same request sent before step 1 answers `400`, and no order is made:
   …
 }
 ```
+
+A sending store without an address with a `countryCode` in which the products' VAT class has a rate answers `400` too, with `details` `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.`, and no order is made. An order of a store without such an address fails at `tryFulfill` in the same way on an ordinary sale: `400` `Could not fulfill order. No VAT rate applies to …`.
 
 The other sentences that can follow `Could not approve order. ` are in [Purchasing → Setting Up the Stores](../../reference/working-with/purchasing.md#setting-up-the-stores) and [Orders → Dining Option and Store Transfer](../../reference/working-with/orders.md#dining-option-and-store-transfer). An order takes its stocks when `storeTransfer` is set on it, so finish step 1 before you make the first order to a store.
 
@@ -231,7 +233,7 @@ The other sentences that can follow `Could not approve order. ` are in [Purchasi
 The approval made a picking order at the sending store, with a row for each order line. It is read through the order, with a key that holds a logistics scope; under `banana`, which holds none, the order's `pickingOrders` reads `[]`.
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1001/pickingOrders"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1001/pickingOrders"
 ```
 
 ```json
@@ -337,7 +339,7 @@ Response `200`, the line:
 The same `PATCH` with `{"quantity": "2"}` on the gadget line answers `200`. The delivery is then ready to go, and `isPicked` says so:
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked)"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked)"
 ```
 
 ```json
@@ -361,7 +363,7 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked,actualDepartureTime,approvalTime)"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliveries/com.example.deliveryId=SHIP-1001~just(status,discrepancy,isPicked,actualDepartureTime,approvalTime)"
 ```
 
 ```json
@@ -390,7 +392,7 @@ The same `approve` under `banana-harbour` answers `400`. The reason is in `info.
 Between the send and the receipt the units are in the receiving store's transport stock. They count in its `totalQuantity` and not in its `availableQuantity`:
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/products/com.example.sku=WIDGET~just(stockLevels)"
 ```
 
 ```json
@@ -402,10 +404,10 @@ curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/products/com.exa
 
 The gadgets read 8 / 0 / 8 at Downtown and 2 / 0 / 0 at Harbour. `totalQuantity` minus `availableQuantity` at the receiving store is what is on the way to it, as long as nothing there is reserved.
 
-The send also made a delivery for the receiving store. It has the same sender and receiver, no identifier of yours, lines that expect what was sent, and the transfer order in `orders`:
+The send also made a delivery for the receiving store. It has the same sender and receiver, no identifier of yours, lines that expect what was sent, and the transfer order in `orders`. A store's key lists the deliveries of every store, so name the receiver in the filter. A sending delivery that is still `New` has the same receiver and is in the list too: the receiving store's delivery is the one without an identifier of yours.
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New)~with(orders)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
 ```
 
 ```json
@@ -492,14 +494,14 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<receiving delivery>~just(status,discrepancy,approvalTime)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<receiving delivery>~just(status,discrepancy,approvalTime)"
 ```
 
 ```json
 {"@type": "delivery", "status": ["Delivered"], "discrepancy": ["ZeroDelivery"], "approvalTime": null}
 ```
 
-Nothing moves: the stock levels read as before, and `GET /v1/deliveries~where(status=New)` answers `[]` for the receiving store. Do not count on this delivery after a receipt through the order.
+Nothing moves: the stock levels read as before, and `GET /v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)` answers `[]`. Do not count on this delivery after a receipt through the order.
 
 ---
 
@@ -537,7 +539,7 @@ curl -X PATCH -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-
 Response `200`. The picking row then reads the whole quantity and two statuses; it does not say how many units are in each:
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002/pickingOrders"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002/pickingOrders"
 ```
 
 ```json
@@ -561,7 +563,7 @@ curl -X POST -u ":banana-downtown" "https://example.app.heads.com/api/v1/deliver
 
 Response `200`:
 
-```json
+```jsonc
 [{
   "@type": "delivery",
   "identifiers": {"@type": "delivery identifiers", "key": "<key>", "com.example.deliveryId": "SHIP-1002A"},
@@ -579,7 +581,7 @@ Count and send it as in step 4: `PATCH /v1/delivery-items/<line A>` with `{"quan
 The order then reads two statuses, because a part of it has left:
 
 ```bash
-curl -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002~just(status)"
+curl -X GET -u ":banana-downtown" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=TR-1002~just(status)"
 ```
 
 ```json
@@ -647,10 +649,10 @@ The row actions with their refusals are in [Purchasing → Picking Rows](../../r
 
 ## Step 8: Receive by Counting on the Receiving Store's Deliveries
 
-This transfer is received the other way: the receiving store counts on its own deliveries. Each send made one.
+This transfer is received the other way: the receiving store counts on its own deliveries. Each send made one. A store's key lists the deliveries of every store, so name the receiver in the filter. A sending delivery that is still `New` has the same receiver and is in the list too: the receiving store's delivery is the one without an identifier of yours.
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New)~with(orders)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)~with(orders)"
 ```
 
 ```json
@@ -689,14 +691,14 @@ Response `200`:
 ```
 
 ```bash
-curl -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<first delivery>~just(status,discrepancy,actualArrivalTime,approvalTime)"
+curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliveries/<first delivery>~just(status,discrepancy,actualArrivalTime,approvalTime)"
 ```
 
 ```json
 {"@type": "delivery", "status": ["Delivered"], "discrepancy": ["None"], "actualArrivalTime": "<time of the receipt>", "approvalTime": "<time of the receipt>"}
 ```
 
-The widgets read 11 / 0 / 9 at Harbour: four more can be sold and two are still on the way. The second delivery is counted (`{"quantity": "2"}`) and approved the same way when its lorry is in. After it the widgets read 11 / 0 / 11 at Harbour, `GET /v1/deliveries~where(status=New)` answers `[]` for the receiving store, and the order still reads `"status": ["Fulfilled"]`.
+The widgets read 11 / 0 / 9 at Harbour: four more can be sold and two are still on the way. The second delivery is counted (`{"quantity": "2"}`) and approved the same way when its lorry is in. After it the widgets read 11 / 0 / 11 at Harbour, `GET /v1/deliveries~where(status=New,receiver/identifiers/com.example.storeId=HARBOUR)` answers `[]`, and the order still reads `"status": ["Fulfilled"]`.
 
 Two refusals at this step. A receiving delivery is not deleted: `DELETE /v1/deliveries/<first delivery>` answers `409`:
 
@@ -749,6 +751,7 @@ Name the right stock in the `DELETE`: a `DELETE` of a stock removes it whichever
 |---|---|---|---|
 | 2 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | A new order without `currency` |
 | 2 | `400` | `Could not approve order. The receiving store requires one transport stock of its own, separate from its default stock.` | The receiving store has no `transportStock` (step 1). Sent with `tryApprove` in the `POST`, the order is not made |
+| 2 | `400` | `Could not approve order. No VAT rate applies to <product>; the line cannot be posted until a VAT rule covers it.` | The sending store has no address with a `countryCode` in which the products' VAT class has a rate. No order is made |
 | 2 | `400` | `Could not approve order. ` and another sentence | The transport place, the stores' owner, or an order made before the setup was complete: [Setting Up the Stores](../../reference/working-with/purchasing.md#setting-up-the-stores) lists them |
 | 3, 7 | `409` | `Only the sending store may pick an internal order.` | `pickInternal` by a key whose `node` is not the sending store |
 | 7 | `400` | `Could not pick internal order: No more ordered units remain to pick for this product.` | A pick of a line while a delivery with picked units of it is open, or of more than the line has left |
@@ -774,7 +777,7 @@ Three things answer `200` and still go wrong:
 - [Purchasing → Picking Rows](../../reference/working-with/purchasing.md#picking-rows) — `begin`, `finish` and `cancel` on a picking row, and the picking records
 - [Orders → Dining Option and Store Transfer](../../reference/working-with/orders.md#dining-option-and-store-transfer) — `storeTransfer` on a trade order
 - [Trade Orders & Fulfillment Examples → Picking Rows From an App of Your Own](orders.md#picking-rows-from-an-app-of-your-own) — a picking app on the rows of an ordinary order
-- [Stock](../../reference/working-with/stock.md#reading-stock-levels) — stocks, stock places and the three figures of a stock level
+- [Stock → Product Stock Across Locations](../../reference/working-with/stock.md#product-stock-across-locations) — the three figures of a stock level; [Logical Stocks and the Default Stock](../../reference/working-with/stock.md#logical-stocks-and-the-default-stock) — stocks
 - [Stock & Inventory Guide → Stock Transfers](stock-inventory-guide.md#part-5-stock-transfers--moving-stock-between-logical-stocks) — moving stock between two stocks of one store
 - [A Purchase Order from Draft to Goods Receipt](purchase-orders.md) — goods that come from a supplier
 - [Methods and Actions](../../reference/methods-and-actions.md) — the three ways to run an action

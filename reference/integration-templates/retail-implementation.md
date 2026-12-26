@@ -96,7 +96,7 @@ PUT /v1/products
 ]
 ```
 
-For larger catalogs, use NDJSON to stream batch updates:
+For larger catalogs, send the batch updates as NDJSON, one object per line:
 
 ```bash
 # Batch upsert products (NDJSON)
@@ -325,7 +325,7 @@ POST /v1/stock-adjustments
 **Example:**
 
 ```bash
-# Upsert prices in bulk (includes required buyers + from/to)
+# Upsert prices in bulk (with `buyers`, `from` and `to` stated: a price stored without them applies to all buyers and has no start and no end)
 PUT /v1/prices
 [
   {
@@ -343,7 +343,7 @@ PUT /v1/prices
 
 `200`. The answer also holds `"includesTax": false`: the amount is excluding VAT unless the price says otherwise.
 
-> **Note:** Essential fields are `identifiers`, `sellers`, `buyers`, `amount`, `currency`, `from`, `to`. An empty `buyers` array means "applies to all buyers". Use a far-future `to` date for prices without expiration. See [Working with Prices](../working-with/prices.md) for which price applies when several match.
+> **Note:** Essential fields are `identifiers`, `sellers`, `buyers`, `amount`, `includesTax`, `currency`, `from`, `to`. An empty `buyers` array means "applies to all buyers". Use a far-future `to` date for prices without expiration. See [Working with Prices](../working-with/prices.md) for which price applies when several match.
 
 ---
 
@@ -388,7 +388,7 @@ PUT /v1/discount-rules
 ]
 ```
 
-`200`, the rule with `"status": "Active"`, the phase it was placed in, and two lists to read: `errors` and `warnings`. Both are `[]` for the body above. Without `currency` the rule is stored and warns `No currency selected — without one, the rule applies to no transactions.`; without `reason` it warns `No reason selected — set one so the discount is attributed correctly in reports.` Load the [discount reasons](#discount-reasons) before the rules that name them.
+`200`, the rule with `"status": "Active"`, the phase it was placed in, and two lists to read: `errors` and `warnings`. Both are `[]` for the body above. Without `currency` the rule is stored and warns `No currency selected — without one, the rule applies to no transactions.`, and applies all the same, in every currency; without `reason` it warns `No reason selected — set one so the discount is attributed correctly in reports.` Load the [discount reasons](#discount-reasons) before the rules that name them.
 
 > **Note:** A discount rule has `items` (product conditions), `effects` (discount rule effects), and `time` (validity window). `discountPercentage`, `validFrom`, and `validTo` are not members of a rule: a body that sends them is answered `200` and they are not stored.
 >
@@ -412,13 +412,11 @@ PUT /v1/discount-reasons
 [
   {
     "identifiers": { "com.northwind-retail.reason-id": "EMPLOYEE" },
-    "name": "Employee Discount",
-    "description": "Discount for staff purchases"
+    "name": "Employee Discount"
   },
   {
     "identifiers": { "com.northwind-retail.reason-id": "CAMPAIGN" },
-    "name": "Campaign",
-    "description": "Seasonal campaign"
+    "name": "Campaign"
   }
 ]
 ```
@@ -444,10 +442,12 @@ PUT /v1/return-reasons
   {
     "identifiers": { "com.northwind-retail.reason-id": "DEFECT" },
     "name": "Defective Item",
-    "description": "Returned due to product defect"
+    "usedForReturns": true
   }
 ]
 ```
+
+`200`, the reason in a list, with `"active": true`, `"usedForReturns": true` and `"usedForComplaints": false`. `usedForReturns` and `usedForComplaints` say which of the two the reason is for; a body that names neither stores both as `false`.
 
 ---
 
@@ -468,17 +468,17 @@ PUT /v1/stock-adjustment-reasons
   {
     "identifiers": { "com.northwind-retail.reason-id": "DAMAGED" },
     "name": "Damaged Goods",
-    "description": "Product damaged and cannot be sold"
+    "direction": "Decrease"
   },
   {
     "identifiers": { "com.northwind-retail.reason-id": "DELIVERY" },
     "name": "Delivery",
-    "description": "Goods received"
+    "direction": "Increase"
   }
 ]
 ```
 
-`200`. Load the reasons before the first adjustment that names one: an adjustment line whose `reason` names no reason creates a nameless one.
+`200`. `direction` (`Increase` or `Decrease`) is the default direction of an adjustment that uses the reason. Load the reasons before the first adjustment that names one: an adjustment line whose `reason` names no reason creates a nameless one.
 
 ---
 
@@ -486,7 +486,7 @@ PUT /v1/stock-adjustment-reasons
 
 ### Before the Webhooks
 
-The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the clients on the integration's user, here `com.northwind-retail.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`.
+The two webhooks of this section read as the OAuth2 clients `bc-receipt-export` and `bc-stock-sync`, and no other step of this guide makes them. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the clients on the integration's user, here `com.northwind-retail.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`.
 
 `bc-receipt-export` holds `retail:read` to read the receipts and `customers:read` to reach the agents a receipt names as `seller` and `buyer`; under `org:read` in its place the receipts are sent without them. `bc-stock-sync` holds `stock:read` to read the stock adjustments, and three scopes for what an adjustment names: `customers:read` for its `owner`, `products:read` for the `product` of each item and `geo:read` for its `place`. Without one of them the adjustments are sent with that member left out.
 
@@ -565,7 +565,7 @@ Send it with `PUT /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export`
 
 Check a webhook after its first run with `GET /v1/sync-webhooks/com.northwind-retail.sync-id=receipt-export~just(error,lastSuccess,lastFailed)`. A webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing.
 
-This selection sends the latest fifty receipts on every run. For a selection of what is new since the last run, see [Pulling Changes Without Losing Any → The same pull as a sync webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook).
+This selection sends the latest fifty receipts on every run. For a selection of what is new since the last run, see [Pulling Changes Without Losing Any → The Same Pull as a Sync Webhook](../../guide/pulling-changes.md#step-7--the-same-pull-as-a-sync-webhook).
 
 ---
 
@@ -682,8 +682,8 @@ GET /v1/products/com.northwind-retail.bc-id=SKU-001
 
 Be aware of required fields for key resources:
 - **Prices:** `identifiers`, `amount`, `currency`, `sellers`, `buyers`, `from`, `to` (note: a price written without them is stored: currency defaults to USD, amount to 0, buyers to [], and without `from`/`to` the price has no start and no end)
-- **Trade orders:** `identifiers`, `items`, `sellers`, `supplier`, `customer`, `currency`
-- **Stock adjustments:** `identifiers`, `timestamp`, `items` (each item needs `product`, `place`, `reason`; `quantity` defaults to 1)
+- **Trade orders:** `items`, `sellers`, `supplier`, `customer`, `currency`. `identifiers` is optional: an order without one is reached by its key only
+- **Stock adjustments:** `timestamp`, `items` (each item needs `product`, `place`, `reason`; `quantity` defaults to 1). `identifiers` is optional: an adjustment without one is reached by its key only
 - **Products:** a `vatClass` before the first sale
 
 ### Common Pitfalls
@@ -693,13 +693,13 @@ Be aware of required fields for key resources:
 | Missing identifiers | Cannot look up or update resources | Always include namespaced identifier |
 | Invalid scope | On a collection a `404`, or a silent `200` that persists nothing | Check the key with `GET /v1/scopes`, and read back after a write ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
 | Missing `instanceType` | IMEI/instance tracking fails | Set `instanceType: "MobileDevice"` or `"MobilePlan"` on products |
-| Missing required fields | 400 Bad Request | Check required fields for each resource type |
-| A reference by an identifier that names nothing | The write answers `200` or `201` and creates an empty object with that identifier (a POS profile, an adjustment reason) | Load what is referenced first; see [Writes That Are Safe to Send Twice → What a write creates](../../guide/idempotent-writes.md#what-a-write-creates) |
+| Missing required fields | `400` | Check required fields for each resource type |
+| A reference by an identifier that names nothing | The write answers `200` or `201` and creates an empty object with that identifier (a POS profile, an adjustment reason) | Load what is referenced first; see [Writes That Are Safe to Send Twice → What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates) |
 | Filtering on `updatedAt` | `400` `Invalid where key 'updatedAt': field not found` | No type declares it; read changes by time with the `/after/<time>` routes |
 
 ### Query Layer: Canonical Normalization Order
 
-Query parameters and operators **can be mixed**; the system normalizes all parameters into a canonical order:
+Query parameters and operators **can be mixed**; the query parameters are put into a canonical order and run after the path operators:
 
 `format → where → orderBy → fields → skip → take → simpleJust`
 
@@ -799,4 +799,4 @@ This guide uses "BC" as a placeholder for your back-office system. The patterns 
 - Adjust cadence to match your business requirements
 - Add or remove data types based on your integration scope
 
-The key principles remain constant: **use namespaced identifiers, choose one query layer, and design for idempotent operations.**
+The key principles remain constant: **use namespaced identifiers, know the order the query parameters are applied in, and design for idempotent operations.**

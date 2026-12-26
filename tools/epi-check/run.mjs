@@ -33,8 +33,8 @@ import { buildReport, buildMeta, reportJson, reportMarkdown } from "./report.mjs
 const here = dirname(fileURLToPath(import.meta.url));
 // The scenarios live next to the reference that quotes them, so the guide and the tool read the same files.
 const SCENARIOS_DIR = resolve(here, "..", "..", "guide", "examples", "payment-epi", "scenarios");
-// The CommerceOS commit that contract/dto.schema.json and the scenarios were copied from.
-const CONTRACT_COMMIT = "e70578427aa3dcfecd73780b9d06043aa520da23";
+// The CommerceOS version that contract/dto.schema.json and the scenarios were read from.
+const CONTRACT_VERSION = "26.2.7";
 
 /** C1 first; the rest are the scenario files, run against the integration only after C1 passes. */
 export const ORDER = ["C1", "L2", "L3", "L4", "L5", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11", "P12", "E1", "E2", "H1"];
@@ -157,12 +157,12 @@ const FINAL_STEPS = ["Complete", "Decline", "Cancel", "Fail"];
 const CANCEL_DIALOG_STEPS = ["Wait", "ShowImage"];
 /** The Decline reasons the POS translates (reference section 9). Any other code is shown untranslated in every language. */
 export const TRANSLATED_DECLINE_REASONS = ["InsufficientFunds", "CardNotActive", "CardExpired", "CardNotFound", "CardCancelled", "CardFullyRedeemed", "CardBlocked", "InvalidPin", "InvalidCode", "Timeout"];
-/** On the stream route CommerceOS never reads a non-2xx body: the error escapes the POS task and the cashier sees no dialog (reference section 7). */
-export const STREAM_NON_2XX = "CommerceOS discards the body of a non-2xx on this route and shows the cashier nothing: answer a 200 stream with a Fail step";
+/** On the stream route CommerceOS never reads a non-2xx body: the cashier sees the status alone (reference section 7). */
+export const STREAM_NON_2XX = "CommerceOS discards the body of a non-2xx on this route and shows the cashier only `Request failed: <status>.`: answer a 200 stream with a Fail step";
 export const CREATE_TWICE = "a stream sends Create at most once: the payment order exists from the first one";
 export const CREATE_ID_CHANGED = "the Complete after a Create must carry the same processorsId; CommerceOS refuses the payment with 'The payment processor ID of the payment has changed.'";
 export const CANCELLABLE_ALONE = "the POS shows the cancel button on the Wait or ShowImage step after Cancellable; Cancellable alone shows nothing";
-/** A till sends `debitSynchronously: true` on every request, Payment and Payout alike, and CommerceOS refuses a Complete under it whose transactions do not leave the order Debited (PaymentMethod.ts:343-349). */
+/** A till sends `debitSynchronously: true` on every request, Payment and Payout alike, and CommerceOS refuses a Complete under it whose transactions do not leave the order Debited. */
 export const DEDUPLICATED_REFUND = "a second identical Credit answered the first refund again: CommerceOS never retries a transactions call, and two equal partial refunds of one line carry the same token, so every call is a new refund and the customer must be paid twice";
 export const NOT_CAPTURED_UNDER_FLAG = "the request carried debitSynchronously: true and the Complete did not capture: CommerceOS refuses this answer and the cashier sees an error";
 
@@ -232,8 +232,8 @@ function checkDistinct({ label, subject, previous, fail }) {
  * every payment. Where the expectation names no Cancellable, it is dropped. checkStream still
  * requires a Wait or ShowImage after it.
  * A Create step is the integration's choice as well: flows section 2 asks for it before Wait on any
- * payment that can complete asynchronously, and CommerceOS accepts it before every final step
- * (PaymentMethod.ts:292-333). Where the expectation names no Create, it is dropped. checkStream
+ * payment that can complete asynchronously, and CommerceOS accepts it before every final step.
+ * Where the expectation names no Create, it is dropped. checkStream
  * requires at most one, and the same processorsId on a Complete that follows it.
  */
 export function comparableTypes(events, expected) {
@@ -487,7 +487,7 @@ async function runThrough(options, profile, { mode, title, target = `${options.i
         }
     }
     const report = buildReport(outcomes, { mode });
-    const meta = buildMeta({ mode, cosBaseUrl: options.cos, integration: options.integration, node: c1.node ?? options.node ?? null, methodId: methodId ?? null, baseUrl: baseUrl ?? null, generatedAt, contractCommit: CONTRACT_COMMIT, durationMs: Math.round(performance.now() - started) });
+    const meta = buildMeta({ mode, cosBaseUrl: options.cos, integration: options.integration, node: c1.node ?? options.node ?? null, methodId: methodId ?? null, baseUrl: baseUrl ?? null, generatedAt, contractVersion: CONTRACT_VERSION, durationMs: Math.round(performance.now() - started) });
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, "report.json"), reportJson(report));
     writeFileSync(join(outDir, "report.md"), reportMarkdown(report, { target }));

@@ -1,20 +1,20 @@
 # Advanced CommerceOS API Queries
 
-This document contains 300 advanced GET query examples demonstrating nested operators, filtering, projections, and path navigation.
+This document contains 315 advanced GET query examples: 291 numbered 1 to 300 and 24 numbered F1 to F30 (the numbers left out are listed under Where Predicates). They demonstrate nested operators, filtering, projections, and path navigation.
 
-> **Note**: All example paths assume the `/v1` API version prefix. For example, `/people` should be requested as `GET /v1/people`.
+> **Note:** All example paths assume the `/v1` API version prefix. For example, `/people` should be requested as `GET /v1/people`.
 
 ## Query Syntax Reference
 
 ### Operators
 - `~with(selectors...)` - Include/expand specified members
-- `~withAll` - Include all members (no parentheses; has no indexer)
+- `~withAll` - Include all members (no parentheses)
 - `~without(selectors...)` - Exclude specified members
 - `~just(selectors...)` - Include ONLY specified members (projection)
 - `~where(predicates)` - Filter by conditions (AND across predicates)
 - `~either(predicates)` - Filter by conditions (OR across predicates)
 - `~orderBy(field)` / `~orderBy(field:desc)` - Sort results
-- `~distinct` - Deduplicate primitive streams (use after `~map(...)`)
+- `~distinct` - Deduplicate a list of primitive values. Read the member of every element with a `/*member` segment first: `GET /products/*status~distinct` answers `["Active","Inactive"]`. `~map(...)` takes the name of a mapped type, not a member: `GET /products~map(status)~distinct` is a `404`. The same segment feeds `~flat` and `~join`: `GET /products~take(3)/*gtin~flat` answers one flat list of codes, `GET /products~take(3)/*name~join(;)` one text
 - `~distinctBy(field)` - Deduplicate object streams by field
 - `~take(n)` / `~skip(n)` - Pagination
 - `~first` / `~last` / `~count` - Single element or count
@@ -26,7 +26,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 - `member` - Access a member
 - `member/nested` - Nested path navigation
 - `alias:member` - Rename output field
-- `member~operator()` - Apply operator to member
+- `member~operator`, `member~operator(args)` - Apply operator to member
 
 ### Where Predicates
 - `field=value` - Equals
@@ -70,7 +70,7 @@ This document contains 300 advanced GET query examples demonstrating nested oper
 9.  GET /people~where(name)~take(20)
 10. GET /people~where(!contactMethods/email)~take(10)
 ```
-Note: Query 10 uses `contactMethods/email` because `email` lives under the `contactMethods` member.
+> **Note:** Query 10 uses `contactMethods/email` because `email` lives under the `contactMethods` member.
 
 ### With Relations
 ```
@@ -89,7 +89,7 @@ Note: Query 10 uses `contactMethods/email` because `email` lives under the `cont
 19. GET /people~orderBy(identifiers/key:desc)~take(10)
 20. GET /people~where(familyName=~Berg)~orderBy(givenName)
 ```
-Note: Query 19 corrected - people don't have `createdAt` (only product nodes do).
+> **Note:** People have no `createdAt`.
 
 ### Complex Combinations
 ```
@@ -129,7 +129,7 @@ Note: Query 19 corrected - people don't have `createdAt` (only product nodes do)
 38. GET /companies~just(name, relationCount:customerRelations~count)
 40. GET /companies~with(supplierRelations~orderBy(customerId)~take(3))~take(5)
 ```
-Note: Queries 36-40 corrected - companies don't have a `stores` member. To find stores by owner, use `/stores~where(owner/identifiers/key=...)`.
+> **Note:** Companies have no `stores` member. To find stores by owner, use `/stores~where(owner/identifiers/key=...)`.
 
 ### With Relations
 ```
@@ -147,7 +147,7 @@ Note: Queries 36-40 corrected - companies don't have a `stores` member. To find 
 49. GET /companies~with(assortmentRoots~just(name, hidden))~take(5)
 50. GET /companies~with(assortment~where(hidden=false)~take(5))
 ```
-Note: Queries 49-50 filter on `hidden`, which every product node has. `~where(status)` and `~where(status=Active)` also work inside an assortment: they keep the nodes that have a status (products and families) and drop groups and categories. `assortmentRoots` lists every node with its own entry, not only top-level nodes; see [Working with Assortments](../reference/working-with/assortments.md).
+> **Note:** Queries 49-50 filter on `hidden`, which every product node has. `~where(status)` and `~where(status=Active)` also work inside an assortment: they keep the nodes that have a status (products and families) and drop groups and categories. `assortmentRoots` lists every node with its own entry, not only top-level nodes; see [Working with Assortments](../reference/working-with/assortments.md).
 
 ### Complex
 ```
@@ -157,9 +157,7 @@ Note: Queries 49-50 filter on `hidden`, which every product node has. `~where(st
 54. GET /companies~with(preferredCurrency)~where(preferredCurrency)
 55. GET /companies~with(labels)~just(name, labels)~take(10)
 ```
-Note: Queries 51-52 corrected to use `assortment`/`assortmentRoots` instead of `stores`.
-
-Note: Queries 53 and 208 filter before `~just`. `~just(addresses/main/cityName)` leaves a member `addresses` that holds the city name (`"addresses": "Stockholm"`), so a filter on `addresses/main` written after it answers `[]`.
+> **Note:** Queries 53 and 208 filter before `~just`. `~just(addresses/main/cityName)` leaves a member `addresses` that holds the city name (`"addresses": "Stockholm"`), so a filter on `addresses/main` written after it answers `[]`.
 
 ---
 
@@ -191,17 +189,17 @@ Note: Queries 53 and 208 filter before `~just`. `~just(addresses/main/cityName)`
 69. GET /stores~with(stockRoots~with(transactions~take(5)))~take(3)
 70. GET /stores~with(stockRoots~with(children~take(3)))~take(3)
 ```
-Note: Query 69 corrected - agents don't have `stockTransactions`. Use `stockRoots/transactions` instead.
+> **Note:** Agents have no `stockTransactions`; read `stockRoots/transactions`.
 
-### With Timeline (Receipts) - Note: Stores don't have direct `tradeOrders` member
+### With Timeline
 ```
 71. GET /stores~with(timeline~take(5))~take(3)
-72. GET /stores~just(name, receiptCount:timeline~count)
+72. GET /stores~just(name, boughtCount:timeline~count)
 73. GET /stores~with(timeline~take(5))~take(5)
 74. GET /stores~with(timeline~just(identifiers, timestamp)~take(10))~take(5)
 75. GET /stores~with(timeline~take(5))~orderBy(name)~take(3)
 ```
-Note: Queries 71-75 corrected - stores don't have `tradeOrders`. Use `timeline` for receipts, or query `/trade-orders~where(sellers/identifiers/key=STORE_KEY)` directly.
+> **Note:** An agent's `timeline` lists the receipts on which the agent is the buyer. A store that sold receipts and bought nothing reads an empty `timeline`, so queries 71-75 answer empty lists and `0` for most stores. For the receipts a store sold, filter the receipts: `GET /receipts~where(seller/identifiers/key=STORE_KEY)`; for its orders, `GET /trade-orders~where(sellers/key=STORE_KEY)`.
 
 ### With Assortment
 ```
@@ -220,9 +218,7 @@ Note: Queries 71-75 corrected - stores don't have `tradeOrders`. Use `timeline` 
 84. GET /stores~where(assortment~count>100)~just(name, productCount:assortment~count)
 85. GET /stores~with(supplierRelations~just(supplierAgent~just(name)))~take(5)
 ```
-Note: Queries 82-83 corrected to remove `tradeOrders`.
-
-Note: Queries 76-80 and 82-84 read each store's **own** `assortment`. A store that uses its company's assortment, which is the usual setup, has an empty one, so these return empty lists and zero counts there. For the assortment a store uses, go through `assortmentOwner`:
+> **Note:** Queries 76-80 and 82-84 read each store's **own** `assortment`. A store that uses its company's assortment, which is the usual setup, has an empty one, so these return empty lists and zero counts there. For the assortment a store uses, go through `assortmentOwner`:
 ```
 GET /stores~just(name, assortmentOwner~just(name))
 GET /stores/{id}/assortmentOwner/assortment~where(status=Active)~take(5)
@@ -242,7 +238,7 @@ A store whose `assortmentOwner` is `null` uses its own, and the queries above ap
 89.  GET /products~orderBy(name)~take(100)
 90.  GET /products~just(name, gtin, plu)~where(plu)
 ```
-Note: Products expose `plu` (string[]), alongside `gtin`. Both can be used for barcode lookups.
+> **Note:** Products expose `plu` (string[]), alongside `gtin`. Both can be used for barcode lookups.
 
 ### Filtering
 ```
@@ -296,7 +292,7 @@ Note: Products expose `plu` (string[]), alongside `gtin`. Both can be used for b
 119. GET /products~where(images~count>0)~take(20)
 120. GET /products~with(images~take(1))~take(20)
 ```
-Note: Query 118 uses `identifiers/url` — images only have `identifiers.url`, no `mimeType` or other metadata fields.
+> **Note:** Query 118 reads `identifiers/url`, the address the image was given with; in the answer the member is named `identifiers` and holds the URL (`"identifiers": "https://…/photo.jpg"`). An image also has `name`, `mediaType` (such as `image/jpeg`), `width`, `height` and `contentUrl`, the address the server serves the image at: `~with(images~just(name, mediaType, contentUrl))`. There is no member `mimeType`.
 
 ### With Labels
 ```
@@ -343,7 +339,7 @@ Note: Query 118 uses `identifiers/url` — images only have `identifiers.url`, n
 144. GET /products~with(stockLevels~with(location~just(name,@type)))~take(3)
 145. GET /products~just(name, cats:categories~just(catName:category/name, catWeight:weight)~take(3))~take(20)
 ```
-Note: Query 144 corrected — `stockLevels.location` is typed as `agent?`, and `owner` is only available on `store`. Use `~just(name,@type)` instead of `~just(name, owner/name)`. Every element of an answer carries its `@type`; naming `@type` in `~just(...)` adds a member `"type": "type"` beside it.
+> **Note:** `stockLevels.location` is an agent, and `owner` is a member of a store only: read `~just(name,@type)`, not `~just(name, owner/name)`. Every element of an answer carries its `@type`; naming `@type` in `~just(...)` adds a member `"type": "type"` beside it.
 
 ---
 
@@ -366,7 +362,7 @@ Note: Query 144 corrected — `stockLevels.location` is typed as `agent?`, and `
 154. GET /product-categories~where(childCategories~count=0)~take(20)
 155. GET /product-categories~with(childCategories~take(5))~orderBy(name)~take(20)
 ```
-Note: Queries 151-155 use `childCategories` — product categories don't have a `parent` member. Categories only expose their children via `childCategories`. To find root categories (those without a parent), query categories that aren't in any other category's `childCategories`.
+> **Note:** Queries 151-155 use `childCategories` — product categories don't have a `parent` member. Categories only expose their children via `childCategories`. To find root categories (those without a parent), query categories that aren't in any other category's `childCategories`.
 
 ### With Members (Products)
 ```
@@ -385,7 +381,7 @@ Note: Queries 151-155 use `childCategories` — product categories don't have a 
 164. GET /product-categories~where(members~count>10)~just(name, count:members~count)
 165. GET /product-categories~with(childCategories~just(name, memberCount:members~count)~take(5))~take(10)
 ```
-Note: Queries 161, 162, 165 updated — product categories don't have a `parent` member, only `childCategories`. Hierarchy is navigated top-down via children.
+> **Note:** Product categories have no `parent` member, only `childCategories`. The hierarchy is read top-down, through the children.
 
 ### Deep Hierarchy
 ```
@@ -395,7 +391,7 @@ Note: Queries 161, 162, 165 updated — product categories don't have a `parent`
 169. GET /product-categories~orderBy(name)~with(childCategories~orderBy(name))~take(20)
 170. GET /product-categories~with(members~with(prices~just(amount)))~take(3)
 ```
-Note: Queries 166, 169 updated — there is no `parent` member on product categories. Top-level categories must be identified externally or by checking which categories aren't children of others.
+> **Note:** Product categories have no `parent` member. Top-level categories must be identified externally or by checking which categories aren't children of others.
 
 ---
 
@@ -418,7 +414,7 @@ Note: Queries 166, 169 updated — there is no `parent` member on product catego
 179. GET /product-groups~just(name, memberCount:members~count)
 180. GET /product-groups~where(!parentGroup)~take(20)
 ```
-Note: Queries 176-180 use `parentGroup` and `members` — product groups don't have `parent`/`children` members. The hierarchy uses `parentGroup` to reference the parent and `members` for child nodes.
+> **Note:** Queries 176-180 use `parentGroup` and `members` — product groups don't have `parent`/`children` members. The hierarchy uses `parentGroup` to reference the parent and `members` for child nodes.
 
 ### With Members
 ```
@@ -437,7 +433,7 @@ Note: Queries 176-180 use `parentGroup` and `members` — product groups don't h
 189. GET /product-groups~where(members~count>5)~just(name, count:members~count)
 190. GET /product-groups~with(members~with(categories~just(category/name)))~take(3)
 ```
-Note: Queries 186-188 use `parentGroup` and `members` — product groups don't have `parent`/`children` members.
+> **Note:** Queries 186-188 use `parentGroup` and `members` — product groups don't have `parent`/`children` members.
 
 ---
 
@@ -462,7 +458,7 @@ F8.  GET /product-families~with(variants~just(name, prices))~take(5)
 F9.  GET /product-families~with(variants~just(name, stockLevels))~take(5)
 F10. GET /product-families~with(variants~with(prices, categories))~take(3)
 ```
-Note: Use `~with(variants~just(...))` or `~with(variants~with(...))` to fetch variant details. `variants` is a list, so `~with(variants/prices)` answers `"variants": null`.
+> **Note:** Use `~with(variants~just(...))` or `~with(variants~with(...))` to fetch variant details. `variants` is a list, so `~with(variants/prices)` does not reach the prices: it answers the variants as a plain read shows them, without `prices`.
 
 ### Filtering Variants
 ```
@@ -478,7 +474,7 @@ F16. GET /product-families~with(parentGroup~just(name, identifiers))~take(20)
 F17. GET /product-families~just(name, groupName:parentGroup/name)~take(50)
 F18. GET /product-families~where(parentGroup/name=~Apparel)~take(20)
 ```
-Note: Product groups can contain families, which in turn contain variant products.
+> **Note:** Product groups can contain families, which in turn contain variant products.
 
 ### Variant Dimension Queries
 ```
@@ -488,14 +484,14 @@ F23. GET /product-families~where(!variantDimensions)~take(20)
 F24. GET /product-families~where(variantDimensions=~color)~take(20)
 F25. GET /product-families~where(variantDimensions=~size,variantDimensions=~color)~take(20)
 ```
-Note: `variantDimensions` is a comma-separated string (e.g., `"Apparel::size, Apparel::color"`), not an array.
+> **Note:** `variantDimensions` is a comma-separated string (e.g., `"Product::xSize, Product::xColour"`), not an array.
 
 ### Products as Variants (via parentGroup)
 ```
 F29. GET /products~where(instanceType=MobileDevice)~take(50)
 F30. GET /products~where(instanceType!=PhysicalObject)~just(name, instanceType)~take(50)
 ```
-Note: Variants are products with `parentGroup` pointing to a product family. Use `instanceType` to query products by their variant classification. Every product has an `instanceType`; a product with no class of its own reads `PhysicalObject`, so `~where(instanceType)` keeps them all.
+> **Note:** Variants are products with `parentGroup` pointing to a product family. Use `instanceType` to query products by their variant classification. Every product has an `instanceType`; a product with no class of its own reads `PhysicalObject`, so `~where(instanceType)` keeps them all.
 
 ---
 
@@ -540,7 +536,6 @@ Note: Variants are products with `parentGroup` pointing to a product family. Use
 213. GET /trade-relationships~just(supplierAgent~just(name,identifiers), customerAgent~just(name,identifiers))~take(20)
 214. GET /trade-relationships~with(supplierAgent~with(assortmentRoots~just(name)~take(3)))~take(5)
 ```
-Note: Query 211, 214 corrected - agents don't have `stores`, using `assortment`/`assortmentRoots` instead.
 
 ### Deep Nesting
 ```
@@ -550,7 +545,6 @@ Note: Query 211, 214 corrected - agents don't have `stores`, using `assortment`/
 219. GET /trade-relationships~with(supplierAgent~just(name, assortmentCount:assortment~count))~where(supplierAgent/assortment~count>0)
 220. GET /trade-relationships~with(customerAgent~with(labels))~take(5)
 ```
-Note: Query 219 corrected - agents don't have `stores`, using `assortment` instead.
 
 ---
 
@@ -600,7 +594,7 @@ Note: Query 219 corrected - agents don't have `stores`, using `assortment` inste
 244. GET /trade-orders~where(status!~Cancelled)~take(20)
 245. GET /trade-orders~just(identifiers, status)~where(status=~Fulfilled)
 ```
-Note: `status` is a list such as `["New"]`, `["Committed"]` or `["Fulfilled"]`; there is no `Approved` or `Shipped`. An approved order reads `Committed`.
+> **Note:** `status` is a list such as `["New"]`, `["Committed"]` or `["Fulfilled"]`; there is no `Approved` or `Shipped`. An approved order reads `Committed`.
 
 ### Filtering by Amount
 ```
@@ -610,7 +604,7 @@ Note: `status` is a list such as `["New"]`, `["Committed"]` or `["Fulfilled"]`; 
 249. GET /trade-orders~where(balanceAmount=0)~take(20)
 250. GET /trade-orders~orderBy(totalAmount:desc)~take(10)
 ```
-Note: `balanceAmount` is below zero while an order has an amount left to pay: an approved order of 80 with no payment reads `-80`, and `0` once it is paid. A payment larger than the unpaid amount is refused with `400` (`Amount exceeds the unpaid amount (80).`).
+> **Note:** `balanceAmount` is below zero while an order has an amount left to pay: an approved order of 80 with no payment reads `-80`, and `0` once it is paid. A payment larger than the unpaid amount is refused with `400` (`Amount exceeds the unpaid amount (80).`).
 
 ### With Payments and Shipments
 ```
@@ -620,7 +614,7 @@ Note: `balanceAmount` is below zero while an order has an amount left to pay: an
 254. GET /trade-orders~just(identifiers, shipmentCount:shipments~count)~take(50)
 255. GET /trade-orders~with(payments~just(limitAmount, authorizedAmount, method), shipments~just(status))~take(5)
 ```
-Note: Query 255 uses `limitAmount` and `authorizedAmount` — payment orders don't have an `amount` field. Use `limitAmount` for the maximum allowed and `authorizedAmount` for what's been authorized.
+> **Note:** Query 255 uses `limitAmount` and `authorizedAmount` — payment orders don't have an `amount` field. Use `limitAmount` for the maximum allowed and `authorizedAmount` for what's been authorized.
 
 ### With Addresses
 ```
@@ -679,7 +673,7 @@ Note: Query 255 uses `limitAmount` and `authorizedAmount` — payment orders don
 284. GET /prices~with(sellers~just(name,@type))~take(5)
 285. GET /prices~orderBy(amount:desc)~with(currency~just(identifiers))~take(10)
 ```
-Note: Query 284 corrected — `sellers` are `agent[]`, and `owner` is only available on `store` (not on the base `agent` type). Use `~just(name,@type)` or `~with(contactMethods)` instead.
+> **Note:** `sellers` are agents, and `owner` is a member of a store only: read `~just(name,@type)` or `~with(contactMethods)`.
 
 ---
 
@@ -695,7 +689,7 @@ Note: Query 284 corrected — `sellers` are `agent[]`, and `owner` is only avail
 ```
 
 ### Stock Place Transactions (via stock-places)
-Note: `/stock-transactions` is available as a top-level endpoint. `/stock-places~with(transactions)` is an alternative approach via stock place context.
+> **Note:** `/stock-transactions` is available as a top-level endpoint. `/stock-places~with(transactions)` is an alternative approach via stock place context.
 ```
 291. GET /stock-places~with(transactions~take(10))~take(5)
 292. GET /stock-places~with(transactions~orderBy(timestamp:desc)~take(10))~take(5)
@@ -722,5 +716,5 @@ Note: `/stock-transactions` is available as a top-level endpoint. `/stock-places
 - Multiple predicates in `~where()` are AND-combined using `,` or `&`
 - The `~first` operator returns single element instead of array
 - The `~count` operator returns numeric count: a bare number at the end of a path, a number under the alias in `~just(alias:list~count)`. Without an alias it prints under the member's own name (`~just(name, assortment~count)` gives `"assortment": 181`)
-- A `~where` with `~count` or `~any` in its predicate adds one member named after the predicate to each element (`"labels~count": 1`) unless a `~just(...)` follows
+- A `~where` whose predicate has `~count` or `~any` in it, or filters on a path of more than one step, adds one member named after the predicate or the path to each element (`"labels~count": 1`, `"labels~any": true`, `"owner/name": "City AB"`, `"contactMethods/email": null`) unless a `~just(...)` follows
 - Aliases use `alias:path` syntax (e.g., `supplierName:supplierAgent/name`)

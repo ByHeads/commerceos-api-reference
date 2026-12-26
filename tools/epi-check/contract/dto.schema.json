@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://heads.com/schemas/payment-epi/dto.schema.json",
   "title": "Payment EPI contract",
-  "description": "Every DTO and every SSE step of the CommerceOS payment EPI, and the CommerceOS API types that a payment integration calls back, copied from CommerceOS at the contract commit named in run.mjs. tools/epi-check/openapi.mjs renders this file into two OpenAPI 3.1 documents.",
+  "description": "Every DTO and every SSE step of the CommerceOS payment EPI, and the CommerceOS API types that a payment integration calls back, copied from CommerceOS at the contract version named in run.mjs. tools/epi-check/openapi.mjs renders this file into two OpenAPI 3.1 documents.",
   "$defs": {
     "DecimalDto": {
       "type": "string",
@@ -59,7 +59,7 @@
           "properties": {
             "incoming": { "type": "boolean", "description": "Payments (direction Payment)." },
             "outgoing": { "type": "boolean", "description": "Payouts (direction Payout)." },
-            "reversal": { "type": "boolean", "description": "Annul and Credit through POST /payments/{paymentKey}/transactions. false when your provider cannot refund without the card: with outgoing true, the till's Refund action then starts a Payout instead, a refund with the card (verified 2026-09-29)." }
+            "reversal": { "type": "boolean", "description": "Annul and Credit through POST /payments/{paymentKey}/transactions. false when your provider cannot refund without the card: with outgoing true, the till's Refund action then starts a Payout instead, a refund with the card." }
           },
           "required": ["incoming", "outgoing", "reversal"],
           "description": "Which directions and reversals your provider handles."
@@ -116,12 +116,12 @@
           "$ref": "#/$defs/AgentDto",
           "description": "The receiving party. For direction Payment this is the organization node of the call; for Payout it is the customer."
         },
-        "token": { "type": "string", "description": "An opaque id of the money this payment is about. Echo it on every transaction you return." },
+        "token": { "type": "string", "description": "An opaque id of the money this payment is about. Echo it on every transaction you return. A refund's request carries a token other than the sale's." },
         "locale": { "type": "string", "description": "The cashier's locale, for example sv-SE. Use it for texts that you return." },
         "specification": { "$ref": "#/$defs/SpecificationDto", "description": "What the payment is for. For a Payment the total amounts sum to amount. A Payout from the pay screen carries an empty array." },
         "debitSynchronously": {
           "const": true,
-          "description": "Present and true when the money must move in this call, Payment and Payout alike. A till sends it on every request. A Complete under it must capture: actions Authorize and Debit, or a Debit transaction. CommerceOS refuses an Authorize-only Complete under the flag, and the cashier sees an error. The till is today the only caller, so the flag is always present. The contract also allows a request without it that reserves first and captures or releases later through the transactions route; no CommerceOS flow uses that path today."
+          "description": "Present and true when the money must move in this call, Payment and Payout alike. A till sends it on every request. A Complete under it must capture: actions Authorize and Debit, or a Debit transaction. CommerceOS refuses an Authorize-only Complete under the flag, and the cashier sees an error. The till is the only caller, so the flag is always present. The contract also allows a request without it that reserves first and captures or releases later through the transactions route; no CommerceOS flow uses that path."
         },
         "redirectUrls": {
           "type": "object",
@@ -139,16 +139,7 @@
         "localProxy": { "$ref": "#/$defs/LocalProxyDto", "description": "The proxy through which a local terminal is reached, when isLocalTerminal is true." },
         "isLocalTerminal": { "type": "boolean", "description": "true when the terminal sits on the store network and the call must go through localProxy." },
         "walletCode": { "type": "string", "description": "For wallet payments such as gift cards: the code the customer presented." },
-        "walletPin": { "type": "string", "description": "For wallet payments: the PIN the customer entered." },
-        "cardAcquisitionReference": {
-          "type": "object",
-          "properties": {
-            "poiTransactionId": { "type": "string", "description": "The POI transaction id of the earlier tap." },
-            "timestamp": { "type": "string", "description": "Its timestamp, ISO 8601." }
-          },
-          "required": ["poiTransactionId", "timestamp"],
-          "description": "Reuse an earlier card tap instead of asking the customer again."
-        }
+        "walletPin": { "type": "string", "description": "For wallet payments: the PIN the customer entered." }
       },
       "required": ["methodId", "amount", "currencyCode", "direction", "payer", "payee", "token", "locale", "specification"],
       "description": "The body of PUT /payments/{paymentKey}. The paymentKey in the path is the key of the payment order that CommerceOS allocated before the call, and the key your integration uses to complete the payment asynchronously."
@@ -168,7 +159,7 @@
           "items": { "$ref": "#/$defs/TransactionDto" },
           "description": "The money that moved. CommerceOS creates one payment record per item on Complete. Empty on Create."
         },
-        "issuedWalletKey": { "type": "string", "description": "The key of a wallet that this payment issued, for example a new gift card." }
+        "issuedWalletKey": { "type": "string", "description": "The key of a wallet that this payment issued, for example a new gift card. Set it only on a payment that issues a wallet: CommerceOS then creates no payment order and no payment records from the step." }
       },
       "required": ["methodId", "amount", "currencyCode", "processorsId", "transactions"],
       "description": "The result of a payment, carried by the Create and Complete steps."
@@ -181,7 +172,7 @@
           "items": { "type": "string", "enum": ["Authorize", "Annul", "Debit", "Credit"] },
           "description": "One or more of Authorize (reserve), Annul (release a reservation), Debit (capture), Credit (refund). Most transactions carry one."
         },
-        "token": { "type": "string", "description": "The token of the payment." },
+        "token": { "type": "string", "description": "The token of this request's money. A refund's request carries a token other than the sale's." },
         "amount": { "$ref": "#/$defs/DecimalDto", "description": "Always positive, also for a refund." },
         "currencyCode": { "type": "string", "description": "The payment currency." },
         "methodId": { "type": "string", "description": "The method of the payment." },
@@ -193,7 +184,7 @@
         "reversalArgs": { "$ref": "#/$defs/ReversalDto", "description": "Present on a refund: the original transaction to reverse." }
       },
       "required": ["actions", "token", "amount", "currencyCode", "methodId"],
-      "description": "The body of POST /payments/{paymentKey}/transactions: today only a refund (Credit) from a till; the contract also allows a capture (Debit) or a release (Annul) of a reservation, on a payment that completed. CommerceOS makes the call once and does not retry."
+      "description": "The body of POST /payments/{paymentKey}/transactions: only a refund (Credit) from a till; the contract also allows a capture (Debit) or a release (Annul) of a reservation, on a payment that completed. CommerceOS makes the call once and does not retry."
     },
     "TransactionDto": {
       "type": "object",
@@ -203,7 +194,7 @@
           "items": { "type": "string", "enum": ["Authorize", "Annul", "Debit", "Credit"] },
           "description": "One or more of Authorize (reserve), Annul (release a reservation), Debit (capture), Credit (refund). Most transactions carry one."
         },
-        "token": { "type": "string", "description": "The token of the payment." },
+        "token": { "type": "string", "description": "The token of the request this transaction answers: the stream request's on a Complete, the transactions request's on that route. Never the sale's token on a refund." },
         "amount": { "$ref": "#/$defs/DecimalDto", "description": "Always positive, also for a refund." },
         "currencyCode": { "type": "string", "description": "The payment currency." },
         "methodId": { "type": "string", "description": "The method of the payment." },
@@ -218,7 +209,7 @@
         "reversalArgs": { "$ref": "#/$defs/ReversalDto", "description": "Present on a refund: the original transaction to reverse." },
         "transactionId": {
           "type": "string",
-          "description": "Your id of the transaction, unique within the payment. A repeat of the identical record on the same payment order is idempotent; a record that reuses a transactionId with any field changed is refused. Use a new id for every distinct transaction."
+          "description": "Your id of the transaction, unique within the method: never reuse an id on another payment of the same method. A repeat of the identical record on the same payment order is idempotent; a record that reuses a transactionId with any field changed is refused. Use a new id for every distinct transaction."
         },
         "timestamp": { "type": "string", "description": "When it happened, ISO 8601." },
         "means": {
@@ -400,7 +391,7 @@
         "errors": {
           "type": "array",
           "items": { "$ref": "#/$defs/EpiErrorDetail" },
-          "description": "At least one error. Only the first is shown to the cashier."
+          "description": "At least one error. One is shown as '<code>: <message>'; several as 'Multiple errors occurred: a; b'."
         }
       },
       "required": ["errors"],
@@ -434,7 +425,7 @@
         "params": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Fill {0}, {1} of the message or the translation."
+          "description": "Fill {0}, {1} of the translation behind translationKey. A message is shown as written."
         }
       },
       "required": ["type"],
@@ -445,10 +436,11 @@
       "properties": {
         "type": { "const": "ShowImage", "description": "ShowImage." },
         "url": { "type": "string", "description": "The image URL." },
-        "audience": { "$ref": "#/$defs/Audience", "description": "Who sees it. Default: merchant." }
+        "audience": { "$ref": "#/$defs/Audience", "description": "Who sees it. Default: merchant." },
+        "appName": { "type": "string", "description": "The app the customer scans with. Default: the method's name." }
       },
       "required": ["type", "url"],
-      "description": "Intermediate. Show an image, for example a QR code."
+      "description": "Intermediate. Show an image, for example a QR code. The POS writes the text beside the image."
     },
     "StepVisitPage": {
       "type": "object",
@@ -554,7 +546,7 @@
       ]
     },
     "ConfigTypeString": {
-      "description": "The type of one configuration member, written as in the CommerceOS API's own type declarations: one base and an optional trailing ? for optional. Bases: string, number, boolean; secret (a string that CommerceOS masks for administrators and shows in clear only to your integration); a union of quoted values such as 'TEST' or 'LIVE' (two or more, joined by or only; add or null for an optional one); the name of another type of the schema (a nested group of fields), or that name followed by [] (a list of them); string[] or number[] (a list of scalars); object or object[] (free-form JSON). Nothing else: no (read-only), no and, and no name that is also a type of the CommerceOS API (secret, string, product, ...). A member without ? or or null is required: the form shows Required until it has a value, and the configuration is refused without it.",
+      "description": "The type of one configuration member, written as in the CommerceOS API's own type declarations: one base and an optional trailing ? for optional. Bases: string, number, boolean; secret (a string that CommerceOS masks for administrators and shows in clear only to your integration); a union of quoted values such as 'TEST' or 'LIVE' (two or more, joined by or only; add or null for an optional one); the name of another type of the schema (a nested group of fields), or that name followed by [] (a list of them); string[] or number[] (a list of scalars); object or object[] (free-form JSON). Nothing else: no (read-only), no and, and no name that is also a type of the CommerceOS API (secret, string, product, ...). A member without ? or or null is required: the form in the back office shows Required until it has a value. The API does not enforce the declaration: it stores a configuration without a required member, and a number for a string member, so check the values yourself in POST /test.",
       "type": "string",
       "pattern": "^\\S.*$"
     },
@@ -604,7 +596,7 @@
         "client_secret": { "type": "string", "description": "clientSecret from the install payload." },
         "scope": {
           "type": "string",
-          "description": "scope from the install payload, or the subset you need, space-separated: me, orders.payments:write, payment-records:write and the <store>:write scope of your key-value store. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist, such as the retired kv, fails the whole request with 400 invalid_scope."
+          "description": "scope from the install payload, or the subset you need, space-separated: me, orders.payments:write, payment-records:write and the <store>:write scope of your key-value store. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist fails the whole request with 400 invalid_scope."
         }
       },
       "required": ["grant_type", "client_id", "client_secret"]
@@ -615,7 +607,7 @@
       "properties": {
         "access_token": { "type": "string", "description": "Send it as Authorization: Bearer <access_token>." },
         "token_type": { "type": "string", "description": "Bearer." },
-        "expires_in": { "type": "integer", "description": "Lifetime in seconds, about 3600 today (3599 seen). Read it rather than assuming it." },
+        "expires_in": { "type": "integer", "description": "Lifetime in seconds. Read it rather than assuming it." },
         "scope": { "type": "string", "description": "The granted scopes, space-separated." }
       },
       "required": ["access_token", "expires_in"]
@@ -642,14 +634,15 @@
         "configurationType": { "type": "string", "description": "The name of the type that configuration is an instance of, as your config schema declared it." },
         "schema": {
           "type": "object",
+          "properties": { "@type": { "type": "string", "description": "The string type schema. Not a type of your schema." } },
           "additionalProperties": { "$ref": "#/$defs/ConfigType" },
-          "description": "The types of your config schema as CommerceOS holds them, with a member added to the configuration type for every stored value your declaration leaves out (inferred as string?, number?, boolean?, string[]? or secret? when the name looks like a secret)."
+          "description": "The types of your config schema as CommerceOS holds them, with a member added to the configuration type for every stored value your declaration leaves out (inferred as string?, number?, boolean?, string[]? or secret? when the name looks like a secret). The map also carries the key @type with the string type schema: skip it when you walk the types."
         }
       },
       "required": ["configurationHash", "configurationType", "schema"]
     },
     "PaymentOrderStatus": {
-      "description": "One flag of a payment order's status. The status is a set, recomputed from the records on every read: New (part of the amount is not yet authorized, annulled, debited or credited), Authorized (reserved, not captured), Annulled (a reservation was released), Debited (captured), Credited (refunded).",
+      "description": "One flag of a payment order's status. The status is a set, recomputed from the order's four amounts whenever a record is added: New (part of the amount is not yet authorized, annulled, debited or credited), Authorized (reserved, not captured), Annulled (a reservation was released), Debited (captured), Credited (refunded).",
       "type": "string",
       "enum": ["New", "Authorized", "Annulled", "Debited", "Credited"]
     },
@@ -713,7 +706,7 @@
         "specification": {
           "type": "array",
           "items": { "$ref": "#/$defs/PaymentOrderSpecificationItem" },
-          "description": "The items, in CommerceOS API shape. Leave it out for now: a record that carries specification answers 500 Internal server error today, and the same record without it is accepted (verified 2026-09-28). The payment record then has no item rows in the back office."
+          "description": "The items, in CommerceOS API shape. Leave it out: a record that carries specification answers 500 Internal server error, and the same record without it is accepted. The payment record then has no item rows in the back office."
         },
         "means": { "$ref": "#/$defs/PaymentOrderMeans", "description": "What paid, in CommerceOS API shape: a singleton is {\"identifiers\":{\"id\":\"Piggy Bank\"}}. It must name a means CommerceOS holds, and the token must read means (payment-means:read); otherwise the record is 400 'Could not establish an identity of type payment means from {...}'. Without means the payment line shows no card details." },
         "rawData": { "type": "object", "description": "Any JSON object." },
@@ -723,7 +716,7 @@
       "required": ["identifiers", "currency", "timestamp", "amount", "actions"]
     },
     "PaymentOrderPatch": {
-      "description": "The body of PATCH /v1/payment-orders/{paymentKey}: the records to add. Use it to complete a payment whose stream dropped before Complete, from a callback of your provider. For a key that never saw a Create or Complete step the answer is 400 with details 'Payment order not found.'.",
+      "description": "The body of PATCH /v1/payment-orders/{paymentKey}: the records to add. Use it to complete a payment whose stream dropped before Complete, from a callback of your provider. For a key that no payment order has the answer is 404 'not found'.",
       "type": "object",
       "properties": {
         "records": {
@@ -806,15 +799,26 @@
       "required": ["quantity", "totalAmount", "vatPercentage"]
     },
     "CosErrorBody": {
-      "description": "The body of a non-2xx answer from CommerceOS: a type discriminator, a generic message, and the specific reason in details.",
+      "description": "The body of a non-2xx answer from CommerceOS: a type discriminator, the error text, and mostly the specific reason in details. The token route answers another shape, TokenErrorBody.",
       "type": "object",
       "properties": {
-        "@type": { "type": "string", "description": "For example bad request, not found, unauthorized." },
-        "message": { "type": "string", "description": "Generic, for example 'The request was invalid and could not be processed.'" },
-        "details": { "type": "string", "description": "The specific reason, for example 'Payment order not found.' or 'Amount must agree with designated instance.'" },
+        "@type": { "type": "string", "description": "The type discriminator of the error body, for example 'not found'." },
+        "error": { "type": "string", "description": "The error text, for example 'The requested resource was not found.'." },
+        "details": { "type": "string", "description": "The specific reason, for example 'Amount must agree with designated instance.'. Not on every error." },
+        "url": { "type": "string", "description": "On some errors, in place of details: the address the error is about." },
         "info": { "description": "Optional extra data." }
       },
-      "required": ["@type", "message"]
+      "required": ["@type", "error"]
+    },
+    "TokenErrorBody": {
+      "description": "The body of a non-2xx answer from the token route, in OAuth2 shape: 400 with error invalid_scope for a requested scope that does not exist, 401 with error invalid_client for a wrong client id or secret.",
+      "type": "object",
+      "properties": {
+        "error": { "type": "string", "description": "The OAuth2 error code, for example invalid_scope or invalid_client." },
+        "error_description": { "type": "string", "description": "A human-readable description of the error." },
+        "error_details": { "description": "More about the error, when CommerceOS has it." }
+      },
+      "required": ["error"]
     }
   }
 }

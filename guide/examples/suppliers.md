@@ -11,7 +11,7 @@ One supplier taken from the first request to a register that is complete: the co
 
 ## Before You Start
 
-**The key.** Every request on this page was sent with one key that holds these scopes and has your company as its `node` (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**The key.** Every request on this page was sent with one key that holds these scopes and has your company as its `node` (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|
@@ -22,7 +22,7 @@ One supplier taken from the first request to a register that is complete: the co
 | `users:read` | `verifiedBy` on the certificate (step 6) |
 | `orders.sales:write`, `products:read` | The purchase orders and the product they name (steps 9 and 10) |
 
-A scope that is missing does not always refuse. Without `geo:read` the `defaultCurrency` of step 3 answers `200` and is not stored, and without `users:read` the `verifiedBy` of step 6 reads `null`. Under `media:read` in place of `media:write` the `verified` write of step 6 answers `200` with `"verified": false` and stores nothing, and with no media scope it answers `404`. Under `supply-chains:read` in place of `supply-chains:write` a `PATCH` answers `200` and stores nothing, and a `POST` of a new contact, certification or site audit answers `400` `Found no matching '…' using this index. Check identifiers.`: see [Supplier Compliance → Scopes](../../reference/working-with/supplier-compliance.md#scopes).
+A scope that is missing does not always refuse. Without `geo:read` the `defaultCurrency` of step 3 answers `200` and is not stored, and without `users:read` the `verifiedBy` of step 6 reads `null`. Under `media:read` in place of `media:write` the `verified` write of step 6 answers `200` with `"verified": false` and stores nothing, and with no media scope it answers `404`. Under `supply-chains:read` in place of `supply-chains:write` a `PATCH` answers `200` and stores nothing, and a `POST` of a new contact, certification standard, certification or site audit answers `400` `Found no matching '…' using this index. Check identifiers.`: see [Supplier Compliance → Scopes](../../reference/working-with/supplier-compliance.md#scopes).
 
 The key belongs to a user. Two steps record the agent of that user: who verified a document (step 6) and who imposed and released a trade restriction (step 8). On this page the user is a service account held by the company.
 
@@ -62,7 +62,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies" \
   }]'
 ```
 
-Response `200`. The e-mail addresses come back in another order than sent:
+Response `200`. The e-mail addresses come back in another order than sent, and a later `GET` reads the phone numbers and the postal addresses in another order as well: find an entry by its `role`, not by its place.
 
 ```json
 [{
@@ -102,7 +102,7 @@ Two refusals are met here, and neither creates the company:
 **None of this is in a plain read.** `GET /v1/companies/com.example.companyId=ACME` answers the identifiers and the name. Ask for the rest by name. The slots `contactMethods` and `addresses` read one value of each role out of the lists:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=ACME~just(name,gln,contactMethods,addresses)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=ACME~just(name,gln,contactMethods,addresses)"
 ```
 
 Response `200`:
@@ -215,7 +215,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-relationsh
 A new relationship has two statuses, a credit approval and two delivery policies that the answer above does not show. Ask for them:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC~just(supplierStatus,customerStatus,creditApproved,underdeliveryPolicy,overdeliveryPolicy)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC~just(supplierStatus,customerStatus,creditApproved,underdeliveryPolicy,overdeliveryPolicy)"
 ```
 
 Response `200`:
@@ -261,7 +261,7 @@ A status is `Active`, `Inactive` or `Pending`, matched by case. `"supplierStatus
 A plain `GET` of the relationship answers its identifiers and the two parties and nothing more. The numbers, the status and the contact are read by name. `primarySupplierContact` is the primary contact of step 2: the relationship reads the supplier's contacts, and nothing was written to the relationship for it.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC~just(supplierId,customerId,supplierStatus,primarySupplierContact)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC~just(supplierId,customerId,supplierStatus,primarySupplierContact)"
 ```
 
 Response `200`:
@@ -437,7 +437,7 @@ A `validTo` earlier than the `validFrom` is refused with `400`, and no certifica
 A company has no list of its certifications. Filter the collection by the certified organization:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/certifications~where(certifiedEntity/identifiers/com.example.companyId=MAKER)~just(identifiers,validTo,status)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/certifications~where(certifiedEntity/identifiers/com.example.companyId=MAKER)~just(identifiers,validTo,status)"
 ```
 
 Response `200`:
@@ -473,7 +473,7 @@ Response `200`:
   "identifiers": {"@type": "file identifiers", "key": "<key>", "com.example.fileId": "maker-iso-9001"},
   "name": "maker-iso-9001.pdf",
   "mediaType": "application/pdf",
-  "contentUrl": "/files/<key>"
+  "contentUrl": "https://example.app.heads.com/files/<key>"
 }]
 ```
 
@@ -488,7 +488,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.e
 Response `200` with the file and `"verified": true`. When it was verified, and by whom, is read by name:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=MAKER/attachments/com.example.fileId=maker-iso-9001~just(name,expiresAt,verified,verifiedAt,verifiedBy)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=MAKER/attachments/com.example.fileId=maker-iso-9001~just(name,expiresAt,verified,verifiedAt,verifiedBy)"
 ```
 
 Response `200`. `verifiedBy` is the user of the key that wrote `verified`, here the service account of the company:
@@ -544,7 +544,7 @@ A create without `audited` is refused with `400` `Missing or invalid member 'aud
 The audits of one organization are a filter on the collection, as for certifications:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/site-audits~where(audited/identifiers/com.example.companyId=MAKER)~just(identifiers,timestamp,outcome)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/site-audits~where(audited/identifiers/com.example.companyId=MAKER)~just(identifiers,timestamp,outcome)"
 ```
 
 Response `200`:
@@ -615,7 +615,7 @@ Response `200`. `until` is the time of the request and `releaser` is the agent o
 }
 ```
 
-A `revoke` at a restriction that is not there answers `404`. The revoked restriction stays in the register as a record of what was imposed and released; `DELETE /v1/trade-restrictions/{id}` removes it altogether. See [Trade Restrictions](discount-rules.md#trade-restrictions).
+A `revoke` at a restriction that is not there answers `404`. The revoked restriction stays in the register as a record of what was imposed and released; `DELETE /v1/trade-restrictions/{id}` removes it altogether. See [Trade Restrictions](../../reference/working-with/supplier-compliance.md#trade-restrictions).
 
 ---
 
@@ -641,7 +641,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 Response `200` with the order in status `["New"]`. The order is made although the supplier's status is `Pending`: a status is a record and stops nothing. What the order took from the register is read by name:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(relationship,underdeliveryPolicy,overdeliveryPolicy,supplierContactPerson)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-1~just(relationship,underdeliveryPolicy,overdeliveryPolicy,supplierContactPerson)"
 ```
 
 Response `200`. The order is on the relationship of step 3, it copied the two delivery policies written there, and its contact at the supplier is the primary contact of step 2:
@@ -704,7 +704,7 @@ Without the `name` the same order is refused with `400`, and nothing is created:
 Your company's suppliers now read two relationships. The list is not in the order of creation:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=NORDIC-HOME/supplierRelations~just(identifiers,supplierAgent,supplierId,supplierStatus)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/companies/com.example.companyId=NORDIC-HOME/supplierRelations~just(identifiers,supplierAgent,supplierId,supplierStatus)"
 ```
 
 Response `200`:
@@ -855,13 +855,13 @@ The first three requests here were sent with a key that also holds `admin` and `
 **The root organization.** It is one agent, and its key is what a company names as `parent`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/root-organization"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/root-organization"
 ```
 
 Response `200`:
 
 ```json
-{"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>"}, "name": "System"}
+{"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>", "com.heads.seedID": "root-organization"}, "name": "System"}
 ```
 
 **The company under it.** Nordic Home AB reads `"parent": null`. Give it the root organization:
@@ -879,7 +879,7 @@ Response `200`:
   "@type": "company",
   "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"},
   "name": "Nordic Home AB",
-  "parent": {"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>"}, "name": "System"}
+  "parent": {"@type": "agent", "identifiers": {"@type": "common identifiers", "key": "<root key>", "com.heads.seedID": "root-organization"}, "name": "System"}
 }
 ```
 
@@ -891,13 +891,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/config/root-tra
   -d '{"supplierOwner": {"identifiers": {"com.example.companyId": "NORDIC-HOME"}}}'
 ```
 
-Response `200`:
+Read the configuration back with `GET /v1/config/root-trade-relationship`. It holds `customerSerial`, `supplierSerial`, `manufacturerSerial`, `customerOwner`, `supplierOwner` and `assortmentOwner`; the member written reads:
 
 ```json
-{
-  "@type": "root trade relationship config",
-  "supplierOwner": {"@type": "company", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"}, "name": "Nordic Home AB"}
-}
+"supplierOwner": {"@type": "company", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.companyId": "NORDIC-HOME"}, "name": "Nordic Home AB"}
 ```
 
 **The order.** Store 12 orders from Acme Supplies:
@@ -920,7 +917,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 Response `200` with the order in status `["New"]`. What it took:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-3~just(relationship,buyers,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-3~just(relationship,buyers,deliveryAddresses,underdeliveryPolicy,overdeliveryPolicy)"
 ```
 
 Response `200`. The order is on the company's relationship, the store is its buyer, the delivery address is the one on the store's record, and the two policies are those of step 3:
@@ -957,7 +954,7 @@ What to know before you rely on it:
 The records are read from the company's relationship. They are not in a plain `GET` of it: read the list at its own address, or ask with `~with(subRelationships)`.
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC/subRelationships~just(identifiers,customerAgent,customerId,deliveryAddress)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC/subRelationships~just(identifiers,customerAgent,customerId,deliveryAddress)"
 ```
 
 Response `200`. The list is not in the order of creation: find a record by its identifier or its buyer.
@@ -984,7 +981,7 @@ Response `200`. The list is not in the order of creation: find a record by its i
 The collection filters by the parent and sorts:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/buyer-sub-trade-relationships~where(parent/identifiers/com.example.relId=ACME-NORDIC)~orderBy(customerId)~just(identifiers,customerId)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/buyer-sub-trade-relationships~where(parent/identifiers/com.example.relId=ACME-NORDIC)~orderBy(customerId)~just(identifiers,customerId)"
 ```
 
 Response `200`:
@@ -1047,7 +1044,7 @@ Response `200`:
 A `GET` at the identifier then answers `200` `null`, and the relationship's list holds the record of Store 12 alone:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC/subRelationships~just(identifiers,customerId)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-relationships/com.example.relId=ACME-NORDIC/subRelationships~just(identifiers,customerId)"
 ```
 
 ```json
@@ -1069,7 +1066,7 @@ The store and the company's relationship stay. See [Buyer Sub Trade Relationship
 | The trade relationship `MAKER-ACME` | Step 11 removed it |
 | The manufacturer relationship `NORDIC-MAKER` | Cannot be removed through the API. `DELETE /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`, and the relationship stays: see [Manufacturer Relationships](../../reference/working-with/supplier-compliance.md#manufacturer-relationships) |
 | The label `audited` on the manufacturer relationship | `PATCH /v1/manufacturer-relationships/com.example.manufacturerRelId=NORDIC-MAKER` with `{"labels": {"remove": [{"identifiers": {"com.example.labelId": "audited"}}]}}` (step 4c) |
-| The label `audited` itself | `DELETE /v1/labels/com.example.labelId=audited`. It also takes the label off everything that carries it: see [Delete a label](labels.md#delete-a-label) |
+| The label `audited` itself | `DELETE /v1/labels/com.example.labelId=audited`. It also takes the label off everything that carries it: see [Delete a Label](labels.md#delete-a-label) |
 | The certification standard `iso-9001` | Cannot be removed through the API. `DELETE /v1/certification-standards/com.example.standardId=iso-9001` answers `400` `A certification standard cannot be deleted.`: see [Certification Standards](../../reference/working-with/supplier-compliance.md#certification-standards) |
 | The certification `maker-iso-9001` | `DELETE /v1/certifications/com.example.certificationId=maker-iso-9001`. The standard and the factory stay: see [Certifications](../../reference/working-with/supplier-compliance.md#certifications) |
 | The certificate, the file `maker-iso-9001` | `DELETE /v1/companies/com.example.companyId=MAKER/attachments/com.example.fileId=maker-iso-9001`, as in the [Organization examples](organization.md) |
@@ -1114,7 +1111,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 
 - [Working with Customers](../../reference/working-with/customers.md) - Agents, the contact lists, contact persons, trade relationships and buyer sub trade relationships
 - [Supplier Compliance](../../reference/working-with/supplier-compliance.md) - Manufacturer relationships, certification standards, certifications, site audits and verified documents
-- [Trade Restrictions](discount-rules.md#trade-restrictions) - The validity window, notes, `revoke` and `DELETE`
+- [Trade Restrictions](../../reference/working-with/supplier-compliance.md#trade-restrictions) - The validity window, notes, `revoke` and `DELETE`
 - [Working with Purchasing](../../reference/working-with/purchasing.md) - Purchase orders, deliveries, and what a new order takes from the trade relationship
 - [A Purchase Order from Draft to Goods Receipt](purchase-orders.md) - The order of step 9, continued to the goods receipt
 - [Calendars and Supply Route Schedules](calendars-and-supply-routes.md) - When the supplier delivers

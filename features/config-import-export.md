@@ -2,8 +2,6 @@
 
 This page describes the config import/export utility of the API utilities page (`/api-utils`), a page that runs in the browser. It exports a fixed set of configuration resources to a zip file and imports that zip into another environment. Everything it does to an installation it does through the API, with the requests stated below.
 
-The utility was not run for this page: it is a browser page, and it was read, not driven. Each request it sends was sent to the API on its own, and the answers stated here are the API's. What the page says about the utility's screen (lists, banners, the log) is not run.
-
 ---
 
 ## What It Does
@@ -57,12 +55,12 @@ Thirteen of the eighteen do not read as an object on every installation:
 Also in config scope:
 - `/v1/serials`
 
-### Refined Whitelist (Final)
+### The other resources of the whitelist
 
-These are additional resources that constitute configuration but are not in the config API. The whitelist has been refined to distinguish true configuration from operational/transactional data.
+These are additional resources that constitute configuration but are not in the config API.
 
 **Admin / Access**
-- `/v1/users` *(borderline operational data, but included for environment setup/replication)*
+- `/v1/users`
 - `/v1/user-roles`
 - `/v1/user-role-assignments`
 - `/v1/user-permissions`
@@ -106,7 +104,7 @@ These are additional resources that constitute configuration but are not in the 
 - `/v1/epi-integrations`
 - `/v1/epi-configurations`
 
-`/v1/epi-integrations` lists every integration, the payment integrations included, so a payment integration is in two export files. A native wallet integration reads as a `payment integration` in both lists, without `currencyCode`, `providers` and the other members of a card type: written from the export to an installation that lacks it, it is made as a payment integration, and `/v1/native-wallet-integrations` does not hold it. Create a card type on the target as [Gift Cards and Vouchers](../guide/examples/wallets.md) shows.
+`/v1/epi-integrations` lists every integration, the payment integrations included, so a payment integration is in two export files. A native wallet integration reads as a `payment integration` in `/v1/payment-integrations`, without `currencyCode`, `providers` and the other members of a card type. In `/v1/epi-integrations` it reads as a `native wallet integration`, with them. After an import, read `GET /v1/native-wallet-integrations` on the target; a card type that is not there is created as [Gift Cards and Vouchers](../guide/examples/wallets.md) shows.
 
 ### Explicitly Excluded (Non-Config)
 
@@ -145,17 +143,17 @@ Resources are considered **data** (excluded) if they:
 
 **manifest.json**
 
-This example was not run: the utility writes the file in the browser.
+`environment` is the environment name of the installation the export was read from, and `baseUri` its address without a path. `resources` has one entry for each exported resource, in the order of the list on the screen: 54 for an export of every resource. Two of them:
 
 ```json
 {
   "formatVersion": 1,
   "exportedAt": "2025-01-10T12:34:56.000Z",
   "environment": "production",
-  "baseUri": "https://api.example.com",
+  "baseUri": "https://example.app.heads.com",
   "resources": [
     {
-      "key": "config/oauth2",
+      "key": "config.oauth2",
       "path": "/v1/config/oauth2",
       "method": "PUT",
       "filename": "resources/config.oauth2.json",
@@ -176,20 +174,19 @@ This example was not run: the utility writes the file in the browser.
 - JSON payloads: the API's answer with three things taken out.
   - Every member that reads `"********"` ([Masked Secrets Handling](#masked-secrets-handling)).
   - Every `identifiers.key`, at every depth. Keys belong to the installation that issued them; the other identifiers of a record are what the target matches it by. Where a record has no identifier but its key, the utility writes the key's value under an identifier of its own in its place.
-  - From `/v1/users`, the user whose agent is the root organization.
+  - From `/v1/users`, a user whose agent has the identifier `com.heads.seedID` `root-organization`.
 - Collections are stored as JSON arrays.
 - Singletons are stored as the API answers them: a JSON object, `null` for a document never written, an array for `/v1/config/validation-rules`.
 
-A record that has no identifier but its key is made a second time when the export is imported into the installation it came from: the target holds no record with that identifier, so the write makes one. A return reason created without identifiers was doubled this way, and a second import of the same file changed nothing more. On another installation the record is made once. Give every record an identifier of your own before you export.
+A record that has no identifier but its key is made a second time when the export is imported into the installation it came from: the target holds no record with that identifier, so the write makes one. A second import of the same file changes nothing more. On another installation the record is made once. Give every record an identifier of your own before you export.
 
 ---
 
 ## Export Flow
 
 1. Authenticate (reuse existing OAuth2/API key flows).
-2. Load the hardcoded whitelist grouped by category.
-3. Render a collapsible, grouped selection list with checkboxes.
-4. On export:
+2. The whitelist is shown as a collapsible list grouped by category, with a checkbox for each resource.
+3. On export:
    - For each selected resource:
      - Fetch it: `GET <path>~withAll` for a collection, `GET <path>?fields=all` for a singleton. Both answer every member; on a `/v1/config` document `?fields=all` and `~withAll` answer the same body.
      - Store the answer in `resources/*.json`, with the masks, the keys and the one user taken out ([Resource files](#export-format-zip)).
@@ -224,17 +221,20 @@ A record that has no identifier but its key is made a second time when the expor
 
 **What the API does with these requests:**
 
-- A `PUT` of an array to a collection is element by element. An element whose identifiers match a record updates that record in place; an element that matches none makes a record. Nothing is removed: a record the target holds and the file lacks stays. `PUT /v1/return-reasons` with the export of a reason the installation held answered `200` with the same `identifiers.key`, and the same request again left the count of reasons as it was.
-- A `PUT` of a `/v1/config` document with its own export leaves the document as it was: `/v1/config/webshop` read byte for byte the same after it.
-- A user is written with the credentials in its record: local credentials, API key credentials and OAuth2 clients are made on the target, each without its secret ([Users and their credentials](#users-and-their-credentials)).
+- A `PUT` of an array to a collection is element by element. An element whose identifiers match a record updates that record in place; an element that matches none makes a record. Nothing is removed: a record the target holds and the file lacks stays. For an element that matches a record, the answer is `200` with the same `identifiers.key`, and the same request again adds no record.
+- A `PUT` of a `/v1/config` document with its own export leaves the document as it was.
+- A user is written with the credentials in its record: local credentials, API key credentials, OAuth2 clients, PIN credentials and scan token credentials are made on the target, each without its secret ([Users and their credentials](#users-and-their-credentials)).
 - A user's `agent` that the target lacks is made by the write of the user, with the members the export holds. Users come before integrations in the order above, so an integration that holds a user is made at the users step, with the `status` the export read.
+- An integration made at the users step reads `methods` `[]` on the target, and its payment method is made beside it. The `PUT` of `/v1/payment-integrations` that follows names that method in `methods` and is refused: `400` `failed indexing`, `The used identifiers name an existing 'payment method' that is not in 'assigned payment methods', and it cannot be added there.` Nothing of the file is written, and no `install` is sent. An integration the target held before the import, with its method, is written with `200`.
 - `status` of an integration is taken as written. An integration exported as `Active` reads `Active` on the target after the `PUT`, before any `install` was sent to it.
-- These were not sent: the `PUT` of `null` that a document exported as `null` leads to, and the `PUT` of `/v1/root-organization`.
+- A `PUT` of `null` at a `/v1/config` document that exists changes nothing. At a document the target never wrote it makes the document: it reads as an object from then on, where it read `null` ([gotcha 117](../reference/common-gotchas.md#117-delete-and-put-null-on-a-v1config-document-change-nothing-and-the-first-write-is-a-put)). Leave a file that holds `null` out of the import when the target's document must stay unwritten.
 
-**Assumptions:**
+**What the import takes for granted:**
 - Import zip matches the exported format (no signing needed).
 - Files in the zip that the manifest does not name are ignored.
 - A member that reads `"********"` is taken out again before a file is sent, for a zip that still holds one.
+
+**Validate Only** reads the selected files and sends nothing. It reports the file the export wrote for `/v1/config/validation-rules` as failed, with `Singleton resource should be an object, not an array`, and the summary reads `1 of 54 resource(s) failed validation` for an export of every resource. **Import Selected** sends that file all the same, and its `PUT` answers `200`.
 
 ### Whitelist Type Validation
 
@@ -268,7 +268,7 @@ Several configuration resources contain masked secret fields that return `"*****
 | `/v1/config/booking` | `magicLinkSecret` |
 | `/v1/config/root-price-checking-terminal` | `totpEncryptionSecret` |
 | `/v1/config/consumer-signin` | `signinTokenSigningKey` |
-| `/v1/users` | `password` of local credentials, `apiKey` of API key credentials, `secret` of an OAuth2 client |
+| `/v1/users` | `password` of local credentials, `apiKey` of API key credentials, `secret` of an OAuth2 client, `pin` of PIN credentials, `token` of scan token credentials |
 | `/v1/payment-integrations`, `/v1/epi-integrations` | `secret` of the OAuth2 clients of the integration's users; the secret members of each configuration's `configuration` |
 | `/v1/epi-configurations` | the secret members of `configuration`, as the integration's schema types them |
 
@@ -292,11 +292,12 @@ When importing resources:
 
 ### Users and Their Credentials
 
-`GET /v1/users~withAll` answers each user with its local credentials, API key credentials and OAuth2 clients. The export holds them with their identifiers, scopes and grants and without `password`, `apiKey` and `secret`.
+`GET /v1/users~withAll` answers each user with all its credentials: local, API key, OAuth2 clients, PIN and scan token among them. The export holds them with their identifiers, scopes and grants and without `password`, `apiKey`, `secret`, `pin` and `token`.
 
-- Imported to an installation that lacks the user, the `PUT` answers `200` and makes the user, its agent and all three kinds of credentials. Each is made without a secret: `GET /v1/local-credentials/username=<name>/password`, `GET /v1/oauth2-clients/clientID=<id>/secret` and `GET /v1/apikey-credentials/<identifier>/apiKey` each answer `200` `null`. The secrets are written afterwards.
-- Imported over the user it was exported from, nothing of the credentials changes: the three secrets still read `"********"` and the API key still authenticates.
-- `userId` is in the export and is written as it reads: a `PUT` of an array at `/v1/users` that makes a user stores the `userId` the element names, where the installation would otherwise give the next number of its own. The answer of that `PUT` does not show it; a `GET` of the user does. On a user that exists, a `userId` in the body changes nothing. (A `PUT` at one user's address, `/v1/users/<identifier>`, does not take a `userId` for a new user: it answers `200` and the installation gives its own.)
+- Imported to an installation that lacks the user, the `PUT` answers `200` and makes the user, its agent and its credentials, PIN and scan token credentials among them. Each is made without a secret: `GET /v1/local-credentials/username=<name>/password`, `GET /v1/oauth2-clients/clientID=<id>/secret`, `GET /v1/apikey-credentials/<identifier>/apiKey`, `GET /v1/pin-credentials/<identifier>/pin` and `GET /v1/scan-token-credentials/<identifier>/token` each answer `200` `null`. The secrets are written afterwards.
+- Imported over the user it was exported from, nothing of the credentials changes: each secret still reads `"********"` and the API key still authenticates.
+- `userId` is in the export and is written as it reads: a `PUT` of an array at `/v1/users` that makes a user stores the `userId` the element names, where the installation would otherwise give the next number of its own. That holds when `userId` is the first identifier in `identifiers`, or the only one; after another identifier it is not stored, and the installation gives its next number. The answer of that `PUT` does not show it; a `GET` of the user does. On a user that exists, a `userId` in the body changes nothing. (A `PUT` at one user's address, `/v1/users/<identifier>`, does not take a `userId` for a new user: it answers `200` and the installation gives its own.)
+- **A `userId` that another user of the target holds joins the two users.** An element is matched by every identifier it names, `userId` among them. Where the target gave that number to a user of its own, the element is written onto that user, with `200`: the target's user then reads the element's identifiers, credentials and role assignments beside its own. An integration whose user was joined to another this way is refused at its own step: `400` `failed indexing`, `The used identifiers name an existing 'user' that is not in 'assigned users', and it cannot be added there.` Before an import of `/v1/users` into an installation that has users of its own, compare the `userId`s of the two installations.
 
 ### User Implications
 
@@ -309,15 +310,15 @@ When importing resources:
 
 ## EPI Integration Flow (Required Ordering)
 
-EPI integrations and configurations are set up in this order ([Build a payment integration](../guide/examples/payment-epi.md) has every step with its request):
+EPI integrations and configurations are set up in this order ([Build a Payment Integration](../guide/examples/payment-epi.md) has every step with its request):
 
 1. **Create integrations** (payment + shipment) with `identifiers.name` and `baseUrl`.
-2. **Create OAuth2 clients/users** for those integrations (manual or separate import step).
+2. **Create OAuth2 clients/users** for those integrations.
 3. **Install integrations** via `install` action.
 4. **Create EPI configurations** per node with `configuration` payloads.
 5. **Run `configure`** on configurations to finalize first-time setup.
 
-### Implementation Details
+### What the import sends
 
 The import flow follows this ordering:
 
@@ -335,11 +336,11 @@ The import flow follows this ordering:
 
 What the API answers to these two requests:
 
-- `PUT /v1/payment-integrations/<key>/install` with `{"install": true}` answers `204`, and the integration reads `"status": "Active"`. This was run on a native wallet integration, which needs no OAuth2 client.
-- An integration is not addressed by its bare name: `PUT /v1/payment-integrations/<name>/install` answers `404` `The requested resource was not found.`, and the integration stays as it was. By name the address is `/v1/payment-integrations/name=<name>`. An export file holds no `identifiers.key`, so for an integration from an export the name is what `{key}` holds: **the install step of an import fails for every integration that comes from an export file**, the log shows one `install:` error for each, and the integrations stay `Inactive`. After such an import, send `PUT /v1/payment-integrations/name=<name>/install` with `{"install": true}` yourself for each integration, once its OAuth2 client has a secret ([OAuth2 Client Prerequisite](#oauth2-client-prerequisite)).
-- `PUT /v1/epi-configurations/<contextConfigId>/configure` with `{"configure": true}` answers `204`: a configuration is addressed by its bare `contextConfigId`. On a native wallet integration the request made the wallet provider and its payment method.
+- `PUT /v1/payment-integrations/<key>/install` with `{"install": true}` answers `204`, and the integration reads `"status": "Active"`.
+- An integration is not addressed by its bare name: `PUT /v1/payment-integrations/<name>/install` answers `404` `The requested resource was not found.`, and the integration stays as it was. By name the address is `/v1/payment-integrations/name=<name>`. An export file holds no `identifiers.key`, so for an integration from an export the name is what `{key}` holds: **the install step of an import fails for every integration that comes from an export file**, the log shows one `install:` error for each (`install: install failed: HTTP 404:` and the start of the answer), and each integration reads the `status` the file wrote. The summary does not count it: an import whose `PUT` succeeded and whose `install` failed ends with `All 1 resource(s) imported successfully`. After such an import, send `PUT /v1/payment-integrations/name=<name>/install` with `{"install": true}` yourself for each integration, once its OAuth2 client has a secret ([OAuth2 Client Prerequisite](#oauth2-client-prerequisite)).
+- `PUT /v1/epi-configurations/<contextConfigId>/configure` with `{"configure": true}` answers `204`: a configuration is addressed by its bare `contextConfigId`. For a native wallet integration the request makes the wallet provider and its payment method.
 - A configuration is not addressed by its bare key: `PUT /v1/epi-configurations/<key>/configure` answers `404` `The requested resource was not found.`, and `GET /v1/epi-configurations/<key>` answers `200` `null`. By key the address is `/v1/epi-configurations/key=<key>`, and `PUT /v1/epi-configurations/key=<key>/configure` answers `204`. So the configure step fails only for an item that carries `identifiers.key`: a file written by hand, or one that kept its keys. A file from the export never holds one ([Export Format → Resource files](#export-format-zip)), and its configurations are addressed by `contextConfigId`. For an item with a key, send the request yourself with `key=<key>` or with the `contextConfigId`.
-- A configuration written with a `contextConfigId` in its identifiers keeps it: `PUT /v1/epi-configurations` with an array whose element names `"contextConfigId": "Ab_9"`, an integration and a node the target holds answers `200`, and the configuration reads that `contextConfigId`.
+- A configuration written with a `contextConfigId` in its identifiers keeps it: `PUT /v1/epi-configurations` with an array whose element names `"contextConfigId": "Ab_9"`, an integration and a node the target holds answers `200`, and the configuration reads that `contextConfigId`. A configuration the target holds already, matched by another identifier of the element, takes the element's `contextConfigId` in place of the one it had, and the configure step is then sent to the new one.
 
 ### OAuth2 Client Prerequisite
 
@@ -357,8 +358,10 @@ The import UI displays a warning banner when any EPI integration resources are s
 
 - Appears dynamically based on checkbox selection (shows when EPI integrations are checked, hides when unchecked)
 - Explains that OAuth2 clients must exist before the `install` action can succeed
-- Lists the required manual steps: create OAuth2 clients, configure per-integration auth, notes that `/v1/oauth2-clients` is excluded from export/import (the banner does not say that the clients of exported users are made by the import of `/v1/users`, without their secrets)
+- Lists the required manual steps: create OAuth2 clients, configure per-integration auth, notes that `/v1/oauth2-clients` is excluded from export/import
 - Uses a warning-styled box (amber/yellow) to draw attention without blocking the flow
+
+The banner leaves one thing out: the clients of exported users are made by the import of `/v1/users`, without their secrets ([Users and Their Credentials](#users-and-their-credentials)).
 
 ---
 
@@ -369,14 +372,39 @@ When an export fails to fetch some resources (e.g., HTTP errors, permissions iss
 1. Continues exporting the remaining resources
 2. Includes failed resources in the `manifest.errors` array with error details. An entry has the members of a resource entry, `"filename": null`, and `error`: `HTTP <status>` for an answer that was not a success, the browser's message where no answer came.
 
-This example was not run: the utility writes the file in the browser, and no export request failed when the requests were sent.
+A key that holds `config` and not the scopes of the collections reads the `/v1/config` documents, and each collection answers `404` to it. An export of `/v1/config/root-order`, `/v1/config/smtp`, `/v1/payment-methods` and `/v1/payment-integrations` under such a key ends with `2 succeeded, 2 failed` on the screen, the two failed paths listed under "Failed" with `HTTP 404`, and a log line `HTTP 404:` with the start of the API's answer for each. The zip is downloaded all the same, with the two files that were read and this manifest:
 
 ```json
 {
   "formatVersion": 1,
   "exportedAt": "2025-01-10T12:34:56.000Z",
-  "resources": [ ... ],
+  "environment": "production",
+  "baseUri": "https://example.app.heads.com",
+  "resources": [
+    {
+      "key": "config.root-order",
+      "path": "/v1/config/root-order",
+      "method": "PUT",
+      "filename": "resources/config.root-order.json",
+      "type": "singleton"
+    },
+    {
+      "key": "config.smtp",
+      "path": "/v1/config/smtp",
+      "method": "PUT",
+      "filename": "resources/config.smtp.json",
+      "type": "singleton"
+    }
+  ],
   "errors": [
+    {
+      "key": "payment-methods",
+      "path": "/v1/payment-methods",
+      "method": "PUT",
+      "filename": null,
+      "type": "collection",
+      "error": "HTTP 404"
+    },
     {
       "key": "payment-integrations",
       "path": "/v1/payment-integrations",
@@ -388,6 +416,8 @@ This example was not run: the utility writes the file in the browser, and no exp
   ]
 }
 ```
+
+A manifest of an export in which nothing failed has no `errors` member.
 
 ### Import Preflight for Partial Exports
 
@@ -407,7 +437,7 @@ This ensures users are aware that the export is incomplete and can take correcti
 - It has two card groups: **Export** and **Import**.
 - Resources are shown in collapsible lists grouped by category (Config API, POS, Integrations, etc.).
 - It uses the page's sign-in and theme.
-- When EPI integration resources are selected for import, display a non-blocking warning banner explaining that OAuth2 clients must be configured before the `install` action can succeed.
+- When EPI integration resources are selected for import, it shows a non-blocking warning banner explaining that OAuth2 clients must be configured before the `install` action can succeed.
 
 ### JSZip Library Dependency
 
@@ -425,14 +455,3 @@ The UI will:
 4. **Disable export/import functionality** until the library becomes available
 
 Administrators should whitelist `https://cdnjs.cloudflare.com/ajax/libs/jszip/` in their CSP if zip functionality is required.
-
----
-
-## Resolved Questions
-
-- **Which admin endpoints are in?** Users, roles, permissions, and role-assignments. The collections `/v1/oauth2-clients` and `/v1/apikey-credentials` are not, but the export of `/v1/users` holds each user's OAuth2 clients and API key credentials without their secrets, and the import makes them without a secret ([Users and Their Credentials](#users-and-their-credentials)).
-- **Are any config endpoints returning masked secrets?** Yes: the documents and collections in the table of [Masked Secrets Handling](#masked-secrets-handling). Masked fields are left out of the export.
-- **Should export/import include `sales-channels` or `sync-webhooks`?**
-  - `sales-channels`: **Yes** - included in Retail Config category (defines selling channels)
-  - `sync-webhooks`: **No** - excluded (environment-specific URLs and tokens)
-- **Do any resources require special ordering?** Yes, the import dependency order follows: config singletons → roles/permissions → users/assignments → devices → printers/templates → POS → retail config → payment methods → integrations.

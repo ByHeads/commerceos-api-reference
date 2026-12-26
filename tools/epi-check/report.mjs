@@ -44,8 +44,8 @@ export function reportJson(report) {
     return JSON.stringify(report, null, 2) + "\n";
 }
 
-export function buildMeta({ mode, cosBaseUrl, integration, node, methodId, baseUrl, generatedAt, contractCommit, durationMs }) {
-    return sortKeys({ mode, cosBaseUrl, integration, node, methodId, baseUrl, generatedAt, contractCommit, durationMs });
+export function buildMeta({ mode, cosBaseUrl, integration, node, methodId, baseUrl, generatedAt, contractVersion, durationMs }) {
+    return sortKeys({ mode, cosBaseUrl, integration, node, methodId, baseUrl, generatedAt, contractVersion, durationMs });
 }
 
 /** The first line of every local report. */

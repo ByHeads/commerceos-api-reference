@@ -80,10 +80,10 @@ The CommerceOS API is a RESTful Web API using:
 ### API Key
 ```bash
 # Via header
-curl -H "X-Api-Key: MySecretKey" example.app.heads.com/api/v1/void
+curl -H "X-Api-Key: banana" "https://example.app.heads.com/api/v1/void"
 
 # Via Basic Auth (password only)
-curl -u ":MySecretKey" example.app.heads.com/api/v1/void
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/void"
 ```
 
 ### OAuth 2.0
@@ -106,13 +106,13 @@ Both an API key and an OAuth2 client are **credentials on a user** — that is w
 `GET /v1/scopes` answers with the fine-grained scopes the requesting credential holds, as a plain array of strings.
 
 ```bash
-curl -u ":MySecretKey" example.app.heads.com/api/v1/scopes
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 ```
 ```json
 ["products:read", "products:write", "labels:write"]
 ```
 
-The list arrives already expanded. A key granted one of the broad legacy scopes gets the fine-grained names that scope stands for, and the legacy name itself does not appear in the answer: `read:api` reports the fixed set of read scopes it covers, and `write:api` reports every fine-grained scope there is. [Scope names](credentials.md#scope-names) has both expansions in full. One consequence worth knowing: `read:api` does **not** reach `/v1/context` — the config panels and key-value stores an integration reads — while `write:api` does, because it holds `admin`. A client-credentials token never carries a scope its OAuth2 client does not hold: the token endpoint narrows the request to the client's scopes and the response's `scope` says what was granted ([Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes)).
+The list arrives already expanded. A key granted one of the broad legacy scopes gets the fine-grained names that scope stands for, and the legacy name itself does not appear in the answer: `read:api` reports the fixed set of read scopes it covers, and `write:api` reports every fine-grained scope there is. [Scope Names](credentials.md#scope-names) has both expansions in full. One consequence worth knowing: `read:api` does **not** reach `/v1/context` — the config panels and key-value stores an integration reads — while `write:api` does, because it holds `admin`. A client-credentials token never carries a scope its OAuth2 client does not hold: the token endpoint narrows the request to the client's scopes and the response's `scope` says what was granted ([Working with the Configuration Store → Scopes](working-with/configuration-store.md#scopes)).
 
 **This is the only way to ask the question.** No status code separates a read-only resource from its writable twin — `GET /v1/products` is a `200` under `products:read` and under `products:write` alike, and a write that lands on the read-only twin is *also* a `200`, one that persists nothing ([gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)). So no amount of probing endpoints tells you whether this key may write products. This endpoint says so directly, in one request, without touching any data.
 
@@ -157,7 +157,7 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | Endpoint | Returns |
 |----------|---------|
 | `/v1/now` | The current timestamp |
-| `/v1/uuid` | A freshly generated UUID |
+| `/v1/uuid` | A new UUID as 32 hexadecimal digits, without hyphens |
 | `/v1/void` | A constant string, for connectivity checks |
 | `/v1/new` | An ad-hoc object assembled from the selectors you supply |
 | `/v1/scopes` | The fine-grained scopes the requesting credential holds — see [Checking what a key can do](#checking-what-a-key-can-do-v1scopes) |
@@ -166,6 +166,8 @@ A handful of endpoints are not backed by stored data — they compute a value on
 | `/v1/assert` | `PUT` what a set of paths should hold and get one answer: `200` `null` when every assertion holds, `409` with an entry for each path that does not. It writes nothing — see [Assert](assert.md) |
 | `/v1/write` | `PUT` a map of path to value and have every path written in one transaction, or none: `200` with what each path answers; where a path is refused, nothing is written and the answer is a `refused paths` document with the error of each refused path — see [Write and Read → A Refused Path](write-and-read.md#a-refused-path) |
 | `/v1/read` | `PUT` a list of paths, or an object of name to path, and get what a `GET` of each prints in one document. It writes nothing — see [Write and Read](write-and-read.md#read-put-v1read) |
+
+The table is not the whole list of such endpoints.
 
 See [Query Operator Examples](../guide/examples/query-operators.md#system-resources) for runnable curl versions.
 
@@ -182,7 +184,7 @@ GET /v1/new~with(tail:'32891238%3Awdajdi21jdj2j123'//=%3A~last,at:api/v1/now)
 
 `PUT /v1/new` accepts the object template in the request body instead of the URL, and behaves the same way.
 
-> **The response is a bare object — there is no `@type` key.** `/v1/new` assembles an ad-hoc object rather than materializing a declared type, so there is nothing meaningful to report; the generated OpenAPI schema has never declared one. If you have client code reading `@type` off a `/new` response, it will now see the key absent. Other utility endpoints are unaffected.
+> **The response is a bare object: there is no `@type` key.** `/v1/new` assembles an ad-hoc object, and the OpenAPI document declares no type for it.
 
 #### Random text (`/v1/random`)
 
@@ -235,16 +237,16 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 
 | Scope | Concepts |
 |-------|----------|
-| **org** | People, companies, and stores in your organization; identifiers and contact data live here. `org:read` lists `/v1/stores` and reads `/v1/company` and `/v1/store`. `/v1/company` answers the company a key is bound to, and `200` `null` for a key bound to a store or to no organization; `/v1/store` answers the store of a key bound to one, without the store's `owner`, and `200` `null` for any other key. A store's key reads its company at neither. |
+| **org** | People, companies, and stores in your organization; identifiers and contact data live here. `org:read` lists `/v1/stores` and reads `/v1/company` and `/v1/store`. `/v1/company` answers the company a key is bound to, and `200` `null` for a key bound to a store or to no organization; `/v1/store` answers the store of a key bound to one, without the store's `owner`, and `200` `null` for any other key. A store's key reads its company at neither. There is no `org:write`: people, companies, stores, agents and systems are written under `supply-chains:write`. |
 | **me** | `/v1/me`, the agent the key acts as, `/v1/us`, and `/v1/context`, the context of the request. |
 | **suppliers** / **customers** | `suppliers:read` lists `/v1/suppliers`; `customers:read` lists `/v1/customers` and customer groups. Both are read-only families. See [Customers](working-with/customers.md). |
 | **products** | Catalog items, categories, groups/families, and pricing metadata used by ordering and stock. Also brands, batches, package classes, age restrictions, hazard classes and dangerous goods, fire permits and the journal of dangerous goods limit overrides, product copy templates, commodity codes and GS1 series, and the VAT areas, classes, codes, rules, rate defaults and registrations ([VAT](working-with/vat.md)). |
 | **stock** | Stock places, stock transactions, and adjustment reasons tied to products and stores. Also the logical stocks, stock entries, placement rules, stock counts and count requests, stock revaluations with their reasons, and stock transfers. |
-| **orders.sales** / **orders.payments** | Trade orders and trade order items, plus payment orders for capturing order payments. Each has a `:write` and a `:read` half. The order scopes also read `/v1/manual-costs` (the freight and duty costs entered on orders) and `/v1/notification-skipped-events`. An order's payment term, delivery term, contact persons and carrier need `supply-chains:read` beside the order scope, to read and to be stored; adding a line needs a scope that reads products. |
+| **orders.sales** / **orders.payments** | Trade orders and trade order items, plus payment orders for capturing order payments. Each has a `:write` and a `:read` half. The `orders.sales` scopes also read `/v1/manual-costs` (the freight and duty costs entered on orders) and `/v1/notification-skipped-events`. An order's payment term, delivery term, contact persons and carrier need `supply-chains:read` beside the order scope, to read and to be stored; adding a line needs a scope that reads products. |
 | **discounts.system** / **discounts.manual** | Discount rules with their effects, phases, reasons and coupons, and the manual discounts a cashier can give. See [Discount Rules](../guide/examples/discount-rules.md). |
 | **periods** | Trade periods, seasons and campaigns. |
 | **logistics** | Picking orders and picking records, shipment orders, supply routes and delivery terms. A supply route's `sender`, `receiver` and `carrier` read only with a scope that reaches agents beside it, and its four calendars only with `calendars:write`; its cycles and stage windows read under `logistics:read` alone. See [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md). |
-| **payment-records** / **shipment-records** | What was actually paid and shipped against an order. |
+| **payment-records** / **shipment-records** | The records of payment orders and of shipment orders. |
 | **trade-records** | The ledger's log of what was actually done to an order — reservations, deliveries, returns, cancellations. `trade-records:read` reads it; `trade-records:write` additionally opens external identifiers and registered dynamic properties on a record, and includes the reads. See [`trade-records.md`](trade-records.md). |
 | **pos** | Terminals, profiles, functions, devices, tiles, tile sets and tile set placements, templates, printers, barcode scanners, scales, payment terminals, report configurations, and currency denominations for in-store flows. |
 | **pos.carts** / **pos.supervisor** | What a till is doing: a terminal's session, its active and parked carts and their lines (`pos.carts:read`, `pos.carts:write`), and the supervisor's control of a self-checkout lane (`pos.supervisor:write`, no read half). See [POS Carts](working-with/pos-carts.md). |
@@ -259,7 +261,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 | **retail** | Receipts, payment methods, payment cards/means, Z/X and cash register reports, return reasons, and mobile device/plans. Also cash transfers, cash float slips, period reports, POS audit events and POS audit reports, and the sales statistics. `retail:write` writes payment methods, return reasons, mobile devices and plans, cash transfers and period reports, counts, reports, approves and revises cash register reports, and makes POS audit reports; receipts, X/Z reports, cash float slips and POS audit events stay read-only under it. See [`receipts.md`](receipts.md) for BI/analytics usage, [Cash](cash.md), [POS Audit](pos-audit.md) and [Sales Reports](sales-reports.md). |
 | **geo** | Currencies, languages, countries, cities and places for localization, and the exchange rate pairs and rates ([Exchange Rates](working-with/exchange-rates.md)); the collections list under `geo:write`. Also time zones, under `geo:write` only: under `geo:read`, `/v1/time-zones` is a `404` and an agent's `timeZone` reads `null`. |
 | **calendars:write** | Calendars and calendar rules (`/v1/calendars`, `/v1/calendar-rules`), read and write. There is no `calendars:read`. See [Calendars and Supply Routes](working-with/calendars-and-supply-routes.md). |
-| **media** | Images and files: `images` and `files` on product nodes, `attachments` on agents — content sent inline as `data`, served at `contentUrl`. A write without `media:write` is a silent `200`. See [Working with Products → Images](working-with/products.md#images). |
+| **media** | Images and files: `images` and `files` on product nodes, `attachments` on agents — content sent inline as `data`, served at `contentUrl`. A write without `media:write` is not refused and stores nothing (`204` for one object, `200` for a list). See [Working with Products → Images](working-with/products.md#images). |
 | **labels** | Labels (`/v1/labels`). See [Labels](../guide/examples/labels.md). |
 | **wallet** | Wallets (gift cards, store credits, vouchers) and wallet liability records. See [Gift Cards & Vouchers](../guide/examples/wallets.md). |
 | **payment-means** | `payment-means:read` reads payment means, payment cards and singleton payment means, as `retail:read` does. It has no write scope. |
@@ -269,7 +271,7 @@ The API is organized around resource families like Agents, Products, Orders, Inv
 | **elements** | The types, properties and methods of the API under `/v1/elements`; a property of products is defined under it. See [Defining a property of products](../guide/examples/products.md#defining-a-property-of-products). |
 | **advanced** | Mapped types and sync webhooks for custom data transformations and integrations. See [`mapped-types.md`](mapped-types.md), [`mapped-types-dry-run.md`](mapped-types-dry-run.md), and [`sync-webhooks.md`](sync-webhooks.md). |
 
-> **Note:** Scopes control what API clients can access. Most `:write` scopes have a `:read` twin that exposes the same collections read-only. `calendars:write` has none, and `geo:read` does not reach the time zones that `geo:write` lists. `me`, `advanced` and `config` have no read variant; `integrations` and `admin` have restricted ones. See [Credentials → Every write scope has a read twin](credentials.md#every-write-scope-has-a-read-twin) for the full table, and your OAuth2 client configuration for assigned scopes.
+> **Note:** Scopes control what API clients can access. Most `:write` scopes have a `:read` twin that exposes the same collections read-only. `calendars:write` and `pos.supervisor:write` have none, and `geo:read` does not reach the time zones that `geo:write` lists. `me`, `advanced`, `config` and `elements` have no read variant; `integrations` and `admin` have restricted ones. See [Credentials → Every Write Scope Has a Read Twin](credentials.md#every-write-scope-has-a-read-twin) for the full table, and your OAuth2 client configuration for assigned scopes.
 
 ---
 
@@ -279,16 +281,16 @@ Objects with `common identifiers` can hold dynamic external identifiers:
 
 ```bash
 # Create person with external ID
-POST /people '{"identifiers": {"com.myapp.userId": "123"}}'
+POST /people '{"identifiers": {"com.example.userId": "123"}}'
 
 # Or use PUT (creates if not exists)
-PUT /people/com.myapp.userId=123 '{"givenName": "John"}'
+PUT /people/com.example.userId=123 '{"givenName": "John"}'
 
 # Access by external ID
-GET /people/com.myapp.userId=123
+GET /people/com.example.userId=123
 ```
 
-**The shape of a namespaced key.** What the API recognises as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.myapp.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments is **not refused**: the write answers `200`, the identifier is simply absent from the response, and a lookup by it is `404` — which reads like a resource that does not store external identifiers. When an identifier "does not stick", count the segments first.
+**The shape of a namespaced key.** What the API recognizes as a namespaced identifier key is **exactly three dot-separated segments**, at most 128 characters, with **no dash in the first** — `com.example.userId`, `com.example.sku`. A dash is fine in the second and third segments, and case is not significant to the shape. Full grammar: [namespaced key](primitives.md#namespaced-key). A key with four segments in a request body is **refused**: the request answers `400` `failed coercion`, "The key 'com.example.orders.id' is not a valid namespaced key", and nothing is stored ([below](#a-malformed-identifier-key-is-refused)). Count the segments first.
 
 "Exactly three" is the part to check, because the natural way to overshoot it is to write something that looks *more* correct rather than less:
 
@@ -330,9 +332,9 @@ POST /v1/products
 
 The `path` follows the body's shape: `:0/…` is the first element of an array body, a single-object `PATCH` of one record reads `/identifiers/^com.example`, and a reference's key sits under the reference's member name. Branch on `targetType: "namespaced key"` and the `^`-prefixed key in `path` rather than on the message.
 
-**Why this is the right answer.** Identifiers are what an upsert matches an incoming record against. A write whose *only* identifier is malformed has nothing to recognise itself by on the next run — if it were stored without the key, a scheduled sync that retries would create a new record every time. Refusing the request keeps the retry idempotent: fix the key, send again, and the record is created once.
+**Why this is the right answer.** Identifiers are what an upsert matches an incoming record against. A write whose *only* identifier is malformed has nothing to recognize itself by on the next run — if it were stored without the key, a scheduled sync that retries would create a new record every time. Refusing the request keeps the retry idempotent: fix the key, send again, and the record is created once.
 
-**In a URL segment the same key does not route.** `PUT /v1/key-value-stores/com.test` and `GET /v1/products/com.example.orders.id=ORD-1` are `404` — the segment is not recognised as an identifier at all — where the identical key in a body is the `400` above. Position decides which you get; neither stores anything.
+**In a URL segment the same key does not route.** `PUT /v1/key-value-stores/com.test` and `GET /v1/products/com.example.orders.id=ORD-1` are `404` — the segment is not recognized as an identifier at all — where the identical key in a body is the `400` above. Position decides which you get; neither stores anything.
 
 **Not every string-keyed map is this strict.** Dynamic properties on a record, `localized text` and headers still drop a key outside their key type without a word. `identifiers` — on every resource, and on every reference — is the one that refuses. Full grammar: [namespaced key](primitives.md#namespaced-key).
 
@@ -343,28 +345,28 @@ Identifiers listed alongside the payload are used to *select* the object. The `@
 ```bash
 PUT /people
 [{
-  "identifiers": {"com.myapp.userId": "123"},
-  "@value": {"identifiers": {"com.myapp.crmId": "CRM-9981"}}
+  "identifiers": {"com.example.userId": "123"},
+  "@value": {"identifiers": {"com.example.crmId": "CRM-9981"}}
 }]
 ```
 
-The person is now reachable as both `com.myapp.userId=123` and `com.myapp.crmId=CRM-9981`; no other member changes. See [The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
+The person is now reachable as both `com.example.userId=123` and `com.example.crmId=CRM-9981`; no other member changes. See [The `@value` Write Envelope](resource-patterns.md#the-value-write-envelope).
 
-**The identifier you are adding has to be unowned, and the envelope does not check it.** The `@value` body above is stored whoever carries `CRM-9981`: when a *different* person already has it, the answer is `200` and both people carry it afterwards. So is a `PATCH` at the object's own address (`PATCH /people/com.myapp.userId=123` with `{"identifiers": {"com.myapp.crmId": "CRM-9981"}}`). One body is checked: identifiers listed together in one `identifiers` object of a collection body must refer to the same object.
+**The identifier you are adding has to be unowned, and the envelope does not check it.** The `@value` body above is stored whoever carries `CRM-9981`: when a *different* person already has it, the answer is `200` and both people carry it afterwards. So is a `PATCH` at the object's own address (`PATCH /people/com.example.userId=123` with `{"identifiers": {"com.example.crmId": "CRM-9981"}}`). One body is checked: identifiers listed together in one `identifiers` object of a collection body must refer to the same object.
 
 ```bash
 PUT /people
-[{"identifiers": {"com.myapp.userId": "123", "com.myapp.crmId": "CRM-9981"}}]
+[{"identifiers": {"com.example.userId": "123", "com.example.crmId": "CRM-9981"}}]
 ```
 
-The person is found by the identifier it has and is given the other, in place of the value it had under that name, when no one carries it. A `com.myapp.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.myapp.crmId=CRM-9981)~count`.
+The person is found by the identifier it has and is given the other, in place of the value it had under that name, when no one carries it. A `com.example.crmId` that belongs to a different person is refused with a `400` `failed indexing` and nothing is written — see [Error types](#error-types) and [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused). To add an identifier, list it beside the one you find the object by, in one `identifiers` object. Where you need the envelope, count the carriers first with `GET /people~where(identifiers/com.example.crmId=CRM-9981)~count`.
 
 ### An Identifier Value That Two Objects Carry Names Neither
 
 When two objects of a collection carry the same value of an identifier, the identifier names neither of them. A read by it, a write at that address and a body that names the object by it all answer `409` `failed indexing`, and nothing is read or written:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId=L1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=L1"
 ```
 
 ```json
@@ -372,21 +374,21 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/labels/com.myapp.labelId
   "@type": "failed indexing",
   "error": "More than one 'Label' carries the used identifier, so it names none of them.",
   "usedIndex": {
-    "com.myapp.labelId": "L1"
+    "com.example.labelId": "L1"
   },
   "suggestion": "Check 'usedIndex' above. Merge or remove the duplicates so that exactly one 'Label' carries the identifier; until then it cannot be read, filtered on or written through."
 }
 ```
 
-A body that names the object (`PUT /labels [{"identifiers": {"com.myapp.labelId": "L1"}, …}]`) answers the same `409`, with the type as the collection writes it (`'label'`) and with `indexerOwner` and `indexType` beside `usedIndex`.
+A body that names the object (`PUT /labels [{"identifiers": {"com.example.labelId": "L1"}, …}]`) answers the same `409`, with the type as the collection writes it (`'label'`) and with `indexerOwner` and `indexType` beside `usedIndex`.
 
 A filter on the objects' own identifiers still finds every carrier, and that is how to find the duplicates:
 
 ```bash
-GET /labels~where(identifiers/com.myapp.labelId=L1)~just(identifiers,title)
+GET /labels~where(identifiers/com.example.labelId=L1)~just(identifiers,title)
 ```
 
-The answer is `200` with both labels. Each is still reached by its `key`. Write another value to the identifier of one of them at its key (`PATCH /labels/key=<key>` with `{"identifiers": {"com.myapp.labelId": "L2"}}`), or delete one of them, and the identifier names one object again.
+The answer is `200` with both labels. Each is still reached by its `key`. Write another value to the identifier of one of them at its key (`PATCH /labels/key=<key>` with `{"identifiers": {"com.example.labelId": "L2"}}`), or delete one of them, and the identifier names one object again.
 
 ### A Database Key That May Not Be There: `key?`
 
@@ -396,7 +398,7 @@ The answer is `200` with both labels. Each is still reached by its `key`. Write 
 
 ## Common Identifiers and Dynamic Properties
 
-`commonIdentifiers` exposes `identifiers.key` plus all dynamic, namespaced external IDs:
+`identifiers` of the type `common identifiers` hold `key` plus all dynamic, namespaced external IDs:
 - Supports namespaced keys (e.g., `com.example.id`)
 - Enables lookup by external identifier
 
@@ -427,7 +429,7 @@ Most resources return essential fields only. Non-essential fields are accessed v
 
 ```bash
 # Include specific non-essential fields
-GET /products/com.example.sku=ABC~with(hidden,plu,gtin)
+GET /products/com.example.sku=ABC~with(hidden,plu,vatClass)
 
 # Include ALL fields
 GET /products/com.example.sku=ABC~withAll
@@ -504,6 +506,10 @@ The message names the verb: `PATCH requests require a request body.`, `POST requ
 
 A finder (`/v1/agents/find`), a method of an element and an action are *called*, not stored: by a `PUT`, a `PATCH` or a `POST` with a body at the method's address. A `GET` of a method answers `200` `null` and calls nothing. See [Methods and Actions](methods-and-actions.md).
 
+### A `POST` of One Object Creates, a `POST` of a List Creates or Updates
+
+`POST` with one object creates: `201`, or `409` `This resource, or a resource with these identifiers, already exists.` when the identifier is taken, and nothing changes. `POST` with a list is create-or-update for each element: `200`, existing objects are changed. For an upsert of one object, send it in a list, or `PUT` it at its address (`PUT /v1/products/{id}`) or in a list at the collection. One object sent with `PUT` to the collection, with no identifier in the address, answers `400` `failed coercion`.
+
 ### What a `PUT` Creates
 
 A `PUT` at an address that names one element by an external identifier creates the element when nothing holds the identifier, and gives it that identifier:
@@ -575,7 +581,7 @@ For a collection the indicator stands before the collection: `PUT /v1/@labels~ju
 
 ### A Write That Reaches Nothing Writable Answers `204`
 
-A write can be addressed correctly, parsed, accepted — and still reach nothing that can be written. The answer then is **`204 No Content`, with no body at all**, and that is how a client tells a dropped write from an applied one without a read-back: an applied write echoes the new value with `200`.
+A write can be addressed correctly, parsed, accepted — and still reach nothing that can be written. The answer then is **`204`, with no body at all**, and that is how a client tells a dropped write from an applied one without a read-back: an applied write echoes the new value with `200`.
 
 Same route, adjacent leaf, same request shape:
 
@@ -596,19 +602,18 @@ The entity-level cousin of this is [gotcha 41](common-gotchas.md#41-a-write-unde
 
 | Response body | Meaning |
 |---|---|
-| `{"deletedCount": 1, "info": "Deleted 1 items"}` | a removal was carried out — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
+| `{"deletedCount": 1, "info": "Deleted 1 items"}` | the resource took the `DELETE`. What it did with it is the resource's own: removed the record, ended it, set it inactive, or left it as it was — or the address is a method ([below](#a-delete-at-a-method-reports-1-and-calls-nothing)) |
 | `{"deletedCount": 0, "info": "Nothing happened"}` | nothing was removed |
 | *no body at all* | nothing was removed |
 
-The count is the number of removals that were carried out. A `DELETE` that reaches none reports `0` or answers without a body: `0` where the target is there and is not removed, no body where the address finds nothing, such as a key that no record has. A `DELETE` of a member that is already empty has nothing to write and reports `0`.
+A `DELETE` that removes nothing reports `0` or answers without a body: `0` where the target is there and is not removed, and for a well-formed database key that no record has (`DELETE /v1/labels/key=293b89c28afe25c848741fdce347a641`); no body for an identifier that nobody carries (`DELETE /v1/labels/com.example.labelId=NOPE`) and for an ill-formed key (`key=123`). A `DELETE` of a member that is already empty has nothing to write and reports `0`.
 
-**A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, a resource that does not implement removal at all, and a clear that turned out to have nothing to write each report zero rather than claiming a deletion.
+**A zero, or an absent body, is a reliable "nothing was removed".** That is what makes the response worth reading: a scope that does not cover the target, an element key matching nothing, and a clear that turned out to have nothing to write each report zero. Most records that cannot be removed report zero too (a product, a person, a trade order), but not all of them: a product group, a product family and a product category answer `1` and read as before.
 
 ```bash
 DELETE /v1/products/com.example.sku=SKU-1        # 0 — products are not deletable, so zero even with write:api
 DELETE /v1/people/com.example.customerId=CUST-1  # 0 — nor are people; erasure is PATCH {"gdprForgotten": true}
 DELETE /v1/products/com.example.sku=SKU-1/prices/{key}   # 0 from a token holding products:write but not prices:write
-DELETE /v1/prices/com.example.priceId=PRICE-1    # 1 — prices are
 DELETE /v1/trade-restrictions/com.example.restrictionId=REST-1   # 1 — the restriction is removed
 DELETE /v1/trade-relationships/com.example.relId=REL-1   # 409 unless its supplier is a manufacturer; then 1
 DELETE /v1/products/com.example.sku=SKU-1/unit   # 0 — the member is empty, so there is nothing to write
@@ -623,16 +628,17 @@ DELETE /v1/products/com.example.sku=SKU-1/name   # 0 — the same request again
 
 So a `0` on a request you expected to work means *either* it was refused *or* it had already been done, and only the record says which. Read the record back when that distinction matters. (Deleting a whole record twice is the same story with a different shape: the second call answers `200` with no body at all.)
 
-**A count of `1` is weaker: it means a removal was carried out, not that a value changed.** A resource is free to interpret a removal as something other than a purge, and one that declines the value still counts:
+**A count of `1` is weaker: it does not say that anything was removed or changed.** A resource is free to interpret a removal as something other than a purge, and one that declines the value still counts:
 
 ```bash
 DELETE /v1/users/com.example.userId=U-1          # 1 — and the user is deactivated, not purged
+DELETE /v1/prices/com.example.priceId=PRICE-1    # 1 — a price that has started is ended and kept, with `to` set; one that is yet to start is removed
 DELETE /v1/products/com.example.sku=SKU-1/instanceType   # 1 — and the value is unchanged
 ```
 
 Nor does it prove there was anything there in the first place, so do not read the repeat rule backwards: a removal that is carried out whatever the member holds counts every time, and both requests above report `1` however often they are repeated.
 
-So read the count as *nothing happened* or *something ran*, and read the record back when the question is what this particular resource does with a removal. Which resources purge, which reinterpret and which ignore is documented per resource — see [Users → Deactivating a user](users.md#deactivating-a-user) and [Credentials → Removing a credential](credentials.md#removing-a-credential) for the two that sit on opposite sides of it.
+So read the count as *nothing happened* or *something ran*, and read the record back when the question is what this particular resource does with a removal. Which resources purge, which reinterpret and which ignore is documented per resource — see [Users → Deactivating a User](users.md#deactivating-a-user) and [Credentials → Removing a Credential](credentials.md#removing-a-credential) for the two that sit on opposite sides of it.
 
 <a id="a-delete-at-a-method-reports-1-and-calls-nothing"></a>**A `DELETE` at a method reports `1` and calls nothing.** A finder and a boolean action are called by a write with a body, never by a `DELETE`, and still the count is `1`:
 
@@ -641,7 +647,7 @@ DELETE /v1/agents/find                                              # 1 — and 
 DELETE /v1/trade-orders/com.example.orderId=O-1/actions/tryApprove  # 1 — and the order is not approved
 ```
 
-Here a `1` is not even "a removal was carried out". Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
+Here a `1` does not even say that anything was called. Never use `DELETE` on a method or an action: see [Methods and Actions](methods-and-actions.md#what-does-not-run-a-boolean-action).
 
 **`DELETE` addresses one target.** A collection path removes nothing at all — `DELETE /v1/labels`, `DELETE /v1/labels~where(...)` and `DELETE /v1/products/{key}/labels` are each a `0`, not a bulk delete. To clear an array member use `PUT []` or `PATCH {"replace": []}`, and to detach a subset use `PATCH {"remove": [...]}` — see [gotcha 22](common-gotchas.md#22-clearing-array-properties) and [Array Write Operations](resource-patterns.md#array-write-operations).
 
@@ -654,18 +660,18 @@ Here a `1` is not even "a removal was carried out". Never use `DELETE` on a meth
 | Accept Header | Shorthand | Use Case |
 |---------------|-----------|----------|
 | `application/json` | `json` | Default, buffered response |
-| `application/x-ndjson` | `ndjson` | Streaming, line-delimited |
+| `application/x-ndjson` | `ndjson` | Line-delimited; large exports with `;stream=true` |
 | `text/csv` | `csv` | Tabular export |
 | `text/plain` | `txt` | A single text value, unquoted (see below) |
 | `text/html` | `html` | A single text value in a minimal HTML document (see below) |
 | `application/sql` | `sql` | SQL INSERT/UPDATE/DELETE statements (requires mapped type output) |
-| `application/vnd.ms-sqlserver.csv` | - | SQL Server CSV format for bulk import (requires mapped type output) |
+| `application/vnd.ms-sqlserver.csv` | - | SQL Server CSV format for bulk import (needs no mapped type: it prints any flat rows, and a list member as its JSON text) |
 
 **`text/plain` and `text/html` serve one text value, not a document.** They apply to a request that resolves to a single text value — a member such as `/v1/products/{key}/name` — and return it with no JSON quoting, `text/html` wrapping it in a minimal HTML document. Anything else is a **406**, including a whole object, a collection, and a numeric value such as `~count`. A member the record leaves empty is a `204`. If you want a whole object or collection as text, `text/csv` is the format that takes one.
 
 ```bash
-curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products/{key}/name  # 200 → 1 kr
-curl -u ":MySecretKey" -H "Accept: text/plain" example.app.heads.com/api/v1/products?limit=1     # 406
+curl -X GET -u ":banana" -H "Accept: text/plain" "https://example.app.heads.com/api/v1/products/{key}/name"  # 200 → Widget
+curl -X GET -u ":banana" -H "Accept: text/plain" "https://example.app.heads.com/api/v1/products?limit=1"     # 406
 ```
 
 **`text/csv` serves objects.** A list of objects answers a header row and a line for each (`@type,name,status`). A value that is not an object — one text such as `/v1/products/{key}/name`, a list of texts, a number — answers **406**, with `Accept: text/csv` and with the `.csv` suffix, with or without `;stream=true`:
@@ -705,9 +711,9 @@ The extensions are `.json`, `.ndjson`, `.csv`, `.sql`, `.txt` and `.html` — th
 
 **Every extension doubles as a short name** in `Accept` and `Content-Type`: `csv`, `html`, `txt`, `json`, `ndjson` and `sql`.
 
-**`text/plain` and `text/html` take parameters like every other format.** `;stream=true` streams, and `;stream=1` is the same `400` any other format answers with — see [Accept parameter tolerance](#accept-parameter-tolerance).
+**`text/plain` and `text/html` read parameters like every other format.** `;stream=true` is taken and changes nothing, since the answer is one text value; `;stream=1` is the same `400` any other format answers with — see [Accept parameter tolerance](#accept-parameter-tolerance).
 
-**An unrecognised suffix stays part of the name.** `/v1/products.xml` is a `404 not found` — nothing is stripped, and the request is read as asking for a resource with a dot in its name. `?format=` remains reserved and answers `404` as before.
+**An unrecognized suffix stays part of the name.** `/v1/products.xml` is a `404 not found` — nothing is stripped, and the request is read as asking for a resource with a dot in its name. `?format=` is reserved and answers `404`.
 
 **Cursor pagination follows the suffix.** `/v1/products.json?orderby=name&limit=2` carries `X-Has-More` and `X-Cursor-Next`; a non-JSON suffix carries neither, exactly as a non-JSON `Accept` does — see [Pagination](pagination.md).
 
@@ -772,7 +778,7 @@ Accept: text/csv;arrayDelimiter=/
 # Quote with single quotes instead of double quotes
 Accept: text/csv;quoteChar='
 
-# Emit the header row and then each data row as the collection advances
+# Emit the header row, then the rows a read batch (200) at a time
 Accept: text/csv;stream=true
 ```
 
@@ -879,7 +885,7 @@ That is the RFC 2045 quoted-string form, and it is not specific to `delimiter` o
 
 **Quoting is a spelling, not a cast.** A quoted value is coerced exactly as an unquoted one, so `;stream="true"` is the boolean `true` and `;batchSize="100"` is the number `100`, not the strings.
 
-**Quoting has to close to count.** An unbalanced or early-closing quote is ordinary text, as it has always been: `;delimiter="` is the one character `"`, `;delimiter=a"b` is the three characters `a"b`, and `;delimiter="a"b` is the four characters `"a"b`.
+**Quoting has to close to count.** An unbalanced or early-closing quote is ordinary text: `;delimiter="` is the one character `"`, `;delimiter=a"b` is the three characters `a"b`, and `;delimiter="a"b` is the four characters `"a"b`.
 
 **Write one of the three plainly and it is lost, in one of two ways.**
 
@@ -1024,7 +1030,7 @@ Node gives up when the headers of a response pass 16 kB. So:
 - Treat a header overflow as a refused request. Nothing was written. To read why, send the request again with a client that takes large headers.
 - Keep a large value out of a write that carries other values, where you can: a refusal of one member quotes what was sent for it.
 
-> **Not the same thing as a mid-stream error.** Everything above is the ordinary HTTP error response — the status code is real and the body is the whole response. A `"@type": "mid-stream error"` element instead appears *inside* an otherwise successful `200` body, when a failure strikes after the headers are already on the wire. Both are line-framed for NDJSON, so one line-oriented reader handles both; only the status code distinguishes them. See [Streaming → Error handling](../features/streaming.md#4-error-handling).
+> **Not the same thing as a mid-stream error.** Everything above is the ordinary HTTP error response — the status code is real and the body is the whole response. A `"@type": "mid-stream error"` element instead appears *inside* an otherwise successful `200` body, when a streamed read fails on a record after the first. Both are line-framed for NDJSON, so one line-oriented reader handles both; only the status code distinguishes them. See [Streaming → Error handling](../features/streaming.md#4-error-handling).
 
 ### Error Types
 
@@ -1045,8 +1051,11 @@ No request under `/api/v1` is answered `429`. A route outside `/api/v1` does: th
 | `forbidden` | 403 | A request that the caller's scopes reach but do not allow, on the configuration store under `/v1/context`, a config panel, a key-value store or an EPI configuration ([Refusals](working-with/configuration-store.md#refusals)), and the personal data export under a key that lacks a scope it needs ([Answering a GDPR Access Request](../guide/gdpr-access-request.md)). A scope problem anywhere else is a `404` or a silent `200` (see below) | `authorizedScopes` |
 | `not found` | 404 | No such resource | `url` |
 | `method not available` | 405 | The method is not supported on this target | `method` |
-| `not acceptable` | 406 | No serializer for the requested `Accept` type | — |
+| `not acceptable` | 406 | The value cannot be printed in the format asked for: an object, a list or a number as `text/plain` or `text/html`, one text or a number as `text/csv`. An `Accept` type the API does not know is not refused: the answer is `200` in JSON | — |
 | `conflict` | 409 | Duplicate or conflicting resource | `conflictingResource` |
+| `state conflict` | 409 | The write is refused by the state of the resource. It is the type of most business refusals of a write | `details`, `info` |
+| `failed assertion` | 409 | An assertion sent to `/v1/assert` does not hold ([Assert](assert.md)) | `failures` |
+| `refused paths` | 400 | One or more paths of a `/v1/write` or `/v1/read` were refused; inside `/v1/write` a failed assertion comes as this ([Write and Read → A Refused Path](write-and-read.md#a-refused-path)) | `failures` |
 | `unsupported media type` | 415 | No deserializer for the request `Content-Type` | — |
 | `internal error` | 500 | An unexpected server-side failure, sanitized | — |
 
@@ -1069,7 +1078,7 @@ Three details worth knowing before you write the switch:
     }
     ```
 
-    This reaches top-level collections, nested references (`owner`, `customerAgent`, `product` on an order item) and path lookups alike. A single-object `POST` of an identifier that is already taken still answers `409 conflict`, as before. Some nested references are resolved by the parent resource rather than by the collection, and those answer the parent's ordinary `400 bad request` with `details` reading `Could not establish an identity of type agent from the data included in the "customerAgent" member of the input object: the index refers to more than one object`. To find out which objects the identifiers actually point at, ask for each one on its own: `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`. See [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
+    This reaches top-level collections, nested references (`owner`, `customerAgent`, `product` on an order item) and path lookups alike. A single-object `POST` of an identifier that is already taken answers `409 conflict`. Some nested references are resolved by the parent resource rather than by the collection, and those answer the parent's ordinary `400 bad request` with `details` reading `Could not establish an identity of type agent from the data included in the "customerAgent" member of the input object: the index refers to more than one object`. To find out which objects the identifiers actually point at, ask for each one on its own: `GET /v1/people~where(identifiers/com.example.memberId=M-9)~just(identifiers)`. See [gotcha 49](common-gotchas.md#49-identifiers-that-name-two-different-objects-are-refused).
 
     **It has a third cause: an existing object named in a list that takes no new elements.** An order's `sellers`, `buyers`, `shipments` and `payments`, a delivery's `items` and other lists of this kind hold objects that live in a collection of their own. An object that exists and is not in the list cannot be put there by naming it: the write is refused, and nothing is written.
 
@@ -1099,7 +1108,7 @@ Three details worth knowing before you write the switch:
 - **A `403` carries `"@type": "forbidden"` and `authorizedScopes`.** It comes from the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([Refusals](working-with/configuration-store.md#refusals), [Answering a GDPR Access Request](../guide/gdpr-access-request.md)); the export lists the scopes the key lacks. Everywhere else a missing scope is a `404`, and a token that is short a scope does not get refused: the resources its scopes do not cover are simply absent from the graph it can see, so a read or a write against one is a `404` whatever the path spelling (a `DELETE` answers `200` and removes nothing: see [What a `DELETE` Reports](#what-a-delete-reports)), and a write that landed on a read-only twin is a `200` that persists nothing. **Confirm a write by reading the value back, not by its status** — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200), and ask [`/v1/scopes`](#checking-what-a-key-can-do-v1scopes) what the key actually holds. A `403` without an error body in the shape above did not come from the API: it came from something in front of it — a gateway, proxy or load balancer.
 - **`failedCoercions` is a list, not a message.** This is the one type that carries **no `details` member at all** — its `error` string says only that *something* could not be converted, and everything specific is in the list. (Its sibling refusal for a value outside a named vocabulary is a `bad request`, which does the opposite: the specifics are in `details`.) Each entry describes one value that could not be converted — `success`, `targetType`, `inputValue`, `inputType`, `path` (where in the body it sat) and `message` — so it is the fastest way to find which member was wrong, and reading it is the whole point of the type. Three things to know before you rely on the shape:
     - **A member typed as a fixed set of values contributes one entry per value it would have accepted**, each naming that value in `targetType`. Sending `"status": "Nonsense"` to a product returns three entries at `path` `/status`, for `'Active'`, `'Inactive'` and `'Pending'` — so the list doubles as the vocabulary you missed. That is where to look when the message itself names nothing: a *free-string* member checked against a named vocabulary is a `bad request` whose `details` spells the values out, while a fixed-set member is refused here first and says it in the body instead.
-    - **`path` is a location in the body.** `/member` addresses a member of the body's root object, `:index` addresses an element of an array body, and the two compose left to right:
+    - **`path` is a location in the body.** `/member` addresses a member of the body's root object, `:index` addresses an element of an array body — of the chunk it was written in, when the body is longer than one chunk (200 elements unless `X-Transaction-Count` says otherwise) — and the two compose left to right:
 
       | Request | `failedCoercions[].path` |
       |---|---|
@@ -1110,7 +1119,7 @@ Three details worth knowing before you write the switch:
 
       Row two is the one to read carefully. A **lone object** sent to a collection is wrapped into a one-element list before anything is validated, so it reads `:0/amount` and not `/amount`. Only a `PATCH` or `PUT` against an already-addressed resource — row one — produces the bare `/member` form. A reader who takes "`:index` for an element of an array" literally will expect `/amount` for row two and go looking in the wrong place.
 
-      **Coercion stops at the first failure, and that is deliberate.** `[bad, ok, bad]` reports `:0/status`; `[ok, bad, bad]` reports `:1/status`. Fix the one it names and re-send — the index that comes back next time is how you tell you made progress. So the list enumerates every bad *member* of the first bad element, not every bad element.
+      **Coercion stops at the first failure, and that is deliberate.** `[bad, ok, bad]` reports `:0/status`; `[ok, bad, bad]` reports `:1/status`. Fix the one it names and re-send — the index that comes back next time is how you tell you made progress. The index starts over in each chunk, so on a body longer than one chunk it does not count from the top of the file; under `X-Transaction-Count: all` the whole body is one chunk. So the list enumerates every bad *member* of the first bad element, not every bad element.
     - **`inputType` names the kind of the value where `inputValue` only shows it.** It is the JSON type of what arrived — `string`, `number`, `boolean`, `null`, `array`, `object` — or, for a value the server produced itself that a JSON body could never have carried, `date-time` or `decimal`. `inputValue` is serialized, so a date and the ISO text of that same date look identical in it; `inputType` is what tells the two apart:
 
       ```json
@@ -1131,7 +1140,7 @@ Three details worth knowing before you write the switch:
 
 **NDJSON (`application/x-ndjson`):**
 - One JSON object per line
-- Empty collections yield empty output (no lines) — returned as `204 No Content` buffered, or `200` with an empty body when `;stream=true`
+- Empty collections yield empty output (no lines) — returned as `204` buffered, or `200` with an empty body when `;stream=true`
 - Add `;stream=true` to build and send lines incrementally (see [Streaming](../features/streaming.md))
 - Trailing newlines are accepted on import
 - An error response is framed as one line too, so it parses as a record of the stream — check the status code before treating a parsed line as data ([Error response framing](#error-response-framing))
@@ -1140,8 +1149,8 @@ Three details worth knowing before you write the switch:
 - Header row derived from first item's fields
 - A value containing the delimiter, the quote character or a newline is quoted; an array member is always quoted, whatever it holds — see [CSV serializer parameters](#csv-serializer-parameters)
 - `delimiter`, `arrayDelimiter` and `quoteChar` change the field separator, the separator *inside* an array field, and the quote character. A comma, a semicolon and whitespace are separators in the header itself, so a delimiter of one of them must be quoted — `;delimiter=";"` ([Gotcha 45](common-gotchas.md#45-three-csv-delimiters-must-be-quoted-in-an-accept-header))
-- Empty collections yield empty output (no header) — `204 No Content` buffered, `200` with an empty body when `;stream=true`
-- Add `;stream=true` to emit the header row and then each data row as the collection advances
+- Empty collections yield empty output (no header) — `204` buffered, `200` with an empty body when `;stream=true`
+- Add `;stream=true` to emit the header row, then the rows a read batch (200) at a time
 - Single item yields header + 1 data row
 - A failed request answers with a JSON error body, never CSV rows ([Error response framing](#error-response-framing))
 
@@ -1152,8 +1161,7 @@ Three details worth knowing before you write the switch:
 
 **SQL (`application/sql`) and SQL Server CSV (`application/vnd.ms-sqlserver.csv`):**
 - Output-only formats (no input/deserialization support)
-- Require mapped type output returning `SqlStatement[]` — see [`features/sql-export.md`](../features/sql-export.md)
-- Arrays/objects in values are rejected; flatten or JSON-stringify before serialization
+- `application/sql` requires a mapped type that produces SQL statements; on ordinary resources it answers `400`. `application/vnd.ms-sqlserver.csv` needs none: it prints any flat rows, and a list member as its JSON text — see [`features/sql-export.md`](../features/sql-export.md)
 - `application/sql` supports a `batchSize` parameter for streaming batches (e.g., `Accept: application/sql; batchSize=100`); `application/vnd.ms-sqlserver.csv` does not declare one, and takes `delimiter` and `nullValue` instead — see [SQL export → Serializer parameters](../features/sql-export.md#22-serializer-parameters)
 - Add `;stream=true` to send statements incrementally. A chunk is a whole `batchSize` group, so lower `batchSize` for an earlier first byte (see [Streaming](../features/streaming.md))
 - SQL Server CSV escapes special characters for BULK INSERT compatibility
@@ -1183,23 +1191,23 @@ Without `stream=true`, all items are read from the database within a single tran
 
 ### With `stream=true`
 
-`;stream=true` makes the computation itself incremental: each item is serialized as it is sent, rather than the whole collection being built first. This applies to **every collection format** — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`.
+`;stream=true` makes the computation itself incremental: the items are serialized and sent a read batch (200 records) at a time, rather than the whole collection being built first. This applies to **every collection format** — `application/json`, `application/x-ndjson`, `text/csv`, `application/sql` and `application/vnd.ms-sqlserver.csv`.
 
 | Format | First byte arrives |
 |--------|--------------------|
 | any collection format *without* `stream=true` | After the whole body is assembled |
-| `application/x-ndjson; stream=true` | After the first record — each line is built as the collection advances |
-| `application/json; stream=true` | After the first record — each array element is built as the collection advances |
-| `text/csv; stream=true` | After the first record — header row, then one row at a time |
-| `application/sql; stream=true` | After the first `batchSize` group |
+| `application/x-ndjson; stream=true` | After the first read batch (200 records) — the lines are built a batch at a time |
+| `application/json; stream=true` | After the first read batch (200 records) — the array elements are built a batch at a time |
+| `text/csv; stream=true` | After the first read batch (200 records) — header row, then the rows a batch at a time |
+| `application/sql; stream=true` | After the first read batch (200 `batchSize` groups), or at the end of the collection |
 | `text/plain`, `text/html` | No collection path; `stream=true` does nothing |
 
 **Key point:** the win is time-to-first-byte, and the reason it matters is connection liveness — a long-running query behind a proxy or client with a first-byte timeout stays alive because the first chunk ships early. It is *not* a way to parse a JSON array incrementally (a JSON array is only parseable once you hold all of it — use NDJSON for that), and it does *not* bound server memory.
 
 **On a small collection that reads without a failure there is no observable difference.** For `application/sql` what is sent is a whole `batchSize` group (default 1000), so lower `batchSize` if you want bytes sooner. See [When the first bytes leave](../features/streaming.md#when-the-first-bytes-leave).
 
-Streaming trades the guarantees above for that latency: items are read in batches across separate read transactions (so no single-point-in-time snapshot), and a failure after the first byte cannot change the status code. It arrives as a `mid-stream error` object inside the body — appended as one more line on the line-delimited formats, or as the **last element of the array** on `application/json`.
+Streaming trades the guarantees above for that latency: items are read in batches across separate read transactions (so no single-point-in-time snapshot), and a failure on any record after the first answers `200` with the records before it (a request whose first record cannot be built answers an ordinary error status). It arrives as a `mid-stream error` object inside the body — appended as one more line on the line-delimited formats, or as the **last element of the array** on `application/json`.
 
-**Two envelope differences** catch integrators switching an existing call to `stream=true`: an empty result is `200` with an empty body rather than `204 No Content` (JSON excepted — it serializes to `[]`), and a buffered `application/json` body ends with a newline the streamed one does not have. For the line-oriented formats the two forms are byte-identical, so an exact-comparison client can diff raw bytes across the switch; only JSON needs the trailing newline accounted for.
+**Two envelope differences** catch integrators switching an existing call to `stream=true`: an empty result is `200` with an empty body rather than `204` (JSON excepted — it serializes to `[]`), and a buffered `application/json` body ends with a newline the streamed one does not have (a buffered answer to a request with `orderby` and `limit` can end without it too: see [Streaming](../features/streaming.md#two-response-differences-when-you-switch-to-streamtrue)). For the line-oriented formats the two forms are byte-identical, so an exact-comparison client can diff raw bytes across the switch; only JSON needs the trailing newline accounted for.
 
-> **Streaming in depth:** For transaction chunking, input streaming, `X-Transaction-Count` header, and mid-stream error handling, see [`features/streaming.md`](../features/streaming.md).
+> **Streaming in depth:** For transaction chunking, batch mutations, `X-Transaction-Count` header, and mid-stream error handling, see [`features/streaming.md`](../features/streaming.md).

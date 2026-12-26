@@ -1,5 +1,5 @@
-// Order status derived from transactions. Mirrors the CommerceOS payment order status at the
-// contract commit named in run.mjs.
+// Order status derived from transactions, as CommerceOS computes the status of a payment order
+// (reference section 9).
 
 /**
  * Parses a decimal string into integer minor units at the given scale.
@@ -26,47 +26,44 @@ export function scaleOf(amounts) {
 }
 
 /*
- * Status computation, PaymentOrder.ts lines 191-215:
+ * Status computation:
  *
  *   result = []; total = 0
- *   if authorizedAmount > 0: push "Authorized"; total += authorizedAmount   (lines 196-199)
- *   if annulledAmount   > 0: push "Annulled";   total += annulledAmount     (lines 200-203)
- *   if debitedAmount    > 0: push "Debited";    total += debitedAmount      (lines 204-207)
- *   if creditedAmount   > 0: push "Credited";   total += creditedAmount     (lines 208-211)
- *   if total < limitAmount:  push "New"                                     (lines 212-214)
+ *   if authorizedAmount > 0: push "Authorized"; total += authorizedAmount
+ *   if annulledAmount   > 0: push "Annulled";   total += annulledAmount
+ *   if debitedAmount    > 0: push "Debited";    total += debitedAmount
+ *   if creditedAmount   > 0: push "Credited";   total += creditedAmount
+ *   if total < limitAmount:  push "New"
  *
- * The four amounts are measures of currency instances that moved between three accounts,
- * lines 310-347 (PaymentOrder.ts) and lines 277-296 (PaymentRecord.ts, the moves per action):
+ * The four amounts measure the money that moved between three accounts, one move per action:
  *
  *   account     owner   role
  *   source      payer   the money the payer gives
  *   transit     payee   money in flight
  *   destination payee   money the payee holds
  *
- *   Authorize   move transit     -> destination   (PaymentRecord.ts 277-281)
- *   Annul       move destination -> transit       (PaymentRecord.ts 282-286)
- *   Debit       move source      -> transit       (PaymentRecord.ts 287-291)
- *   Credit      move destination -> source        (PaymentRecord.ts 292-296)
+ *   Authorize   move transit     -> destination
+ *   Annul       move destination -> transit
+ *   Debit       move source      -> transit
+ *   Credit      move destination -> source
  *
- *   annulledInstance   = probe(destination -> transit)                       (lines 325-331)
- *   debitedInstance    = probe(source -> transit)                            (lines 333-339)
- *   creditedInstance   = probe(destination -> source)                        (lines 341-347)
- *   authorizedInstance = probe(transit -> destination)
- *                        minus union(annulled, debited, credited)            (lines 310-323)
+ *   annulled   = what moved destination -> transit
+ *   debited    = what moved source -> transit
+ *   credited   = what moved destination -> source
+ *   authorized = what moved transit -> destination, minus what was annulled, debited or credited
  *
- * The union is a set of currency instances, and a credited instance is always a debited
- * instance (creditableInstance = debitedInstance, lines 369-372). So in amounts:
+ * Credited money is always debited money. So in amounts:
  *   authorizedAmount = everAuthorized - annulledAmount - debitedAmount.
  * `total` in the status sums debited and credited separately, which is why a refunded sale
  * reads ["Credited", "Debited"] without "New".
  *
- * What each action may take (PaymentOrder.ts 349-372), checked by PaymentRecord.post:
- *   authorizable = limit - everAuthorized   (annulled money is not authorizable again, 349-359)
- *   annullable   = authorized               (361-363)
- *   debitable    = authorized               (365-367)
- *   creditable   = debited, or nothing once credited equals debited (369-372)
- * The last rule is a set comparison in the source. This model uses debited - credited, the
- * amount reading of it. The reference, section 9 *Status and action values*, records that choice.
+ * What each action may take; CommerceOS checks it when a record is added:
+ *   authorizable = limit - everAuthorized   (annulled money is not authorizable again)
+ *   annullable   = authorized
+ *   debitable    = authorized
+ *   creditable   = debited, or nothing once credited equals debited
+ * This model reads the last rule in amounts, as debited - credited. The reference, section 9,
+ * has the status and action values.
  *
  * A record applies its actions in the fixed order Authorize, Annul, Debit, Credit
  * in CommerceOS, whatever the order in the `actions` array.

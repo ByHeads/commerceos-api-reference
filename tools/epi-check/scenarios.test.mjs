@@ -40,7 +40,7 @@ test("every schema name exists in dto.schema.json and every call exists on the d
     }
 });
 
-test("the amounts follow the plan's scenario table", () => {
+test("the amounts follow the scenario table", () => {
     const amounts = Object.fromEntries(files.map(file => {
         const scenario = JSON.parse(readFileSync(join(scenariosDir, file), "utf8"));
         return [scenario.id, scenario.amount];
@@ -82,6 +82,14 @@ test("every payment key and token carries the run id, so two runs never collide 
     const fixtures = JSON.parse(readFileSync(join(scenariosDir, "fixtures.json"), "utf8"));
     assert.equal(fixtures.paymentKey, "pay-{{runId}}-{{id}}");
     assert.equal(fixtures.token, "tok-{{runId}}-{{id}}");
+    // A refund's request carries a token other than the sale's: every Credit sends the refund token, the sale never does.
+    assert.equal(fixtures.refundToken, "tok-{{runId}}-{{id}}-refund");
+    for (const file of files) {
+        for (const step of JSON.parse(readFileSync(join(scenariosDir, file), "utf8")).steps) {
+            if (step.call === "transaction" && step.args.actions.includes("Credit")) assert.equal(step.args.token, "{{refundToken}}", file);
+            else if (step.args?.token !== undefined) assert.equal(step.args.token, "{{token}}", file);
+        }
+    }
     // The method id, the install payload and the context come from CommerceOS at run time, never from a fixture.
     for (const key of ["methodId", "install", "context"]) assert.equal(key in fixtures, false, key);
     for (const file of files) assert.doesNotMatch(readFileSync(join(scenariosDir, file), "utf8"), /\{\{(cosBaseUrl|install|context)/, file);

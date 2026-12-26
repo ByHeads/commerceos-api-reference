@@ -5,7 +5,7 @@ import { CANCELLABLE_ALONE, NOT_CAPTURED_UNDER_FLAG } from "./run.mjs";
 
 /**
  * The self-test set-up: a reference server (with `defect` switched on, if any), installed on a stand-in
- * CommerceOS that lists it as `Reference` on node `Shade AB`. `integration` overrides the record, `stub`
+ * CommerceOS that lists it as `Reference` on node `Example AB`. `integration` overrides the record, `stub`
  * the stand-in's other options, `client` the client the reference server is installed with (a wrong one
  * makes its `/test` answer false). Returns `{ cos, key, integration, stub, server, close }`.
  */
@@ -30,6 +30,7 @@ export function defectMessages(RUN_ID) {
         "cancel-refuses": [/expected 2xx, got 409/],
         "credit-refuses": [/expected 200, got 500/],
         "credit-deduplicated": [/a second identical Credit answered the first refund again/],
+        "credit-sale-token": [new RegExp(`expected "tok-${RUN_ID}-P4-refund", got "tok-${RUN_ID}-P4"`)],
         "cancellable-without-wait": [new RegExp(CANCELLABLE_ALONE)],
         "authorize-only-under-flag": [new RegExp(NOT_CAPTURED_UNDER_FLAG), /expected \[Authorize, Debit\], got \[Authorize\]/],
     };

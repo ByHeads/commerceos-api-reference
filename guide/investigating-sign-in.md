@@ -5,11 +5,11 @@ A user says they cannot sign in. This guide takes support and security staff fro
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)
 
-> **See also:** [Sign-in and Audit](../reference/sign-in-and-audit.md) | [Credentials → The links and codes](../reference/credentials.md#the-links-and-codes) | [Users](../reference/users.md) | [Provisioning Users and Access](provisioning-users.md)
+> **See also:** [Sign-in and Audit](../reference/sign-in-and-audit.md) | [Credentials → The Links and Codes](../reference/credentials.md#the-links-and-codes) | [Users](../reference/users.md) | [Provisioning Users and Access](provisioning-users.md)
 
 ---
 
-## Before you start
+## Before You Start
 
 **The key.** `banana` holds `admin:read` and nothing else. It reads everything in this guide except the lockout policy, and it writes nothing.
 
@@ -23,14 +23,14 @@ A user says they cannot sign in. This guide takes support and security staff fro
 
 **A write sent with `banana` does not fail.** Under `admin:read` a `PATCH` answers `200` and changes nothing, and a code issuer answers `204` and issues nothing. Step 6 shows both. Read the object again after a write, or you take a silent answer for a done job.
 
-**None of these collections is in an OpenAPI document.** `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/local-credentials-binding-grants` are described in [Sign-in and Audit](../reference/sign-in-and-audit.md) and [Credentials](../reference/credentials.md#the-links-and-codes).
+**None of these collections is among an OpenAPI document's paths**, so a generated client has no operation for them; the document's models hold their types. `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` and `/v1/local-credentials-binding-grants` are described in [Sign-in and Audit](../reference/sign-in-and-audit.md) and [Credentials](../reference/credentials.md#the-links-and-codes).
 
 **What must exist.**
 
 | Object | In this guide |
 |---|---|
 | The user who cannot sign in | Jane Smith, user `com.example.userId=U-1042`, with local credentials under `jane.smith@example.com` and a password |
-| A sign-in page that offers username and password | An active provider at `/v1/local-auth-providers` ([Auth providers](../reference/credentials.md#auth-providers)) |
+| A sign-in page that offers username and password | An active provider at `/v1/local-auth-providers` ([Auth Providers](../reference/credentials.md#auth-providers)) |
 | The colleague whose key holds `admin` | Sam Support, a person with a user of their own |
 
 **What happened before the first request.** Jane signed in at 03:25. A colleague then issued a reset code for her credentials by mistake. Between 03:25:30 and 03:26:15 four sign-ins failed from her network address. She calls support.
@@ -39,12 +39,12 @@ Keys are shortened in the answers below, and `203.0.113.24` stands for the netwo
 
 ---
 
-## Step 1 — The credentials behind the address
+## Step 1 — The Credentials Behind the Address
 
 Start from what the user gives you: the name they type. Local credentials are addressed by their `email` or `username`. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com"
 ```
 
 ```json
@@ -64,7 +64,7 @@ The credentials do not name their user. The attempts do.
 
 ---
 
-## Step 2 — The latest attempt, and the user
+## Step 2 — The Latest Attempt, and the User
 
 `PUT /v1/authn-attempts/@find/results` answers the attempts that match every filter in the body. `principal` is the sign-in name, compared trimmed and in lower case. The finder answers in no particular order, so sort by `timestamp`. The latest attempt under Jane's address, whole. The answer is `200`:
 
@@ -103,7 +103,7 @@ An answer of `[]` does not say that nobody tried. The user may type another name
 Read the account before you read on. `inactive` is not in a plain read of a user, so ask for it. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/users/key=49c533af…~just(identifiers,agent,inactive)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/users/key=49c533af…~just(identifiers,agent,inactive)"
 ```
 
 ```json
@@ -119,7 +119,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/users/key=49c533af…~ju
 
 ---
 
-## Step 3 — Every attempt, by name and by address
+## Step 3 — Every Attempt, by Name and by Address
 
 The history under the name, newest first, cut to the three members that tell the story. The answer is `200`:
 
@@ -214,13 +214,13 @@ A period that ends before it starts is refused with `400`:
 
 ---
 
-## Step 4 — Is a lockout in the way?
+## Step 4 — Is a Lockout in the Way?
 
 A lockout is a block the system imposes after repeated failed sign-ins, on one sign-in name from one network address or on a whole address, in both cases through one authentication provider. While one is active, the right password does not help. `/v1/authn-lockouts` has no finder: filter it with `~where`. The lockouts under Jane's name, then every lockout in effect. Both answers are `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(principal=jane.smith@example.com)"
-curl -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(active=true)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(principal=jane.smith@example.com)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/authn-lockouts~where(active=true)"
 ```
 
 ```json
@@ -241,12 +241,12 @@ The tenant of this guide has no lockout to lift, so the request is printed witho
 
 ---
 
-## Step 5 — The lockout policy
+## Step 5 — The Lockout Policy
 
 Whether failures lead to a lockout, after how many and for how long, is one document under the scope `config`. Read it, do not write it: it is the tenant's security setting. With `banana` the answer is `404`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
 ```
 
 ```json
@@ -260,7 +260,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config/authn-lockout"
 With a key that holds `config` the answer is `200`:
 
 ```bash
-curl -u ":banana-config" "https://example.app.heads.com/api/v1/config/authn-lockout"
+curl -X GET -u ":banana-config" "https://example.app.heads.com/api/v1/config/authn-lockout"
 ```
 
 ```json
@@ -273,12 +273,12 @@ Where the document is set, it reads as an object: `enabled`, `maxFailedAttempts`
 
 ---
 
-## Step 6 — The links and codes
+## Step 6 — The Links and Codes
 
 The attempts say Jane's password does not match. The last thing to read on the credentials is what was issued for choosing a new one: every reset link, invitation link and code is an element of `bindingGrants`. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants"
 ```
 
 ```json
@@ -326,7 +326,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/local-credentia
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,active,revokedAt)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,active,revokedAt)"
 ```
 
 ```json
@@ -354,7 +354,7 @@ curl -X PATCH -u ":banana-admin" "https://example.app.heads.com/api/v1/local-cre
 Read the grant again with `banana`. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,from,until,revokedAt,revokedBy,active)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~just(purpose,proofType,from,until,revokedAt,revokedBy,active)"
 ```
 
 ```json
@@ -384,12 +384,12 @@ curl -X POST -u ":banana-admin" "https://example.app.heads.com/api/v1/local-cred
 { "code": "U252SDD2" }
 ```
 
-The same request with `banana` answers `204` with no body and issues nothing. Jane types the code on the sign-in page under "I forgot my password" and chooses a new password. A reset link by e-mail and a new password at the next login are the other two ways: see [Credentials → Local credentials](../reference/credentials.md#local-credentials).
+The same request with `banana` answers `204` with no body and issues nothing. Jane types the code on the sign-in page under "I forgot my password" and chooses a new password. A reset link by e-mail and a new password at the next login are the other two ways: see [Credentials → Local Credentials](../reference/credentials.md#local-credentials).
 
 The grants afterwards, newest first. The answer is `200`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~orderBy(from:desc)~just(purpose,proofType,from,until,revokedAt,active)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=jane.smith@example.com/bindingGrants~orderBy(from:desc)~just(purpose,proofType,from,until,revokedAt,active)"
 ```
 
 ```json
@@ -401,7 +401,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/local-credentials/email=
 
 ---
 
-## Step 7 — The audit log
+## Step 7 — The Audit Log
 
 The audit log answers a different question: did someone change the account in the back office? `participant` finds the entries whose history the object is in, as the changed object, as context, or as the user who made the change. The answer is `200`:
 
@@ -479,27 +479,28 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/authn-attempts/@f
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 The requests sent with `banana` read, or answer and change nothing. Three requests of this guide write, each with the key that holds `admin`.
 
 | What | How to remove it |
 |---|---|
 | The reset code issued in step 6, while nobody has used it | `PATCH /v1/local-credentials/email=jane.smith@example.com` with `{"actions": {"revokeLinksAndCodes": true}}`, sent with `banana-admin`. Step 6 shows the request with its answer. The grant stays, and reads `active` `false` with `revokedAt` |
-| The grant of the code revoked in step 6, and the grant of every other code, used or not | Cannot be removed through the API. Nothing in the collection of links and codes can be written ([Credentials → The links and codes](../reference/credentials.md#the-links-and-codes)) |
+| The grant of the code revoked in step 6, and the grant of every other code, used or not | Cannot be removed through the API. Nothing in the collection of links and codes can be written ([Credentials → The Links and Codes](../reference/credentials.md#the-links-and-codes)) |
 | A lockout lifted in step 4, on a tenant that had one | Cannot be removed through the API, and the lift is not taken back: a lockout cannot be made, changed or deleted ([Sign-in Lockouts](../reference/sign-in-and-audit.md#sign-in-lockouts)) |
 
 The audit log holds no entry for any of the three: a change made through the API writes none (step 7).
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause |
 |---|---|---|
-| `404` | `The requested resource was not found.` | `/v1/authn-attempts`, `/v1/authn-lockouts`, `/v1/audit-log-entries` or `bindingGrants` with a key that holds neither `admin:read` nor `admin`; `/v1/config/authn-lockout` with a key that does not hold `config` (step 5); `/v1/authn-lockouts/@find`, which does not exist (step 4) |
+| `404` | `The requested resource was not found.` | `/v1/authn-attempts`, `/v1/authn-lockouts` or `/v1/audit-log-entries` with a key that holds neither `admin:read` nor `admin`; `bindingGrants` with a key that does not reach `/v1/local-credentials`; `/v1/config/authn-lockout` with a key that does not hold `config` (step 5); `/v1/authn-lockouts/@find`, which does not exist (step 4) |
 | `200` `null` | | `/v1/local-credentials/email=…` for an address no local credentials carry (step 1) |
 | `200` `[]` | | Nobody tried to sign in under that name: look by `source` and period (step 3) |
+| `200` `[]` | | `bindingGrants` under `users:read`: the list reads `[]` there, whatever links and codes the credentials hold. Read it with `admin:read` or `admin` |
 | `200` `[]` | | A finder body whose filters are all `null`. Leave a member out when it has no value |
 | `400` | `failed coercion`, `The input value was not a valid COS object key` | `participant` given as an external identifier: send the `key` (step 3) |
 | `400` | `The period ends before it starts.` | `timestampTo` earlier than `timestampFrom` (step 3) |
@@ -513,7 +514,7 @@ The audit log holds no entry for any of the three: a change made through the API
 ## Related
 
 - [Sign-in and Audit](../reference/sign-in-and-audit.md) - The attempts, the lockouts, the lockout policy and the audit log, member by member
-- [Credentials → The links and codes](../reference/credentials.md#the-links-and-codes) - What a grant reads, and [the refusals on local credentials](../reference/credentials.md#refusals-on-local-credentials)
+- [Credentials → The Links and Codes](../reference/credentials.md#the-links-and-codes) - What a grant reads, and [the refusals on local credentials](../reference/credentials.md#refusals-on-local-credentials)
 - [Credentials → The two restricted twins](../reference/credentials.md#the-two-restricted-twins-integrationsread-and-adminread) - What `admin:read` reaches
-- [Users → Deactivating a user](../reference/users.md#deactivating-a-user) - `inactive`, and what it does to the user's credentials
+- [Users → Deactivating a User](../reference/users.md#deactivating-a-user) - `inactive`, and what it does to the user's credentials
 - [Provisioning Users and Access](provisioning-users.md) - Creating the user, the credentials and the keys

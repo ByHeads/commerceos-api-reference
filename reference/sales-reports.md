@@ -4,23 +4,6 @@ Two ways to read what was sold without summing receipts yourself. A **period rep
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [Period Reports](#period-reports)
-3. [Sales Statistics](#sales-statistics)
-4. [`sales`](#sales)
-5. [`timeSeries`](#timeseries)
-6. [`productNodes`](#productnodes)
-7. [`receipts`](#receipts)
-8. [`dimensionValues`](#dimensionvalues)
-9. [Comparison Report Configurations](#comparison-report-configurations)
-10. [Free Report and Sales Summary Report Configurations](#free-report-and-sales-summary-report-configurations)
-11. [Pitfalls](#pitfalls)
-12. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads under | Writes under |
@@ -57,7 +40,7 @@ All of them are in the plain GET.
 
 **The start of the span is an instant, and its days are the server's.** A `start` sent as a date, `"2026-10-06"`, is read as `2026-10-06T00:00:00Z`, and receipts are summed from that instant: on a server two hours east of UTC a receipt made at 01:30 local time that day, `2026-10-05T23:30:00Z`, is left out. The end day runs to the end of that day on the server's clock, 23:59:59 local time. For whole local days send `start` with the offset, `"2026-10-06T00:00:00+02:00"`: the same report then holds that receipt.
 
-**A receipt counts whole on one side.** A receipt that holds a return is a return receipt, whatever else it holds: an exchange, one item back and one item sold on the same receipt, adds the receipt's whole amount to `returnAmount`, its VAT to `returnVat`, its units to `returnUnits` and 1 to `returnReceipts`, each with its sign turned, and nothing to the sales figures. A receipt of returns alone so reads above zero in the return figures; an exchange where more was sold than came back lowers them.
+**A receipt counts whole on one side.** A return receipt (`type` `Return`) adds its amount to `returnAmount`, its VAT to `returnVat`, its units to `returnUnits` and 1 to `returnReceipts`, each with its sign turned, and nothing to the sales figures: the return figures read above zero. An exchange is two receipts of one checkout: for one item back and one item sold in the same cart the till writes a Return receipt and a Sale receipt that share a `checkoutId`, and the Return receipt counts on the return side and the Sale receipt on the sales side, whichever of the two amounts is the larger. See [Receipts of One Checkout](receipts.md#receipts-of-one-checkout-checkoutid-and-checkoutsiblings).
 
 `salesSummary`, and each row of its `userSales`, holds:
 
@@ -156,8 +139,11 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/period-reports/
 |---|---|---|
 | `DELETE` | `400` | `A period report cannot be deleted.` |
 | A `salesSpan` whose end is before its start | `400` | `The end date, if specified, must be greater than the start date.` |
-| A `store` that is not found | `400` | `Invalid store — must match exactly one existing store.` |
+| A `store` that is not found: an identifier no store has, or a key without `org:read` | `400` | `Invalid store — must match exactly one existing store.` |
+| A `store` under a key with `org:read` and a node that is not the store's company, or no node | `400` | `Found no matching 'store' using this index. Check identifiers.` |
 | A `currencyCode` that is no currency | `400` | `Unknown currency code 'XYZ'.` |
+
+An `end` equal to the `start` is accepted: a report of one day. It reads back one millisecond after the start, `"start": "2026-11-12T00:00:00.000Z", "end": "2026-11-12T00:00:00.001Z"`, and the day is summed whole. Do not compare the `end` that is read with the one that was sent.
 
 The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}` answers `404`.
 
@@ -187,11 +173,11 @@ The collection has no time-relative lists: `/v1/period-reports/after/{timestamp}
 | `to` | `date-time` | "The end of the period. Exclusive." |
 | `currencyCode` | `currency code?` | "The currency of the sales to count; absent counts every currency" |
 
-**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." That holds for [`receipts`](#receipts); a `sales` read grouped by `hour` answers another hour ([below](#the-hour-of-sales)). The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions.
+**The dimensions** are `store`, `pos`, `region`, `country`, `user`, `vat`, `product`, `hour`, `currency`, `payment_method`, `payment_means`, `discount_name` and `discount_rule`. "The id of a store is `store:` followed by the store's full name, or its name when it has none; hour is the local hour of the POS terminal the sale was made on." That holds for [`receipts`](#receipts); a `sales` read grouped by `hour` answers another hour ([below](#the-hour-of-sales)). The id of a product is its key. `payment_method` and `payment_means` are the payment dimensions, `discount_name` and `discount_rule` the discount dimensions; the others are the sales dimensions. `discount_name` is the name of the discount's reason, for a manual discount and for a rule's discount alike; a discount whose reason has no name (a rule without a reason) reads `Unknown`. `discount_rule` names the rule; a manual discount reads `--` there (`{"id": "", "name": "--"}`).
 
 Figures are decimal strings. Purchase prices and margins are not answered.
 
-**The figures lag the receipts.** A receipt is in the figures some seconds after it is made: an empty answer right after a sale is not yet the answer. Read again. Receipts imported with `POST /v1/receipts` were not in the figures four seconds after the import and were all there two seconds later.
+**The figures lag the receipts.** A receipt is in the figures some seconds after it is made: an empty answer right after a sale is not the final one. Read again. A receipt imported with `POST /v1/receipts` is in the figures some seconds after the import.
 
 **On a server where the read model has not been built, a well-formed call of any method answers `409`** `Sales statistics are not available: the sales read model has not been built on this server.` A faulty body answers its `400` first. The same `409` answers when the read model exists and cannot be read.
 
@@ -284,7 +270,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 
 "Sales dimensions answer the sales figures, payment and discount dimensions the movement figures": a read grouped by `payment_method` answers `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` for each row, and none of the sales figures. A payment dimension can be grouped together with `store`, `pos`, `region` and `country`, and with the other payment dimension (`payment_method` and `store`). Together with `user`, `vat`, `product`, `hour` or `currency` the read fails with a server error: do not send it, and do not send it again.
 
-**What a return does to the figures.** The amounts are net of returns: `originalAmount`, `discount`, `totalAmount`, `vatAmount` and `netPrice` hold the sales less the returns. `count` is not: it holds the units sold, and the units returned are in `returnCount` alone. `returnAmount` is the amount returned, above zero, VAT included; it is already taken off `totalAmount`, so do not subtract it again. A till that sold three bottles at 20 and took one back reads, for that product, `"count": "3"`, `"totalAmount": "40"`, `"returnCount": "1"` and `"returnAmount": "20"`.
+**What a return does to the figures.** The amounts are net of returns: `originalAmount`, `discount`, `totalAmount`, `vatAmount` and `netPrice` hold the sales less the returns. `count` is not: it holds the units sold, and the units returned are in `returnCount` alone. `returnAmount` is the amount returned, above zero, VAT included; it is already taken off `totalAmount`, so do not subtract it again. A till that sold three bottles at 20 and took one back reads, for that product, `"count": "3"`, `"totalAmount": "40"`, `"returnCount": "1"` and `"returnAmount": "20"`. The two receipts of an exchange follow the same rule, each for its product: the line of the Sale receipt adds to `count` and to the amounts, the line of the Return receipt adds to `returnCount` and `returnAmount` and is taken off the amounts.
 
 <a id="the-hour-of-sales"></a>
 
@@ -377,7 +363,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/sales-statistics/
 
 A `parent` without children answers `"rows": []`.
 
-A root node that sold nothing in the period is answered too, with `"0"` for every figure, after the nodes that sold. With `store`, the rows are the same nodes with the figures of that store.
+A root node that sold nothing in the period is answered too, with `"0"` for every figure, after the nodes that sold. A node is listed when the read model holds it: one that has sold at some time. A group or category that never sold is not a root. With `store`, the rows are the same nodes with the figures of that store.
 
 With `discount` a row holds the movement figures in place of the sales figures: `count`, `countIn`, `countOut`, `amountIn`, `amountOut` and `amount` beside the node's members, and only the nodes the discount was given on are answered.
 
@@ -433,7 +419,7 @@ With `"groupBy": "pos"` there is a row for each group in `rows`, and no totals:
 
 | Figure | What it is |
 |---|---|
-| `receiptCount` | "The number of receipts". A return receipt is a receipt and is counted |
+| `receiptCount` | "The number of receipts". A return receipt is a receipt and is counted: an exchange, a Return receipt and a Sale receipt of one checkout, counts as two |
 | `averageReceiptAmount` | "The average amount of a receipt", VAT included. A return receipt has an amount below zero and lowers the average |
 | `averageLinesPerReceipt` | "The average number of lines of a receipt" |
 
@@ -618,7 +604,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-r
   -H "Content-Type: application/json" \
   -d '{"periodPreset": "today", "vatChartMetric": "revenue"}'
 
-curl -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations/reportId=December%20summary~just(periodPreset,periodFrom,vatChartMetric)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-configurations/reportId=December%20summary~just(periodPreset,periodFrom,vatChartMetric)"
 ```
 
 ```json
@@ -650,4 +636,4 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/sales-summary-report-con
 - [POS Audit](pos-audit.md) — X and Z reports, the sums a till makes of its day
 - [Cash](cash.md) — cash transfers and cash register reports
 - [Methods and Actions](methods-and-actions.md) — how a method is called
-- [Credentials → Scope names](credentials.md#scope-names)
+- [Credentials → Scope Names](credentials.md#scope-names)

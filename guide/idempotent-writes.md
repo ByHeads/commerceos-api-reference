@@ -1,6 +1,6 @@
 # Writes That Are Safe to Send Twice
 
-A sync that retries sends some requests twice: after a timeout, after a restart, after a batch that failed half way. This guide takes a small catalogue sync from its first request to its last and shows, request by request, how to write so that the second send changes nothing. At the end you have brands, products, labels and one stock adjustment that were each written twice and exist once, and you know what every refusal on the way means for a retry.
+A sync that retries sends some requests twice: after a timeout, after a restart, after a batch that failed half way. This guide takes a small catalog sync from its first request to its last and shows, request by request, how to write so that the second send changes nothing. At the end you have brands, products, labels and one stock adjustment that were each written twice and exist once, and you know what every refusal on the way means for a retry.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)
@@ -9,7 +9,7 @@ A sync that retries sends some requests twice: after a timeout, after a restart,
 
 ---
 
-## Before you start
+## Before You Start
 
 **Scopes.** The requests of this guide write four areas:
 
@@ -20,7 +20,7 @@ A sync that retries sends some requests twice: after a timeout, after a restart,
 | `stock:write` | A stock place, a stock adjustment reason and a stock adjustment ([step 6](#step-6--a-write-that-must-happen-once)) |
 | `supply-chains:write` | The store that owns the stock place, in the setup below |
 
-See [Credentials → Every write scope has a read twin](../reference/credentials.md#every-write-scope-has-a-read-twin) for the scope tables.
+See [Credentials → Every Write Scope Has a Read Twin](../reference/credentials.md#every-write-scope-has-a-read-twin) for the scope tables.
 
 **What must exist.** Step 6 books stock at a stock place, so it needs a store, a stock place the store owns and a stock adjustment reason. If you have them, use yours. If not, these three requests make them:
 
@@ -43,7 +43,7 @@ Each answers `200` with the object. Each is already written the way this guide t
 
 ---
 
-## Step 1 — Name every object by an identifier of your own
+## Step 1 — Name Every Object by an Identifier of Your Own
 
 The rule everything else rests on: **every element you write carries an identifier from your own system**. A write to a collection looks each element up by its identifiers. It updates the object that carries them, and creates one when none does.
 
@@ -147,7 +147,7 @@ Send an array body, or a `PUT`, and the second send is an update.
 
 ---
 
-## Step 2 — At an object's address, `PUT` creates and `PATCH` does not
+## Step 2 — At an Object's Address, `PUT` Creates and `PATCH` Does Not
 
 An identifier is also an address. A `PUT` at an identifier that nothing holds creates the object with that identifier:
 
@@ -215,7 +215,7 @@ The message names the verb. `{}` and `null` are bodies: see [Overview → A Writ
 
 ---
 
-## Step 3 — Create only: `"@if": "!$this"`
+## Step 3 — Create Only: `"@if": "!$this"`
 
 Steps 1 and 2 write the same values on every send. That is wrong for an object your system creates and somebody else then edits: the retry, or the next run, would write the first values over the edit. Put the condition `"@if": "!$this"` on the element. `$this` is the object the identifiers find, so the element is written only when there is none:
 
@@ -271,7 +271,7 @@ The selector language and the other directives are in [Resource Patterns → Wri
 
 ---
 
-## Step 4 — Update only: `"@if": "$this"`
+## Step 4 — Update Only: `"@if": "$this"`
 
 The opposite condition writes only an object that is there. Use it for a feed that may change objects and must never create them, such as a feed of corrections that can arrive before the objects it corrects. The label `outlet` exists and no label has `seasonal`:
 
@@ -304,7 +304,7 @@ Compare with step 2: a `PATCH` at the address of an object that is not there ans
 
 ---
 
-## Step 5 — A condition on another object
+## Step 5 — A Condition on Another Object
 
 A condition can read something other than the element it stands on. A selector that begins with `api/v1/` is a path from the top of the API. This request makes a label for the range of each brand, and only for a brand that exists. The brand `acme` exists, and no brand has `bolt`:
 
@@ -339,7 +339,7 @@ A leading `!` turns the condition round: `"@if": "!api/v1/brands/com.example.bra
 
 ---
 
-## Step 6 — A write that must happen once
+## Step 6 — A Write That Must Happen Once
 
 Some objects do something when they are created. A stock adjustment moves stock, so writing it twice must not move the stock twice. Give the adjustment an identifier of your own and make it create only. The `timestamp` is resolved by the server when the adjustment is made:
 
@@ -362,6 +362,7 @@ The answer is `200` with the adjustment, posted:
   {
     "@type": "stock adjustment",
     "timestamp": "2026-12-22T02:36:15.672Z",
+    "identifiers": {"@type": "stock adjustment identifiers", "key": "<key of ADJ-1>"},
     "posted": true,
     "items": [
       {
@@ -370,17 +371,21 @@ The answer is `200` with the adjustment, posted:
         "place": {"…": "the stock place north-floor"},
         "reason": {"…": "the reason restock"},
         "direction": "Increase",
-        "quantity": "12"
+        "quantity": "12",
+        "…": "identifiers, productInstances"
       }
-    ]
+    ],
+    "…": "owner, stock, actions"
   }
 ]
 ```
 
+The answer of the send that creates the adjustment holds `key` and the identifier of the body. For the first adjustment ever written under a new identifier name it holds `key` alone, as printed above, and the identifier is in the answer from the second send on. A `GET` reads both in either case.
+
 Send the same request again, two seconds later. The answer is `200` with the adjustment as it stands: the same adjustment, with the same `timestamp`, `2026-12-22T02:36:15.672Z`, not the time of the second request. Nothing was created. The stock place shows that the stock moved once:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=north-floor/entries"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.placeId=north-floor/entries"
 ```
 
 The answer is `200`:
@@ -402,7 +407,7 @@ A condition and a resolved value work in the body of an object the request creat
 
 ---
 
-## Step 7 — Lists of an object: `add`, `remove`, and a `PUT` by identifier
+## Step 7 — Lists of an Object: `add`, `remove`, and a `PUT` by Identifier
 
 A list below an object (the labels of a product) is written with operations that are each safe to repeat. Put the label `outlet` on the product `W-1`:
 
@@ -425,7 +430,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/products/com.exam
 The answer is `200` with the label. Sent again it answers the same label under the same `key`. Read the list after the four requests:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=W-1/labels~just(identifiers,title)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=W-1/labels~just(identifiers,title)"
 ```
 
 The answer is `200`, two labels, each once:
@@ -467,7 +472,7 @@ To make a list exactly a given set, there is `replace`: see [Resource Patterns �
 
 ---
 
-## Step 8 — A large body is written in parts, so send it again whole
+## Step 8 — A Large Body Is Written in Parts, so Send It Again Whole
 
 An array body sent to a collection is committed in parts of 200 elements, not as one transaction ([Transaction chunking](../features/streaming.md#3-transaction-chunking)). When an element is refused, the parts before its part stay written. The header `X-Transaction-Count` sets the size of a part. With `2`, a body of three elements shows what a body of several hundred does without the header. The third element has a title that is no text:
 
@@ -519,9 +524,9 @@ The first two labels were found and written again, the third was created. `X-Tra
 
 ---
 
-## Step 9 — When an identifier stops naming one object
+## Step 9 — When an Identifier Stops Naming One Object
 
-Everything above depends on an identifier value being carried by one object. A collection body that lists its identifiers together in one `identifiers` object keeps it so: a value another object carries is refused with `400`. Two writes do not: a collection body that writes the identifier inside `@value`, and a `PATCH` at an object's own address, both take an identifier value that another object carries. Here a faulty mapping gives the label `batch-2` the identifier of `batch-1`:
+Everything above depends on an identifier value being carried by one object. A collection body that lists its identifiers together in one `identifiers` object keeps it so: a value another object carries is refused with `400`. The check is against what is stored before the request: two elements of one body that share a value nobody carried yet are both written (`200`), and a `GET` by that value then answers `409`. Two writes do not check at all: a collection body that writes the identifier inside `@value`, and a `PATCH` at an object's own address, both take an identifier value that another object carries. Here a faulty mapping gives the label `batch-2` the identifier of `batch-1`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=batch-2/@~just(identifiers,title)" \
@@ -555,7 +560,7 @@ The answer is `409`:
 A `GET` and a `PATCH` at `/v1/labels/com.example.labelId=batch-1` answer `409` `failed indexing` too, with the type written `'Label'` and without `indexerOwner` and `indexType`. **Sending the request again does not help.** The `409` stays until the duplicate is gone, so take it out of the retry loop and repair. A filter on the objects' own identifiers still finds every carrier:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/labels~where(identifiers/com.example.labelId=batch-1)~just(identifiers,title)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/labels~where(identifiers/com.example.labelId=batch-1)~just(identifiers,title)"
 ```
 
 The answer is `200`:
@@ -589,11 +594,11 @@ To stay out of this, list a new identifier beside the one you find the object by
 
 ---
 
-## Loading one installation's data into another
+## Loading One Installation's Data into Another
 
 Data read from one installation carries that installation's database keys. In another installation those keys name nothing, and three rules decide what a load does with them.
 
-### A `key` of the source is refused: send `key?`
+### A `key` of the Source Is Refused: Send `key?`
 
 `identifiers.key` in a body has to name an object. A brand read from the source, sent as it was read, with an identifier of your own beside the key:
 
@@ -647,7 +652,7 @@ The key that was sent is not kept, and no answer lists `key?`. The same body sen
 
 **Send an identifier of your own beside `key?`.** A `key?` alone that names nothing is read as no identifiers at all, and makes a new object on every send, as the label of step 1 did. `key` and `key?` together are refused: `400` `bad request` with the details `'key' and 'key?' cannot both be given.` The member and its rules are in [Resource Patterns → Database Key Lookup](../reference/resource-patterns.md#database-key-lookup).
 
-### References are named by identifier
+### References Are Named by Identifier
 
 The same holds for every object a body refers to. A product of the source names its brand by the brand's key there. Send both as `key?` with your identifiers beside them:
 
@@ -678,7 +683,7 @@ The answer is `200`:
 
 The product is new, and its brand is the brand loaded above, found by `com.example.brandId=bolt`. Sent again, the request answers the same product and the same brand. A reference by a `key` that names nothing (`"brand": {"identifiers": {"key": "293b…"}}`) answers the `400` `failed indexing` shown above.
 
-### What a write creates
+### What a Write Creates
 
 A reference by an identifier that nothing holds creates the object it names, with that identifier and nothing else. So the order of a load is free. This product names a brand that has not been loaded yet:
 
@@ -726,13 +731,13 @@ Three more rules for a load, each in the reference:
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 The setup and the steps leave these objects behind. Take them away in the order of the table: the stock place is deleted only when it holds no stock.
 
 | What | How to remove it |
 |---|---|
-| The labels `outlet`, `new`, `acme-range`, `fragile`, `batch-1`, `batch-2`, `batch-3` and `heavy` | `DELETE /v1/labels/com.example.labelId=<value>`, one request for each. It answers `200` `{"deletedCount": 1, …}` and the label reads `null`. A deleted label is taken off everything it was applied to ([Labels → Delete a label](examples/labels.md#delete-a-label)) |
+| The labels `outlet`, `new`, `acme-range`, `fragile`, `batch-1`, `batch-2`, `batch-3` and `heavy` | `DELETE /v1/labels/com.example.labelId=<value>`, one request for each. It answers `200` `{"deletedCount": 1, …}` and the label reads `null`. A deleted label is taken off everything it was applied to ([Labels → Delete a Label](examples/labels.md#delete-a-label)) |
 | The two labels titled `No identifier` (step 1) | They carry no identifier of yours. Read the keys with `GET /v1/labels~just(identifiers,title)`, then `DELETE /v1/labels/key=<key>` for each; each answers `deletedCount` `1`, and the label reads `null` |
 | The brands `acme`, `bolt` and `cog` | Cannot be removed through the API. `DELETE /v1/brands/com.example.brandId=<value>` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the brand is unchanged |
 | The products `W-1` to `W-5` | Cannot be removed through the API. A `DELETE` of a product answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the product is unchanged ([Overview → What a `DELETE` Reports](../reference/overview.md#what-a-delete-reports)) |
@@ -760,7 +765,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause, and what a retry should do |
 |---|---|---|

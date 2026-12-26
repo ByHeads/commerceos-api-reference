@@ -8,7 +8,7 @@ A trade record is the ledger's account of what actually *happened* to a trade or
 
 **Key characteristics:**
 
-- **Written by the ledger, not by clients.** Records appear as a side effect of order activity (an approval, a fulfilment, a return). `POST`, `PUT` and `DELETE` on the collection create and remove nothing.
+- **Written by the ledger, not by clients.** Records appear as a side effect of order activity (an approval, a fulfillment, a return). `POST`, `PUT` and `DELETE` on the collection create and remove nothing.
 - **The body is read-only.** `items`, `orders`, `timestamp` and `user` cannot be changed through the API — not even with the write scope.
 - **`user` is empty for what an integration does.** A record carries `user` (non-essential, `~with(user)`): "The user who made the record: who approved, delivered or cancelled. Empty for a record the system made, such as a reservation released by its time limit. Often empty for a record made by an action of this API. Needs a scope that reads users." The records of `tryApprove`, `tryFulfill` and the cancel actions run through the API read `"user": null`, also when the calling key is a user's. Where a record has a user, it reads under `trade-records:read` with a scope that reads users (`users:read`), and `null` under `trade-records:read` alone.
 - **Two surfaces are writable**, and only under [`trade-records:write`](#scopes): the record's external identifiers, and registered dynamic properties. That is enough to stamp your own ID or a sync marker on a record, and nothing more.
@@ -63,7 +63,7 @@ GET /v1/trade-records/{key}~with(orders)
 
 ## Reading Trade Records
 
-### The collection and a single record
+### The Collection and a Single Record
 
 ```
 GET /v1/trade-records~take(20)
@@ -78,7 +78,7 @@ GET /v1/trade-records/{key}~with(timestamp,orders)
 GET /v1/trade-records/{key}~withAll
 ```
 
-### Items, actions and effects
+### Items, Actions and Effects
 
 A record holds one item per order line it touched, and each item holds the actions taken on that line. Ask for the actions explicitly on the collection form:
 
@@ -95,7 +95,7 @@ GET /v1/trade-records~with(items~with(actions))~first
       "@type": "trade record item",
       "identifiers": { "@type": "common identifiers", "key": "tri5678…" },
       "actions": [
-        { "@type": "trade record item action", "type": "Fulfill", "quantity": "2", "amount": "398.00" }
+        { "@type": "trade record item action", "type": "Fulfill", "quantity": "2", "amount": "398" }
       ]
     }
   ]
@@ -112,7 +112,7 @@ An action's `type` is one of eight values, matching the order lifecycle:
 | `Cancel` | The line was cancelled |
 | `CommitReturn` / `FulfillReturn` / `CancelReturn` | A return was committed, completed, or called off |
 
-`type`, `quantity` and `amount` are essential on an action. `product`, `currency`, `tradeOrderItemEffects` and `return` need `~with`. `return` — carrying `reason`, `restock` and `complaint` — is present only on a `FulfillReturn`.
+`type`, `quantity` and `amount` are essential on an action. `product`, `currency`, `tradeOrderItemEffects` and `return` need `~with`. `return` — carrying `reason`, `restock` and `complaint` — has a value only on a `FulfillReturn`; on every other action `~with(return)` reads `"return": null`.
 
 Each cancel action on the order posts one record per call: `tryCancel` and `cancelRemainder` a `Cancel` action per line with the quantity that moved (2 and 5 for a 10 + 5 order with 8 received), `cancelItems` a `Cancel` of what moved on the listed lines — and none when nothing moved, so a repeated `cancelItems` target adds no record, and a second `cancelRemainder` is refused with `400` and adds none either. The record is also what the credit on the order's payments is keyed by: the money paid towards the cancelled or returned units is credited on each payment under that record (see [Working with Orders → Refund Processing](working-with/orders.md#refund-processing)). A `Fulfill` action on a physical product moves the units between the places of the item's source and destination as well — the place ledger behind `physicalQuantity` follows the record.
 
@@ -155,7 +155,7 @@ The flip side is that there is no "records changed since" query on this collecti
 
 Both writable surfaces are ordinary `PATCH`es against a single record, and both need `trade-records:write`.
 
-### Stamping an external identifier
+### Stamping an External Identifier
 
 ```
 PATCH /v1/trade-records/{key}
@@ -170,7 +170,7 @@ GET /v1/trade-records/com.example.recordId=TR-X1
 
 Identifiers add rather than replace, so an earlier one keeps resolving. Keys must be well-formed — see [External Identifiers](overview.md#external-identifiers), and [gotcha 40](common-gotchas.md#40-a-malformed-identifier-key-fails-the-whole-request) for what a malformed one costs.
 
-### Sync markers
+### Sync Markers
 
 A namespaced marker has to be **registered on the type first**; an unregistered key is not a member and a write to it is ignored. Register once, at deploy time:
 
@@ -206,7 +206,7 @@ GET /v1/trade-records~where(!com.example.synced)~count      # N - 1
 
 `!field` is the falsy check, so it matches records where the marker is absent as well as ones where it is `false` — an unmarked record and a cleared one are both picked up again. See [Operators → Filtering](operators.md#filtering).
 
-### What is not writable
+### What Is Not Writable
 
 > **A write to a read-only member is a silent `200`.** The record body is not writable and does not say so — the request succeeds and the member is unchanged.
 >
@@ -225,7 +225,7 @@ The collection is not creatable either: `POST /v1/trade-records` leaves the coun
 
 ## Member Reference
 
-### Trade record
+### Trade Record
 
 | Member | Type | Notes |
 |---|---|---|
@@ -233,18 +233,18 @@ The collection is not creatable either: `POST /v1/trade-records` leaves the coun
 | `items` | trade record item[] | Essential, read-only. |
 | `orders` | trade order[] | Read-only, non-essential — use `~with(orders)`. |
 | `timestamp` | date-time | Read-only, non-essential — use `~with(timestamp)`. |
-| `user` | user | Read-only, non-essential — use `~with(user)`. "The user who made the record: who approved, delivered or cancelled." Needs a scope that reads users. `null` for a record made by an action of this API. |
+| `user` | user | Read-only, non-essential — use `~with(user)`. "The user who made the record: who approved, delivered or cancelled." Needs a scope that reads users. `null` for the records of `tryApprove`, `tryFulfill` and the cancel actions of an order. Not for every action: the `Cancel` record that the approval of a delivery writes for what was not received carries the user of the key. |
 
 Plus any registered dynamic properties, addressed as top-level namespaced keys.
 
-### Trade record item
+### Trade Record Item
 
 | Member | Type | Notes |
 |---|---|---|
 | `identifiers` | common identifiers | Essential. Read-only — items are not writable under either scope. |
 | `actions` | trade record item action[] | Essential. |
 
-### Trade record item action
+### Trade Record Item Action
 
 | Member | Type | Notes |
 |---|---|---|
@@ -254,7 +254,7 @@ Plus any registered dynamic properties, addressed as top-level namespaced keys.
 | `product` | product | Non-essential. |
 | `currency` | currency | Non-essential. |
 | `tradeOrderItemEffects` | trade order item effect[] | Non-essential. `affectedQuantity`, `affectedAmount`, `affectedItem`. |
-| `return` | object | Non-essential, and present only on a `FulfillReturn`: `reason`, `restock`, `complaint`. |
+| `return` | object | Non-essential. It has a value only on a `FulfillReturn`: `reason`, `restock`, `complaint`; on every other action `~with(return)` reads `"return": null`. |
 
 ---
 

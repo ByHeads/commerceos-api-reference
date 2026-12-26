@@ -75,7 +75,9 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     const bank = createBank({ now, ...(idPrefix !== undefined ? { idPrefix } : {}), ...(saved ? { snapshot: saved.bank } : {}) });
     const sessionsByKey = new Map(saved?.sessionsByKey); // paymentKey -> sessionId
     const resultsByKey = new Map(saved?.resultsByKey); // paymentKey -> the Complete result, replayed on a repeated PUT
+    const waitingByKey = new Map(); // paymentKey -> { streams, steps } of a session that still waits, continued on a repeated PUT
     const pendingCancels = new Map(); // cancellationToken -> release()
+    const endedCancels = new Set(); // the cancellation tokens of streams that have ended
     let installation = null;
     const configByHash = new Map(); // X-EPI-Context-Config-Hash -> the configuration behind it
     const save = () => {
@@ -90,6 +92,8 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     };
 
     // Section 8: a client-credentials token from the install payload, for every call back to CommerceOS.
+    // The sample asks for a new token on every call, for brevity. An integration caches the token until
+    // expires_in and drops it on a new install.
     async function bearer() {
         const { tokenUrl, clientId, clientSecret, scope } = installation;
         const form = new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret, scope });
@@ -121,7 +125,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
     ];
 
     // Section 8: a write to the integration's key-value store on CommerceOS that records the waiting session under
-    // the payment key. The store com.example.piggy is created by an administrator, and the client's scope
+    // the payment key. The install creates the store com.example.piggy, and the client's scope
     // com.example.piggy:write lets the bank write to it. A failure is logged only.
     async function writeState(paymentKey, state) {
         if (!installation?.cosBaseUrl) return;
@@ -144,22 +148,30 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
 
     // Section 5: the payment stream. One session per payment key, and one final step per stream.
     // A repeated PUT for a key is a resume (reference section 11): a settled payment is replayed
-    // with the same processorsId, a payment still in progress is refused, and a declined,
-    // cancelled or failed one starts over.
+    // with the same processorsId, a payment that still waits continues its session on the new
+    // stream, and a declined, cancelled or failed one starts over.
     async function streamPayment(response, paymentKey, dto) {
         response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-        const send = (type, data) => response.write(formatEvent(type, data));
+        const streams = new Set([response]); // a repeated PUT for a waiting payment adds its stream
+        const send = (type, data) => { for (const stream of streams) stream.write(formatEvent(type, data)); };
         const refused = refusal(dto);
         if (refused) { send("Fail", { errors: [refused] }); return response.end(); }
         if (resultsByKey.has(paymentKey)) { send("Complete", { result: resultsByKey.get(paymentKey) }); return response.end(); }
-        if (sessionsByKey.has(paymentKey) && bank.session(sessionsByKey.get(paymentKey)).state === "open") {
-            send("Fail", { errors: [{ code: "InProgress", message: `Payment ${paymentKey} is still in progress` }] });
-            return response.end();
+        // The session behind the key still waits: no second session. The new stream gets the steps
+        // that show the waiting dialog again, Cancellable before Wait because a new stream starts
+        // without a cancel button, and then the outcome, from the call that holds the session.
+        const waiting = waitingByKey.get(paymentKey);
+        if (waiting) {
+            for (const [type, data] of waiting.steps) send(type, data);
+            waiting.streams.add(response);
+            return;
         }
         const { sessionId } = bank.createSession({ amount: dto.amount, currencyCode: dto.currencyCode, methodId: dto.methodId, token: dto.token, specification: dto.specification });
         sessionsByKey.set(paymentKey, sessionId);
         save();
         const close = state => { bank.close(sessionId, state); save(); };
+        // Sends the steps of a payment that waits, and keeps them for a repeated PUT until the wait is over.
+        const wait = (...steps) => { waitingByKey.set(paymentKey, { streams, steps }); for (const [type, data] of steps) send(type, data); };
         const complete = actions => {
             const { methodId, amount, currencyCode } = dto;
             resultsByKey.set(paymentKey, { processorsId: sessionId, methodId, amount, currencyCode, transactions: [bank.settle(sessionId, actions)] });
@@ -185,21 +197,23 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             case "03": {
                 const cancel = window_(waitMs);
                 pendingCancels.set(paymentKey, cancel.release);
-                send("Cancellable", { cancellationToken: paymentKey });
                 // The POS shows the cancel button on the waiting dialog only: a Cancellable step
                 // alone shows the cashier nothing.
-                send("Wait", { message: "Waiting for the bank. Cancel from the till to stop." });
+                wait(["Cancellable", { cancellationToken: paymentKey }], ["Wait", { message: "Waiting for the bank. Cancel from the till to stop." }]);
                 const cancelled = await cancel.promise;
+                waitingByKey.delete(paymentKey);
                 pendingCancels.delete(paymentKey);
+                endedCancels.add(paymentKey);
                 if (cancelled) { close("cancelled"); send("Cancel"); } else complete(saleActions);
                 break;
             }
             case "04": {
-                send("Wait", { message: "Waiting for the customer's phone", params: [sessionId] });
+                wait(["Wait", { message: "Waiting for the customer's phone", params: [sessionId] }]);
                 writeState(paymentKey, { sessionId, state: "waiting" });
                 const tap = window_(waitMs);
                 const tapped = await Promise.race([bank.waitForTap(sessionId), tap.promise]);
                 tap.release();
+                waitingByKey.delete(paymentKey);
                 log(`session ${sessionId} ${tapped ? "tapped" : "tapped by itself"}`);
                 complete(saleActions);
                 writeState(paymentKey, { sessionId, state: "settled" });
@@ -208,7 +222,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             default:
                 complete(saleActions);
         }
-        response.end();
+        for (const stream of streams) stream.end();
     }
 
     async function handle(request, response) {
@@ -266,17 +280,23 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
             if (!sessionId || bank.session(sessionId).state !== "settled") return json(response, 404, errorBody(`No completed payment ${paymentKey}`));
             if (dto?.methodId !== METHOD_ID) return json(response, 400, errorBody(`Unknown method ${dto?.methodId}`));
             const actions = dto.reversalArgs ? ["Credit"] : dto.actions;
+            // Refuse an amount that is not a decimal above zero, before it reaches the ledger.
+            if (!/^\d+(\.\d+)?$/.test(String(dto.amount)) || Number(dto.amount) <= 0) return json(response, 400, errorBody("Amount is not a decimal string above zero", "BadAmount"));
             // Refuse more than the payment has left. The cashier sees "<code>: <message>" from this body.
             const left = bank.left(sessionId, actions.includes("Credit") ? "Credit" : "Debit");
             if (Math.round(Number(dto.amount) * 100) > left) return json(response, 422, errorBody(`${dto.amount} is more than the ${(left / 100).toFixed(2)} left on payment ${paymentKey}`, "AmountExceeded"));
-            const transaction = { ...bank.record(sessionId, actions, dto.amount), ...(dto.specification ? { specification: dto.specification } : {}) };
+            // The transaction echoes the token of this request: a refund's token is not the sale's.
+            const transaction = { ...bank.record(sessionId, actions, dto.amount, dto.token), ...(dto.specification ? { specification: dto.specification } : {}) };
             save();
             return json(response, 200, transaction);
         }
         // Section 6: cancel a Cancellable payment by its token. The stream then ends with Cancel.
+        // The call runs beside the stream, so it can arrive after the stream ended: 2xx and nothing done.
+        // 404 is for a token the bank never issued.
         if ((match = /^POST \/payments\/([^/]+)\/cancel$/.exec(route))) {
             await readJson(request);
             const release = pendingCancels.get(decodeURIComponent(match[1]));
+            if (!release && endedCancels.has(decodeURIComponent(match[1]))) return json(response, 200, {});
             if (!release) return json(response, 404, errorBody("No cancellable payment with that token"));
             release();
             return json(response, 200, {});

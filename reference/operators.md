@@ -91,9 +91,9 @@ GET /v1/products~map(com.example.export-format)~take(100)
 
 ### Projection
 - `~with(selectors)` - Add/replace fields on each object.
-- `~withAll` - Include all fields (expands all non-essential fields).
+- `~withAll` - Include all fields (expands all non-essential fields). It applies to the object or the collection it follows, not to the objects inside: an order's lines, a receipt's lines and a stock place's children are answered in their plain read. Name their members (`~with(items~with(discounts))`) or apply the operator at their path (`…/items~withAll`). `?fields=all` behaves the same.
 - `~without(selectors)` - Remove fields.
-- `~just(selectors)` - Keep only specified fields; clears existing subunits first. On an open object — an `identifiers` node, a config panel, a key-value document, a `localized text` — it answers only what it names: `identifiers~just(key)` leaves the external identifiers out, and a named member without a value is `null`.
+- `~just(selectors)` - Keep only specified fields; clears existing subunits first. On an open object — an `identifiers` node, a config panel, a key-value document, a `localized text` — it answers only what it names: `identifiers~just(key)` leaves the external identifiers out. A named member without a value is `null` on a config panel, a key-value document and a `localized text`; on an `identifiers` node it is left out.
 - `~simpleJust(names)` - Keep only given member names (no selector parsing, just property name matching).
 
 **Expansion Examples:**
@@ -108,14 +108,18 @@ GET /v1/trade-orders~with(items~with(product~with(prices)))
 # Whitelist: only return name and status
 GET /v1/products~just(name,status)
 
-# Blacklist: exclude audit fields
-GET /v1/products~without(createdAt,updatedAt,createdBy)
+# Leave members out of the answer
+GET /v1/products~without(gtin,status)
 
 # Alias a computed value; a selector may be a quoted string literal
 GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
 ```
 
-> **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)` on this release: the argument list is split at the character, bare or percent-encoded. Percent-encode a `?` (`%3F`) inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
+> **String literals as selectors.** A single-quoted literal is a valid selector and can be continued with a `/` member chain or a `~` pipe, e.g. `~with(source:'catalog'/upper)`. A literal that holds `,` or `&` cannot be written inside `~with(…)`: the argument list is split at the character, bare or percent-encoded. Percent-encode a `?` (`%3F`) inside the quotes. See [String Literals as a Starting Point](primitives.md#string-literals-as-a-starting-point).
+
+#### Projections on a write
+
+A projection on the address of a `PATCH` or `PUT` shapes the answer. On a `PATCH` or `PUT`, do not project into the list the body writes (`~just(list~just(…))`, `~with(list~…)`). The write then answers `200` and stores nothing for `add`, `remove` and `replace`, and a bare array answers `400` `Found no matching '<type>' using this index.` for an element that exists. Project the list whole (`~just(list)`), project other members, or read the list in a second request. See [gotcha 227](common-gotchas.md#227-a-patch-whose-address-projects-into-the-list-it-writes-does-not-write-the-list).
 
 ### Filtering
 - `~where(predicates)` - Filter by predicates (AND).
@@ -136,7 +140,7 @@ GET /v1/products~with(slug:name/ld,source:'catalog'/upper)
     - Empty strings: use `field=` (nothing after `=`) to match empty string
     - Nested paths work as keys: `~where(addresses/main/countryCode=SE)`
     - A literal `~` in a value must be percent-encoded as `%7E` — a bare `~` ends the segment and starts an operator, except directly after `+ < - ~ = !` where it forms a two-character token (`=~`, `!~`, `+~`, …). See [Escaping a Tilde in an Operand](primitives.md#escaping-a-tilde-in-an-operand)
-  - Date coercion: Datetime values on either side are compared via `.getTime()`
+  - Date coercion: Date-time values on either side are compared as instants
 - `~either(predicates)` - Filter by predicates (OR). See [`~either` below](#either-or-filtering) for details.
 
 > **Tip:** for plain time-window reads (`timestamp > X`, `timestamp < X`, `timestamp >= X` with no other predicate), use [`/before/` or `/after/`](#time-relative-queries-before-and-after) instead. The path endpoints are index-backed; `~where` on a timestamp is a predicate scan.
@@ -185,7 +189,7 @@ GET /v1/products~where(status=Active)~where(hidden=false)
 A pipeline that has already narrowed to scalars has no member left to name. `/v1/people/*givenName` reads the member
 from every element, so what reaches the filter is a collection of strings and `~where(givenName=Martin)` has nothing
 to resolve. Write the comparison with nothing in front of it and it compares the value flowing into the operator:
-`=Martin` is shorthand for `$this=Martin`, the long form that has always worked and still does.
+`=Martin` is shorthand for `$this=Martin`, the long form.
 
 ```bash
 # Every given name that is exactly "Martin"
@@ -234,7 +238,7 @@ GET /v1/products~either(status=Inactive,name=~Apple)~where(name=~Pro)
 **Edge cases:**
 
 - An empty predicate list (`~either()`) defaults to a truthy check on `$this` — keeps truthy values, drops falsy ones. Same default as `~where()`.
-- On a single-unit target (not a collection), `~either` either lets the unit through or drops it to `[]`, matching the pass/drop gate behaviour of `~where`.
+- On a single-unit target (not a collection), `~either` either lets the unit through or answers `null` (`200`), matching the pass/drop gate behavior of `~where`.
 
 **When to use which:**
 
@@ -350,14 +354,15 @@ GET /v1/trade-orders~distinctBy(customer/identifiers/key)
 - `~array` - Build an array from the value piped into it **and/or** its arguments. A value gives `[value]`;
   nothing piped in (a directory such as the API root or `/v1`) gives `[]`; each argument — a resource selector
   or a single-quoted literal — contributes one more element in the order written. Spelled in full — there is no
-  `~arr` alias, and a misspelled operator resolves silently to an empty value (see
-  [gotcha 24](common-gotchas.md#24-misspelled-operators-fail-silently)). See
-  [`~array`](operators-catalog.md#array) for argument positioning and behaviour over a collection.
+  `~arr` alias: a misspelled operator is a `404` in the path of a request, and inside a selector it resolves
+  silently to an empty value (see
+  [gotcha 24](common-gotchas.md#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector)). See
+  [`~array`](operators-catalog.md#array) for argument positioning and behavior over a collection.
 - `~typeless` - Set context flag to strip `@type` from output.
 - `~join(separator)` - Join array elements to string; default separator is `,`. Inverse of the string split member `/={separator}`.
-- `~toLower` - Convert string to lowercase; returns `undefined` for non-strings.
-- `~toUpper` - Convert string to uppercase; returns `undefined` for non-strings.
-- `~toString` - Convert value to string via `.toString()`.
+- `~toLower` - Convert string to lowercase; answers `null` for a value that is not a text.
+- `~toUpper` - Convert string to uppercase; answers `null` for a value that is not a text.
+- `~toString` - Convert a value to its text.
 - `~repeat(N)` - Repeat input N times.
 
 > **Operators also consume arrays produced by a path member.** Navigating to a string and splitting it with `/={separator}` yields a real `string[]`, so `~first`, `~last`, `~count`, `~take(N)`, `~skip(N)`, `~flat` and `~join(...)` all chain onto it — `name//=%20~last` keeps the part after the last space. Percent-encode a separator that the surrounding syntax already uses (`%2F` for `/`, `%3F` for `?`, `%20` for a space). An operator does not chain onto a separator that ends in `-`: write `~with(parts:name//=-)/parts~last`. See [Splitting a String into an Array](primitives.md#splitting-a-string-into-an-array).
@@ -380,7 +385,7 @@ GET /v1/people~take(2)/*fullName
 ["Carl Shade", "Jean Globe"]
 ```
 
-An element the segment reads nothing on gives `null`: `/v1/people~take(2)/*nosuch` answers `[null, null]`. An operator after the segment applies to the list (`/v1/people/*givenName~where(=Martin)`, `~count(=Jean)`, `~any(=Martin)`). `items/*actions~flat` collects a list member of every element into one list.
+An element the segment reads nothing on gives `null`: `/v1/people~take(2)/*nosuch` answers `[null, null]`. An operator after the segment applies to the list (`/v1/people/*givenName~where(=Martin)`, `~count(=Jean)`, `~any(=Martin)`). `/v1/trade-orders/*items~flat` collects a list member of every element into one list: without `~flat` the answer holds one list for each order.
 
 A write through the segment writes each element. This sets the family name of every person the filter selects, and answers the values written:
 
@@ -417,7 +422,7 @@ GET /v1/people/com.example.personId=anna/*length
   ```
 
 - **Under `identifiers` the members are the keys the object holds.** `GET /v1/people/com.example.personId=anna/identifiers/*length` answers `{"key": 32, "com.example.personId": 4}`.
-- **On an object of objects it reads each of them.** `GET /v1/trade-relationships/com.example.relId=TR-1~just(supplierAgent,customerAgent)/*name` answers `{"supplierAgent": "Shade AB", "customerAgent": "Ryley Breitenberg"}`, and a star segment after it reads each value again (`/*identifiers/*key`).
+- **On an object of objects it reads each of them.** `GET /v1/trade-relationships/com.example.relId=TR-1~just(supplierAgent,customerAgent)/*name` answers `{"supplierAgent": "Example AB", "customerAgent": "Ryley Breitenberg"}`, and a star segment after it reads each value again (`/*identifiers/*key`).
 - **What follows reads the answer as a whole.** A plain segment reads a member of it: `/*length/fullName` is `9`. An operator applies to the one object: `/*length~count` is `1`, `/*length~just(fullName)` is `{"fullName": 9}`, and `/*length~entries` lists the members as entries.
 - **Every segment after a star on an object answers `200`.** `GET /v1/people/com.example.personId=anna/*nosuch` answers `{"identifiers": null, "fullName": null, "givenName": null, "familyName": null}`, not a `404`: look at the values. An object that shows no member answers `{}`.
 - **It is read only.** `PUT`, `PATCH`, `POST` and `DELETE` through it answer `400` and change nothing:
@@ -501,7 +506,7 @@ An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metad
 > `~any(1)` answers `false`.
 
 > **The parentheses are not what decides anything in the first list — the argument is.** A bare operator and one with
-> empty parentheses mean the same request, so `~where` and `~where()` are identical. Four of them refuse to run
+> empty parentheses mean the same request, so `~where` and `~where()` are identical. Five of them refuse to run
 > without an argument, and the message names the operator and the shape it wants:
 >
 > ```
@@ -509,6 +514,7 @@ An argument in the parentheses of `~toLower`, `~toUpper`, `~toString` or `~metad
 > GET /v1/products~orderBy     → 400  Operator 'orderBy' requires an argument — write '~orderBy(<resource selector>)'.
 > GET /v1/products~distinctBy  → 400  ... '~distinctBy(<resource selector>)'.
 > GET /v1/products~map         → 400  ... '~map(<namespaced key>)'.
+> GET /v1/receipts~first~renderTemplate → 400  Operator 'renderTemplate' requires an argument — write '~renderTemplate(<render template parameters>)'.
 > ```
 >
 > **The rest answer `200` and run with no argument at all**, which for a filter or a projection means it does nothing
@@ -541,9 +547,9 @@ Standard query parameters are translated to operators:
 | `orderby=field:desc` | `~orderBy(field:desc)` | `?orderby=name:desc` → `~orderBy(name:desc)` |
 
 **`orderby`, `limit`, `offset`, `after` and `format` may each be given once.** A request repeating one of them is a
-`400` naming the parameter and the count. Repeated `fields` and repeated filters are unaffected and repeat — see [Repeated query parameters](pagination.md#repeated-query-parameters).
+`400` naming the parameter and the count. Repeated `fields` and repeated filters are unaffected and repeat — see [Repeated Query Parameters](pagination.md#repeated-query-parameters).
 
-**`format=` is reserved and not implemented.** It is not a way to choose a response format, and no value works — `?format=json`, `ndjson`, `csv`, `txt`, `html` and anything else are all **404**. Being reserved is what makes it a 404 rather than a filter: an unrecognised parameter falls through to a `~where` clause (see below), while `format=` is rewritten to `~format(...)`, an operator that does not exist. The rewrite is visible in the 404's own `url` field, which is the only thing distinguishing it from any other unknown-operator 404:
+**`format=` is reserved and not implemented.** It is not a way to choose a response format, and no value works — `?format=json`, `ndjson`, `csv`, `txt`, `html` and anything else are all **404**. Being reserved is what makes it a 404 rather than a filter: an unrecognized parameter falls through to a `~where` clause (see below), while `format=` is rewritten to `~format(...)`, an operator that does not exist. The rewrite is visible in the 404's own `url` field, which is the only thing distinguishing it from any other unknown-operator 404:
 
 ```jsonc
 GET /v1/products?format=csv&limit=1
@@ -633,7 +639,7 @@ GET /v1/products~take(1)~where(status=Active)
 
 ### A skip is only cheap while nothing filters, sorts or projects before it
 
-This is about cost only — every request below returns exactly what it always returned.
+This is about cost only: the answers are the same.
 
 **`~skip(N)` walks past the first N records without building them — but only when it is reading the collection itself.** Nothing may filter, sort or project in front of it:
 
@@ -642,7 +648,7 @@ This is about cost only — every request below returns exactly what it always r
 GET /v1/people~skip(1000)~take(10)
 
 # Not cheap, and cannot be: skip counts positions among the *matches*
-GET /v1/people~where(status=Active)~skip(1000)~take(10)
+GET /v1/people~where(nationality=SE)~skip(1000)~take(10)
 
 # Not cheap either: the sort has to see every record before it knows what sits at position 1000
 GET /v1/people~orderBy(name)~skip(1000)~take(10)
@@ -651,7 +657,7 @@ GET /v1/people~orderBy(name)~skip(1000)~take(10)
 GET /v1/people~just(name)~skip(1000)~take(10)
 ```
 
-The first two exceptions are inherent, not incidental. `~skip` counts positions in whatever sequence reaches it, so after a `~where` it is counting *matches* — and establishing that an earlier record matches means reading that record. A `~orderBy` has to consume the whole collection before it can order it, which is the same [draining](#limiters-stop-the-scan-early) behaviour that stops a limiter after a sort from short-circuiting.
+The first two exceptions are inherent, not incidental. `~skip` counts positions in whatever sequence reaches it, so after a `~where` it is counting *matches* — and establishing that an earlier record matches means reading that record. A `~orderBy` has to consume the whole collection before it can order it, which is the same [draining](#limiters-stop-the-scan-early) behavior that stops a limiter after a sort from short-circuiting.
 
 The third is a matter of where you write the projection, and it is the one that costs people the win by accident. `~just(...)` fans out over every element that reaches it, so a projection ahead of the skip is applied to the records you are throwing away. Written after the skip it is applied to the ten you keep:
 
@@ -673,7 +679,7 @@ GET /v1/people~skip(1000)~take(10)~just(name)
 Two smaller points:
 
 - **Member and relation collections skip just as cheaply.** `GET /v1/products/com.example.sku=ABC/categories~skip(2)` behaves like a top-level collection.
-- **Skipping past the end is an empty result, not an error.** `~skip(5000)` on a collection of 300 returns an empty collection: `[]` in JSON, and no output at all in the line-oriented formats — `204 No Content` buffered, `200` with an empty body when [streamed](../features/streaming.md).
+- **Skipping past the end is an empty result, not an error.** `~skip(5000)` on a collection of 300 returns an empty collection: `[]` in JSON, and no output at all in the line-oriented formats — `204` buffered, `200` with an empty body when [streamed](../features/streaming.md).
 
 ---
 
@@ -697,7 +703,7 @@ Two smaller points:
 /v1/{collection}/{before|after}[(create|modify)]/{timestamp}
 ```
 
-`{timestamp}` accepts any string `Date.parse` understands; ISO 8601 (`2025-02-01T00:00:00.000Z`) is recommended. A time that does not parse answers `200 null` (`/v1/receipts/after/not-a-time`).
+`{timestamp}` is a date-time text; ISO 8601 (`2025-02-01T00:00:00.000Z`) is recommended. A time that does not parse answers `200 null` (`/v1/receipts/after/not-a-time`).
 
 ### Relative timestamps
 
@@ -734,9 +740,9 @@ GET /v1/trade-orders/after/2025-02-01T10:02:00.124Z?orderby=identifiers/key&limi
 GET /v1/trade-orders/after/-=2000?orderby=identifiers/key&limit=100
 ```
 
-A `~take(500)` on the end of the window is not a page: it cuts the window at 500 and gives no way on to the rest. The paged walk is in [Pulling Changes Without Losing Any → Page the window to its end](../guide/pulling-changes.md#step-3--page-the-window-to-its-end).
+A `~take(500)` on the end of the window is not a page: it cuts the window at 500 and gives no way on to the rest. The paged walk is in [Pulling Changes Without Losing Any → Page the Window to Its End](../guide/pulling-changes.md#step-3--page-the-window-to-its-end).
 
-**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable, and a record can be read only after that transaction has committed: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next` ([Cursor pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. Sort the walk on `identifiers/key` and not on `timestamp`: elements written in one request share a timestamp, and a page that ends between two of them answers `X-Has-More: true` without an `X-Cursor-Next`, so the rest of the window cannot be reached. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run. A receipt is placed differently: by its own `timestamp`, the time of the sale given when it is imported, not by when it was written: a receipt imported with a sale time older than the window is not in it, whatever the overlap.
+**Pull with an overlap, and deduplicate.** The timestamp a record carries is the start of the transaction that wrote it, not the moment the record became readable, and a record can be read only after that transaction has committed: a fraction of a second later on a quiet server, seconds under load. A pull that asks for the records after its own last start, or after the last record it saw, therefore misses, for good, every record whose transaction began before that point and committed after it. Ask from the last pull's start minus a margin that covers the server's longest transaction (60 s is a safe default), page the window with `?orderby=identifiers/key&limit=100` and `X-Cursor-Next` ([Cursor Pagination](pagination.md#cursor-pagination)), and deduplicate by `identifiers/key`. Sort the walk on `identifiers/key` and not on `timestamp`: elements written in one request share a timestamp, and a page that ends between two of them answers `X-Has-More: true` without an `X-Cursor-Next`, so the rest of the window cannot be reached. The same window applies to a [sync webhook](sync-webhooks.md) whose `in` selection is keyed on `{api/v1/context/webhook/lastStart}`, the start of its last successful run. A receipt is placed differently: by its own `timestamp`, the time of the sale given when it is imported, not by when it was written: a receipt imported with a sale time older than the window is not in it, whatever the overlap.
 
 The whole loop, request by request, is in [Pulling Changes Without Losing Any](../guide/pulling-changes.md).
 
@@ -757,7 +763,7 @@ The collections that support the pattern, and the modes each one accepts, are:
 | Collection | Default | Also accepts |
 |---|---|---|
 | [`/v1/trade-orders`](../guide/examples/orders.md#time-relative-queries) | `modify` | `create` |
-| [`/v1/trade-relationships`](../guide/examples/users.md#trade-relationships--time-relative-queries) | `modify` | — |
+| [`/v1/trade-relationships`](../guide/examples/orders.md#trade-relationships--time-relative-queries) | `modify` | — |
 | [`/v1/agents/{id}/customerRelations`](resource-patterns.md#time-relative-queries-on-agent-sub-collections) | `modify` | — |
 | [`/v1/agents/{id}/supplierRelations`](resource-patterns.md#time-relative-queries-on-agent-sub-collections) | `modify` | — |
 | [`/v1/shipment-orders`](../guide/examples/orders.md#shipment-orders--time-relative-queries) | `modify` | `create` |

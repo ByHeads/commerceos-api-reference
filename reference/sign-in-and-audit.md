@@ -4,18 +4,6 @@ Three read-only collections say what happened around the accounts of a tenant: w
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [Sign-in Attempts](#sign-in-attempts)
-3. [Sign-in Lockouts](#sign-in-lockouts)
-4. [The Lockout Policy](#the-lockout-policy)
-5. [The Audit Log](#the-audit-log)
-6. [Pitfalls](#pitfalls)
-7. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads | Writes |
@@ -27,7 +15,7 @@ Three read-only collections say what happened around the accounts of a tenant: w
 
 `write:api` holds `admin` and so reaches all of them. Under any other scope the three collections answer `404`: `users:read` does not reach them, and neither does `config`.
 
-**The three collections are in no OpenAPI document.** A generated client does not have them; this page is their contract.
+**The three collections are among no OpenAPI document's paths.** A generated client has no operation for them; the document's models hold their types (`authentication attempt`, `authentication lockout`, `audit log entry` and the two finders' parameters), with the members this page lists.
 
 The attempts and the audit log each have a finder, called as [every finder](resource-patterns.md#finders) is: `PUT /v1/<collection>/@find` answers an object with `results`, `PUT /v1/<collection>/@find/results` the list alone. Each finder answers under `admin:read` and under `admin`, and is a `404` under `users:read`. Neither answer has a `modifiedTag`, and a `modifiedTag` in the filter is left out: `timestampFrom` is the member to pull by. The lockouts have none: `PUT /v1/authn-lockouts/@find` answers `404`, and the collection is filtered with `~where`.
 
@@ -438,7 +426,7 @@ After the `DELETE` the rule reads `200` `null` at its collection and is in neith
 | `path` | a mutation rule | The property whose changes are audited |
 | `context` | both, optional | Paths to the objects whose history also shows the entry |
 
-Send `path` with every mutation rule. A rule that names something the type does not have is refused with `400` `bad request`, and no rule is made:
+Send `path` with every mutation rule. A mutation rule without `path` answers `500` and makes no rule. A rule that names something the type does not have is refused with `400` `bad request`, and no rule is made:
 
 | Body | `details` |
 |---|---|
@@ -494,7 +482,7 @@ Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing
 - **A lockout can outlive its cause.** With `permanentAtCap` a lockout has no `until`: it ends when someone lifts it.
 - **`lift` under `admin:read` answers `200` and lifts nothing.** Read `active` afterwards, or use a key that holds `admin`.
 - **A filter sent as `null` is not "no filter".** A finder body whose filters are all `null` answers nothing. Leave a member out when it has no value.
-- **No generated client has these collections.** They are in no OpenAPI document.
+- **No generated client has an operation for these collections.** They are among no OpenAPI document's paths; the document's models hold their types.
 
 ---
 

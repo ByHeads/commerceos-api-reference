@@ -409,7 +409,7 @@ The `application/vnd.ms-sqlserver.csv` format prints CSV for SQL Server BULK INS
 - Header row with column names
 - `null` is an empty field, or the text of the `nullValue` parameter (`;nullValue=NULL` prints `NULL`)
 - Dot (`.`) decimal separator; a decimal prints as its number (`12.5`)
-- A date prints as ISO 8601 without the `Z`: `2028-12-21T19:52:08.670`
+- A date prints as ISO 8601 without the `Z`: `2028-12-21T19:52:08.670`. A time mapped as text (`timestamp/str`) prints as in JSON, with the `Z`
 - A field that holds the delimiter or a double quote is in double quotes, with the quotes inside it doubled: `"Shirt, Blue"`
 - An object or a list prints as its JSON text in one quoted field: `"[""7312345678909"",""7312345678916""]"`, `"{""@type"":""wallet balance"",""available"":""500"",""currency"":""SEK"",""validThru"":""2028-12-21T19:52:08.670Z"",""status"":""active""}"`. An empty list prints `[]`. Inside the JSON text a date keeps its `Z` and a decimal its quotes
 
@@ -449,7 +449,7 @@ GET /v1/receipts~map(com.example.receipt-sql-sync)
 Accept: application/sql; batchSize=500
 ```
 
-By default the whole body is assembled before any of it is sent. Add `;stream=true` to send each group as the collection advances:
+By default the whole body is assembled before any of it is sent. Add `;stream=true` to send the groups as the collection advances, a read batch of 200 groups at a time:
 
 ```http
 GET /v1/receipts~map(com.example.receipt-sql-sync)
@@ -462,7 +462,7 @@ What is sent is a whole `batchSize` group rather than a single statement. With 2
 
 ### 8.2 CSV Row Streaming
 
-`application/vnd.ms-sqlserver.csv;stream=true` sends the header row, then each row as the collection advances. The body holds the same bytes as without the parameter. A row that cannot be built after the first ends the body with the marker of [§ 9.2](#92-mid-stream-errors) as its last line, without the `-- ` in front.
+`application/vnd.ms-sqlserver.csv;stream=true` sends the header row, then the rows a read batch (200) at a time. The body holds the same bytes as without the parameter. A row that cannot be built after the first ends the body with the marker of [§ 9.2](#92-mid-stream-errors) as its last line, without the `-- ` in front.
 
 ---
 
@@ -483,7 +483,7 @@ Each statement is checked before it is written. A statement that cannot be writt
 
 ### 9.2 Mid-Stream Errors
 
-With `;stream=true`, the `200` and its headers are already on the wire before the collection is finished, so a later failure cannot change the status code. It is appended to the body as one more line, written as a SQL comment:
+With `;stream=true`, a request whose first record cannot be built answers an ordinary error status. A failure on any later record answers `200` with the records before it. It is appended to the body as one more line, written as a SQL comment:
 
 ```sql
 INSERT INTO [dbo].[Products] ([SKU], [ProductName])
@@ -551,12 +551,12 @@ Accept: application/sql; batchSize=100
 -- Receipt sync
 DELETE FROM [dbo].[Receipts] WHERE [ReceiptID] IN (N'S0100000000001')
 INSERT INTO [dbo].[Receipts] ([ReceiptID], [Store], [Timestamp], [Total])
-            VALUES (N'S0100000000001', N'Shade Floby', '2026-12-10T10:00:00.000', 250)
+            VALUES (N'S0100000000001', N'Example Floby', '2026-12-10T10:00:00.000', 250)
 GO
 -- Receipt sync
 DELETE FROM [dbo].[Receipts] WHERE [ReceiptID] IN (N'S0200000000001')
 INSERT INTO [dbo].[Receipts] ([ReceiptID], [Store], [Timestamp], [Total])
-            VALUES (N'S0200000000001', N'Shade Stockholm', '2026-12-22T10:01:00.000', 125)
+            VALUES (N'S0200000000001', N'Example Stockholm', '2026-12-22T10:01:00.000', 125)
 GO
 ```
 

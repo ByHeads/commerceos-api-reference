@@ -4,21 +4,6 @@ This guide covers what a till is doing right now and how an integration takes pa
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Routes](#routes)
-3. [Scopes](#scopes)
-4. [Reading a Terminal's State](#reading-a-terminals-state)
-5. [Lines](#lines)
-6. [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)
-7. [Park, Resume, Discard](#park-resume-discard)
-8. [Supervisor Control](#supervisor-control)
-9. [Refusals](#refusals)
-10. [Endpoint Matrix](#endpoint-matrix)
-
----
-
 ## Overview
 
 A POS terminal holds at most one **active cart** and any number of **parked carts**. The API reaches all of it **through the terminal**: `/v1/pos-terminals/{id}` has five members for it.
@@ -55,7 +40,7 @@ The cart before payment owns a draft trade order, the numberless `New` order of 
 | `/cart/items` | `GET` (`[]` when there is no cart); `POST` one trade line or an array of them | `pos.carts:read` / `pos.carts:write` |
 | `/cart/items/{key}` | `GET`; `PATCH` with `quantity`, `unitAmountInclVat`, `manualDiscount`, `manualNotes`; `DELETE` | `pos.carts:read` / `pos.carts:write` |
 | `/parkedCarts`, `/parkedCarts/{key}` | `GET` | `pos.carts:read` |
-| `/parkedCarts/{key}/items`, `…/items/{key}` | `GET`. Every write is a `409`, see [A parked cart is read-only](#a-parked-cart-is-read-only) | `pos.carts:read` |
+| `/parkedCarts/{key}/items`, `…/items/{key}` | `GET`. Every write is a `409`, see [A Parked Cart Is Read-Only](#a-parked-cart-is-read-only) | `pos.carts:read` |
 | `/resumableCarts`, `/resumableCarts/{key}` | `GET` | `pos.carts:read` |
 | `/supervisor` | `GET` | `pos.supervisor:write` |
 | `/supervisor/actions` | `PATCH` with `lock`, `unlock`, `denyAgeRestriction`, `confirmAgeRestriction`, `clearHelpRequest`, `clearAlert`, `resetSession`, `unclog` | `pos.supervisor:write` |
@@ -103,13 +88,13 @@ What a key answers with exactly the scopes named:
 - **The cart scopes do not open the terminal's configuration.** A key with `pos.carts:write` and without `pos:write` changes carts and cannot change the terminal's `status` or `profile`: that `PATCH` answers `200` and persists nothing.
 - **A supervisor-only key sees the lane's state, not its cart.** `supervisor.session` carries the mode, status and lock; the nested `cart` reads `null` and `parkedCarts` `[]` without `pos.carts:read`.
 
-See [Credentials → Scope names](../credentials.md#scope-names).
+See [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 
 ## Reading a Terminal's State
 
-### The session
+### The Session
 
 ```bash
 GET /v1/pos-terminals/posTerminalName=Kassa%201/session
@@ -133,7 +118,7 @@ GET /v1/pos-terminals/posTerminalName=Kassa%201/session
     "identifiers": { "key": "a279…" },
     "state": "Active",
     "itemCount": 1, "pieceCount": 2,
-    "totalAmountInclVat": "200", "totalAmountExclVat": "200", "vatAmount": "0",
+    "totalAmountInclVat": "200", "totalAmountExclVat": "160", "vatAmount": "40",
     "discountAmountInclVat": "0", "paidAmount": "0", "prepaidAmount": "0", "roundingAmount": "0",
     "balanceAmount": "200", "balanced": false,
     "hasSales": true, "hasReturns": false, "hasPayments": false,
@@ -150,10 +135,10 @@ GET /v1/pos-terminals/posTerminalName=Kassa%201/session
 | `status` | `age-restriction`, `locked`, `paying`, `loyalty-pending`, `reward-pending`, `help-requested`, `alert`, `card-reading`, `shopping`, `receipt`, `completing`, `available` | The first that applies, in that order. `available` on a fresh or reset till, `shopping` with lines in the cart, `locked` under a supervisor lock, `card-reading` on a self-checkout whose start screen asks for the payment method and is reading the customer's card. Treat a value outside this list as possible |
 | `locked`, `lockReason` | `true` with `manual`, `spot-check`, `cancelled`, `printer-error` or `age-restriction` | Only ever set on a self-checkout. `lockReason` is absent when not locked |
 | `helpRequested` | boolean | The customer asked for help at the lane |
-| `ageRestrictionPending`, `pendingAgeRestriction`, `ageRestrictionReasons` | `true`, `18`, `"Alcohol"` | See [Age control](#age-control). The last two are absent when no line is restricted |
+| `ageRestrictionPending`, `pendingAgeRestriction`, `ageRestrictionReasons` | `true`, `18`, `"Alcohol"` | See [Age Control](#age-control). The last two are absent when no line is restricted |
 | `sessionActive` | boolean | A self-checkout customer's session. Lines added through the API do not start one |
-| `frozen`, `currentTask` | `true` and a task name | While a task is queued at the till. Cart writes are refused, see [A frozen terminal](#a-frozen-terminal) |
-| `cardAcquisitionStatus` | `Pending`, `Acquired`, `Failed`, `Idle` | The lane's card tap ahead of the amount. `Pending` while one is in flight, `Acquired` or `Failed` once it has ended. Often absent. Test for `Pending`: every other value, and absence, mean no tap is in flight |
+| `frozen`, `currentTask` | `true` and a task name | While a task is queued at the till. Cart writes are refused, see [A Frozen Terminal](#a-frozen-terminal) |
+| `cardAcquisitionStatus` | `Pending`, `Acquired`, `Failed` | The till's card tap ahead of the amount: `Pending` while one is in flight, `Acquired` while the payment terminal holds a card that no payment has used, `Failed` after a read that failed. Often absent. Test for `Pending`: every other value, and absence, mean no tap is in flight |
 | `alert` | `{ message, customerMessage, tone }` | When the lane shows an alert. Absent otherwise |
 | `turnedOn` | boolean | Started for the day |
 | `cart` | the cart's default projection | Absent when there is none |
@@ -161,7 +146,7 @@ GET /v1/pos-terminals/posTerminalName=Kassa%201/session
 
 **Test for "absent or `null`", not for one of them.** Empty members are usually left out of an object, a direct `GET …/cart` without a cart answers a literal `null`, and a projection that names an empty member renders it as `null`: `~just(lockReason,cart)` on an idle till answers `{"lockReason": null, "cart": null}`.
 
-### The cart
+### The Cart
 
 ```bash
 GET /v1/pos-terminals/posTerminalName=Kassa%201/cart
@@ -176,7 +161,7 @@ The default projection:
 | `state` | `Active` or `Parked` |
 | `terminal`, `site` | The terminal that holds the cart, active or parked, and its store |
 | `currency` | The cart's currency: `{"@type": "currency", "identifiers": {"key": "…", "currencyCode": "SEK"}}` |
-| `itemCount`, `pieceCount` | Lines, and units across them |
+| `itemCount`, `pieceCount` | Lines, and units across them, each line's quantity rounded up to a whole number: lines of 2 and 0.5 read `pieceCount` 3 |
 | `totalAmountInclVat`, `totalAmountExclVat`, `vatAmount`, `discountAmountInclVat` | |
 | `paidAmount`, `prepaidAmount`, `roundingAmount`, `balanceAmount`, `balanced` | |
 | `hasSales`, `hasReturns`, `hasPayments`, `projectReferenceRequired` | |
@@ -189,7 +174,7 @@ The default projection:
 |---|---|
 | `items` | The lines, in order. See [Lines](#lines) |
 | `validation` | `{ "@type": "POS cart validation", "valid": true, "errors": [] }`, or the reasons in the API user's language. Computed for the **active** cart only: a parked cart has none |
-| `draftOrder` | The cart's draft trade order: `status: ["New"]`, no order number, `items`, `totalAmount`, and the `customer` once one is attached |
+| `draftOrder` | The cart's draft trade order: `status: ["New"]`, no order number, `items`, `totalAmount` and a `customer`. Before a customer is attached, and after one is detached, the `customer` is a person with a key and nothing else, a new one for each cart |
 | `discountAmountExclVat` | |
 | `relationship` | The trade relationship between the store and the customer. Only when a customer is attached |
 
@@ -200,7 +185,7 @@ Two of the flags:
 - `hasPayments` is whether the cart has moved money, through payment lines or store credit already issued. Such a cart cannot be discarded.
 - `projectReferenceRequired` is whether paying with the till's default payment method waits for a project reference: the method requires one, the customer has valid ones and none is selected. The till asks for it; the API has no member for it.
 
-### The cart's dining option
+### The Cart's Dining Option
 
 `diningOption` is how the customer consumes the sale: `EatIn` or `TakeAway`, unset when the profile has no default and nothing was chosen. A new cart starts with the [profile's `diningOption`](../../guide/examples/pos.md#the-dining-option); on a self-checkout whose profile says `Ask` it stays unset until the customer has chosen on the start screen. Setting it re-prices the lines.
 
@@ -236,7 +221,7 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart~just(diningOption,totalAm
 
 The write is refused with `409` like the cart's other writes: while the cart is parked, while the terminal is frozen, and while a supervisor lock is on (`The terminal is locked by a supervisor.`).
 
-### Parked and resumable carts
+### Parked and Resumable Carts
 
 ```bash
 GET /v1/pos-terminals/posTerminalName=Kassa%201/parkedCarts
@@ -248,7 +233,7 @@ GET /v1/pos-terminals/posTerminalName=Kassa%202/resumableCarts
 - Both take `?fields=all` and `/{key}`.
 - A key that is not in the list answers `200 null`. So does the old `parkedCarts/{key}` URL of a cart that was resumed elsewhere or discarded.
 
-### The supervisor control
+### The Supervisor Control
 
 ```bash
 GET /v1/pos-terminals/posTerminalName=SCO-01/supervisor
@@ -269,7 +254,7 @@ GET /v1/pos-terminals/posTerminalName=SCO-01/supervisor
 
 ## Lines
 
-### Adding a line
+### Adding a Line
 
 ```bash
 POST /v1/pos-terminals/posTerminalName=Kassa%201/cart/items
@@ -297,9 +282,9 @@ The answer is `201` with the line:
   "orderItem": { "@type": "trade order item", "identifiers": { "key": "1752…" }, "quantity": "2", "totalAmount": "200", "unitAmountInclVat": "100" },
   "draft": true,
   "unitAmountInclVat": "100",
-  "unitAmountExclVat": "100",
+  "unitAmountExclVat": "80",
   "hasManualUnitAmount": false,
-  "totalAmountInclVat": "200", "totalAmountExclVat": "200", "vatAmount": "0", "vatPercentage": "0",
+  "totalAmountInclVat": "200", "totalAmountExclVat": "160", "vatAmount": "40", "vatPercentage": "25",
   "discountAmountInclVat": "0", "discountAmountExclVat": "0", "discountPercentage": "0",
   "prepaidAmount": "0", "payableAmount": "200",
   "inStock": false,
@@ -310,6 +295,8 @@ The answer is `201` with the line:
 }
 ```
 
+A product that no VAT rate covers is added all the same (`"vatPercentage": "0"`), the cart's `validation` then reads `"valid": false` with the reason, and the session shows an `alert` with it.
+
 - Left out when empty: `package`, `manualDiscount`, `manualNotes`.
 - `unit` is the till's unit label in the API user's language: `""` for a product without a unit, `"st"` for pieces under a Swedish user.
 - `pendingInput` names what the till still needs before the line can be sold: `tracking` (a serial number), `weight`, `price`, `domain`.
@@ -317,9 +304,9 @@ The answer is `201` with the line:
 - `unitAmountExclVat` is the unit price without VAT, before discounts: `"799.2"` beside `unitAmountInclVat: "999"` on a line with 25 % VAT.
 - `unitAmountInclVat` written on a line is a manual price including VAT; the net is derived from the product's rate. A regular price can carry the gross the same way, with `includesTax: true` — see [Prices That Include VAT](prices.md#prices-that-include-vat).
 
-A cart the till has worked on can hold other line types, told apart by `@type` and read-only through the API: `POS payment item`, `POS pick item`, `POS wallet item`.
+A cart the till has worked on can hold other line types, told apart by `@type`: `POS payment item`, `POS pick item`, `POS wallet item`. None can be created or changed through the API: a `PATCH` of a pick or wallet line answers `200` with the line unchanged. A payment line cannot be removed; a pick or wallet line is removed with `DELETE` when its `removable` is `true` (see [Removing a Line](#removing-a-line)).
 
-### What a POST answers: the line the units landed on
+### What a POST Answers: The Line the Units Landed On
 
 A `POST` does not necessarily create the line it answers.
 
@@ -329,7 +316,7 @@ A `POST` does not necessarily create the line it answers.
 | The same, with a fractional quantity such as `0.5` | `201`, a **new** line. The next whole-number add merges into that new line |
 | The last line has a note, a manual price or a discount | `201`, a new line |
 | A priced add (`unitAmountInclVat`) that would merge | `409`, nothing changed, `info.mergedInto` names the line. See below |
-| A product sold one line per unit (serial-tracked), `quantity: 3` | `201`, the **last** of three new lines, each with `quantity: "1"` |
+| A product sold one line per unit (serial-tracked, with a discrete unit such as Piece), `quantity: 3` | `201`, the **last** of three new lines, each with `quantity: "1"`. A serial-tracked product without a unit is one line: `quantity: 3` lands as one line of 3, and the limit of 20 does not apply to it |
 | The same, more than 20 at once | `400` `Could not add the line: Cannot add more than 20 items at once. 21 requested.` |
 | More than 500 units of any other product at once | `400` `Could not add the line: Cannot add more than 500 units at once. 501 requested.` The cart stays `null` |
 | An array body `[ {…} ]` | **`200`** with an array of the landed lines. A single object answers `201` |
@@ -370,7 +357,7 @@ Either `PATCH` that line's `unitAmountInclVat`, or give it a `manualNotes` first
 - There is no other way to open one. `PATCH …/cart` on a terminal without a cart answers `200 null` and changes nothing.
 - A **self-checkout that asks for the payment method first** opens no cart until the customer has chosen at the lane. Until then `session.sessionActive` is `false` and `status` is `available` or `card-reading`.
 
-### Changing a line
+### Changing a Line
 
 ```bash
 PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart/items/{key}
@@ -382,14 +369,14 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart/items/{key}
 | `{"quantity": 0}` | `400` `The quantity must be greater than zero; remove the line with DELETE instead.` |
 | `{"unitAmountInclVat": "80.00"}` | `200`, `unitAmountInclVat: "80"`, `hasManualUnitAmount: true`, totals follow |
 | `{"unitAmountInclVat": null}` | `200`, the manual price is cleared: back to the list price, `hasManualUnitAmount: false` |
-| `{"manualDiscount": {…}}` | `200`, see [Manual discounts](#manual-discounts) |
+| `{"manualDiscount": {…}}` | `200`, see [Manual Discounts](#manual-discounts) |
 | `{"manualDiscount": null}` | `200`, the discount is gone |
 | `{"manualNotes": "gift wrap"}` | `200`, the note is on the line. `null` clears it |
 
-- A product sold one line per unit takes an increase as new lines and refuses a decrease: `400` `A product sold one line per unit cannot be decreased; remove lines instead.`
+- A product sold one line per unit (serial-tracked, with a discrete unit such as Piece) takes an increase as new lines and refuses a decrease: `400` `A product sold one line per unit cannot be decreased; remove lines instead.`
 - A line that is no longer editable answers `409` `The line can no longer be changed.` with `info.status`.
 
-### Manual discounts
+### Manual Discounts
 
 Three kinds, told apart by `@type`. Amounts are **per unit, on the price including VAT**. A `reason` is required.
 
@@ -422,7 +409,8 @@ It reads back on the line as:
   "phase": { "@type": "discount phase", "identifiers": { "key": "2878…" } },
   "includesTax": true,
   "reason": { "@type": "discount reason", "identifiers": { "key": "dee0…" } },
-  "notes": "staff"
+  "notes": "staff",
+  "multiplicity": "PerApplication"
 }
 ```
 
@@ -440,7 +428,7 @@ It reads back on the line as:
 | a `phase` that matches nothing | `400` `The discount phase must match exactly one discount phase.` |
 | more than the product's `maxDiscountPercentage` | `409` with the till's reason, "Exceeds product max discount". At the cap it goes through. A user allowed to override the cap at the till is allowed to here |
 
-### Removing a line
+### Removing a Line
 
 ```bash
 DELETE /v1/pos-terminals/posTerminalName=Kassa%201/cart/items/{key}
@@ -450,6 +438,7 @@ DELETE /v1/pos-terminals/posTerminalName=Kassa%201/cart/items/{key}
 
 - **Removing the last line closes the cart**: `GET …/cart` answers `null` and `…/cart/items~count` answers `0`.
 - A payment line cannot be removed (`removable: false`): `409` `The line cannot be removed from the cart.`
+- A pick line (`POS pick item`) and a wallet line (`POS wallet item`) with `removable: true` are removed the same way, with the same answer. Removing a pick line leaves its picking order as it was.
 - Removing the last age-restricted line clears `session.ageRestrictionPending`.
 
 ---
@@ -500,7 +489,7 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/session/actions
 
 Refused with `409`: an empty cart ("Cart is empty"), a frozen terminal, and `Everywhere` when the cart holds payments, returns or lines of existing orders (`Can only park 'Everywhere' if the cart exclusively has new sales.`). A supervisor lock does **not** stop parking.
 
-### A parked cart is read-only
+### A Parked Cart Is Read-Only
 
 Every write to a parked cart or its lines answers `409`:
 
@@ -563,7 +552,7 @@ Refused with `409`:
 
 A pending card tap does not refuse it: the discard goes through and releases the card at the payment terminal.
 
-With payments in the cart, a pending card tap or a loyalty session, `parkCart` stays open, and so does the supervisor's `unclog`. A supervisor lock does **not** stop a discard.
+With payments in the cart or a loyalty session, `parkCart` stays open, and so does the supervisor's `unclog`. A supervisor lock does **not** stop a discard.
 
 ---
 
@@ -581,14 +570,14 @@ Every action takes `true`; `lock` also takes a reason.
 | `{"lock": true}` | `200`; the reason is `manual`. On a lane that is already locked it **overwrites the reason** with `manual` |
 | `{"lock": "age-restriction"}`, or any value outside `manual`, `spot-check`, `cancelled` | `400` `lock takes true or one of 'manual', 'spot-check', 'cancelled'; other reasons are set by the system.` |
 | `{"lock": true}` on a manned terminal | `409` `lock applies to self-checkout terminals; block a manned terminal with status Inactive.`, `info.mode: "Manned"` |
-| `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies |
+| `{"unlock": true}` | `200`; `locked: false`, `lockReason` absent, `status` back to what the cart implies. On a lane locked for an age control it also confirms the control: `ageRestrictionPending: false` |
 | `{"confirmAgeRestriction": true}` | `200`; `ageRestrictionPending: false` |
-| `{"denyAgeRestriction": true}` | Under an age-control lock: `200`, the lock lifts. On a lane whose profile has `cancelOnAgeDenial` the sale is cancelled with it: the cart is discarded and the session ends. Otherwise the restriction stays pending, and the next Pay locks again. Not under an age control: `409` `The terminal is not under an age control.`, `info.lockReason`. See [Age control](#age-control) |
+| `{"denyAgeRestriction": true}` | Under an age-control lock: `200`, the lock lifts. On a lane whose profile has `cancelOnAgeDenial` the sale is cancelled with it: the cart is discarded and the session ends. Otherwise the restriction stays pending, and the next Pay locks again. Not under an age control: `409` `The terminal is not under an age control.`, `info.lockReason`. See [Age Control](#age-control) |
 | `{"clearAlert": true, "clearHelpRequest": true}` | `200` |
 | `{"resetSession": true}` | `200`; the active cart is gone, `status: "available"`, `locked: false`, `sessionActive: false`, `helpRequested: false`. A cart already parked at the lane stays parked. Works under a supervisor lock |
-| `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear |
+| `{"unclog": true}` | `200`; the cart is **parked** (with the visibility it had, usually none, and a new `parkingId`) and `status` is `available`. It also clears a queued task and the alert, and ends a pending card tap. The way out of a lane the till cannot clear. On a terminal without a cart: `200`, nothing is parked, and a `TradeParked` audit event is written all the same |
 
-`resetSession` is refused with `409` when the cart holds payments, the terminal is frozen, or the cart has a loyalty session. `unclog` is the action for those cases.
+`resetSession` is refused with `409` when the cart has moved money (its `hasPayments`), the terminal is frozen, or the cart has a loyalty session. `unclog` is the action for those cases. A pending card tap does not refuse it.
 
 **A cart that `unclog` parked is resumable at that lane only**, unless it carried a wider visibility: another terminal's `resumeCart` answers `409` `The cart is parked for another terminal.` To continue the sale at another terminal, send three requests:
 
@@ -596,7 +585,7 @@ Every action takes `true`; `lock` also takes a reason.
 2. `{"parkCart": "This store"}` to the lane's `/session/actions`
 3. the same `resumeCart` to the other terminal's `/session/actions`
 
-### What a lock blocks
+### What a Lock Blocks
 
 **A lock freezes the cart's contents, not its lifecycle.**
 
@@ -610,7 +599,7 @@ Every action takes `true`; `lock` also takes a reason.
 
 The `409` carries the text in `details` and in `info.reasons`, and the cart is untouched.
 
-### Age control
+### Age Control
 
 Adding an age-restricted product lands the line (`201`) and the session then shows:
 
@@ -620,11 +609,12 @@ Adding an age-restricted product lands the line (`201`) and the session then sho
 
 - **Only the lane raises the `age-restriction` lock**, when the customer presses Pay. The API cannot request it.
 - `confirmAgeRestriction` works ahead of the lock and lifts an age-control lock. Afterwards `ageRestrictionPending` is `false` while `pendingAgeRestriction` and `ageRestrictionReasons` **still** read `18` and `"Alcohol"`: they describe the cart's restriction, not the pending state.
+- `unlock` on a lane locked for an age control confirms the control, as `confirmAgeRestriction` does: the lock lifts and `ageRestrictionPending` is `false`. To lift the lock without approving the sale, send `denyAgeRestriction`.
 - **`unlock` and `confirmAgeRestriction` do not resume a payment the lock interrupted.** The customer presses Pay again at the lane.
 
-#### An age-restricted sale on a self-checkout lane
+#### An Age-Restricted Sale on a Self-Checkout Lane
 
-The lane locks when the customer presses Pay with a restricted line in the cart. No request raises that lock, so the examples of this section were not run. A supervisor app sees the lock in the session:
+The lane locks when the customer presses Pay with a restricted line in the cart. No request raises that lock. A supervisor app sees the lock in the session:
 
 ```bash
 GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,lockReason,sessionActive)
@@ -636,7 +626,7 @@ GET /v1/pos-terminals/posTerminalName=SCO-01/session~just(status,locked,lockReas
 
 The supervisor checks the customer's age and answers with one of two actions.
 
-**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again.
+**Yes: `confirmAgeRestriction`.** `200`; the lock lifts, `ageRestrictionPending` is `false`, and the customer presses Pay again. `unlock` on this lock does the same.
 
 **No: `denyAgeRestriction`.** What it does beyond lifting the lock depends on `cancelOnAgeDenial` on the lane's [profile](../../guide/examples/pos.md#pos-profiles):
 
@@ -676,15 +666,15 @@ The staff logout that the lane's own No button does is not part of the action.
 
 The last two hold back only a No that cancels the sale: with `cancelOnAgeDenial` off, neither a payment in the cart nor a frozen terminal stops it.
 
-### A frozen terminal
+### A Frozen Terminal
 
 While a task is queued at the till, `session.frozen` is `true` and `currentTask` names it. Then every cart change answers `409` "Terminal is frozen due to a running task. Please wait.": adding, changing and removing lines, the cart's customer, note and visibility, `parkCart`, `resumeCart`, `discardCart`, `lock`, `resetSession`, and a `denyAgeRestriction` on a lane whose profile has `cancelOnAgeDenial`, because that one discards the cart.
 
 Not held back by it: reads, `unlock`, `denyAgeRestriction` on a lane that does not cancel on denial, `confirmAgeRestriction`, `clearAlert`, `clearHelpRequest` and `unclog`. It clears when the task has run.
 
-### What the till can do that the API cannot
+### What the Till Can Do That the API Cannot
 
-No request starts a loyalty session: the till starts it when a member identifies. The loyalty-session refusals on this page were not run.
+No request starts a loyalty session: the till starts it when a member identifies.
 
 The till cancels a loyalty session when it empties a cart. The API cannot: while the cart has a loyalty session, `discardCart` and `resetSession` answer `409`. `parkCart` and `unclog` stay open.
 
@@ -740,7 +730,7 @@ The other texts quoted in this guide are English whatever the user's language. A
 | Text | When |
 |---|---|
 | The cart has a loyalty session; remove the customer at the till, which cancels the session. | `{"customer": null}` on a cart with a loyalty session |
-| The cart has a loyalty session; discard it at the till, which cancels the session. | `discardCart` on a cart with a loyalty session |
+| The cart has a loyalty session; discard it at the till, which cancels the session. | `discardCart` and `resetSession` on a cart with a loyalty session |
 | The cart cannot be discarded: it has moved money or the terminal is frozen. | a `discardCart` that passed the other checks while the terminal still keeps the cart |
 | The terminal is not under an age control. | `denyAgeRestriction` on a lane that is not under an age-control lock |
 
@@ -767,4 +757,11 @@ All under `/v1/pos-terminals/{id}`.
 | Create a cart | — | — | Not possible. The first accepted line opens it |
 | Pay | — | — | At the till only |
 
-Related: [POS examples](../../guide/examples/pos.md#pos-carts-sessions-and-supervisor-control), [Orders placed at the till](orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer), [Receipts](../receipts.md), [Credentials → Scope names](../credentials.md#scope-names).
+---
+
+## Related Guides
+
+- [POS examples → POS Carts, Sessions and Supervisor Control](../../guide/examples/pos.md#pos-carts-sessions-and-supervisor-control) - The same requests in curl
+- [Orders → Orders Placed at the Till](orders.md#orders-placed-at-the-till-collect-in-store-and-ship-to-customer) - Collect in store and ship to customer
+- [Receipts](../receipts.md) - The sale after payment at the till
+- [Credentials → Scope Names](../credentials.md#scope-names) - Scopes

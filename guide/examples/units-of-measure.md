@@ -7,13 +7,17 @@ Curl examples for setting and using the `unit` property on products, product gro
 
 > **See also:** [Examples Index](../examples.md) | [Products & Catalog](./products.md) | [Orders & Fulfillment](./orders.md) | [Point of Sale](./pos.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** Products, product groups and product families are read under `products:read` and written under `products:write`.
+
 ---
 
 ## Section 1: Setting the Unit on a Product
 
 The `unit` property is a string field on `product group node` — the shared parent of product groups, product families, and individual products. Set it when creating or updating any of these.
 
-### Create a weight-based product
+### Create a Weight-Based Product
+
+The group `deli-meats` exists before this request ([Section 4](#create-a-product-group-with-a-unit) creates it). A `parentGroup` that names a group nobody created makes a group called `Unnamed product group node` with that identifier, and a group created afterwards under the same identifier is a second one: a request that names the group then answers `409` `More than one 'product group node' carries the used identifier, so it names none of them.`
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
@@ -28,7 +32,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Update the unit on an existing product
+### Update the Unit on an Existing Product
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=DELI-SALAMI-001" \
@@ -36,9 +40,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.ex
   -d '{ "unit": "Kilogram" }'
 ```
 
-### Create a discrete item (default)
+### Create a Discrete Item
 
-Most products are sold by the piece. `"Piece"` is the standard unit:
+Most products are sold by the piece. A product with no `unit` of its own, in a group that has none, reads `"unit": null`: nothing is filled in. Send `"Piece"`, or set it on the group. The group `smartphones` exists before this request, as `deli-meats` above:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
@@ -61,7 +65,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 All valid `unit` values, organized by system. Values are **case-sensitive PascalCase** strings.
 
-### Occurrence (discrete count)
+### Occurrence (Discrete Count)
 
 | Value | Symbol (en) | Use case |
 |-------|-------------|----------|
@@ -161,7 +165,7 @@ All valid `unit` values, organized by system. Values are **case-sensitive Pascal
 
 > **Total: 48 unit values** across 10 systems. For typical retail, focus on Occurrence, Mass, Length, Area, Volume, and Time.
 
-### A wrong value is a `400` that names every unit there is
+### A Wrong Value Is a `400` That Names Every Unit There Is
 
 You do not have to trust the table above: a value outside the vocabulary is refused with the whole vocabulary in the message, so one deliberately wrong request returns the current list.
 
@@ -182,7 +186,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/products/com.ex
      'Gallon', 'Liter' or 'Milliliter'.
 ```
 
-That is the same 48 values as the tables above. It reads as one run per system, in the same groupings — area, energy, length, mass, occurrence, power, speed, temperature, time, volume — with the systems and the values inside each in alphabetical order, so the list maps onto the tables above section by section. It is the same message on `unit` and on `priceComparisonUnit`, and the same on a product, a product family and a product group, so any of them will answer the question.
+That is the same 48 values as the tables above. It reads as one run per system, in the same groupings — area, energy, length, mass, occurrence, power, speed, temperature, time, volume — with the systems and the values inside each in alphabetical order, so the list maps onto the tables above section by section. It is the same message on `unit` for a product, a product family and a product group, and on `priceComparisonUnit` for a product and a product family. A product group takes `priceComparisonUnit` with `200` and stores nothing, right value or wrong.
 
 **A case slip lands here too, which is what makes the refusal worth reading.** `"kilogram"` and `"kg"` are not near-misses that get corrected — they are refused exactly like `"Kilos"`, with the same list, and the list is where you find the spelling that works.
 
@@ -198,7 +202,9 @@ Note that string arrives under `error` rather than `details` — this refusal is
 
 ## Section 3: Common Retail Scenarios
 
-### Discrete items (most products)
+Each group named in these examples exists beforehand (`POST /v1/product-groups`, as in [Section 4](#create-a-product-group-with-a-unit)); a `parentGroup` that names none makes a group called `Unnamed product group node`.
+
+### Discrete Items (Most Products)
 
 The vast majority of retail products use `"Piece"`. A packaged bottle of soda is `"Piece"`, not `"Liter"` — the unit describes how you **sell** the item, not what's inside.
 
@@ -215,7 +221,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Weight-based deli/produce
+### Weight-Based Deli/Produce
 
 Deli counters selling sliced salami or loose vegetables by weight. Quantities are decimal (e.g., `"0.350"` for 350g):
 
@@ -242,7 +248,7 @@ When ordering 350g of brie, the trade order item quantity is `"0.350"`:
 }
 ```
 
-### Fabric/cable by length
+### Fabric/Cable by Length
 
 Fabric rolls, electrical cable, rope — sold by the meter:
 
@@ -259,7 +265,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Flooring/tiles by area
+### Flooring/Tiles by Area
 
 Tiles, laminate, carpet — sold by the square meter:
 
@@ -276,7 +282,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Beverages by volume
+### Beverages by Volume
 
 Fountain drinks or bulk liquids sold by the liter. Note: pre-packaged bottles are `"Piece"` — use `"Liter"` only for measured dispensing:
 
@@ -293,7 +299,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Time-based services
+### Time-Based Services
 
 Consulting, repair services, parking — sold by the hour:
 
@@ -310,7 +316,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
   }'
 ```
 
-### Electricity sales
+### Electricity Sales
 
 Energy sold by the kilowatt-hour:
 
@@ -333,7 +339,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 
 The `unit` is typically set on the **product group** and inherited by all descendants. This keeps data consistent and reduces maintenance.
 
-### Create a product group with a unit
+### Create a Product Group with a Unit
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" \
@@ -342,7 +348,6 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" 
     "@type": "product group",
     "identifiers": { "com.example.id": "deli-meats" },
     "name": "Deli Meats",
-    "instanceType": "Food",
     "unit": "Kilogram",
     "vatClass": { "identifiers": { "com.heads.cid": "vat-class-food" } }
   }'
@@ -350,7 +355,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-groups" 
 
 All products created under this group inherit `"unit": "Kilogram"`. You don't need to set `unit` on each product.
 
-### Inheritance hierarchy
+### Inheritance Hierarchy
 
 ```
 Product Group (unit: "Kilogram")     ← set here
@@ -358,7 +363,7 @@ Product Group (unit: "Kilogram")     ← set here
         └── Product (inherits)        ← reads as "Kilogram"
 ```
 
-### Setting unit on a product family
+### Setting Unit on a Product Family
 
 Product families can also have a unit that overrides the parent group:
 
@@ -374,7 +379,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-families
   }'
 ```
 
-### Overriding at the product level
+### Overriding at the Product Level
 
 Individual products can override the inherited unit, but this is uncommon and should be done deliberately:
 
@@ -411,9 +416,9 @@ The system provides localized unit symbols for display on receipts and POS termi
 | French | fr | pc |
 | Spanish | es | ud |
 
-### How this affects receipts
+### How This Affects Receipts
 
-A receipt item for 350g of salami displays as `0.350 kg` in any language.
+A receipt item for 350g of salami displays as `0.350 kg`: the symbol `kg` does not change with the language.
 
 A receipt item for 2 pieces of a product displays differently:
 - English: `2 pc`
@@ -439,7 +444,7 @@ A receipt item for 2 pieces of a product displays differently:
 
 - **Not all units make sense for retail.** Temperature, speed, and power units exist for completeness but are rarely used as sales units. Stick to Occurrence, Mass, Length, Area, Volume, and Time for typical retail.
 
-- **The unit affects receipt display.** The POS terminal and receipt will show the localized unit symbol next to quantities. A receipt item for 350g of salami shows `0.350 kg` (or `0,350 kg` in Swedish locale).
+- **The unit affects receipt display.** The POS terminal and receipt will show the localized unit symbol next to quantities. A receipt item for 350g of salami shows `0.350 kg`.
 
 - **Decimal quantities for measured goods.** When the unit is `"Kilogram"`, `"Meter"`, `"Liter"`, etc., order item quantities can and should be decimal strings (e.g., `"0.350"`, `"2.5"`, `"1.75"`). For `"Piece"`, quantities are typically whole numbers.
 

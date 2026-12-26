@@ -12,7 +12,7 @@ import { startCosStandIn, CLIENT } from "./cos.mjs";
 const DEFAULT_BASE = "http://localhost:8787/piggy";
 
 /** The install payload CommerceOS hands over. Without `--cos`, the bank logs a failed callback and carries on. */
-const INSTALL = { cosBaseUrl: "http://localhost:5000", tokenUrl: "http://localhost:5000/oauth2/v1/token", ...CLIENT, scope: "me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read com.example.piggy:write" };
+const INSTALL = { cosBaseUrl: "https://commerceos.example", tokenUrl: "https://commerceos.example/oauth2/v1/token", ...CLIENT, scope: "me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read com.example.piggy:write" };
 
 const customer = { type: "Person", key: "person-0001", givenName: "Anna", familyName: "Lindqvist", fullName: "Anna Lindqvist", email: "anna.lindqvist@example.com" };
 const store = { type: "Organization", key: "org-0001", fullName: "Sample Store AB" };
@@ -82,9 +82,11 @@ export async function play({ amount, base = DEFAULT_BASE, payout = false, print 
 }
 
 async function playAgainst({ amount, base, payout, print, install, standIn }) {
-    const headers = { ...contextHeaders(base), "content-type": "application/json" };
+    // As CommerceOS sends it: the body is JSON text with no content-type header of its own, so it
+    // arrives labelled text/plain;charset=UTF-8 (reference, section 1).
+    const headers = contextHeaders(base);
     const call = async (method, path, body, contextful = true) => {
-        const response = await fetch(`${base}${path}`, { method, headers: contextful ? headers : { "content-type": "application/json" }, body: body && JSON.stringify(body) });
+        const response = await fetch(`${base}${path}`, { method, headers: contextful ? headers : {}, body: body && JSON.stringify(body) });
         if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
         return response;
     };

@@ -11,7 +11,7 @@ One till, from its journal to the export file in the format of SKVFS 2021:16. At
 
 ## Before You Start
 
-**The key.** These scopes (see [Credentials → Scope names](../../reference/credentials.md#scope-names)):
+**The key.** These scopes (see [Credentials → Scope Names](../../reference/credentials.md#scope-names)):
 
 | Scope | What it is for here |
 |---|---|
@@ -28,7 +28,7 @@ One till, from its journal to the export file in the format of SKVFS 2021:16. At
 |---|---|---|
 | The company | Greenfield Hardware AB | Its `parent` is the root organization: see [Organization Examples](organization.md) |
 | The store | Market Square | Its `owner` is the company. An X report is made for a till whose store is under a company of the organization |
-| The till | `posTerminalName=Market Square 1`, register id `MSA` | A store in a jurisdiction that has an audit report: Sweden or Norway. See [The register id, `posPrefix`](pos.md#the-register-id-posprefix) |
+| The till | `posTerminalName=Market Square 1`, register id `MSA` | A store that sells from a VAT area whose `taxingCountry` is Sweden or Norway: the area of the store's stock root, else of its `main` address, else of its `delivery` address. The store's owner is not read. See [The Register Id, `posPrefix`](pos.md#the-register-id-posprefix) |
 
 The journal is written by the tills: sales, receipt prints, cash withdrawals, log-ins. Nothing in this guide writes a sale. The till of the example has rung up nothing today; a cashier made one X report on it in the morning.
 
@@ -87,7 +87,7 @@ The filter on the till needs a key that reads POS terminals. `~where(kind=XRepor
 
 ## Step 3: An X Report on Request
 
-An X report sums the till's report day up to the moment of the request and closes nothing. The report day runs from 01:00 to 01:00 on the server's clock. Make one when the auditor asks what the till has taken so far today. `actions.makeXReport` on the POS terminal, set to `true`:
+An X report sums the till's report day up to the moment of the request and closes nothing. A report day runs from 01:00 to 01:00 on the server's clock: on a server whose clock is in Stockholm it starts and ends at `00:00:00.000Z` in winter and at `23:00:00.000Z` in summer. Make one when the auditor asks what the till has taken so far today. `actions.makeXReport` on the POS terminal, set to `true`:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Market%20Square%201" \
@@ -140,7 +140,7 @@ Response `200`:
 ]
 ```
 
-The second report is yours: `intervalStart` is the start of the report day, 01:00 on a server in Stockholm, and `intervalEnd` the moment of the request. One report is read at `GET /v1/x-reports/reportId=MSAPXR0000000002`, with every figure the till stored: see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports).
+The second report is yours: `intervalStart` is the start of the report day, 01:00 on the server's clock (`00:00:00.000Z` in winter and `23:00:00.000Z` in summer on a server whose clock is in Stockholm), and `intervalEnd` the moment of the request. One report is read at `GET /v1/x-reports/reportId=MSAPXR0000000002`, with every figure the till stored: see [POS Audit → X and Z Reports](../../reference/pos-audit.md#x-and-z-reports).
 
 Making the report wrote an event in the journal, `MSA-XReport-2`. Its `key` is the key of the X report.
 
@@ -379,7 +379,7 @@ Steps 1, 2, 5, 6 and 7 store nothing. Steps 3 and 4 do:
 | 4 | `400` | `The end of the period is in the future.` | `to` is on or after the start of tomorrow in the server's time zone |
 | 4 | `400` | `A supplier is required: the caller has no organization node.` | The key has no node and the body no `supplier` |
 | 4 | `400` | `Invalid supplier — must match exactly one existing agent.` | A `supplier` that names nobody, or that the key does not read |
-| 4 | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` | A till in a jurisdiction without an audit report |
+| 4 | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` | A till of a store that sells from a VAT area whose `taxingCountry` is not Sweden or Norway, or that reaches no VAT area: see [POS Audit → Refusals](../../reference/pos-audit.md#refusals). The store's owner is not read |
 | 4 | `200` | `null` | `create` under `retail:read`: no report is made |
 | 5 | `200` | `null` | A `GET` of `…/file`. The file is answered to a `PUT` or a `POST` of `true` |
 | 5 | `404` | | `…/actions/file`: the file is a member of the report, at `…/file` |
@@ -400,4 +400,4 @@ A `POST` to `/v1/pos-audit-events` or `/v1/x-reports` answers `200` `[null]` and
 - [Cash](../../reference/cash.md) — cash transfers, cash float slips and cash register reports
 - [Sales Figures for a Dashboard](sales-statistics.md) — what the tills sold, by store, till, product and day
 - [Working with VAT → VAT in Receipts and Z Reports](../../reference/working-with/vat.md#vat-in-receipts-and-z-reports)
-- [Credentials → Scope names](../../reference/credentials.md#scope-names)
+- [Credentials → Scope Names](../../reference/credentials.md#scope-names)

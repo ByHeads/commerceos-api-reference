@@ -4,18 +4,6 @@ The tills keep a journal of what happens at them. `/v1/pos-audit-events` is that
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [POS Audit Events](#pos-audit-events)
-3. [POS Audit Reports](#pos-audit-reports)
-4. [An X Report on Request](#an-x-report-on-request)
-5. [X and Z Reports](#x-and-z-reports)
-6. [Pitfalls](#pitfalls)
-7. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads under | Writes under |
@@ -32,6 +20,8 @@ The tills keep a journal of what happens at them. `/v1/pos-audit-events` is that
 **References follow the scopes of what they refer to.** `posTerminal`, `device`, `user` and `seller` of an event or a report are read under a scope that reaches POS terminals, devices, users and agents. Under `retail:read` alone an event answers `identifiers`, `timestamp`, `kind` and `description`, and an audit report answers `identifiers`, `created`, `intervalStart` and `intervalEnd`.
 
 **Naming the POS terminal of a new audit report needs a scope that reads POS terminals**, such as `pos:read`, beside `retail:write`. Under `retail:write` alone `create` answers `400` `Invalid posTerminal — must match exactly one existing POS terminal.`
+
+**Rendering a report needs `pos:read` or `pos:write`** beside `retail:read`: see [Rendering a report](#rendering-a-report).
 
 ---
 
@@ -203,6 +193,8 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 
 [`~renderTemplate(templateId=…)`](operators-catalog.md#rendertemplateparameters) "renders it with a template of its format, such as the control strip". A `templateId` that no template has answers `404` `No template found matching the provided identifiers.`
 
+The operator is under `pos:read` and `pos:write`, as templates are: a key that renders an audit report holds one of them beside `retail:read`. Under `retail:read` alone the request answers `404`.
+
 ### Refusals
 
 | Request | Status | `details` |
@@ -213,7 +205,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-audit-reports
 | `to` not later than `from` | `400` | `to must be later than from.` |
 | A `supplier` whose identifier names nobody | `400` | `Invalid supplier — must match exactly one existing agent.` |
 | No `supplier`, and a caller without an organization node | `400` | `A supplier is required: the caller has no organization node.` |
-| A terminal whose jurisdiction has no audit report | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` |
+| A terminal whose jurisdiction has no audit report: the VAT area its store sells from has another `taxingCountry` than Sweden or Norway, or the store reaches no VAT area. The area is that of the store's stock root, else of its `main` address, else of its `delivery` address, else the tenant's only VAT area when the tenant has exactly one (see [How an agent gets its area](working-with/vat.md#the-model-in-brief)). The store's owner is not read | `409` | `The POS terminal has no legal jurisdiction that supports audit reports.` |
 
 Under `retail:read`, `create` answers `200` `null` and makes nothing.
 
@@ -221,7 +213,7 @@ Under `retail:read`, `create` answers `200` `null` and makes nothing.
 
 ## An X Report on Request
 
-`actions.makeXReport` of a POS terminal, set to `true`, makes an X report of the terminal from the start of its report day until the moment of the request, as made by the terminal's assigned device and the caller. The report day starts at 01:00 on the server's clock, so a request sent between midnight and 01:00 answers a report that starts at 01:00 the day before. The report reads at `/v1/x-reports`. It needs `pos:write`. Under `retail:write` alone the terminal is not found: `404`.
+`actions.makeXReport` of a POS terminal, set to `true`, makes an X report of the terminal from the start of its report day until the moment of the request, as made by the terminal's assigned device and the caller. The report's `intervalStart` is the start of the report day, 01:00 on the server's clock: on a server whose clock is in Stockholm it reads `00:00:00.000Z` in winter and `23:00:00.000Z` in summer. A request sent between midnight and 01:00 answers a report that starts at 01:00 the day before. The report reads at `/v1/x-reports`. It needs `pos:write`. Under `retail:write` alone the terminal is not found: `404`.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals/posTerminalName=Till%201" \
@@ -256,13 +248,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/x-reports/after/2
 
 ## X and Z Reports
 
-`/v1/x-reports` lists X reports only, and `/v1/z-reports` Z reports. Both are read-only: a `POST` answers `200` `[null]` and makes nothing. Both have `/after/{timestamp}` and `/before/{timestamp}`, in the mode `create` only; see [Z Reports — Time-relative queries](../guide/examples/pos.md#z-reports--time-relative-queries).
+`/v1/x-reports` lists X reports only, and `/v1/z-reports` Z reports. Both are read-only: a `POST` answers `200` `[null]` and makes nothing. Both have `/after/{timestamp}` and `/before/{timestamp}`, in the mode `create` only; see [Z Reports — Time-Relative Queries](../guide/examples/pos.md#z-reports--time-relative-queries).
 
-**The server makes the Z reports, at night.** A report day runs from 01:00 to 01:00 on the server's clock. Between 01:00 and 04:00 the server makes each terminal's Z report for the day that just ended. A terminal that lacks earlier days gets them first, oldest first, some each quarter of an hour until 04:00, and the rest the next night. No request makes a Z report, and the Z report of today does not exist until the next night: read an X report for the day so far. From 00:30 on, the open and the parked carts of the terminal are discarded, so that they fall in the day that ends; a cart that has taken a payment is kept.
+**The server makes the Z reports, at night.** A report day runs from 01:00 to 01:00 on the server's clock, whatever the store's `timeZone`. A Z report says its report day in `intervalStart` and `intervalEnd`: on a server whose clock is in Stockholm both read `00:00:00.000Z` in winter and `23:00:00.000Z` in summer. The end is the same clock time on the next calendar day, so the day that holds a clock change is 23 or 25 hours long. Between 01:00 and 04:00 on the server's clock the server makes each terminal's Z report for the day that just ended, in a run every quarter of an hour. A terminal that lacks earlier days gets them first, oldest first, three in a run, and the rest the next night. No request asks for a Z report, and the Z report of today does not exist until the next night: read an X report for the day so far. A terminal created between 01:00 and 04:00 on the server's clock gets its first Z report within seconds: an empty report for the report day before (`"serialNumber": 1`, `"empty": true`, `"receiptCount": "0"`). A terminal created at any other hour gets its first Z report in the night that follows, for the report day it was created in, with what it sold that day. From 00:30 on the server's clock, the open and the parked carts of the terminal are discarded, so that they fall in the day that ends; a cart that has taken a payment is kept.
 
 A report's `reportId` is the terminal's prefix, `PXR` or `PZR`, and ten digits. A Z report also answers `serialNumber`: "The sequence number of the z report among the z reports of its POS terminal".
 
-The plain GET answers `identifiers`, `timestamp`, `empty`, `intervalStart`, `intervalEnd`, `posTerminal`, `node`, the VAT, payment, external settlement and wallet issuance summations (see [VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports)), and the figures the till stored. Each figure is a decimal string, and an empty report reads `"0"` for each.
+The plain GET answers `identifiers`, `timestamp`, `empty`, `intervalStart`, `intervalEnd`, `posTerminal`, `node`, the VAT, payment, external settlement and wallet issuance summations (see [VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports)), and the figures the till stored. A report of a terminal that has cash register reports also holds `cashRegisterReport`, "The cash register report of the day this z report represents", with that report's plain body; a Z report also `serialNumber`. Each figure is a decimal string. An empty report reads `"0"` for each figure of sales, returns, receipts and rows. `currentChangeFloat` is not one of them: it moves with the completed cash transfers of the terminal, so a report with `"empty": true` reads the transfers in `currentChangeFloat`: `"-910"` after transfers of 910 out of the terminal's cash box, beside `"openingChangeFloat": "0"`.
 
 | Figure | What it is |
 |---|---|
@@ -285,6 +277,7 @@ The plain GET answers `identifiers`, `timestamp`, `empty`, `intervalStart`, `int
 | `openingChangeFloat`, `currentChangeFloat` | "The change float when the period opened", "The change float when the report was made". "In the POS profile's default currency." |
 | `mainGroupSummationEntries` | "The sales and returns of the period per product main group" |
 | `otherPaymentSummationEntries` | "The money taken in or paid out in the period that is no sale, such as a prepayment, per kind and payment method" |
+| `cashRegisterReport` | A cash register report of the terminal for the report's day ([Cash](cash.md#cash-register-reports)). Left out when the terminal has none |
 
 A CSV export of the reports (`Accept: text/csv`) has a column for each figure.
 
@@ -298,7 +291,7 @@ A CSV export of the reports (`Accept: text/csv`) has a column for each figure.
 - **`create` under `retail:read` answers `200` `null`.** The status does not tell that no report was made: look for the `reportId` in the answer.
 - **`makeXReport` is under `pos:write`, the report under `retail:read`.** A key that makes the report and reads it holds both.
 - **An audit report holds the events that existed when it was made.** An event written later is not added, also when its time is inside the report's period. Make the report after the period has ended.
-- **The Z report of today does not exist yet.** The server makes it in the night that follows, after 01:00 on its clock. For the day so far, make an X report.
+- **The Z report of today does not exist yet.** The server makes it in the night that follows, between 01:00 and 04:00 on the server's clock. For the day so far, make an X report.
 - **A `POST` to `/v1/pos-audit-events`, `/v1/x-reports` or `/v1/z-reports` answers `200` `[null]`** and makes nothing.
 
 ---
@@ -311,4 +304,4 @@ A CSV export of the reports (`Accept: text/csv`) has a column for each figure.
 - [Receipts Data Guide](receipts.md) — the receipts the events and the reports refer to
 - [POS Examples → POS Terminals](../guide/examples/pos.md#pos-terminals) — the terminal, its `posPrefix` and `makeXReport`
 - [Working with VAT → VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports)
-- [Credentials → Scope names](credentials.md#scope-names)
+- [Credentials → Scope Names](credentials.md#scope-names)

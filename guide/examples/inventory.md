@@ -7,6 +7,17 @@ Curl examples for stock places, stock adjustments, and stock resets.
 
 > **See also:** [Stock & Inventory Guide (comprehensive)](./stock-inventory-guide.md) | [Product Instances & Tracking](./product-instances-tracking.md) | [Examples Index](../examples.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/stock-places`, `/v1/stock-adjustments`, `/v1/stock-adjustment-reasons`, `/v1/stock-entries`, `/v1/stock-transfers`, `/v1/stock-counts` | `stock:read` | `stock:write` |
+| `/v1/stock-reset` | | `stock:write` |
+| `/v1/companies`, `/v1/stores` (their `stockRoots`) | `supply-chains:write` | `supply-chains:write` |
+| `/v1/products` | `products:read` | `products:write` |
+
+A stock adjustment and a stock entry submission name products and places: the key needs `products:read` and `geo:read` beside `stock:write`, and for the `owner` of an adjustment a scope that reaches that agent (`supply-chains:read` or `supply-chains:write`).
+
 ---
 
 ## Quick Start: Recommended Setup Order
@@ -21,20 +32,20 @@ Curl examples for stock places, stock adjustments, and stock resets.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-001"},
+    "identifiers": {"com.example.stockPlaceId": "WH-001"},
     "name": "Main Warehouse"
   }'
 
 # Step 2: Add to agent's stockRoots (preferred approach)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
+  -d '{"identifiers": {"com.example.stockPlaceId": "WH-001"}}'
 
 # Step 3: Create adjustment reason
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "RESTOCK"},
+    "identifiers": {"com.example.reasonId": "RESTOCK"},
     "name": "Restock",
     "active": true,
     "direction": "Increase"
@@ -44,13 +55,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-001"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 100
       }
     ]
@@ -74,7 +85,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 > **Preferred approach:** Create the stock place without `owner`, then add it to the agent's `stockRoots` collection:
 > ```bash
 > POST /v1/companies/{id}/stockRoots
-> {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}
+> {"identifiers": {"com.example.stockPlaceId": "WH-001"}}
 > ```
 >
 > **Also works (shorthand):** Set `owner` directly on the stock place — this manipulates `stockRoots` behind the scenes:
@@ -111,7 +122,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/companies/com.h
   -d '{"replace": []}'
 ```
 
-This applies to all `indexedArray` properties (e.g., `stockRoots`, `labels`, `categories`). Do not clear `assortmentRoots` this way; see [Working with Assortments](../../reference/working-with/assortments.md#do-not-write-assortmentroots).
+This applies to list members of references (e.g., `stockRoots`, `labels`, `categories`). It does not empty `prices`, `customerGroups`, an agent's `users`, a delivery's `items` or the read-only lists (`contactPersons`, `subRelationships`); see [gotcha 22](../../reference/common-gotchas.md#22-clearing-array-properties). Do not clear `assortmentRoots` this way; see [Working with Assortments](../../reference/working-with/assortments.md#do-not-write-assortmentroots).
 
 ---
 
@@ -137,20 +148,23 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-001"},
+    "identifiers": {"com.example.stockPlaceId": "WH-001"},
     "name": "Main Warehouse"
   }'
 
 # Then add to agent's stockRoots (establishes ownership)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/companies/com.heads.id=ourcompany/stockRoots" \
   -H "Content-Type: application/json" \
-  -d '{"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}'
+  -d '{"identifiers": {"com.example.stockPlaceId": "WH-001"}}'
 
-# Alternative: Create with owner shorthand (manipulates stockRoots behind the scenes)
+# Alternative: Create with owner shorthand (manipulates stockRoots behind the scenes).
+# This gives the company a second stock root. An owner with two stock roots cannot sell or receive:
+# its orders are refused with 400 "Could not create order: <name> has several stock roots; a trade needs exactly one."
+# For a second place of an owner that trades, make it a child of the first ("parent"), as below.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-002"},
+    "identifiers": {"com.example.stockPlaceId": "WH-002"},
     "name": "Secondary Warehouse",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}}
   }'
@@ -160,18 +174,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-places" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.stockPlaceId": "WH-001-A"},
+    "identifiers": {"com.example.stockPlaceId": "WH-001-A"},
     "name": "Zone A",
-    "parent": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}}
+    "parent": {"identifiers": {"com.example.stockPlaceId": "WH-001"}}
   }'
 
 # Update stock place
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.myapp.stockPlaceId=WH-001" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/stock-places/com.example.stockPlaceId=WH-001" \
   -H "Content-Type: application/json" \
   -d '{"name": "Central Distribution Warehouse"}'
 ```
 
-> The `parent` of a stock place takes a reference by external identifier (like `com.myapp.stockPlaceId`) or by key (`identifiers.key`), in a `POST` and in a `PATCH`. The answer prints the `parent` it stored.
+> The `parent` of a stock place takes a reference by external identifier (like `com.example.stockPlaceId`) or by key (`identifiers.key`), in a `POST` and in a `PATCH`. The answer prints the `parent` it stored.
 
 ---
 
@@ -184,12 +198,12 @@ Stock entries are the **target-based** counterpart to stock adjustments. Submit 
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-001"},
+    "identifiers": {"com.example.id": "ENT-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "entries": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100
       }
     ]
@@ -201,17 +215,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-002"},
+    "identifiers": {"com.example.id": "ENT-002"},
     "timestamp": "2024-03-15T10:31:00Z",
     "entries": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-002"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 50
       }
     ]
@@ -224,17 +238,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-DUP-001"},
+    "identifiers": {"com.example.id": "ENT-DUP-001"},
     "timestamp": "2024-03-15T10:32:00Z",
     "entries": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place":   {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place":   {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 90
       }
     ]
@@ -244,14 +258,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-entries" \
 # Useful for drift-correction across many places for one SKU. Body `product` values are silently
 # dropped — no 400, no diagnostic — so validate URL/body parity client-side if you need to catch
 # misrouted clients.
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.myapp.sku=SKU-001/stockEntries" \
+# A unit with a serialNumber is taken only for a product that has serial number registration
+# (instanceType and tracking.serialNumberRegistration, see serial-number-tracking.md); PHONE-001 is one.
+# For a product without it the request answers 500 "Serial number registration is not enabled for this product."
+# and nothing is written.
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.example.sku=PHONE-001/stockEntries" \
   -H "Content-Type: application/json" \
   -d '[{
-    "identifiers": {"com.myapp.id": "ENT-PROD-001"},
+    "identifiers": {"com.example.id": "ENT-PROD-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "entries": [
       {
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
         "physicalQuantity": 100,
         "productInstances": [
           {"quantity": 1, "serialNumber": "IMEI-AAA-111"},
@@ -261,23 +279,25 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products/com.mya
     ]
   }]'
 
-# Read back a submission with the computed adjustment items expanded
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-entries/com.myapp.id=ENT-001~with(items,transactionId,owner,stock,timestamp,identifiers)"
+# Read back a submission. A plain read holds identifiers, timestamp, owner, stock and the computed
+# adjustment items, each with its productInstances; transactionId is read when it is named.
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-entries/com.example.id=ENT-001~with(transactionId)"
 
 # The same record is also readable via the stock-adjustments resource by the same identifiers
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.id=ENT-001~with(items,productInstances)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.id=ENT-001"
 ```
 
 > **Heads up:**
 >
+> - A `product` reference that matches no product does not fail: the server creates a product with that identifier, named `Unnamed product`, and books the target on it; the answer is `200`. Check the product identifiers before you post.
 > - All entries in a submission must resolve to the same owner. Mixing places across owners fails atomically with `"All entries in a stock entry submission must be owned by the same owner. ..."`.
-> - **`physicalQuantity` is measured against the quantity that is both at the entry's `place` *and* in the submission's `stock`.** With one stock per place that is the place's level and nothing changes. With several logical stocks at one place, the place's total is the sum over the stocks living there and each stock is addressed by its own submission — two submissions targeting the same place with different `stock` values do **not** correct each other. Units held on open customer orders **count as present**: they have left `availableQuantity` but are still on the shelf, so a store holding 7 with 2 committed on an open order reads 7 and an echo of 7 writes nothing. Units on a committed supplier order do not count. And an omitted `stock` **silently targets the owner's default stock** — no error — so name `stock` explicitly as soon as an owner has more than one. See [What `physicalQuantity` is measured against](../../reference/stock-entries.md#what-physicalquantity-is-measured-against).
+> - **`physicalQuantity` is measured against the quantity that is both at the entry's `place` *and* in the submission's `stock`.** With one stock per place that is the place's level and nothing changes. With several logical stocks at one place, the place's total is the sum over the stocks living there and each stock is addressed by its own submission — two submissions targeting the same place with different `stock` values do **not** correct each other. Units held on open customer orders **count as present**: they have left `availableQuantity` but are still on the shelf, so a store holding 7 with 2 committed on an open order reads 7 and an echo of 7 writes nothing. Units on a committed supplier order do not count. And an omitted `stock` **silently targets the owner's default stock** — no error — so name `stock` explicitly as soon as an owner has more than one. See [What `physicalQuantity` Is Measured Against](../../reference/stock-entries.md#what-physicalquantity-is-measured-against).
 > - Two entries that resolve to the same `(product, place)` pair are **not deduped** — each computes its delta against the pre-submission current physical and lands as a separate adjustment item, so the final level is the sum of every delta applied (not "last entry wins"). Dedupe client-side.
 > - On the product-scoped endpoint (`/v1/products/<key>/stockEntries`), body `product` values that disagree with the URL are silently dropped — there is no 400 and no diagnostic. Validate URL/body parity client-side if you need to catch misrouted clients.
 > - There is **no direction concept here**. A per-entry `direction` is ignored, and the submission's `reason` is recorded for audit without steering the movement — a `Decrease` reason used to raise a level from 4 to 8 simply increases to 8. `physicalQuantity` may also be **negative**: it's a signed absolute level, so `-5` drives the level to −5 (not "decrease by 5") and a later `5` recovers it. Direction only applies to the delta-based `/v1/stock-adjustments`.
 > - `availableQuantity` on an entry is accepted for back-compat parity with the legacy `PATCH /v1/stock-places/<key>` nested-array shape but is **informational only** — it does not steer effective stock separately from `physicalQuantity`.
 > - Every `/v1/stock-entries` POST emits a stock-adjustment record. Don't double-bookkeep against `/v1/stock-adjustments` or you'll count the same movement twice.
-> - **Goods received on an approved delivery, and goods sold with `tryFulfill`, are already on the place.** Approval and fulfilment write the place ledger themselves, so an echo of the shelf count after a goods receipt (8 received, 8 echoed) lands as a submission with `items: []` and changes nothing. Send stock entries for what the shelf shows, not for what a trade just moved — see [Stock Entries → What `physicalQuantity` is measured against](../../reference/stock-entries.md#what-physicalquantity-is-measured-against).
+> - **Goods received on an approved delivery, and goods sold with `tryFulfill`, are already on the place.** Approval and fulfillment write the place ledger themselves, so an echo of the shelf count after a goods receipt (8 received, 8 echoed) lands as a submission with `items: []` and changes nothing. Send stock entries for what the shelf shows, not for what a trade just moved — see [Stock Entries → What `physicalQuantity` Is Measured Against](../../reference/stock-entries.md#what-physicalquantity-is-measured-against).
 
 ---
 
@@ -297,7 +317,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "DAMAGED"},
+    "identifiers": {"com.example.reasonId": "DAMAGED"},
     "name": "Damaged Goods",
     "active": true,
     "direction": "Decrease"
@@ -307,7 +327,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.reasonId": "RESTOCK"},
+    "identifiers": {"com.example.reasonId": "RESTOCK"},
     "name": "Restock",
     "active": true,
     "direction": "Increase"
@@ -319,13 +339,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-001"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-001"},
     "timestamp": "2024-03-15T10:30:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 100
       }
     ]
@@ -335,13 +355,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-002"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-002"},
     "timestamp": "2024-03-15T14:00:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "DAMAGED"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "DAMAGED"}},
         "quantity": 5
       }
     ]
@@ -351,20 +371,20 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-003"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-003"},
     "timestamp": "2024-03-16T09:00:00Z",
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 50
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-002"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 25
       }
     ]
@@ -375,17 +395,28 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-004"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-004"},
     "timestamp": "2024-03-17T11:00:00Z",
     "items": [
       {
         "product": {"identifiers": {"com.heads.id": "iphone15-128-Black-New"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "RESTOCK"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "RESTOCK"}},
         "quantity": 1,
         "instance": {"imei": "123456789012345"}
       }
     ]
+  }'
+
+# Create a reason without a direction, for the example below.
+# (An adjustment that names a reason nobody created still answers 201: the server makes a reason
+# with that identifier and no name.)
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-reasons" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": {"com.example.reasonId": "COUNT"},
+    "name": "Inventory Count",
+    "active": true
   }'
 
 # Create stock adjustment with an explicit per-item direction
@@ -394,20 +425,20 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.adjustmentId": "ADJ-005"},
+    "identifiers": {"com.example.adjustmentId": "ADJ-005"},
     "timestamp": "2024-03-18T08:00:00Z",
     "items": [
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-001"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "COUNT"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-001"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "COUNT"}},
         "quantity": 3,
         "direction": "Decrease"
       },
       {
-        "product": {"identifiers": {"com.myapp.sku": "SKU-002"}},
-        "place": {"identifiers": {"com.myapp.stockPlaceId": "WH-001"}},
-        "reason": {"identifiers": {"com.myapp.reasonId": "COUNT"}},
+        "product": {"identifiers": {"com.example.sku": "SKU-002"}},
+        "place": {"identifiers": {"com.example.stockPlaceId": "WH-001"}},
+        "reason": {"identifiers": {"com.example.reasonId": "COUNT"}},
         "quantity": -2
       }
     ]
@@ -415,26 +446,26 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 # SKU-001 decreases by 3 (explicit direction beats the positive sign);
 # SKU-002 decreases by 2 (the negative sign decides, nothing above it did).
 
-# Get stock adjustment items
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-001~with(items)"
+# Get stock adjustment items (they are in a plain read of the adjustment; no ~with is needed)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.adjustmentId=ADJ-001"
 
-# Read back the resolved direction of each item (read-only, not returned by default)
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.myapp.adjustmentId=ADJ-005/items~with(direction)"
+# Read back the resolved direction of each item (it is in a plain read of a row; no ~with is needed)
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.adjustmentId=ADJ-005/items"
 ```
 
 ### Stock Adjustments — Time-relative queries
 
-A posted stock adjustment is immutable, so the most useful sync pattern is a daily/hourly delta poll keyed off creation time. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) reads `"timestamp": null` and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
+A posted stock adjustment is immutable, and `/after/` and `/before/` read it by time. The time is the adjustment's `timestamp`: for an adjustment posted at once the one the body gives, for a draft the moment it was posted. An adjustment written today with yesterday's `timestamp` is not in `/after/<this morning>`. A delta poll by `/after/` finds every adjustment only if every writer sends the current time; otherwise page through `/v1/stock-adjustments` or keep the keys. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after) for shared mechanics. A draft ([3.7 Draft Adjustments](./stock-inventory-guide.md#37-draft-adjustments)) has no `timestamp` in a plain read (named in `~just` or `~with` it reads `null`) and is in neither `/after/` nor `/before/`, whatever time is given: read the drafts with `GET /v1/stock-adjustments~where(posted=false)`.
 
 ```bash
-# Default mode: adjustments created after the given ISO timestamp
+# Default mode: adjustments whose timestamp is after the given ISO timestamp
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/after/2025-02-01T00:00:00.000Z~take(200)"
 
-# Adjustments created before a cutoff, oldest first
+# Adjustments whose timestamp is before a cutoff, oldest first
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/before/2025-03-01T00:00:00.000Z~take(200)"
 ```
 
-> **Default:** `create` — and it is the **only** supported mode. Stock adjustments do not record a separate "last modified" time, so `(modify)` returns a 404. The default is what you want for delta syncs.
+> **Default:** `create` — and it is the **only** supported mode. Stock adjustments do not record a separate "last modified" time, so `(modify)` returns a 404. The time it goes by is the adjustment's `timestamp`, which the writer sets, not when the adjustment was written.
 >
 > **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock adjustments — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
 
@@ -445,7 +476,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 >   - `place` (required): Stock place reference
 >   - `reason` (required): Stock adjustment reason reference — supplies the default direction
 >   - `quantity` (optional, defaults to 1): The change, signed or unsigned. The applied magnitude is always `|quantity|`
->   - `direction` (optional): `"Increase"` or `"Decrease"` — per-item override. Read-only on read-back; expand with `~with(direction)`
+>   - `direction` (optional): `"Increase"` or `"Decrease"` — per-item override. It is in a plain read of a row; no `~with` is needed. On a row of a draft it can be changed while the row's reason has no direction of its own; on a posted row a change answers `409`
 >   - `instance` (optional): Instance data for serialized products
 > - `owner` (optional): Auto-inferred from the first item's place if omitted
 >
@@ -457,12 +488,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 
 ## Stock Resets
 
-Stock reset is a method endpoint (`POST /v1/stock-reset`) that creates a StockReset adjustment across all stock places owned by the specified agent (optionally limited to a single product). It offsets any specified excess/deficit on each stock place account to reconcile balances.
+Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots, child places included: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product: goods in another stock of the owner stay in that stock, and the default stock ends below zero by them; units on an order that is `Reserved` or `Committed` are not written off, and `availableQuantity` ends below zero by them. Nothing is deleted: the earlier adjustments stay, and the reset's own adjustment is read at `/v1/stock-adjustments`.
 
 > **Note:** PATCH is also accepted for this endpoint.
 
 ```bash
-# Reset all stock for an owner (offsets specified excess/deficit across all stock places)
+# Reset all stock for an owner (every product at every place under the owner's stock roots reads physicalQuantity 0 afterwards)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
@@ -474,7 +505,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
   -H "Content-Type: application/json" \
   -d '{
     "owner": {"identifiers": {"com.heads.id": "ourcompany"}},
-    "product": {"identifiers": {"com.myapp.sku": "SKU-001"}}
+    "product": {"identifiers": {"com.example.sku": "SKU-001"}}
   }'
 ```
 
@@ -484,12 +515,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
 >
 > Returns `{ "success": true }` on completion.
 >
-> **Note:** Stock reset does NOT accept `stockPlace` or `quantity` parameters. It operates on all stock places under the owner's stock roots (optionally limited to `product`) and creates adjustment items to offset specified excess/deficit, rather than deleting transactions or aligning "physical" to "available".
+> **Note:** Stock reset does NOT accept `stockPlace` or `quantity` parameters. It operates on all stock places under the owner's stock roots (optionally limited to `product`) and posts adjustment rows, each a `Decrease`, or an `Increase` where the balance was negative, with the reason `StockReset`, that take every `physicalQuantity` to `0`. It deletes no transaction.
 >
 > **Error responses:**
-> - `400 Bad Request` with `"Missing argument: owner"` if owner is not provided
-> - `400 Bad Request` with `"Stock owner not found"` if the specified owner does not exist
-> - `400 Bad Request` with `"Product not found"` if the specified product does not exist
+> - `400` with `"Missing argument: owner"` if owner is not provided
+> - `400` with `"Stock owner not found"` if the specified owner does not exist. An agent without stock roots answers `200` and nothing is reset
+> - `400` with `"Product not found"` if the specified product does not exist
 
 ---
 
@@ -507,7 +538,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/afte
 
 > **Default:** `modify` — captures status transitions (`Ongoing`, `Completed`, `Approved`) along with creation. Use `(create)` to enumerate counts by when they were opened. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock counts — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock counts — they are index-backed and the canonical pattern. A stock count has no `timestamp` member. To combine a time with another predicate, put the predicate after the time path: `/v1/stock-counts/after/<time>~where(status=Approved)`.
 
 ---
 
@@ -527,4 +558,4 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers/b
 
 > **Default:** `create` — and it is the **only** supported mode. Stock transfers do not record a separate "last modified" time, so `(modify)` returns a 404. The default is what you want for delta syncs. See [Operators → Time-relative queries](../../reference/operators.md#time-relative-queries-before-and-after).
 >
-> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock transfers — they are index-backed and the canonical pattern. Use `~where(timestamp...)` only when you need to combine the time filter with a non-time predicate.
+> **Recommended:** use `/after/` and `/before/` for any time-windowed read of stock transfers — they are index-backed and the canonical pattern. A stock transfer has no `timestamp` member. As on stock counts, another predicate goes after the time path: `/v1/stock-transfers/after/<time>~where(status=Fulfilled)`.

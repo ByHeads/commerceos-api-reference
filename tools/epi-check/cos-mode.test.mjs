@@ -1,21 +1,20 @@
-// Scenario C1 against the stub CommerceOS: the four read calls, the sub-steps, the D1 warning, and the
+// Scenario C1 against the stub CommerceOS: the four read calls, the sub-steps, a 500 on assignedTerminals, and the
 // context of the node the run uses. The whole run is tested in run.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCosClient, runCosScenario, COS_SCENARIO, D1_WARNING } from "./cos.mjs";
+import { createCosClient, runCosScenario, COS_SCENARIO } from "./cos.mjs";
 import { startCosStub, KEY } from "./cos-stub.mjs";
 
 const AUTH = `Basic ${Buffer.from(":" + KEY).toString("base64")}`;
 const stub = await startCosStub({
     integrations: {
-        Mock: { baseUrl: "http://epi.example/cos", nodes: [{ name: "Shade AB", key: "node-shade", contextConfigId: "v5EX" }], methods: ["com.mock.one", "com.mock.two"] },
-        Broken: { terminals: "d1" },
+        Mock: { baseUrl: "http://epi.example/cos", nodes: [{ name: "Example AB", key: "node-example", contextConfigId: "v5EX" }], methods: ["com.mock.one", "com.mock.two"] },
         Crashed: { terminals: "500" },
         Inactive: { status: "Inactive", nodes: [], methods: [] },
         Flaky: { nodes: [{ name: "Veddesta" }, { name: "Kungsängen" }], tests: { Veddesta: "success", Kungsängen: "fail" } },
         TwoNodes: { nodes: [{ name: "First", contextConfigId: "AAAA", configurationHash: "hash-first" }, { name: "Second", contextConfigId: "BBBB", configurationHash: "hash-second" }] },
-        Unlisted: { nodes: [{ name: "Shade AB", listed: false }] },
-        NoHash: { nodes: [{ name: "Shade AB", configurationHash: "" }] },
+        Unlisted: { nodes: [{ name: "Example AB", listed: false }] },
+        NoHash: { nodes: [{ name: "Example AB", configurationHash: "" }] },
     },
 });
 const client = () => createCosClient({ baseUrl: stub.url, key: KEY, timeoutMs: 2000 });
@@ -41,24 +40,16 @@ test("C1 passes on a healthy integration: four read calls, four sub-steps, Basic
     // What the run needs: the record, the node, and the context CommerceOS sends that node's integration.
     assert.equal(outcome.record.baseUrl, "http://epi.example/cos");
     assert.equal(outcome.record.methods[0].identifiers.methodId, "com.mock.one");
-    assert.equal(outcome.node, "Shade AB");
-    assert.deepEqual(outcome.context, { configId: "v5EX", configHash: "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k", debugInfo: { nodeName: "Shade AB", baseUrl: "http://epi.example/cos", name: "Mock" } });
+    assert.equal(outcome.node, "Example AB");
+    assert.deepEqual(outcome.context, { configId: "v5EX", configHash: "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k", debugInfo: { nodeName: "Example AB", baseUrl: "http://epi.example/cos", name: "Mock" } });
 });
 
-test("C1 passes with a D1 warning when assignedTerminals answers the known 500, and fails on any other 500", async () => {
-    const outcome = await runCosScenario({ client: client(), integration: "Broken" });
-    assert.equal(outcome.result, "pass");
-    assert.deepEqual(outcome.failures, []);
-    assert.deepEqual(outcome.steps.map(s => s.result), ["pass", "pass", "pass", "pass"]);
-    assert.deepEqual(outcome.warnings, [{ step: "step 3 assignedTerminals", path: "D1", message: `${D1_WARNING} — details: TypeError: this.sourceIterator.next is not a function` }]);
-    assert.equal(outcome.title, "CommerceOS side: Active, test success per node, assignedTerminals 500, known defect D1, warning, context of the node read");
-    assert.ok(outcome.context, "the context is still read after the warning");
-    // Heads owns D1; a 500 with another cause is the partner's problem, or a new defect.
+test("C1 expects 200 from assignedTerminals and fails on a 500", async () => {
     const crashed = await runCosScenario({ client: client(), integration: "Crashed" });
     assert.equal(crashed.result, "fail");
     assert.deepEqual(crashed.warnings, []);
     assert.deepEqual(crashed.steps.map(s => s.result), ["pass", "pass", "fail", "skip"]);
-    assert.deepEqual(crashed.failures, [{ step: "step 3 assignedTerminals", path: "status", message: "expected 200, got 500 — details: TypeError: Cannot read properties of undefined (reading 'terminals')" }]);
+    assert.deepEqual(crashed.failures, [{ step: "step 3 assignedTerminals", path: "status", message: "expected 200, got 500 — details: The terminals could not be read." }]);
     assert.equal(crashed.context, undefined);
 });
 
@@ -99,7 +90,7 @@ test("C1 step 4: --node picks the named configuration, an unknown node fails and
     assert.equal(unknown.calls.length, 3, "the list is not read when the node is not on the record");
 
     const unlisted = await runCosScenario({ client: client(), integration: "Unlisted" });
-    assert.deepEqual(unlisted.failures, [{ step: "step 4 context", path: "contextConfigId", message: 'no EPI configuration of Unlisted on node "Shade AB" in GET /epi-configurations' }]);
+    assert.deepEqual(unlisted.failures, [{ step: "step 4 context", path: "contextConfigId", message: 'no EPI configuration of Unlisted on node "Example AB" in GET /epi-configurations' }]);
     const noHash = await runCosScenario({ client: client(), integration: "NoHash" });
     assert.deepEqual(noHash.failures.map(f => f.path), ["configurationHash"]);
     assert.equal(noHash.calls.length, 3);

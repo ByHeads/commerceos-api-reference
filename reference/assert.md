@@ -4,24 +4,6 @@
 
 ---
 
-## Table of Contents
-
-1. [The Request](#the-request)
-2. [The Six Expectations](#the-six-expectations)
-3. [How a Value Is Compared](#how-a-value-is-compared)
-4. [The Failure Document](#the-failure-document)
-5. [Suggestions](#suggestions)
-6. [A Default](#a-default)
-7. [Directives in an Expectation](#directives-in-an-expectation)
-8. [A Path Written Alone](#a-path-written-alone)
-9. [An Array Body](#an-array-body)
-10. [What Is Not Compared](#what-is-not-compared)
-11. [Asserting a Secret](#asserting-a-secret)
-12. [Refusals](#refusals)
-13. [Pitfalls](#pitfalls)
-
----
-
 ## The Request
 
 ```
@@ -161,7 +143,7 @@ An entry of `failures`:
 | Member | Type | What it is |
 |---|---|---|
 | `description` | any JSON | The `description` of the assertion, as the request wrote it. Present when the assertion has one |
-| `was` | any JSON | What the path read. For an expected object, the members the expectation names and no others. Left out for a failed `same as` or `not same as`, and when the path could not be read |
+| `was` | any JSON | What the path read. For an expected object, the members the expectation names and no others. Left out when the only expectations that failed are `same as` or `not same as`, and when the path could not be read |
 | `expected` | object, or the string `truthy` | The expectations that did not hold, under the keys of the request. A selector is as written; a directive shows as the value it resolved to. For an assertion that was not compared: every expectation it has. For [a path written alone](#a-path-written-alone): the string `truthy` |
 | `default` | any JSON | The `default` of the assertion, with its directives resolved, when the assertion has one and the path is one a write changes ([A Default](#a-default)) |
 | `suggestion` | any JSON | A value that makes the assertion hold if written to the path, when one is known ([Suggestions](#suggestions)) |
@@ -459,7 +441,7 @@ Each of these is a failed assertion (`409`) with a `message` in its entry and no
 | A whole collection | `A concept is not compared: 'api/v1/people'.` | Assert a view of it (`~where(…)~orderBy(…)`), its `/length`, or one element |
 | A directory (`api/v1`, `api/v1/config`) | `A directory is not compared: 'api/v1/config'.` | Assert the paths below it |
 | A masked value on either side of `same as` or `not same as` | `A masked value is not compared.` | [Asserting a Secret](#asserting-a-secret) |
-| A path that answers an error to a `GET`: a member the type does not have, a path the caller's scopes do not reach, a path with a format suffix | `The path could not be read.` with that error in `error`. The entry still carries `expected` and `suggestion`, and no `type` | Run the assert with a key that reads what it names |
+| A path that answers an error to a `GET` (a member the type does not have, a path the caller's scopes do not reach), and a path with a format suffix: the suffix is not read here, so the entry holds a `not found` for the path as written, where a `GET` of the same path answers `200` | `The path could not be read.` with that error in `error`. The entry still carries `expected` and `suggestion`, and no `type` | Run the assert with a key that reads what it names |
 | A `same as` selector that answers an error | `The 'same as' selector could not be read.` with the error in `error` | |
 
 ```
@@ -496,7 +478,7 @@ A secret is compared as the caller reads it.
   "type": "carrier configuration",
   "members": {
     "defaultService": { "type": "'standard' or 'express' or 'pickup'" },
-    "apiKey": { "type": "secret" }
+    "apiKey": { "type": "secret?" }
   }
 }
 ```
@@ -554,4 +536,4 @@ An invalid request is `400`, and nothing is evaluated. The first two are `no req
 - **A default is not checked.** `{"is not": "Lind", "default": 5}` on a text hands back `5`, and `{"is not": 5, "default": 5}` hands back the value the assertion refuses. A `PUT` of the default is what checks it.
 - **A broken selector in a default shows only when the assertion fails.** While the assertion holds, a `@resolveValue` in its `default` is not read and the answer is `200`. On the day the assertion fails, a selector that addresses nothing makes the whole request `400`, the assertions that hold included.
 
-Related: [Overview → Utility Endpoints](overview.md#utility-endpoints), [Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value), [Credentials → Secrets go in, they never come out](credentials.md#secrets-go-in-they-never-come-out), [Working with the Configuration Store](working-with/configuration-store.md), [Configuration as Files: Apply, Then Assert](../guide/configuration-as-files.md).
+Related: [Overview → Utility Endpoints](overview.md#utility-endpoints), [Write Envelopes](resource-patterns.md#write-envelopes-if-resolvevalue-and-value), [Credentials → Secrets Go In, They Never Come Out](credentials.md#secrets-go-in-they-never-come-out), [Working with the Configuration Store](working-with/configuration-store.md), [Configuration as Files: Apply, Then Assert](../guide/configuration-as-files.md).

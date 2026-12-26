@@ -15,7 +15,7 @@ The JSON examples in [`../reference.md`](../reference.md) quote these files, so 
 | P1 | One-step sale: `Complete` with `["Authorize","Debit"]` |
 | P2 | Two-step sale without `debitSynchronously`: `Authorize`, then `Debit` through `POST /transactions` |
 | P3 | Two-step sale without `debitSynchronously`: `Authorize`, then release with `Annul` |
-| P4 | Sale, then refund with `Credit` and `reversalArgs` |
+| P4 | Sale, then refund with `Credit` and `reversalArgs`. The refund carries a token other than the sale's, and the answer echoes the refund's |
 | P5 | Payout: `Complete` with `["Authorize"]` |
 | P6 | Decline with a reason. A reason outside the ten the POS translates is a warning |
 | P7 | `Cancellable`, a `Wait` for the cancel button, then `Cancel` after the cancel call |
@@ -26,29 +26,32 @@ The JSON examples in [`../reference.md`](../reference.md) quote these files, so 
 | P12 | Refund twice: two identical partial `Credit` requests (40.00 each, same token) are two refunds, each with its own `transactionId` |
 | E1 | `POST /transactions` for a key that never completed: 404 with an error body |
 | E2 | Unknown `methodId` on the stream: a 200 stream with one `Fail` step, never a non-2xx |
-| H1 | A contextful call without the context headers: 400 with an error body |
+| H1 | `GET /methods` without the context headers: 400 with an error body |
 
 There is no install scenario: install is administrator work, done once on CommerceOS, and C1 proves its
 result. In local mode the tool's stand-in CommerceOS does that work before C1, and a failed install fails C1. The tool sends every scenario after C1 to the `baseUrl` on the integration record, with the context
 headers CommerceOS sends for the node: the `contextConfigId` of the node's EPI configuration, the
-`configurationHash` of the assignment, and the debug info `{ nodeName, baseUrl, name }`.
+`configurationHash` of the assignment, and the debug info `{ nodeName, baseUrl, name }`. As CommerceOS does,
+it sends a body as JSON text with no `Content-Type` header of its own, so the body arrives as `text/plain;charset=UTF-8`:
+an integration whose JSON parser acts only on `application/json` reads an empty body and fails.
 
 **`debitSynchronously: true` on every till request.** A till sends the flag on every `PaymentInitDto`, Payment and
 Payout alike, and CommerceOS refuses a `Complete` under it whose transactions do not leave the order Debited
 (the error "Payment was requested to be synchronously debited, but it was not."). So every
 Payment scenario that starts a stream sends the flag, as P11 does for a Payout, and the tool checks that the
-`Complete` captured: a `Debit` action, in the same transaction as `Authorize` or in a separate one. The two
-exceptions are P2 and P3, the only Payment scenarios without the flag: they cover the reservation path of the
-contract, `Authorize` first and `Debit` or `Annul` later through the transactions route. No CommerceOS
-flow uses that path today: a till always sends the flag. P5 is the Authorize-only Payout, also without the flag.
+`Complete` captured: a `Debit` action, in the same transaction as `Authorize` or in a separate one. The
+exceptions are P2 and P3, which cover the reservation path of the
+contract, `Authorize` first and `Debit` or `Annul` later through the transactions route, and E2, whose request
+ends in a `Fail` step before the flag matters. No CommerceOS
+flow uses that path: a till always sends the flag. P5 is the Authorize-only Payout, also without the flag.
 
 Four checks run on every stream whatever the scenario expects: the stream holds exactly one final step and it is
-the last event; a non-2xx status fails, because CommerceOS discards the body on this route and the cashier sees
-nothing; a `Cancellable` step is followed by a `Wait` or `ShowImage` step before the final step, because that
+the last event; a non-2xx status fails, because CommerceOS discards the body of a non-2xx on this route and the cashier sees
+only `Request failed: <status>.`; a `Cancellable` step is followed by a `Wait` or `ShowImage` step before the final step, because that
 is where the POS shows the cancel button; and a `Complete` under `debitSynchronously: true` captured. Across
 the run, a `processorsId` that a later scenario repeats fails that scenario: CommerceOS refuses a reused id.
 
-## File shape
+## File Shape
 
 ```json
 {
@@ -63,10 +66,10 @@ the run, a `processorsId` that a later scenario repeats fails that scenario: Com
 |---|---|
 | `id` | The scenario id. It names the file, and the profile overrides amounts by it |
 | `title` | One line for the report |
-| `amount` | The payment amount. The cents select the outcome, see the tutorial section *Test amounts* |
+| `amount` | The payment amount. The cents select the outcome, see the tutorial section *Test Amounts* |
 | `steps` | Run in order. The first failure ends the scenario; a warning does not |
 
-## Step shape
+## Step Shape
 
 | Key | Meaning |
 |---|---|
@@ -111,19 +114,20 @@ inside a longer string is replaced by its text.
 | `{{methodId}}` | The first method on the integration record in CommerceOS, or the profile's `methodId`. E2 keeps its own unknown id |
 | `{{currencyCode}}` | The fixture currency, or the profile's `currencyCode` |
 | `{{token}}`, `{{paymentKey}}`, `{{locale}}`, `{{payer}}`, `{{payee}}`, `{{specification}}`, `{{cancel}}` | The fixture of that name, with `<runId>` and `<id>` filled in: the key is `pay-<runId>-<id>`, the token `tok-<runId>-<id>` |
+| `{{refundToken}}` | The token of a refund request, `tok-<runId>-<id>-refund`. A refund's request carries a token other than the sale's, so every `Credit` in P4 and P12 sends this one, and `echo: ["token"]` fails an integration that answers the sale's token |
 | `{{baseUrl}}` | The integration's base URL from the record |
 | `{{event.<field>}}` | Inside `react`: a field of the event that fired |
 | `{{item.<field>}}` | Inside `forEach`: a field of the current item |
 | `{{lastTransaction.<field>}}` | A field of the last transaction the scenario collected |
 | `{{transactions.<n>.<field>}}` | A field of the n-th transaction the scenario collected, counted from 0. P12 names the sale's transaction in both `Credit` requests, so they are identical |
 
-## Profile file
+## Profile File
 
 Optional, given with `--profile`. It holds what your sandbox needs on top of the fixtures:
 
 ```json
 {
-    "methodId": "com.partner.card",
+    "methodId": "com.example.card",
     "amounts": { "P6": "10.01", "P8": "10.02" },
     "terminalId": "TERM-1",
     "currencyCode": "EUR",
@@ -139,7 +143,7 @@ Optional, given with `--profile`. It holds what your sandbox needs on top of the
 | `currencyCode` | Replaces the fixture currency in every request |
 | `configuration` | Local mode only: the values the stand-in saves on node `Local`, which your `/test` reads. Default `{}`. With `--cos` the tool refuses a profile that carries it: the configuration lives on CommerceOS, entered by the administrator |
 
-## Adding a scenario
+## Adding a Scenario
 
 Heads owns the scenario set. If your provider needs a scenario that is missing, describe it to
 Heads: the amount, the calls in order, and what must hold after each one.

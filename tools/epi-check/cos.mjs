@@ -6,31 +6,20 @@
 // of the assignment), so the run tests the installed instance with its real configuration.
 //
 // Four read-side calls against `<baseUrl>/api/v1/`, Basic auth with an empty user. No create, no
-// install, no configuration write. Response shapes at e70578427aa3dcfecd73780b9d06043aa520da23,
-// commerceos-api/src/v1/resources/config/epi-integration.ts:
+// install, no configuration write. What the four calls answer:
 //   integration       baseUrl, methods[].identifiers.methodId, configurations[] with node.name,
 //                     node.identifiers.key, configuration and configurationHash. The record does not
 //                     carry the context config id.
-//   test              lines 213-228   { integrationName, configurationTests: { "<node>": "success" | "fail" } }
-//                                     invoked as POST <element>/test with the boolean parameter as the body,
-//                                     the method-endpoint route (a PATCH of `{ test: true }` on the element
-//                                     runs the method too, but answers with the element, not the result)
-//   assignedTerminals lines 265-287   [ { node, terminals } ]  (500 today: D1, the plan's first defect)
+//   test              { integrationName, configurationTests: { "<node>": "success" | "fail" } }
+//                     invoked as POST <element>/test with the boolean parameter as the body,
+//                     the method-endpoint route (a PATCH of `{ test: true }` on the element
+//                     runs the method too, but answers with the element, not the result)
+//   assignedTerminals [ { node, terminals } ], 200. Any other status fails C1.
 //   epi-configurations  every EPI configuration with identifiers.contextConfigId, node and integration.
 //                     No server-side filter narrows it to one integration, so the tool filters the list.
-// A 500 carries `{ info, details }` (commerceos-api/src/errors.ts:69-85), and `details` names the cause.
+// A 500 carries `{ info, details }`, and `details` names the cause.
 
 export const COS_SCENARIO = { id: "C1", title: "CommerceOS side: Active, test success per node, assignedTerminals 200, context of the node read" };
-
-/**
- * Known platform defect D1: `assignedTerminals` answers 500 on every current CommerceOS, because the
- * `terminals` member hands the read pipeline a Promise (epi-integration.ts:281-286; unify.ts:196-201).
- * `details` names that refusal. Heads owns the fix, so the tool warns instead of failing the partner,
- * and the warning carries "D1" in `path`. A 500 with any other cause is a real failure.
- */
-const D1_STATUS = 500;
-const D1_DETAILS = /sourceIterator\.next is not a function|items is not iterable/;
-export const D1_WARNING = "known platform defect D1: assignedTerminals answers 500 on every instance; Heads owns the fix";
 
 function joinUrl(baseUrl, path) {
     return baseUrl.replace(/\/+$/, "") + "/api/v1" + (path.startsWith("/") ? path : "/" + path);
@@ -94,7 +83,6 @@ const isArray = value => Array.isArray(value);
 export async function runCosScenario({ client, integration, node, title = COS_SCENARIO.title }) {
     const outcome = { id: COS_SCENARIO.id, title, result: "pass", failures: [], warnings: [], calls: [], steps: [] };
     const fail = (step, path, message) => outcome.failures.push({ step, path, message });
-    const warn = (step, path, message) => outcome.warnings.push({ step, path, message });
     const subSteps = [
         ["step 1 integration", async label => {
             const { status, body } = await client.integration(integration);
@@ -125,11 +113,6 @@ export async function runCosScenario({ client, integration, node, title = COS_SC
                 return;
             }
             const details = typeof body?.details === "string" ? body.details : undefined;
-            if (status === D1_STATUS && details !== undefined && D1_DETAILS.test(details)) {
-                warn(label, "D1", `${D1_WARNING} — details: ${details}`);
-                outcome.title = COS_SCENARIO.title.replace("assignedTerminals 200", `assignedTerminals ${status}, known defect D1, warning`);
-                return;
-            }
             fail(label, "status", `expected 200, got ${status}${details !== undefined ? ` — details: ${details}` : describe(body)}`);
         }],
         // The context CommerceOS sends the integration for one configured node: the assignment on the

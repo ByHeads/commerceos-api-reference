@@ -21,13 +21,15 @@ One stock count at one store, taken from a product that someone queued for count
 | `geo:read` | The stock places on the lines |
 | `products:write` | The tolerance on the product group (step 1). A key that only counts does not need it |
 
-Under `stock:read` alone a `POST` in this guide answers `400` and an action answers `200` and changes nothing: see [What Can Go Wrong](#what-can-go-wrong).
+Bind the key to the store or to its company (`node`): `org:read` reaches the stores of the key's own organization only, and a key bound to none answers `400` `Invalid owner match. Must match exactly one existing owner.` for the `owner` of the count.
+
+Under `stock:read` alone a `POST` that creates (a queue entry, a count, an observation) answers `400`, and an action changes nothing: written in a `PATCH` it answers `200` with the count as it was, posted to its own address it answers `204` with no body for `complete` and `cancel`, and `200` `null` for `addProducts`: see [What Can Go Wrong](#what-can-go-wrong).
 
 **What must exist.**
 
 | Object | In this guide | What it needs |
 |---|---|---|
-| The store | `com.example.storeId=DOWNTOWN`, Downtown Store | A logical stock. A new store has none until one is made with `POST /v1/stores/{id}/stocks`; its first stock is its default, and the count uses it. See [Logical Stocks and the Default Stock](../../reference/working-with/stock.md#logical-stocks-and-the-default-stock) |
+| The store | `com.example.storeId=DOWNTOWN`, Downtown Store | A logical stock. A new store has none; its first stock count or stock adjustment makes one, named `Main`, which is its default, and the count uses it. A stock of your own is made with `POST /v1/stores/{id}/stocks`. See [Logical Stocks and the Default Stock](../../reference/working-with/stock.md#logical-stocks-and-the-default-stock) |
 | Three stock places | `com.example.stockPlaceId=DOWNTOWN`, the store's root place, with `BACKROOM` and `SHOPFLOOR` below it | The root place has the store as `owner`. See [Creating Stock Places](stock-inventory-guide.md#22-creating-stock-places-physical-locations) |
 | A product group | `com.example.groupId=APPAREL` | Nothing more |
 | Five products | `com.example.sku=TSHIRT-RED-M`, `TSHIRT-BLUE-L`, `JEANS-BLACK-32`, `CAP-GREY`, `SCARF-BLUE` | `parentGroup` is the group, and each is in the store's assortment: adding lines by a scope (step 4) draws from it. See [Putting Products into Assortments](../../reference/working-with/assortments.md#putting-products-into-assortments) |
@@ -90,7 +92,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-count-requ
   }]'
 ```
 
-Response `200`. The entry is `Queued`:
+Response `200`. The entry is `Queued`. The answer is cut here: it also holds `createdBy` (the person of the key's user) and `"actions": {"@type": "stock count request actions"}`, its `place` holds `parent`, and each `identifiers` object starts with its `"@type"` (`common identifiers`, `place identifiers` on a stock place), as in every answer printed on this page:
 
 ```json
 [
@@ -115,7 +117,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-reque
 
 Response `200`, the one entry, with the same `product`, `place`, `notes` and `status` as above.
 
-A second `POST` for the same product and place answers the open entry and makes no other. A `place` that is not one of the owner's stock places answers `400` `The place of a stock count request must be one of its owner's stock places.` The members of an entry are in [The Count Queue](stock-inventory-guide.md#the-count-queue).
+A second `POST` for the same product and place answers the open entry and makes no other. If it carries another identifier of yours, the entry takes that identifier in place of the first: the first then reads `null`. Send the same identifier, or none, when you queue a product that may be queued already. A `place` that is not one of the owner's stock places answers `400` `The place of a stock count request must be one of its owner's stock places.` The members of an entry are in [The Count Queue](stock-inventory-guide.md#the-count-queue).
 
 ---
 
@@ -316,7 +318,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-count-item
   -d '[{ "identifiers": { "com.example.obsId": "W51-RED-1" }, "quantity": 9 }]'
 ```
 
-Response `200`:
+Response `200` (cut: the instance also reads `"identifiers": {"@type": "product instance identifiers"}`):
 
 ```json
 [
@@ -345,7 +347,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-count-item
   -d '[{ "quantity": 4 }]'
 ```
 
-Both answer `200`. The first observation takes the count from `New` to `Ongoing`, the only step a count takes by itself:
+Both answer `200`. The first observation takes the count from `New` to `Ongoing`. A count changes status without an action of its own twice: here, and when a recount is asked for on a line of a `Completed` count (step 8):
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.countId=DOWNTOWN-W51~just(identifiers,status)"
@@ -361,7 +363,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.
 
 ## Step 6: Read the Differences
 
-Two members of a line are not in a plain `GET`, `withinTolerance` and `varianceValue`. Name them:
+`withinTolerance` and `varianceValue` are not in a plain `GET` of a line. Name them:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.countId=DOWNTOWN-W51/items~just(product,counted,settled,excluded,expectedQuantity,countedQuantity,overageQuantity,shortageQuantity,withinTolerance,varianceValue)"
@@ -433,7 +435,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-count-item
   -d '[{ "quantity": 10 }]'
 ```
 
-Response `200`. The line then reads the new count, and the wait is over:
+Response `200`. The recount's observation replaces the line's earlier observations: they are no longer read. The line then reads the new count, and the wait is over:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-items/com.example.lineId=W51-TSHIRT-RED~just(awaitingRecount,quantityBeforeRecount,counted,settled,excluded,expectedQuantity,countedQuantity,overageQuantity,shortageQuantity,withinTolerance,varianceValue)"
@@ -577,7 +579,7 @@ The count is a working document. What the approval booked is in its stock count 
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.countId=DOWNTOWN-W51/records~with(items)"
 ```
 
-Response `200` (each `product` and `place` cut to its name here):
+Response `200` (each `product` and `place` cut to its name here; each row also reads `"identifiers": {"@type": "common identifiers", "key": "<key>"}`, and each instance `"identifiers": {"@type": "product instance identifiers"}`):
 
 ```json
 [
@@ -586,7 +588,7 @@ Response `200` (each `product` and `place` cut to its name here):
     "timestamp": "2026-12-21T11:05:06.313Z",
     "identifiers": { "key": "<key>" },
     "owner": { "@type": "store", "identifiers": { "key": "<key>", "com.example.storeId": "DOWNTOWN" }, "name": "Downtown Store" },
-    "stock": { "@type": "stock", "identifiers": { "key": "<key>", "com.example.stockId": "MAIN" }, "name": "Main" },
+    "stock": { "@type": "stock", "identifiers": { "key": "<key>" }, "name": "Main" },
     "items": [
       { "@type": "stock count record item", "product": { "name": "T-Shirt Red M" }, "place": { "name": "Backroom" }, "increaseQuantity": "0", "decreaseQuantity": "2",
         "increaseInstances": [], "decreaseInstances": [ { "@type": "product instance", "quantity": "2", "domain": {} } ] },
@@ -651,7 +653,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-reque
 | The queue entry `JEANS-SHELF`, `Counted` | Cannot be removed through the API. `DELETE /v1/stock-count-requests/com.example.requestId=JEANS-SHELF` answers `409` `The stock count request is no longer open.` and the entry stays, `["Counted"]`. A `DELETE` of an entry that is `Queued` or `OnCount` answers `200`, keeps the entry and changes its status: see [Taking an entry off the queue](stock-inventory-guide.md#taking-an-entry-off-the-queue) |
 | The count `DOWNTOWN-W51`, `Approved` | Cannot be removed through the API. `DELETE /v1/stock-counts/com.example.countId=DOWNTOWN-W51` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the count is unchanged. A count that is `New` or `Cancelled` answers the same. An `Approved` count is final (step 10) |
 | The five lines of the count | Cannot be removed through the API. A `DELETE` of a line of a count that is not `New` or `Ongoing` answers `409` `Rows can only be removed while the stock count is New or Ongoing.`: see [What a create or a line refuses](stock-inventory-guide.md#what-a-create-or-a-line-refuses) |
-| The four observations | Cannot be removed through the API. A `DELETE` of an observation of a count that is not `New` or `Ongoing` answers `409` `Observations cannot be removed in this state.`: see [Recording Observations](stock-inventory-guide.md#42-recording-observations) |
+| The three observations | One for each counted line: the recount's observation replaced the first one of the red T-shirts, whose quantity stays in `quantityBeforeRecount`. Cannot be removed through the API. A `DELETE` of an observation of a count that is not `New` or `Ongoing` answers `409` `Observations cannot be removed in this state.`: see [Recording Observations](stock-inventory-guide.md#42-recording-observations) |
 | The stock count record | Cannot be removed through the API. `/v1/stock-count-records` is read-only, and a `DELETE` of the record answers `200` with `"deletedCount": 0`: see [Stock Count Records](stock-inventory-guide.md#45-stock-count-records--the-source-of-truth) |
 | The stock: two red T-shirts fewer in the backroom | A stock adjustment that brings two in at `BACKROOM`: see [Stock Adjustments](stock-inventory-guide.md#part-3-stock-adjustments--changing-inventory-levels) |
 | `lastCountedAt` on the stock rows of the counted products | Cannot be removed through the API. `stockAccounts` and `stockPlaceAccounts` are read-only: see [A Product's Stock per Stock and per Place](../../reference/working-with/stock.md#a-products-stock-per-stock-and-per-place) |
@@ -677,7 +679,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-count-reque
 | 9 | `409` | `Uncounted rows can only be settled on a completed stock count.` | `zeroUncountedItems` or `excludeUncountedItems` before `complete` |
 | 9, 10 | `409` | `Stock count must be completed before it can be approved.` | `approve` on a count that is `New` or `Ongoing` |
 | 9, 10 | `409` | `Stock count has 1 uncounted item(s); zero or exclude them before approving.` | `approve` with uncounted lines that expect stock |
-| 10 | `409` | `Stock count has 1 line(s) awaiting recount; count them again before approving.` | `approve` while a line waits for its recount. Count it, or send `withdrawRecount` |
+| 10 | `409` | `Stock count has 1 line(s) awaiting recount; count them again before approving.` | `approve` while a line waits for its recount. `complete` is accepted while a line waits, so a count can reach this state. Send `resume`, post the recount's observation and `complete` again, or send `withdrawRecount`. An observation on a count that is `Completed` answers `409` `Observations cannot be added in this state.` |
 | 10 | `409` | `Stock count is outside tolerance on 1 count(s); elevated approval is required.` | `approve` with a line outside tolerance. Send `submitForReview`, then `approveOutOfTolerance` |
 | 10 | `409` | `An approved stock count cannot be cancelled.` | `cancel` after the approval |
 
@@ -685,7 +687,7 @@ Three more things to know:
 
 - **Several actions in one body are one write.** `{ "actions": { "complete": true, "approve": true } }` on an `Ongoing` count with an uncounted line that expects stock answers the `409` of step 9, and the count is still `Ongoing`: `complete` is not kept.
 - **An action at its own address answers `null`.** `POST …/actions/<name>` answers `200` `null` when the action ran; a refusal is a `409` as in a `PATCH`. Read `status`, or the lines, to see what it did.
-- **A write under a read scope is a `200`.** With `stock:read` and not `stock:write`, a `PATCH` and an action answer `200` and change nothing. See [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
+- **A write under a read scope is a `200`.** With `stock:read` and not `stock:write`, a `PATCH`, and an action written in it, answer `200` and change nothing; an action posted to its own address answers `204` with no body for `complete` and `cancel`, and `200` `null` for `addProducts`. See [gotcha 41](../../reference/common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
 
 ---
 

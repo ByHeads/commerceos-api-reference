@@ -9,7 +9,7 @@ A client meets a tenant for the first time, or runs against several tenants that
 
 ---
 
-## Before you start
+## Before You Start
 
 **Scopes.** Any key will do. `/v1/about` and `/v1/scopes` need no scope of their own, and `~metadata` of a path needs the scope that reads the path. The key of this guide holds `products:read` and nothing else, so its answers show what a narrow key sees.
 
@@ -17,7 +17,7 @@ A client meets a tenant for the first time, or runs against several tenants that
 
 ---
 
-## Step 1 — Is it there, and am I let in
+## Step 1 — Is It There, and Am I Let In
 
 Without a credential the server answers `401`:
 
@@ -35,7 +35,7 @@ curl "https://example.app.heads.com/api/v1/about"
 That answer says the API is there. A key the server does not know gets the same `401`. With a key it knows, the answer is `200` and an object:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-version)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-version)"
 ```
 ```json
 {
@@ -49,12 +49,12 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about~just(env,cos-base-
 
 ---
 
-## Step 2 — Which release
+## Step 2 — Which Release
 
 Read `cos-base-version`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-base-version"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/cos-base-version"
 ```
 ```json
 "<release>"
@@ -65,7 +65,7 @@ The member answers the release the code of the build is based on: numbers joined
 **Where the member is missing.** A name `/v1/about` does not have answers `404`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/nosuch"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/nosuch"
 ```
 ```json
 {
@@ -78,7 +78,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/nosuch"
 A `404` for `cos-base-version` says the server is of a release before the member. Fall back to `cos-tag-version`, and expect `unknown` there on a build whose tag carries no version:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
 ```
 ```json
 "unknown"
@@ -88,10 +88,10 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/cos-tag-version"
 
 ---
 
-## Step 3 — Which environment
+## Step 3 — Which Environment
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/env"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/env"
 ```
 ```json
 "dev"
@@ -101,12 +101,12 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/about/env"
 
 ---
 
-## Step 4 — What the build can do
+## Step 4 — What the Build Can Do
 
 `feature-flags` names features of the build:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/about/feature-flags"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/about/feature-flags"
 ```
 ```json
 ["response:streaming", "cos-config-api"]
@@ -130,12 +130,12 @@ Few features have a flag. For one that has none, try the feature itself ([step 6
 
 ---
 
-## Step 5 — What my key reaches
+## Step 5 — What My Key Reaches
 
 `GET /v1/scopes` answers the scopes of the key:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 ```
 ```json
 ["products:read"]
@@ -144,9 +144,9 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 `GET /v1` lists the names the key reaches at the root: the operators, the utility endpoints and the collections. Each name has its type, and most a description:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1"
 ```
-```json
+```jsonc
 {
   …
   "about": { "type": "api version info" },
@@ -163,12 +163,12 @@ A collection the scopes do not cover is not in the list, and a request to it ans
 
 ---
 
-## Step 6 — Does this server have the member, the operator, the endpoint
+## Step 6 — Does This Server Have the Member, the Operator, the Endpoint
 
 **A member.** `~metadata` answers the type of a path, and for a collection or an object its members. Ask for the one member:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/gtin"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/gtin"
 ```
 ```json
 {
@@ -181,7 +181,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/member
 A member the type does not have answers `200` with `null`:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/nosuchmember"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~metadata/members/nosuchmember"
 ```
 ```json
 null
@@ -192,7 +192,7 @@ null
 **An operator.** Send the smallest request that uses it. The server that has `~any` answers a boolean:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~any"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~any"
 ```
 ```json
 true
@@ -201,7 +201,7 @@ true
 A server answers `404` to an operator it does not have:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/products~nosuchop"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/products~nosuchop"
 ```
 ```json
 {
@@ -232,7 +232,7 @@ A root the server does not have, or the key does not reach, answers `404` `not f
 
 ---
 
-## Step 7 — The contract as a document
+## Step 7 — The Contract as a Document
 
 The OpenAPI document of the tenant is served from the root of the host, not below `/api/v1`, and asks for no credential:
 
@@ -252,7 +252,7 @@ There is no document below `/api/v1`: `GET /v1/openapi.json` is a `404`. Some co
 
 ---
 
-## Step 8 — What to check before relying on a feature
+## Step 8 — What to Check Before Relying on a Feature
 
 A client that runs against tenants on different releases checks before it relies. Three kinds of check, from the steps above: the version (step 2), a flag (step 4), a trial request (step 6). [Upgrading](../reference/upgrading-to-26-2-7.md) says which release brought each feature.
 
@@ -270,13 +270,13 @@ Run the checks once when the client starts, not before every request: the answer
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 Nothing. Every request of this guide reads, and the `PUT` to `/v1/assert` writes nothing.
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause |
 |---|---|---|

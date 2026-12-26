@@ -33,12 +33,15 @@ test("install, uninstall and configSchema are bare calls with no context headers
         assert.equal(names.some(h => h.startsWith("x-epi-")), false, call.url);
     }
     assert.equal(recorded[0].init.method, "POST");
-    assert.equal(recorded[0].init.headers["content-type"], "application/json");
+    // As CommerceOS sends it: JSON text with no content-type header, which the runtime labels text/plain;charset=UTF-8.
+    for (const call of recorded) assert.equal(Object.keys(call.init.headers).some(h => h.toLowerCase() === "content-type"), false, call.url);
+    assert.equal(typeof recorded[0].init.body, "string");
+    assert.equal(new Request("http://epi/install", { method: "POST", headers: recorded[0].init.headers, body: recorded[0].init.body }).headers.get("content-type"), "text/plain;charset=UTF-8");
     assert.equal(recorded[2].init.method, "GET");
     assert.equal(recorded[2].init.headers.accept, "application/json");
 });
 
-test("contextful calls carry the three X-EPI headers as EpiIntegration builds them", async () => {
+test("contextful calls carry the three X-EPI headers as CommerceOS sends them", async () => {
     recorded.length = 0;
     assert.equal(await driver.test(), true);
     const [call] = recorded;

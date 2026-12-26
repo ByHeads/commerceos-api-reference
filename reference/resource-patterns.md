@@ -23,7 +23,7 @@ Agents expose name-related fields differently depending on their type:
 **Person essentials:** `identifiers`, `fullName`, `givenName`, `familyName`, `personalNumber`
 **Company/Store essentials:** `identifiers`, `name`
 
-For **Person** entities, `fullName` is derived from `givenName` and `familyName` and is returned by default. The `name` field (mapped to internal `fullName` property) requires `~with(name)`:
+For **Person** entities, `fullName` is derived from `givenName` and `familyName` and is returned by default. The `name` field requires `~with(name)`:
 
 ```bash
 # fullName is returned by default for people
@@ -45,7 +45,7 @@ GET /stores~orderBy(name)~take(10)
 - `fullName` is essential only for `person` type
 - `name` is essential for `company` and `store` types
 - For people, `name` is computed from `fullName` and requires `~with(name)` to include
-- Setting `name` directly updates the underlying `fullName` property
+- Writing `name` on a person writes `fullName`
 - Use `givenName` and `familyName` for reliable filtering on people
 
 ### Agent Finder
@@ -74,13 +74,13 @@ PUT /agents/@find/results
 
 `nationalId` finds a person by its `personalNumber` and a company by its `organizationNumber`. The whole text is compared as it is stored: a person whose `personalNumber` reads `198506151239` is not found by `19850615-1239`.
 
-`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email` or `phone` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. `name` narrows a company by the sound of the name it stores; a person is not found with it: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
+`givenName` and `familyName` use metaphone (phonetic) matching, and they only narrow what `email`, `phone` or `nationalId` found: `{"email": "john@example.com", "givenName": "Jon"}` finds John Doe, `{"email": "john@example.com", "givenName": "Mary"}` finds nobody, and `{"givenName": "John"}` alone finds nobody. `name` narrows a company by the sound of the name it stores; a person is not found with it: `{"email": "john@example.com", "name": "John Doe"}` answers an empty `results`. The finder answers under `supply-chains:write`. The rules every finder follows are in [Finders](#finders).
 
 ---
 
 ## Finders
 
-A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`.
+A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter object as the body. `POST` answers as `PUT` does. Nine collections have one: `agents`, `trade-orders`, `trade-relationships`, `payment-orders`, `shipment-orders`, `deliveries`, `receipts`, `authn-attempts` and `audit-log-entries`. The last two are in [Sign-In Attempts and the Audit Log](sign-in-and-audit.md); `authn-lockouts` beside them has none, and `PUT /v1/authn-lockouts/@find` answers `404`. The OpenAPI document lists `find` on seven more collections, each of which narrows another: `people`, `companies`, `stores`, `systems`, `customer-groups`, `customers` and `suppliers`. A call there finds nothing: `PUT` or `POST` with `{}` or with a filter answers `200` `null`. Call the finder of `agents` or of `trade-relationships`.
 
 ### Each finder's scope, tag and members
 
@@ -91,13 +91,13 @@ A finder is a method on a collection: `PUT /v1/<collection>/@find` with a filter
 | `trade-relationships` | `supply-chains:write`. Under `supply-chains:read` alone the collection reads and the finder answers `200` `null` | The relationships made or modified after it. A write of `creditAllowed` brings the relationship back; a write of `customersNotes` alone does not | `supplierAgent`, `customerAgent` |
 | `deliveries` | `deliveries:read` | The deliveries modified after it. `registerArrival` and a counted line bring the delivery back; a write of `sendersId` alone does not | `sender`, `receiver`, `order` |
 | `payment-orders` | `orders.payments:read` | The payment orders whose payment was made after it. A payment order posted to the collection with no payment has no `timestamp`: `{}` answers it, a call with a tag does not | none: `payer`, `payee` and `method` are refused |
-| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A call after a change to a shipment order was not run: no write on the API changes one. A shipment order posted to the collection has no modify time: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
+| `shipment-orders` | `logistics:read` | The shipment orders modified after it: sent back at once it answers no results, and an earlier time answers the shipment order again. A shipment order that CommerceOS makes when a store transfer is received has a modify time and is answered with a `modifiedTag`. A shipment order posted to the collection has none: `{}` answers it, a call with a tag does not | none: `sender`, `receiver` and `carrier` are refused |
 | `receipts` | `retail:read` | It has none. `timestampFrom` answers the receipts whose `timestamp` is later | `timestampFrom`, `seller`, `prefix`, `ordinal`, and some other members of the receipt ([below](#the-receipt-finders-other-filters)) |
 | `authn-attempts` | `admin:read` | It has none. `timestampFrom` answers the attempts made at that time or later, `timestampTo` those made before it | `participant`, `principal`, `source`, `successful`, `timestampFrom`, `timestampTo` |
 | `audit-log-entries` | `admin:read` | It has none. `timestampFrom` and `timestampTo` bound the period | `participant`, `subject`, `timestampFrom`, `timestampTo` |
 
 - **The write scope of each collection reaches its finder too**: `orders.sales:write`, `deliveries:write`, `orders.payments:write`, `logistics:write`, `retail:write` and `receipts:write`, and `admin` for the last two. Under a scope of another area (`stock:read`, `products:read`) each of the nine is a `404`.
-- **Under the read scope alone a result lacks the members that point into another area.** A trade order is answered without `supplier`, `customer`, `currency` and the `product` of its lines; a delivery without `sender`, `receiver`, `currency` and the `product` of its lines; a payment order without `payer`, `payee`, `method` and `currency`; a receipt without `seller`, `buyer` and the `product` of its lines; a sign-in attempt without `provider`. Add the scope of the other area to read them ([Credentials → What each read twin opens](credentials.md#what-each-read-twin-opens)).
+- **Under the read scope alone a result lacks the members that point into another area.** A trade order is answered without `supplier`, `customer`, `currency` and the `product` of its lines; a delivery without `sender`, `receiver`, `currency` and the `product` of its lines; a payment order without `payer`, `payee`, `method` and `currency`; a receipt without `seller`, `buyer` and the `product` of its lines; a sign-in attempt without `provider`. Add the scope of the other area to read them ([Credentials → What Each Read Twin Opens](credentials.md#what-each-read-twin-opens)).
 - **A filter by an agent needs a scope that reaches agents**: `customers:read`, `suppliers:read` or `supply-chains:read` beside the finder's own. Without one the receipt finder answers `400` `The filter 'seller' cannot be used: the caller's scopes reach no agents.`, and the trade order finder and the delivery finder answer `200` with no results. The delivery finder's `order` needs `orders.sales:read` in the same way: without it the answer is `200` with no results.
 - **`modifiedTag` is a date-time written as a text**, the one the last answer held. An object (`{"modifiedTag": {"tag": "…"}}`) answers `400 failed coercion` with `path` `find/modifiedTag`.
 
@@ -191,13 +191,13 @@ Without a path, `PUT /v1/agents/@find` with an array answers the list of whole a
 | | `email` | text | The email address of the agent to search for |
 | | `phone` | text | The phone number of the agent to search for |
 | | `nationalId` | text | The national identification number of the agent to search for: the `personalNumber` of a person, the `organizationNumber` of a company. It is compared as the whole text, as stored |
-| | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email` or `phone` found; alone it finds nobody |
-| | `name` | text | A name, matched by sound against the name a company stores. It narrows what `email` or `phone` found; alone it finds nobody, and a person is not found with it |
+| | `givenName`, `familyName` | text | A name, matched by sound. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody |
+| | `name` | text | A name, matched by sound against the name a company stores. It narrows what `email`, `phone` or `nationalId` found; alone it finds nobody, and a person is not found with it |
 | | `modifiedTag` | modified tag | Beside another member it filters nothing; alone it answers no agent |
 | `trade-orders` | `supplier`, `customer`, `seller`, `buyer` | agent | The agent in that role on the order |
 | | `keywords` | text | Words to search the orders for. It finds an order by the value of an identifier of the order, by the name of an agent on it (supplier, customer, buyer) and by the name of a product on its lines. It does not find by `customersReference`, by an identifier of a line or by an identifier of a product |
 | | `payment` | payment order | The payment associated with the trade order. An order paid with `createPayment` was not found by its payment order: the answer was `200` with no results |
-| | `shipment` | shipment order | The shipment associated with the trade order. Not run on an order that has one: no write on the API gives an order a shipment order. A shipment order posted to the collection is on no order, and the filter answers no results |
+| | `shipment` | shipment order | The shipment associated with the trade order. A shipment order made when a store transfer is received names no order, and one posted to the collection is on no order: the filter answers no results |
 | | `modifiedTag` | modified tag | A tag indicating the last modification to search for |
 | `trade-relationships` | `customerAgent` | agent | The agent representing the customer in the relationship |
 | | `supplierAgent` | agent | The agent representing the supplier in the relationship |
@@ -228,7 +228,7 @@ Agents (person, company, store) share common members:
 | Member | Description | Write Semantics |
 |--------|-------------|-----------------|
 | `identifiers` | External IDs + key | Via common identifiers |
-| `name` | Mapped from fullName property | Direct set |
+| `name` | The agent's name; on a person the same value as `fullName` | Direct set |
 | `nationality` | Agent nationality | Direct set |
 | `languages` | Spoken languages | Direct set |
 | `vatId` | VAT identification number | Direct set |
@@ -249,10 +249,7 @@ Agents (person, company, store) share common members:
 
 Notes:
 - `timeline` fetches receipts where agent is the buyer.
-- `stockRoots` provides stock owner interface.
-- `assortmentOwner` writes config at the agent node. `null` means "this agent itself", not "inherit", and there is no way to clear it on an agent. Assign products from the product side (`assortmentOwners`, `assortmentContexts`); see [Working with Assortments](working-with/assortments.md).
-- Phone numbers are converted on set.
-- Email addresses are converted on set.
+- `assortmentOwner` is stored on the agent. `null` means "this agent itself", not "inherit", and there is no way to clear it on an agent. Assign products from the product side (`assortmentOwners`, `assortmentContexts`); see [Working with Assortments](working-with/assortments.md).
 
 ### Clearing Add/Remove Collections
 
@@ -338,8 +335,7 @@ An element does not need an `@type` — the array already fixes what it holds, s
 # WRONG — `labels` holds a label, whatever the entity it hangs off
 PATCH /v1/products/com.example.sku=WIDGET-001/labels
 {"add": [{"@type": "product", "identifiers": {"com.example.labelId": "vip"}}]}
-→ 400  Invalid type annotation 'product'.
-       Type is not assignable to parent relation return type 'label'
+→ 400  Invalid type annotation 'product' at 'add'. Type is not assignable to 'label'
 ```
 
 The same check runs on `add`, `replace` and `remove` alike, and in the sub-path form as well as the envelope one. It is measured against **the array you are writing to**, so the type a collection narrows down to is the one it takes: a `store` for `/v1/stores`, not the `agent` that `/v1/agents` holds.
@@ -370,7 +366,7 @@ If the **same** element appears in both `add` and `remove`, it ends up **present
 
 On a root collection this form is refused outright, since `remove` itself is: the request is a `400` and the `add` half does not land either.
 
-`replace` **cannot** be combined with either, since it sets the whole array. A body mixing `replace` with `add` or `remove` is rejected with **`400` Bad Request** and the array is left unchanged. Send `replace` on its own, or `add`/`remove` together.
+`replace` **cannot** be combined with either, since it sets the whole array. A body mixing `replace` with `add` or `remove` is rejected with **`400`** and the array is left unchanged. Send `replace` on its own, or `add`/`remove` together.
 
 ### On a Root Collection
 
@@ -384,10 +380,12 @@ PATCH /v1/products
          {"identifiers": {"com.example.sku": "B"}, "name": "Bravo"},
          {"identifiers": {"com.example.sku": "C"}, "name": "Charlie"}]}
 
-# 200 — three products, whichever of the three already existed
+# 200 — the three are written, whichever of the three already existed
 ```
 
-The sub-path form works the same way (`PATCH /v1/products/add` with the array as the body, and `PUT` there too). One difference from a member array: the single-object shorthand is only accepted on the sub-path. `{"add": {…one object…}}` on a root collection is a `400 Invalid data format. A value could not be coerced to the expected target type.` — wrap it in an array.
+**At the root collection the body form answers the whole collection**, as it stands after the write, not the elements written: a `PATCH /v1/products {"add": […]}` of two products on a tenant with 167 products answers `200` with 167 products, and `PATCH /v1/people {"add": [{…}]}` with every person. On a full catalog that is a very large answer. Use the sub-path form, `PATCH /v1/products/add` with the array as the body, which answers the elements written (two for two), or a selection.
+
+The sub-path form writes the same way (`PATCH /v1/products/add` with the array as the body, and `PUT` there too) and answers the elements written. One difference from a member array: the single-object shorthand is only accepted on the sub-path. `{"add": {…one object…}}` on a root collection is a `400 Invalid data format. A value could not be coerced to the expected target type.` — wrap it in an array.
 
 **`replace` and `remove` are refused.** A root collection holds every instance of its type, so membership follows from the record existing rather than from a link that could be broken, and there is nothing to detach. Both are a `400` naming the collection you addressed, in the envelope form and the sub-path form alike:
 
@@ -404,7 +402,7 @@ PATCH /v1/products
 
 **`PUT` with an empty array is not a way round it.** `PUT /v1/products []` answers `200` and writes nothing — a `PUT` of an array on a root collection is element-wise, exactly like `POST`, so an empty body is zero elements rather than an instruction to empty the collection. The [Choosing an Operation](#choosing-an-operation) row that pairs `replace: []` with `PUT []` describes a member array; on a root collection one is a `400` and the other is a silent no-op, and neither clears anything.
 
-To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. `{"deletedCount": 0, "info": "Nothing happened"}` or an answer without a body says nothing was removed (a product, for instance, is not deletable). `{"deletedCount": 1, …}` says the resource did something, which is not always a removal: read the record. See [What a `DELETE` reports](overview.md#what-a-delete-reports) and [gotcha 105](common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
+To remove a record, address it directly with `DELETE /v1/{collection}/{key}` — where the resource removes at all. `{"deletedCount": 0, "info": "Nothing happened"}` or an answer without a body says nothing was removed (a product, for instance, is not deletable). `{"deletedCount": 1, …}` says only that the resource took the `DELETE`, which is not always a removal: read the record. See [What a `DELETE` reports](overview.md#what-a-delete-reports) and [gotcha 105](common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
 ### Several roots in one body: `PATCH /v1`
 
@@ -541,7 +539,7 @@ The answer is `400` `failed coercion` with one entry: `"path": ":1"`, `"targetTy
 | Clear the array entirely | `replace` with `[]` (or `PUT []`) |
 | Detach a single element you already have the key for | `DELETE /v1/{collection}/{key}/{member}/{itemKey}` |
 
-`DELETE` on a single element is unchanged and still supported; `remove` is the bulk/declarative form and the one that matches by arbitrary identifier. A `DELETE` reports what it removed — `{"deletedCount": 1, ...}` when the element was detached, `0` (or no body at all) when the key matched nothing, when the element was already detached by an earlier call, or when the token's scopes do not reach the member. `remove` reports nothing of the kind: it is idempotent by design and answers `200` whether or not the element was there. See [What a `DELETE` reports](overview.md#what-a-delete-reports).
+`DELETE` removes a single element; `remove` is the bulk/declarative form and the one that matches by arbitrary identifier. A `DELETE` reports what it removed — `{"deletedCount": 1, ...}` when the element was detached, `0` (or no body at all) when the key matched nothing, when the element was already detached by an earlier call, or when the token's scopes do not reach the member. `remove` reports nothing of the kind: it is idempotent and answers `200` whether or not the element was there. See [What a `DELETE` reports](overview.md#what-a-delete-reports).
 
 ---
 
@@ -857,7 +855,7 @@ Create only, update only and a condition on another object, each sent twice with
 - The `{"identifiers": {…}, "@value": {…}}` element envelope keeps every semantic described above: the outer key wins over the same key inside `@value`, identifiers *inside* `@value` are written rather than matched on (an element with no `identifiers` beside `@value` is [matched on those inside](#identifiers-inside-value-only)), and `"@value": null` removes the identified element.
 - **Members of one object are written in the type's declared order**, and `$prior/<member>` sees an earlier member's write from the same request. On `person`, `givenName` is declared before `familyName`, so `{"givenName": "John", "familyName": {"@if": "$prior/givenName", "@value": "Doe"}}` sets both — while conditioning `givenName` on `$prior/familyName` skips it.
 - **An element under `add` reads a directive.** On an object that exists, `{"add": [{"@if": "false", "identifiers": {…}}]}` adds nothing, and `{"add": [{"@if": "true", "identifiers": {…}, "title": "One, added"}]}` adds the element and writes the member. A true condition with identifiers alone is the `Nothing to write at 'add'` refusal above. Directives inside `replace` and `remove` lists are unspecified: for those the supported form is an envelope *around* the list operation, as in the `labels` example above.
-- **A mapped type cannot name an output key that begins with `@`.** A mapped type whose `body` holds such a key, at its top or below it, is refused when it is written: `400` `unknown directive`, with the key in `keys`. So a mapping cannot emit a directive into a write body.
+- **A mapped type's `body` takes the three directive keys and no other key that begins with `@`.** A `body` that holds a key such as `@foo`, at its top or below it, is refused when the mapped type is written: `400` `unknown directive`, with the key in `keys`. `@if`, `@value` and `@resolveValue` are not refused. At the top of `body` they are read as an envelope of the write itself: a `POST` of a mapped type with `"body": {"@if": "x", "a": {"@value": "b"}}` answers `200` and makes the mapped type with no `body`, since the `@if` was read as the member's own condition and skipped it. Below the top they are stored as keys: `"body": {"a": {"@value": "b"}, "c": {"@if": "false", "@value": "d"}}` is stored as sent, and the map then emits them: `~map` over a person answers `{"a": {}, "c": {"@if": false}}`.
 
 ---
 
@@ -919,7 +917,7 @@ A `PATCH` at the property URL is a re-registration and needs a complete definiti
 
 **Because a registration replaces rather than merges, a re-registration that leaves the flag out sets it back to `false`.** It is the only member where that is visible, since the other two are required and so cannot be omitted. Correcting a description by re-registering therefore clears the flag unless you send it again — which is one more reason to use the `/description` leaf instead.
 
-The flag marks the property as required on the concept's create schema in the generated OpenAPI document, so it constrains a generated client rather than the server: a create that omits the property is still accepted. A non-boolean value (`"true"`, `1`) is rejected before the definition is read, and the *message* names neither the member nor the property — `Invalid data format. A value could not be coerced to the expected target type.` — so check the flag first when a registration is refused with a message that says nothing about `propertyType` or `description`. The body does name it: that refusal carries a `failedCoercions` list whose `path` is the property and the member, `dynamic/com.example.tracking/requiredOnCreate` ([Error Types](overview.md#error-types)).
+The flag marks the property as required on the concept's create schema in the generated OpenAPI document, so it constrains a generated client rather than the server: a create that omits the property is still accepted. The text `"true"` is read as `true` (`200`, and the definition reads `"requiredOnCreate": true`). Another non-boolean value (`1`) is rejected before the definition is read, and the *message* names neither the member nor the property — `Invalid data format. A value could not be coerced to the expected target type.` — so check the flag first when a registration is refused with a message that says nothing about `propertyType` or `description`. The body does name it: that refusal carries a `failedCoercions` list whose `path` is the property and the member, `dynamic/com.example.tracking/requiredOnCreate` ([Error Types](overview.md#error-types)).
 
 ### Registering needs a write scope
 
@@ -934,7 +932,7 @@ PATCH /v1/products/properties/dynamic
 → 200 {"@type": "dynamic properties"}          # registered nothing
 ```
 
-That is the ordinary read-only-scope behaviour — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) — and it means a deploy step that registers properties can stop working the day a key is re-scoped, with no error anywhere to notice.
+That is the ordinary read-only-scope behavior — see [gotcha 41](common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200) — and it means a deploy step that registers properties can stop working the day a key is re-scoped, with no error anywhere to notice.
 
 **The response body is the check.** A `PATCH` on the registry answers with the registry as it stands, so a property that registered is in the response and one that was dropped is not — a deploy script can assert on that without a second request. The per-property URL behaves the same way: it answers with the definition as stored, so a refused re-registration comes back as the *old* definition.
 
@@ -975,7 +973,7 @@ The two bolded rows are the ones that bite an integration that already works: `r
 | re-register with a different `propertyType` | values stop reading: every record answers `null` |
 | remove it (`{"com.example.tracking": null}`) | values stop reading: every record answers `null` |
 
-The last two are dangerous across the whole concept at once: one `PATCH` retyping a property from `string` to `number` blanks it on every product in the catalogue, with a `200` and no warning. What a record answers afterwards is `"com.example.tracking": null` — the same shape as a property that was never registered and as a record that simply has no value, so the response does not say which of the three you are looking at ([gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). See [gotcha 44](common-gotchas.md#44-retyping-a-dynamic-property-blanks-it-on-every-record).
+The last two are dangerous across the whole concept at once: one `PATCH` retyping a property from `string` to `number` blanks it on every product in the catalog, with a `200` and no warning. What a record answers afterwards is `"com.example.tracking": null` — the same shape as a property that was never registered and as a record that simply has no value, so the response does not say which of the three you are looking at ([gotcha 39](common-gotchas.md#39-a-null-in-a-response-does-not-prove-the-field-exists)). See [gotcha 44](common-gotchas.md#44-retyping-a-dynamic-property-blanks-it-on-every-record).
 
 **It is a disappearance rather than a deletion, which is worth knowing before you reach for a backup.** A stored value is read through whatever `propertyType` is registered at the time, so restoring the original type under the same name makes the values read again. The recovery has one condition: there is a single value slot per property, so anything written while the other type was registered has replaced what was there. Put the type back before the next sync run writes to the property, not after.
 
@@ -997,7 +995,7 @@ GET /v1/products/com.example.sku=WIDGET-001~with(com.example.tracking)
 GET /v1/products/com.example.sku=WIDGET-001/com.example.tracking
 ```
 
-**Projection on open objects is exhaustive.** `~just` and `fields=` on an `identifiers` node, on a config panel and on a key-value document answer only what they name: `identifiers~just(key)` leaves every external identifier out unless it is named, an unnamed key is left out, and a named member that has no value is `null`. `~with`, `~without` and `fields=all` behave as before. See [`~just`](operators-catalog.md#justselectors).
+**Projection on open objects is exhaustive.** `~just` and `fields=` on an `identifiers` node, on a config panel and on a key-value document answer only what they name: `identifiers~just(key)` leaves every external identifier out unless it is named, an unnamed key is left out. A named member that has no value is `null` on a config panel and a key-value document, and is left out of an `identifiers` node. `~with`, `~without` and `fields=all` are not exhaustive: they answer the external identifiers too. See [`~just`](operators-catalog.md#justselectors).
 
 **`~withAll` and `fields=all` do not include them**, which is the one place those two do not mean "everything". An audit of what a record carries has to name its dynamic properties explicitly, and the registry is where to get the list.
 
@@ -1030,13 +1028,12 @@ Product nodes share common members:
 | `gtin` | Global Trade Item Numbers | Direct set |
 | `plu` | Price Look-Up codes | Direct set |
 | `hidden` | Hidden flag | Direct set |
-| `createdAt` | Creation timestamp | Read-only |
-| `createdBy` | Creating agent | Read-only |
+| `createdAt`, `createdBy` | Declared on every product node; both read `null` on a product, a family, a group, a category and a package | Not in a plain `GET` |
 | `promotionTitle` | Localized promotion title | Localized set |
 | `promotionBanner` | Localized promotion banner | Localized set |
 | `promotionDescription` | Localized promotion description | Localized set |
 | `notesForPicking` | Picker instructions | Direct set |
-| `images` | Image files | **Full replace on set** |
+| `images` | Image files | A list in the product body **adds**; `PUT …/images` replaces the whole list |
 | `assortmentOwners` | Agents owning this node | Add/remove |
 | `assortmentContexts` | Assortment relation contexts | **Nested fields writable** (see below) |
 | `categories` | Category assignments with weight | Add/remove; weight settable per assignment |
@@ -1048,7 +1045,7 @@ Product nodes share common members:
 | `xrefs.accessories` | Accessories of the product | Add/remove |
 | `xrefs.spareParts` | Spare parts of the product | Add/remove |
 | `xrefs.replacements` | Products that replace this one | Add/remove |
-| `application.webshop` | Webshop settings | **Read-only** |
+| `application.webshop` | Webshop settings | Written in the node's body under `products:write`; read with `~with(application)` |
 
 ### assortmentContexts
 
@@ -1066,7 +1063,7 @@ One context per owner, with writable nested fields:
 What the collection accepts:
 
 - `POST …/assortmentContexts` adds the node to the owners named, one element per owner
-- `PATCH …/assortmentContexts/{owner}` writes one owner's fields, and adds the node to that owner if it was not there
+- `PATCH …/assortmentContexts/{owner}` writes one owner's fields. At the address of a context the node does not have it answers `404` and adds nothing: a `PUT` at that address makes the context and adds the node to that owner
 - A product `PATCH` or `PUT` carrying the array adds and updates; owners left out stay
 - Nothing on `assortmentContexts` removes. `DELETE`, `{"remove": […]}` and `PUT` with `null` answer `200` or `204` and change nothing. Remove through `assortmentOwners`
 
@@ -1077,8 +1074,6 @@ See [Working with Assortments](working-with/assortments.md) for the full model.
 Uses a wrapper object pattern:
 - `category`: The assigned category
 - `weight`: Child weight in the category
-
-Weights stored on the category relation.
 
 Because the element is a wrapper, [`remove`](#array-write-operations) identifies it through the wrapped category:
 
@@ -1091,8 +1086,7 @@ PATCH /v1/products/{key}/categories
 
 Gets prices specific to this node.
 - Setting the array is the product's whole list: a price left out is ended (`to` is set) and stays in the list. See [A product's price list](working-with/prices.md#a-products-price-list)
-- On add, price patterns are updated
-- On remove, if no other products remain, price is purged entirely
+- `{"remove": […]}` takes a price off the product, and what is left depends on the price. A price that has started and has no other product is ended (`to` is set to the time of the request) and stays, in the product's list and at its address, as a price left out of the whole list does. A price that has another product leaves this one and stays as it was for the other, without a `to`. A price that is yet to start (`from` in the future) and has no other product is removed: a `GET` of it answers `200` `null`.
 
 Detach selected prices without rewriting the whole array with [`remove`](#array-write-operations):
 
@@ -1156,7 +1150,7 @@ GET /product-categories~with(images,labels)~take(20)
 # Members of a category with pagination
 GET /product-categories/{id}/members~take(50)~skip(100)
 
-# Count products in category
+# Count the members of a category (its products and its child categories)
 GET /product-categories/{id}/members/count
 ```
 
@@ -1230,15 +1224,15 @@ The API supports deep navigation into resources using URL path segments.
 
 ### External Identifier Lookup
 
-Objects with `commonIdentifiers` can be accessed by any external identifier namespace:
+Objects whose `identifiers` are `common identifiers` can be accessed by any external identifier namespace:
 
 ```bash
 # Access by namespace-qualified external ID
-GET /people/com.myapp.userId=123
+GET /people/com.example.userId=123
 
 # Multiple identifiers on same object work interchangeably
-GET /products/com.legacy.sku=ABC-001
-GET /products/com.newapp.productId=xyz789
+GET /products/com.example.sku=ABC-001
+GET /products/com.acme.productId=xyz789
 # Both resolve to the same product if it has both identifiers
 ```
 
@@ -1358,7 +1352,7 @@ GET /stock-places/com.example.placeId=WH1/transactions
 # Product categories sub-collection
 GET /products/com.example.sku=ABC/categories
 
-# Category members (products in category)
+# Category members: its products and its child categories
 GET /product-categories/com.example.catId=ELEC/members
 
 # Agent customer relations
@@ -1393,22 +1387,7 @@ GET /products/com.example.sku=ABC/categories~first/category/childCategories
 
 ### Receipt Date Indexing
 
-Receipts support efficient date-based access via indexed paths. The `/after/` and `/before/` endpoints accept any Date-parsable timestamp (ISO 8601 recommended):
-
-```bash
-# Receipts after specific datetime (ISO 8601 recommended)
-GET /receipts/after/2024-12-01T00:00:00Z
-
-# Receipts before specific datetime
-GET /receipts/before/2024-12-31T23:59:59Z
-```
-
-> **Note:** These endpoints use JavaScript's `new Date(timestamp)` parsing internally. ISO 8601 timestamps are recommended for consistency. A time that cannot be read answers `200` `null`. `404` is for a mode the collection does not have. Relative shorthand like `-=24` (24 hours back) is accepted. Combined ranges are not supported via chained paths—use operators for more complex filtering:
-
-```bash
-# For time ranges, chain operators instead
-GET /receipts~where(timestamp>=2024-12-01T00:00:00Z)~where(timestamp<=2024-12-31T23:59:59Z)~orderBy(timestamp:desc)
-```
+Receipts are read by date on `/receipts/after/<time>` and `/receipts/before/<time>`. See [Receipts → Date-Indexed Access](#date-indexed-access) for the times the route takes and what it answers.
 
 ---
 
@@ -1479,7 +1458,7 @@ Orders missing any of these or failing to resolve to exactly one entity will fai
 
 Product identifiers in trade order items require a **fully qualified namespace**:
 
-```json
+```jsonc
 // WRONG - bare key
 {"product": {"identifiers": {"sku": "PHONE-001"}}}
 
@@ -1524,7 +1503,7 @@ The rules every action shares (the three ways to run one, what does not run it, 
 
 #### createPayment Constraints
 
-The `createPayment` action has strict requirements:
+The `createPayment` action has these requirements:
 
 | Requirement | Description |
 |-------------|-------------|
@@ -1532,11 +1511,12 @@ The `createPayment` action has strict requirements:
 | `timestamp` | **Required.** Payment timestamp |
 | `method` | **Required.** Must not be an integration-backed payment method. Use namespaced `methodId` (e.g., `com.heads.cash`). Query `/v1/payment-methods` for valid IDs. |
 | `currency` | **Required.** Currency reference |
-| `amount` | **Optional.** If omitted, defaults to sum of order item amounts (VAT-inclusive). Must be non-zero if specified. |
+| `amount` | **Optional.** If omitted, defaults to what is still owed on the listed items, or on the whole order; an amount beyond that is refused with `400`. Must be non-zero if specified. |
 | `items` | If specified, all items must belong to this order |
 | Single seller/buyer | Order must have exactly one seller and one buyer |
+| Order status | The order is `Reserved` or approved. On an order that is still `New` the action answers `200` and records a payment order that is not settled against the order: the order's `payments` stays `[]`. An `amount` above the amount of the listed lines is refused with `400` on a `New` order too |
 
-```json
+```jsonc
 // Example createPayment action
 {
   "actions": {
@@ -1624,7 +1604,7 @@ An organizational child that trades under a parent's relationship — a chain st
 
 What such a child has under the parent's relationship is a **buyer sub trade relationship**: a record at `/v1/buyer-sub-trade-relationships` with the supplier's customer number for the buyer and the buyer's delivery address, listed in the relationship's `subRelationships`. It is not a trade relationship and is in neither sub-collection. See [Working with Customers → Buyer Sub Trade Relationships](working-with/customers.md#buyer-sub-trade-relationships).
 
-`/v1/suppliers` and `/v1/customers` list trade relationships too, not agents: the relationships of the caller's organization, under `suppliers:read` and `customers:read`. They read the members of the relationship, the statuses and policies among them, and reach the party through `…/supplierAgent` and `…/customerAgent`. They store nothing: write at `/v1/trade-relationships` and at the agent.
+`/v1/suppliers` and `/v1/customers` list trade relationships too, not agents: the relationships of the agent that acts as supplier (or as customer) for the caller's organization, under `suppliers:read` and `customers:read`. They read the members of the relationship, the statuses and policies among them, and reach the party through `…/supplierAgent` and `…/customerAgent`. They store nothing: write at `/v1/trade-relationships` and at the agent.
 
 ### Relationships Created Implicitly by a Trade Order
 
@@ -1664,7 +1644,7 @@ A second order for the same pair reuses that relationship rather than creating a
 
 **Explicit creation does not resolve owners.** `POST /v1/trade-relationships` uses exactly the two agents named in the payload. If either agent has an owner configured, a relationship created directly against the child is not the one a trade order will find or use — name the owner in the payload when the setup has one.
 
-**What such a relationship reads.** A relationship that an order makes is as a new one: `supplierStatus` and `customerStatus` `Active`, `creditApproved` `false`, `underdeliveryPolicy` `LeaveOpen`, `overdeliveryPolicy` `Accept`, and no `supplierId` or `customerId`. It has no identifier beyond its `key`: read it from the order's `relationship` or from the customer's `supplierRelations`.
+**What such a relationship reads.** A relationship that an order makes is as a new one: `supplierStatus` and `customerStatus` `Active`, `creditApproved` `false`, `underdeliveryPolicy` `LeaveOpen`, `overdeliveryPolicy` `Accept`, and no `customerId`. Its `supplierId` is the next supplier number of the root's serial (`supplierSerial` on `/v1/config/root-trade-relationship`) when the relationship lands on the supplier owner, `"supplierId": "1013"` where the serial stood at 1013; a relationship made for the caller's own company as customer (`parent` `null`) reads `null` for both. It has no identifier beyond its `key`: read it from the order's `relationship` or from the customer's `supplierRelations`.
 
 **A supplier the system does not know is created when the order names it with a `name`.** A `supplier` reference that carries a `name` and matches nothing is created as a company, a trade relationship with the customer is made, and the order is placed on it. `sellers` may name the same new supplier. The request needs `supply-chains:write` beside the order's write scope. A supplier that exists is found by its identifier, and its name is left alone, whatever name the reference carries.
 
@@ -1702,32 +1682,31 @@ A `supplier` reference without a `name` that matches nothing is refused with `40
 Both `customerRelations` and `supplierRelations` accept the same `/before/` and `/after/` path filters as the global `/v1/trade-relationships` collection, scoped to the parent agent:
 
 ```bash
-# Customer relationships (this agent is the supplier) modified after a cutoff
+# Customer relationships (this agent is the supplier) made after a cutoff
 GET /v1/agents/{id}/customerRelations/after/2025-01-01T00:00:00Z
 
-# Customer relationships modified before a cutoff
+# Customer relationships made before a cutoff
 GET /v1/agents/{id}/customerRelations/before/2025-03-01T00:00:00Z
 
-# Supplier relationships (this agent is the customer) modified after a cutoff
+# Supplier relationships (this agent is the customer) made after a cutoff
 GET /v1/agents/{id}/supplierRelations/after/2025-01-01T00:00:00Z
 ```
 
 The agent-scoped variants also work on the concrete `/people`, `/companies`, and `/stores` collections (e.g. `/v1/companies/{id}/customerRelations/after/{ts}`).
 
-The filter is on the time the relationship was last modified **and** on the agent's role:
+The filter is on the time the relationship was made **and** on the agent's role. The read lists a relationship when it is made. A later `PATCH` of its members answers `200`, is stored, and does not bring the relationship back into the list: see [gotcha 114](common-gotchas.md#114-a-patch-of-a-trade-relationship-does-not-move-it-in-after).
 
-- `/agents/SUPPLIER-A/customerRelations/after/{ts}` returns only relationships where `SUPPLIER-A` is the `supplierAgent` **and** the relationship was modified after `ts`. It does **not** include relationships where some other agent is the supplier, nor relationships where this agent appears as the `customerAgent` — for that, use `supplierRelations`.
+- `/agents/SUPPLIER-A/customerRelations/after/{ts}` returns only relationships where `SUPPLIER-A` is the `supplierAgent` **and** the relationship was made after `ts`. It does **not** include relationships where some other agent is the supplier, nor relationships where this agent appears as the `customerAgent` — for that, use `supplierRelations`.
 
 **Mode parameter** — matches the global `/v1/trade-relationships` endpoint:
 
 - `before/<ts>` / `after/<ts>` (no parens) = `before(modify)/<ts>` — the default.
-- `before(modify)/<ts>` / `after(modify)/<ts>` — explicit; filters on last-modification time.
-- `(create)` is **not supported** here (returns 404) — trade relationships are not modelled as discrete events and have no creation span.
-- `(status)` returns 404 (not implemented).
+- `before(modify)/<ts>` / `after(modify)/<ts>` — explicit; for a trade relationship the time is that of its making, and a later `PATCH` does not move it.
+- `(create)` and `(status)` answer `404` with the `details` `Supported modes: modify`.
 
-See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behaviour.
+See [Operators → Time-relative queries](operators.md#time-relative-queries-before-and-after) for the shared mode-parameter semantics, inclusivity rules, and chaining behavior.
 
-**Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by the time of the last modification. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
+**Response shape:** identical to the global `/v1/trade-relationships/before|after` — a JSON array of trade-relationship objects, sorted ascending by the time each relationship was made. The path returns an ordinary collection, so `~with(...)`, `~just(...)`, `~take(N)`, and `~skip(N)` chain in the usual way.
 
 ---
 
@@ -1755,7 +1734,7 @@ Only the trade rule keeps its bounds in a nested `time` object; on the other res
 
 Both bounds are optional on write everywhere in the table. A window with neither bound set is unbounded in both directions.
 
-Validation always runs against the resulting window — what you sent, merged over what was stored — and the resulting end must be later than the resulting start.
+Validation always runs against the resulting window — what you sent, merged over what was stored — and the resulting end must not be earlier than the resulting start: an earlier end is `400` `The end date, if specified, must be greater than the start date.`, and an end equal to the start is stored (it reads back one millisecond after the start). A project reference is the exception: a `validTo` that is not after its `validFrom`, equal included, is `400` `The validTo of a project reference must be after its validFrom.`
 
 ### Send both bounds together when moving a window
 
@@ -1779,7 +1758,7 @@ PATCH /v1/prices/com.example.priceId=PROD-001-PROMO
 
 ### Invalid windows
 
-A resulting window whose end is not later than its start is rejected with **`400` Bad Request** and the message:
+A resulting window whose end is earlier than its start is rejected with **`400`** and the message:
 
 ```
 The end date, if specified, must be greater than the start date.
@@ -1801,7 +1780,7 @@ PATCH /v1/seasons/com.example.seasonId=SS26
 
 Each window is merged and validated independently, so a payload may move `purchaseWindow` and `salesWindow` in the same request.
 
-> **Create periods through `/v1/seasons` or `/v1/campaigns`.** A period created directly through `POST /v1/periods` cannot store window spans, so its `purchaseWindow` / `salesWindow` bounds do not persist.
+> **Create periods through `/v1/seasons` or `/v1/campaigns`.** A period created directly through `POST /v1/periods` cannot store window spans, a `node` or `responsibles`: each write answers `200` and the member reads empty. Its `purchaseWindow` / `salesWindow` read without bounds, `node` reads `null` and `responsibles` reads `[]`.
 
 A read makes no window. A period, season or campaign that the API creates gets both windows when it is created, with or without bounds. A window that is not there reads `null`: `GET /v1/campaigns/{id}/salesWindow` below a campaign that does not exist answers `200` `null`, and so does `purchaseWindow`, below `/v1/periods` and `/v1/seasons` too. The first write to a window that is not there, or to a member below it, makes both windows. The other members of a period are in [Periods, seasons and campaigns](#periods-seasons-and-campaigns).
 
@@ -1883,7 +1862,7 @@ GET /v1/prices/com.example.priceId=WINTER-BOOT~just(amount,from,to)
 - **An existing price is bound by reference:** `PATCH /v1/campaigns/{id}` with `{"salesPrices": [{"identifiers": {…}}]}`. The price loses its own `from` and `to` and reads the window's. A `PATCH` adds to the list; a `PUT` of `…/salesPrices` replaces it.
 - **A price leaves the list** with `{"salesPrices": {"remove": [{"identifiers": {…}}]}}` or by a `PUT` that leaves it out. It is then removed altogether: a `GET` of it answers `200` `null`. A `DELETE` of a bound price at `/v1/prices/{id}` removes it too.
 - **`purchasePrices` is read-only.** A write to it answers `400` `The purchase prices of a period are read-only.`
-- **Both areas' scopes are needed.** Writing `salesPrices` takes `periods:write` with `prices:write`; reading it takes `periods:read` with `prices:read`. Under `periods:read` alone `salesPrices` reads `[]`. Under `periods:write` alone a `POST` to `salesPrices` answers `200` `[[]]` and stores nothing.
+- **Both areas' scopes are needed.** Writing `salesPrices` takes `periods:write` with `prices:write`; reading it takes `periods:read` with `prices:read`. Under `periods:read` alone `salesPrices` reads `[]`. Under `periods:write` alone a `POST` to `salesPrices` answers `200` `[[]]` and stores nothing. The key must also reach the products, the agents and the currencies the price names. A reference it does not reach is dropped with `200`: under a key of exactly `periods:write` and `prices:write`, a price sent with `products`, `sellers` and the currency `SEK` answers `200` with `"sellers": []` and no `currency`, and is stored for no product and no seller in the default currency (it reads `"products": []`, `"sellers": []` and `USD`). Read the price back after the write.
 - A period's price has no rank of its own when a sale looks for its price. See [Working with Prices → Price Selection Logic](working-with/prices.md#price-selection-logic) and [The Period of a Price](working-with/prices.md#the-period-of-a-price).
 
 ### A period's responsibles
@@ -1965,7 +1944,7 @@ The rules below are the shared start/end-pair contract described under [Validity
 | Bound absent | Keeps its stored value |
 | Bound present as `null` | Cleared — open-ended in that direction |
 
-Validation always runs against the **resulting** window (what you sent, merged over what was stored), and the resulting `end` must be later than the resulting `start`.
+Validation always runs against the **resulting** window (what you sent, merged over what was stored), and the resulting `end` must not be earlier than the resulting `start`: an earlier `end` is `400` `The end date, if specified, must be greater than the start date.`, and an `end` equal to the `start` is stored.
 
 #### Send both bounds together when moving a window
 
@@ -1989,7 +1968,7 @@ PATCH /v1/discount-rules/com.example.discountRuleId=spring-sale
 
 #### Invalid windows
 
-A resulting window whose `end` is not later than its `start` is rejected with **`400` Bad Request** and the message:
+A resulting window whose `end` is earlier than its `start` is rejected with **`400`** and the message:
 
 ```
 The end date, if specified, must be greater than the start date.
@@ -1999,13 +1978,13 @@ The rule is left untouched. This covers the single-bound case too: patching only
 
 ### Manual Discount Types
 
-| Type | Description |
+| `@type` | Member |
 |------|-------------|
-| Percentage | Percentage reduction |
-| FixedReduction | Fixed amount reduction |
-| FixedPrice | Override to fixed price |
+| `percentage manual discount` | `percentage`, from 0 to 100 |
+| `fixed reduction manual discount` | `amount`, taken off |
+| `fixed price manual discount` | `amount`, the price of the line |
 
-Edge cases handled: zero priority, 100% discount, zero reduction amount.
+The name is the `@type` of the discount; each type has a collection of its own beside `/v1/manual-discounts`.
 
 ---
 
@@ -2020,14 +1999,14 @@ Edge cases handled: zero priority, 100% discount, zero reduction amount.
 | `currency` | No | `USD` | Currency reference |
 | `sellers` | No | `[]` | Selling agents (company or store) |
 | `buyers` | No | `[]` | Buying agents eligible for this price |
-| `from` | No | `Time.always` | Validity start date |
-| `to` | No | `Time.always` | Validity end date |
+| `from` | No | none (no bound; `null` in a read) | Validity start date |
+| `to` | No | none (no bound; `null` in a read) | Validity end date |
 | `products` | No | - | Products this price applies to |
 | `open` | No | - | Whether the price is open (set when sold) |
 
 > **Note:** While `sellers`, `buyers`, `from`, and `to` are listed as essential fields in the schema (meaning they're always returned in responses), they have sensible defaults when creating prices:
 > - Empty `sellers`/`buyers` arrays mean the price applies to all agents
-> - `Time.always` defaults provide an indefinite validity window
+> - A price without `from` and `to` has no bound: it is valid at any time
 >
 > For scoped pricing (wholesale vs retail, store-specific), explicitly specify `buyers` and `sellers`.
 
@@ -2104,29 +2083,39 @@ Receipts are primarily read-only after creation. Use projections and ordering to
 # Recent receipts ordered by timestamp
 GET /receipts~orderBy(timestamp:desc)~take(20)
 
-# Receipts with expansions
-GET /receipts~with(items,payments)~take(10)
+# Receipts with an expansion (the items and the payments are in the plain read)
+GET /receipts~with(vatGroups)~take(10)
 ```
 
 ### Date-Indexed Access
 
-Use `/receipts/after/` and `/receipts/before/` for efficient date queries (uses database indexes). These endpoints accept any Date-parsable timestamp (ISO 8601 recommended):
+Use `/receipts/after/` and `/receipts/before/` for efficient date queries. These endpoints accept an ISO 8601 timestamp (recommended) and the day-month-year form without weekday and comma (`01%20Jan%202024%2000:00:00%20GMT`); a time that holds a comma is not read:
 
 ```bash
-# Receipts from December 2024
+# Receipts after a time (ISO 8601 recommended)
 GET /receipts/after/2024-12-01T00:00:00Z
+
+# Receipts before a time
+GET /receipts/before/2024-12-31T23:59:59Z
 
 # Chain with operators for additional filtering
 GET /receipts/after/2024-12-01T00:00:00Z~take(100)
+
+# The last 24 hours, counted
+GET /receipts/after/-=24~count
 ```
 
-> **Note:** A time that cannot be read answers `200` `null`. `404` is for a mode the collection does not have. Relative shorthand like `-=24` (24 hours back) is accepted; ISO 8601 is still recommended for clarity.
+> **Note:** Any date-time text is taken; one that cannot be read answers `200` `null`. Relative shorthand like `-=24` (24 hours back) is accepted; ISO 8601 is still recommended for clarity. A receipt's route goes by its creation time only: `GET /v1/receipts/after(modify)/<time>` answers `404` with the `details` `Supported modes: create`. Combined ranges are not supported via chained paths. For a time range, chain operators:
+
+```bash
+GET /receipts~where(timestamp>=2024-12-01T00:00:00Z)~where(timestamp<=2024-12-31T23:59:59Z)~orderBy(timestamp:desc)
+```
 
 ---
 
 ## Shipments
 
-Shipments track order delivery and fulfillment.
+A shipment order is read over the API; `release` is its one action and changes nothing on the shipment orders that exist. `tryFulfill` on an order makes none; an order's fulfillment is read from its `status` and `statusDetails`.
 
 **Concept focus:** This section covers how shipments behave (orders, records, items, and delivery terms). Use your tenant's `/api-docs` for the canonical endpoint list.
 
@@ -2161,7 +2150,9 @@ Shipment records can link back to shipment orders. Delivery terms are classified
 
 | Member | Description |
 |--------|-------------|
-| `amount` | Payment amount |
+| `limitAmount` | The most the payment order may take. Read-only. The amount of one payment is `amount` on each element of `records` |
+| `authorizedAmount`, `debitedAmount`, `creditedAmount`, `annulledAmount` | What was authorized, debited, credited and annulled. Read-only, not in a plain read |
+| `status` | A list of `Authorized`, `Debited`, `Annulled`, `Credited`. Read-only |
 | `currency` | Payment currency |
 | `method` | Payment method |
 | `payer` / `payee` | Payment parties |
@@ -2172,7 +2163,7 @@ Sub-collection: `/payment-orders/{id}/records`
 
 | Member | Description |
 |--------|-------------|
-| `posTerminalName` | Terminal identifier (required on create) |
+| `identifiers.posTerminalName` | The terminal's name, in its `identifiers` (required on create). `posPrefix` is a member: three upper-case letters that head its receipt numbers |
 | `associatedNode` | Associated **agent** (store or company) |
 | `status` | Terminal status |
 | `profile` | Linked POS profile |
@@ -2191,7 +2182,7 @@ Sub-collection: `/payment-orders/{id}/records`
 
 POS resources include terminals, profiles, functions, devices, and printers. Use your tenant's `/api-docs` for the canonical endpoint list.
 
-Device roles, device permissions and device role assignments are collections of their own under the `admin` scope — `/v1/device-roles`, `/v1/device-permissions`, `/v1/device-role-assignments` — mirroring the user-role resources; see [POS Examples → Device roles](../guide/examples/pos.md#device-roles). Reports endpoints are not exposed in the API.
+Device roles, device permissions and device role assignments are collections of their own under the `admin` scope — `/v1/device-roles`, `/v1/device-permissions`, `/v1/device-role-assignments` — mirroring the user-role resources; see [POS Examples → Device Roles](../guide/examples/pos.md#device-roles). Reports are collections of their own too: `/v1/z-reports`, `/v1/x-reports` and `/v1/pos-audit-reports` ([POS Audit](pos-audit.md)), `/v1/cash-register-reports` ([Cash](cash.md#cash-register-reports)) and `/v1/period-reports` ([Sales Reports](sales-reports.md#period-reports)).
 
 ---
 
@@ -2206,7 +2197,7 @@ Full coverage lives on three dedicated pages — [Users](users.md), [Credentials
 | Member | Description | Write Semantics |
 |--------|-------------|-----------------|
 | `agent` | Linked agent reference | Settable |
-| `inactive` | Deactivation flag (absent when active) | Settable |
+| `inactive` | Deactivation flag. Not in a plain read; `true` under `~with(inactive)` on a deactivated user | Settable |
 | `labels` | Assigned labels | Add/remove |
 | `roleAssignments` | Role assignments | Add/remove |
 | `config` | User configuration: `darkModeActive`, and `preferredLocale` as a locale tag (`sv-se`, `en-US`; `sv_SE` is `400 failed coercion`). Stored on create and on a `PATCH` of a user that has none | Settable |
@@ -2215,7 +2206,7 @@ Full coverage lives on three dedicated pages — [Users](users.md), [Credentials
 
 > **Note:** Users do not have a `name` field. The user's display name comes from their linked `agent`.
 
-> **`roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `hidden`, `labels`, `config` and `posMode` are not in the default representation.** Ask for them with `~with(...)` or `~withAll` — see [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
+> **`roleAssignments`, `pinCredentials`, `scanTokenCredentials`, `oidcGenericCredentials`, `inactive`, `hidden`, `labels`, `config` and `posMode` are not in the default representation.** Ask for them with `~with(...)` or `~withAll` — see [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
 
 ```bash
 # User by key
@@ -2230,7 +2221,7 @@ GET /users/key={userKey}~withAll
 
 ### Credentials Sub-Collections
 
-Each is also a root collection in its own right, addressable directly — `/v1/local-credentials/email=ada@example.com`. The root collection reads, changes and deletes a record that exists; it does not create one. A new record written at a root credential collection is refused with `400` `… are created under their user: PUT /v1/users/<user>/<sub-collection>/<identifier>.` — see [Credentials → Addressing a credential](credentials.md#addressing-a-credential).
+Each is also a root collection in its own right, addressable directly — `/v1/local-credentials/email=ada@example.com`. The root collection reads, changes and deletes a record that exists; it does not create one. A new record written at a root credential collection is refused with `400` `… are created under their user: PUT /v1/users/<user>/<sub-collection>/<identifier>.` — see [Credentials → Addressing a Credential](credentials.md#addressing-a-credential).
 
 | Sub-Collection | Root collection | Identified by | Secret |
 |----------------|-----------------|---------------|--------|

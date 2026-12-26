@@ -65,6 +65,8 @@ The answer to the issue request holds `identifiers`, `walletId`, `code`, `masked
 | `issueTransactionId` | string | no | The provider's transaction id of the issue. A UUID for a card of a native card type |
 | `actions` | object | write-only | `addFunds`, `cancel`, `repurchase` and `checkBalance`: [Top Up, Cancel, Buy Back](#top-up-cancel-buy-back) |
 
+Do not write `initialAmount` or `identifiers.walletId`. A `PATCH` under `wallet:write` stores them: the card then answers at the new `walletId` only, and the card type's `totalIssued` follows `initialAmount` while the balance and `outstandingLiability` do not.
+
 ### Three Ways to Name a Wallet
 
 | Name | Example | Unique | Use it for |
@@ -92,6 +94,9 @@ Store the `key` and the `code` from the issue answer, and use the key in URLs. E
 | Read a card type's totals ([The Books](#the-books-liability-and-totals)) | `integrations:read` |
 | See `provider` on a wallet, filter wallets by provider, and read `/v1/wallet-providers` | `integrations:read` beside the wallet scope. Without it `provider` is absent, a filter on `provider/…` matches nothing, and `/v1/wallet-providers` answers `404` |
 | Read the receipt of a sale a card paid (step 6) | A scope that reads receipts, such as `retail:read`. The wallet scopes do not: `404` |
+| Set the price of a card's product ([Cards Sold From a Product](#cards-sold-from-a-product)) | A scope that writes products |
+| Read the payments of a card at `/v1/payment-records` | `payment-records:read`. With only the scopes above: `404` |
+| Read the payments of a card type at `/v1/payment-means` | `payment-means:read`, or `retail:read` (or `retail:write`), which the receipt read of step 6 uses already. Without one of the three: `404` |
 
 The card is booked on the node of the credential that issues it; it can be used at every store. A key whose node is the company issues for the company, and a key whose node is a store issues for that store.
 
@@ -145,7 +150,7 @@ The card type exists and is `Inactive`. It has no provider yet.
 | `baseUrl` | send it | `native://<slug>`. The slug becomes the provider id: `com.heads.<slug>`. Lower case, no spaces |
 | `currencyCode` | send it | The currency of every card of this type |
 | `validityDays` | no | Days from issue to expiry. Left out: the cards never expire |
-| `maxCardValue` | no | The largest amount of one card. Left out: no limit |
+| `maxCardValue` | no | The largest amount a card can be issued with. Left out: no limit. A top-up is not checked against it |
 | `providerCodePrefix` | no | The prefix of the codes. Send three characters from A to Z and 2 to 9, without I and O, that no other card type has. Left out: CommerceOS picks one |
 | `codeNumeric` | no | `true` for digit-only codes |
 | `codeBodyLength` | no | Length of the code after the prefix. Default 12, or 16 with `codeNumeric`. With `codeNumeric` it is at least 12 |
@@ -183,7 +188,7 @@ The card type is `Active`. `providers` is still empty.
 
 ### 1c. Configure it for the company
 
-This request makes the wallet provider and the payment method. `node` is the company, or the organisation node the card type belongs to. Both `integration` and `node` can be named by any identifier.
+This request makes the wallet provider and the payment method. `node` is the company, or the organization node the card type belongs to. Both `integration` and `node` can be named by any identifier.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
@@ -220,7 +225,7 @@ The answer is `201`:
     ],
     "currencyCode": "SEK"
   },
-  "node": { "@type": "company", "identifiers": { "key": "521f154f1d1dcd887d1c2866f575e792", "com.example.companyId": "C-1" }, "name": "Shade AB" },
+  "node": { "@type": "company", "identifiers": { "key": "521f154f1d1dcd887d1c2866f575e792", "com.example.companyId": "C-1" }, "name": "Example AB" },
   "…": "…"
 }
 ```
@@ -273,7 +278,7 @@ Your card type has the provider id `com.heads.gift-card` and the prefix `GFT`.
 
 ## Step 2: Let the Tills Take It
 
-A till offers a payment method only when the method is in `allowedPaymentMethods` of the till's POS profile: the payment methods the tills of this profile offer. The payment method of a card type is in no profile until you add it.
+A till offers a payment method only when the method is in `allowedPaymentMethods` of the till's POS profile: the payment methods the tills of this profile offer. The payment method of a card type is in no profile that was there before it until you add it. A profile created without `allowedPaymentMethods` starts with every payment method there is at that moment, the card types' among them.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/pos-profiles/posProfileId=default" \
@@ -295,7 +300,7 @@ The answer is `200`:
 }
 ```
 
-[`add`](../../reference/resource-patterns.md#array-write-operations) keeps the methods the profile has and puts the card type's method last. Send the request for every profile whose tills are to take the card; `GET /v1/pos-profiles~just(identifiers,name)` lists them.
+[`add`](../../reference/resource-patterns.md#array-write-operations) keeps the methods the profile has and adds the card type's method; the list does not read in the order the methods were added. Send the request for every profile whose tills are to take the card; `GET /v1/pos-profiles~just(identifiers,name)` lists them.
 
 The tills of the default profile list Gift Card as a payment method.
 
@@ -591,7 +596,7 @@ The cashier takes the card in one of two ways. The labels below are the till's E
 
 **A. Scan the code at the basket.** With goods in the cart, the cashier scans a barcode of the whole code.
 
-1. The till recognises the code by its prefix. When the card holds more than what is owed, it opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
+1. The till recognizes the code by its prefix. When the card holds more than what is owed, it opens the dialog "Redeem wallet" with two choices: "Use cart amount" and "Use full balance".
 2. "Use cart amount" puts the card on the cart as a payment line for what is owed.
 3. The cashier finishes the sale. The card's balance goes down at that moment: a card of 100 reads `"80"` after a sale of 20.
 
@@ -828,7 +833,7 @@ A payment made with a card is a payment line on the receipt whose `method` is th
 
 ```bash
 curl -X GET -u ":banana" \
-  "https://example.app.heads.com/api/v1/receipts/receiptID=UGA00000000001~just(identifiers,totalAmount,payments~with(means))"
+  "https://example.app.heads.com/api/v1/receipts/receiptID=EXA00000000001~just(identifiers,totalAmount,payments~with(means))"
 ```
 
 The answer is `200`:
@@ -839,7 +844,7 @@ The answer is `200`:
   "identifiers": {
     "@type": "receipt identifiers",
     "key": "d4b1fd5668a69d9c1ae31f9bef0c9e17",
-    "receiptID": "UGA00000000001"
+    "receiptID": "EXA00000000001"
   },
   "totalAmount": "20",
   "payments": [
@@ -991,6 +996,8 @@ The answer is `200`:
 ```
 
 The card holds 600. Its history has a new entry of `type` `issuance` and `reason` `top_up`, and the expiry is unchanged.
+
+A top-up is not held to the card type's `maxCardValue`: the limit is checked when a card is issued. A card of 4900 on a card type with a limit of 5000 takes a top-up of 200 and holds 5100.
 
 ### Cancel
 
@@ -1544,7 +1551,9 @@ The answer is `200`:
 
 A card of 350 that has paid 20 twice at a till reads `"available": "310"` in the same read.
 
-**To pay an order through the API with such a card** ([`createWalletPayment`](../../reference/working-with/orders.md#available-actions)), name the number as the issue answered it: the digits alone, without spaces and without a prefix.
+**To pay an order through the API with such a card** ([`createWalletPayment`](../../reference/working-with/orders.md#available-actions)), name the number as the issue answered it: the digits alone, without spaces and without a prefix. Pay an order that is `Reserved` or approved.
+
+> **Current behavior.** On an order that is `New`, `Unreserved` or `Cancelled` the amount is taken off the card and nothing is settled on the order. It may change. See [Working with Orders → `createWalletPayment` and the order's status](../../reference/working-with/orders.md#createwalletpayment-and-the-orders-status).
 
 You hold a key for every card you moved, and a number cannot be issued twice.
 
@@ -1578,7 +1587,7 @@ Each of these is a `400` with the text below in `details`.
 | `addFunds`, `cancel` or `repurchase` on a card that is not active | `Wallet is not active (status: unactivated)`, with the card's status |
 | `addFunds` or `repurchase` on an active card past its `validThru` | `Wallet has expired` |
 
-Two requests fail with a server error and not with a `400`: `cancel` on an active card past its `validThru`, and `addFunds` on a card whose provider takes no top-ups. The card is unchanged after both. Do not send them again.
+Three requests fail with a server error and not with a `400`: `wallets/issue` with an `amount` above the card type's `maxCardValue` (`details` `Amount exceeds maximum allowed value of 5000.`, with the card type's limit), `cancel` on an active card past its `validThru`, and `addFunds` on a card whose provider takes no top-ups. No card is made by the first, and the card is unchanged after the other two. Do not send them again.
 
 ```json
 {
@@ -1609,7 +1618,7 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 
 ## Common Pitfalls
 
-1. **The till does not offer the card type.** A card type's payment method is in no POS profile until you add it ([step 2](#step-2-let-the-tills-take-it)).
+1. **The till does not offer the card type.** A card type's payment method is in no POS profile that was there before the card type until you add it ([step 2](#step-2-let-the-tills-take-it)).
 2. **A card type made after a POS profile is not in that profile.** Repeat step 2 for every profile, and for every card type you add later.
 3. **Name a wallet by its `key` in URLs.** `walletId` is counted per card type, so two card types each have a wallet `10000001`.
 4. **`code` is a filter, not an identifier in the path.** Use `~where(code=…)`.
@@ -1633,7 +1642,8 @@ A card's number sent as a JSON number, and a `validThru` that is no date, are re
 
 ---
 
-## See Also
+<a id="see-also"></a>
+## Related
 
 - [Point of Sale](./pos.md#pos-profiles) — POS profiles and terminals.
 - [Working with Orders → Available Actions](../../reference/working-with/orders.md#available-actions) — `createWalletPayment`, paying an order through the API with a card.

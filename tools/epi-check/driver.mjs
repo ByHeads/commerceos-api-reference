@@ -1,14 +1,14 @@
 // The CommerceOS side of the payment EPI: every outbound call, with the headers CommerceOS sends.
-// It mirrors the CommerceOS EPI client at the contract commit named in run.mjs:
+// It calls an integration the way CommerceOS does:
 //   JSON calls            accept: application/json, a non-2xx status becomes an EpiCheckError
+//   bodies                JSON text with no content-type header: it arrives as text/plain;charset=UTF-8
 //   event-stream calls    accept: text/event-stream, the SSE steps become the payment result
 //   contextful calls      carry the three X-EPI-* headers
 //   GET /config-schema    a bare GET, no context headers
 // Paths per call: PUT /payments/{key}, POST /payments/{key}/transactions,
 // POST /payments/{token}/cancel, and /methods, /terminals, /test, /install, /uninstall.
 //
-// CommerceOS joins baseUrl and path with a file-path join, which turns `http://` into `http:/`.
-// The URL parser repairs that, so the driver joins the plain way.
+// The path is appended to baseUrl with exactly one slash between them.
 import { parseEvents } from "./sse.mjs";
 
 export class EpiCheckError extends Error {
@@ -27,8 +27,8 @@ function joinUrl(baseUrl, path) {
 
 /**
  * Creates a driver bound to one integration base URL and one configuration context.
- * `context` is `{ configId, configHash, debugInfo: { nodeName, baseUrl, name } }`, the same
- * three values `fetchContextfulResponse` reads from the EpiConfiguration.
+ * `context` is `{ configId, configHash, debugInfo: { nodeName, baseUrl, name } }`, the
+ * three values CommerceOS sends in the context headers for the EPI configuration of a node.
  */
 export function createDriver({ baseUrl, context, timeoutMs = 30000, fetch = globalThis.fetch }) {
     if (!baseUrl) throw new Error("createDriver needs a baseUrl");
@@ -45,8 +45,9 @@ export function createDriver({ baseUrl, context, timeoutMs = 30000, fetch = glob
     // response type, and the caller reads the response. Every exchange lands in `log`.
     async function exchange(method, path, { body, contextful, accept }) {
         const url = joinUrl(baseUrl, path);
+        // No content-type header, as CommerceOS sends it: a body is JSON text, and the runtime labels
+        // it text/plain;charset=UTF-8 (reference section 1).
         const headers = { ...(accept ? { accept } : {}), ...(contextful ? contextHeaders() : {}) };
-        if (body !== undefined) headers["content-type"] = "application/json";
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         const started = performance.now();
@@ -66,7 +67,7 @@ export function createDriver({ baseUrl, context, timeoutMs = 30000, fetch = glob
             try {
                 const json = await response.json();
                 if (json && typeof json === "object" && "errors" in json) errors = json.errors;
-            } catch { /* not JSON: as fetchJSON, the status alone describes it */ }
+            } catch { /* not JSON: as in CommerceOS, the status alone describes it */ }
             throw new EpiCheckError(`Request failed: ${response.status}. ${method} ${path}`, { status: response.status, path, errors });
         }
         return { response, done: () => clearTimeout(timer) };
@@ -87,7 +88,7 @@ export function createDriver({ baseUrl, context, timeoutMs = 30000, fetch = glob
 
     return {
         log,
-        // Bare calls: they run before any configuration exists (plan § 7).
+        // Bare calls: they run before any configuration exists (reference section 2).
         install: payload => bare("POST", "/install", payload),
         uninstall: () => bare("POST", "/uninstall"),
         configSchema: () => bare("GET", "/config-schema"),

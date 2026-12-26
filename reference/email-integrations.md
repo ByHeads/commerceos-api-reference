@@ -123,7 +123,7 @@ After the last request `/v1/config/smtp` reads `"active": true` and `/v1/config/
 | Member | Type | What it is |
 |---|---|---|
 | `active` | boolean | "Is the SMTP configuration active?" |
-| `url` | text | "The URL of the SMTP server", such as `smtp://mail.example.com:587` |
+| `url` | URL | "The URL of the SMTP server", such as `smtp://mail.example.com:587` |
 | `username` | text | "The username for SMTP authentication" |
 | `password` | secret | "The password for SMTP authentication". Reads `********` |
 | `defaultSender` | e-mail address | "The default email address of the sender" |
@@ -178,7 +178,7 @@ Configuration errors direct users to the unified settings page:
 | SMTP active but misconfigured | "SMTP is active but not properly configured. Missing: url, username. Configure it in Settings → Integrations → Email, or disable this provider." |
 | MS Graph active but misconfigured | "Microsoft Graph is active but not properly configured. Missing: clientId, senderEmail. Configure it in Settings → Integrations → Email, or disable this provider." |
 
-Note: The "Missing: ..." portion lists the specific fields that failed validation.
+> **Note:** The "Missing: …" part lists the members that failed validation. `senderEmail` in the message is the member `defaultSender`.
 
 ---
 

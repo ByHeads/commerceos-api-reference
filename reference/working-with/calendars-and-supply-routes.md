@@ -4,19 +4,6 @@ This page covers the schedule side of purchasing: the **time zone** an agent kee
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Time Zones](#time-zones)
-4. [Calendars](#calendars)
-5. [Supply Routes](#supply-routes)
-6. [Pitfalls](#pitfalls)
-7. [Endpoint Matrix](#endpoint-matrix)
-8. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 | Resource | What it holds |
@@ -73,7 +60,7 @@ GET /v1/supply-routes/com.example.routeId=main          (logistics:read alone)
 | `sender`, `receiver`, `carrier` | a scope that reaches agents beside it: `supply-chains:read` or `suppliers:read`. With `org:read`, only the agents of the key's own organization |
 | `cycles`, the four window lists, `cyclesUnavailable`, `windowsUnavailable` | `logistics:read` alone |
 
-Writes follow the same rule. Under `logistics:write` alone, a `PATCH` that names a calendar or a `sender` answers `200` and stores neither; `transitTime`, `maxSafetyDays` and the dates in the same request are stored. Read the route back after a write whose scope you are unsure of.
+Writes follow the same rule. Under `logistics:write` alone, a `PATCH` that names a calendar or a `sender` answers `200` and stores neither; `transitTime`, `maxSafetyDays` and the dates in the same request are stored. Read the route back with a `GET` after a write whose scope you are unsure of. The answer of a `PATCH` of a route carries the `cycles` and the `cyclesUnavailable` of the route as it was before the write, beside the new value of the member written.
 
 **The scope set for an integration that maintains schedules** is `calendars:write`, `logistics:write`, `geo:write` and a scope that reaches the agents it names.
 
@@ -257,7 +244,7 @@ GET /v1/calendars/com.example.calendarId=store-hours~just(intervals,intervalsUna
 
 Response `200`, read on Tuesday 22 December 2026. The list holds 87 intervals; these are the first seven:
 
-```json
+```jsonc
 { "@type": "calendar",
   "intervals": [
     { "@type": "calendar interval", "start": "2026-12-22T08:00", "end": "2026-12-22T12:00" },
@@ -309,7 +296,8 @@ Under `calendars:write` alone a caller names as owner only an agent of its own o
 | Request | Answer |
 |---|---|
 | `POST /v1/calendar-rules` | `400` `Create calendar rules under a calendar's rules collection.` |
-| A pattern without `@type`, or with a type that is not one of the pattern types | `400` `Creating a date pattern requires @type naming a concrete date pattern subtype.` |
+| A pattern without `@type`, or with `"@type": "date pattern"` | `400` `Creating a date pattern requires @type naming a concrete date pattern subtype.` |
+| A pattern whose `@type` names another type, or no type at all | `400` `bad request`: `Invalid type annotation 'calendar'. Type is not assignable to parent relation return type 'date pattern'` for a type that exists, `The provided type key 'lunar date pattern' is not defined in the current type schema` for a name that is no type |
 | A rule of another calendar posted to a calendar's `rules` | `400` `The rule belongs to another calendar.` |
 | `"operation": "Sometimes"` | `400` `failed coercion`, path `:0/operation` |
 | A weekday that is not one, such as `"Funday"` | `400` `bad request`; `details` lists the seven weekday names |
@@ -319,7 +307,7 @@ Under `calendars:write` alone a caller names as owner only an agent of its own o
 
 ## Supply Routes
 
-A supply route says how goods get from one agent to another and when. A plain `GET` holds `identifiers`, `name`, `sender`, `receiver`, `products`, `carrier`, the four calendars (each embedded whole, with its rules), `fromDate`, `untilDate`, `maxSafetyDays` and `transitTime`.
+A supply route says how goods get from one agent to another and when. A plain `GET` holds `identifiers`, `name` and `products`, and each of `sender`, `receiver`, `carrier`, the four calendars (embedded whole, with their rules), `fromDate`, `untilDate`, `maxSafetyDays` and `transitTime` that has a value. A member without a value is left out of a plain `GET` and reads `null` when it is asked for by name.
 
 | Member | Type | Description |
 |---|---|---|
@@ -371,7 +359,7 @@ GET /v1/supply-routes/com.example.routeId=main~just(cycles,cyclesUnavailable)
 
 Response `200`, read on Tuesday 22 December 2026 at 01:26 UTC. The list holds 18 cycles; these are the first four:
 
-```json
+```jsonc
 { "@type": "supply route",
   "cycles": [
     { "@type": "supply route cycle", "orderingAt": "2026-12-21T04:00:00.000Z", "receivingAt": "2026-12-23T07:00:00.000Z" },
@@ -434,18 +422,6 @@ Each window is `{ "@type": "supply route window", "start": …, "end": … }`, a
 
 ---
 
-## Pitfalls
-
-- **A route's calendars, `sender`, `receiver` and `carrier` read `null` unless the key reaches them**, and a write that names one under `logistics:write` alone answers `200` and stores nothing. Hold `calendars:write` and a scope that reaches agents beside it.
-- **An agent's `timeZone` reads `null` without `geo:write`**, and a write of a zone without `geo:write` is a silent `200`.
-- **A time zone is addressed as `tzId=<id>` with the slash encoded, or as `key=<key>`.**
-- **Three clocks.** A calendar's `intervals` are civil time without a zone, from 00:00 of today's date in UTC. A route's `cycles` and windows are UTC instants from the moment of the read, the first window cut at it. An order proposal's `orderDay` is a date at the store.
-- **A route without `transitTime` has no cycles**, and `P1M` or `P1Y` is stored and cannot be scheduled. Read `cyclesUnavailable`.
-- **`DELETE` does not mean the same everywhere.** A calendar and a calendar rule are removed. A supply route and a time zone stay, and the answer says `deletedCount: 0`.
-- **Two rules at one position are accepted**, and the calendar then reads no intervals. Read `intervalsUnavailable` after you change positions.
-
----
-
 ## Endpoint Matrix
 
 | Operation | Method | Endpoint | Notes |
@@ -466,6 +442,18 @@ Each window is `{ "@type": "supply route window", "start": …, "end": … }`, a
 | Change a supply route | PATCH | `/v1/supply-routes/{id}` | |
 | Read the schedule | GET | `/v1/supply-routes/{id}~just(cycles,cyclesUnavailable)` | 60 days from now |
 | Read the stage windows | GET | `/v1/supply-routes/{id}~just(orderingWindows,sendingWindows,transitWindows,receivingWindows,windowsUnavailable)` | |
+
+---
+
+## Pitfalls
+
+- **A route's calendars, `sender`, `receiver` and `carrier` read `null` unless the key reaches them**, and a write that names one under `logistics:write` alone answers `200` and stores nothing. Hold `calendars:write` and a scope that reaches agents beside it.
+- **An agent's `timeZone` reads `null` without `geo:write`**, and a write of a zone without `geo:write` is a silent `200`.
+- **A time zone is addressed as `tzId=<id>` with the slash encoded, or as `key=<key>`.**
+- **Three clocks.** A calendar's `intervals`, a route's `cycles` and windows, and the days of an order proposal each read on a clock of their own: see [Overview](#overview). The first window of a route is cut at the moment of the read.
+- **A route without `transitTime` has no cycles**, and `P1M` or `P1Y` is stored and cannot be scheduled. Read `cyclesUnavailable` with a `GET` after every change to a route: the answer of the `PATCH` itself carries the `cycles` and the `cyclesUnavailable` of the route as it was before the write.
+- **`DELETE` does not mean the same everywhere.** A calendar and a calendar rule are removed. A supply route and a time zone stay, and the answer says `deletedCount: 0`.
+- **Two rules at one position are accepted**, and the calendar then reads no intervals. Read `intervalsUnavailable` after you change positions.
 
 ---
 

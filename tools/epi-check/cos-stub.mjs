@@ -19,21 +19,21 @@
 //   methods           [methodId], first one is what the tool uses
 //   tests             configurationTests of the POST, default "success" per node; "live" calls the
 //                     integration's POST /test with each node's context, as CommerceOS does
-//   terminals         "ok" | "d1" | "500": assignedTerminals 200, the known D1 500, or a 500 with another cause
+//   terminals         "ok" | "500": assignedTerminals 200, or a 500
 //   installError      the record answers 502 with this as `details`: the install the administrator ran failed
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { startCosStandIn } from "../../guide/examples/payment-epi/sample/cos.mjs";
 
-export const KEY = "opensesame";
+export const KEY = "stub-key";
 export const CLIENT = { clientId: "epi-check", clientSecret: "epi-check-secret", scope: "me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read com.epicheck.state:write" };
 /** The sha256-base64url of `{"merchantId":"M-0001"}`, the stub's default configuration: what X-EPI-Context-Config-Hash carries. */
 export const HASH = "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k";
 /** An EPI configuration of another integration, always in the list: the tool must filter by integration name. */
-const NOISE = { identifiers: { key: "2dc0", contextConfigId: "HgI1" }, node: { identifiers: { key: "node-shade" }, name: "Shade AB" }, integration: { identifiers: { key: "221c", name: "Voucher" }, status: "Active" } };
+const NOISE = { identifiers: { key: "2dc0", contextConfigId: "HgI1" }, node: { identifiers: { key: "node-example" }, name: "Example AB" }, integration: { identifiers: { key: "221c", name: "Voucher" }, status: "Active" } };
 
 function normalize(name, spec) {
-    const nodes = (spec.nodes ?? [{ name: "Shade AB" }]).map((node, index) => ({ key: `node-${index}`, contextConfigId: `CF${index}${index}`, configurationHash: HASH, listed: true, configuration: { merchantId: "M-0001" }, ...node }));
+    const nodes = (spec.nodes ?? [{ name: "Example AB" }]).map((node, index) => ({ key: `node-${index}`, contextConfigId: `CF${index}${index}`, configurationHash: HASH, listed: true, configuration: { merchantId: "M-0001" }, ...node }));
     return {
         status: "Active", baseUrl: "internal://mock", methods: [], terminals: "ok", ...spec, nodes,
         tests: spec.tests ?? Object.fromEntries(nodes.map(node => [node.name, "success"])),
@@ -125,8 +125,7 @@ export async function startCosStub({ key = KEY, integrations = {}, client = CLIE
                 return send(response, 200, { integrationName: name, configurationTests: tests });
             }
             if (request.method === "GET" && !element[2] && fields === "assignedTerminals") {
-                if (record.terminals === "d1") return send(response, 500, { info: "An unknown error has occured", details: "TypeError: this.sourceIterator.next is not a function" });
-                if (record.terminals === "500") return send(response, 500, { info: "An unknown error has occured", details: "TypeError: Cannot read properties of undefined (reading 'terminals')" });
+                if (record.terminals === "500") return send(response, 500, { "@type": "internal error", error: "Internal server error.", details: "The terminals could not be read." });
                 return send(response, 200, { assignedTerminals: record.nodes.map(node => ({ node: { identifiers: { key: node.key } }, terminals: [] })) });
             }
             return send(response, 404, { info: `Unhandled ${request.method} ${request.url}` });

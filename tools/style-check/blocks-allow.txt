@@ -1,0 +1,8 @@
+# Lines that were read and are fine for the `blocks` check. One entry a line:
+#   path: the text of the line, trimmed
+# Requests that are printed to show a refusal, and schematic bodies that are not examples to send.
+
+guide/idempotent-writes.md: curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=outlet"
+reference/overview.md: curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/labels/com.example.labelId=L1"
+reference/working-with/orders.md: {action: payload}
+reference/working-with/purchasing.md: {action: payload}

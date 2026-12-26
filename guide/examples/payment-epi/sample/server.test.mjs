@@ -103,6 +103,44 @@ test("a repeated PUT for a completed payment key replays the same result, and a 
     }
 });
 
+test("a repeated PUT for a payment that still waits continues the same session on the new stream, never a second session", async () => {
+    const piggy = await startPiggyServer({ idPrefix: "PB-", now: clock, waitMs: 400 });
+    const put = (key, amount, signal) => fetch(`${piggy.url}/payments/${key}`, { method: "PUT", headers: context, body: JSON.stringify(init(amount)), signal });
+    // Reads the first step of a stream, then drops the connection, as a till that lost it.
+    const firstStepThenDrop = async (key, amount) => {
+        const dropped = new AbortController();
+        const response = await put(key, amount, dropped.signal);
+        const { value } = await readEvents(response.body).next();
+        dropped.abort();
+        return value;
+    };
+    try {
+        // .04 waits for the customer's phone: the second stream gets the Wait of the same session, then its Complete.
+        const wait = await firstStepThenDrop("pay-waits", "10.04");
+        assert.equal(wait.type, "Wait");
+        const resumed = await events(await put("pay-waits", "10.04"));
+        assert.deepEqual(resumed.map(s => s.type), ["Wait", "Complete"]);
+        assert.deepEqual(resumed[0].params, wait.params, "the same session id");
+        assert.equal(resumed[1].result.processorsId, wait.params[0], "the session of the first PUT settled");
+        assert.equal(piggy.bank.ledger.length, 1, "one charge");
+        assert.deepEqual(await events(await put("pay-waits", "10.04")), [resumed[1]], "settled: a third PUT replays the result");
+
+        // .03 can be cancelled: the second stream gets Cancellable again before Wait, and the cancel ends it.
+        const cancellable = await firstStepThenDrop("pay-cancel", "10.03");
+        assert.deepEqual(cancellable, { type: "Cancellable", cancellationToken: "pay-cancel" });
+        const second = await put("pay-cancel", "10.03");
+        const steps = readEvents(second.body);
+        assert.deepEqual((await steps.next()).value, cancellable);
+        assert.equal((await steps.next()).value.type, "Wait");
+        assert.equal((await fetch(`${piggy.url}/payments/pay-cancel/cancel`, { method: "POST", headers: context, body: "{}" })).status, 200);
+        assert.deepEqual((await steps.next()).value, { type: "Cancel" });
+        assert.equal((await steps.next()).done, true);
+        assert.equal(piggy.bank.ledger.length, 1, "the cancelled payment moved no money");
+    } finally {
+        await piggy.close();
+    }
+});
+
 test("a request the bank cannot take is a 200 stream with one Fail step, because CommerceOS reads no non-2xx body on the stream route", async () => {
     const piggy = await startPiggyServer({ idPrefix: "PB-", now: clock });
     try {
@@ -136,12 +174,23 @@ test("two identical partial refunds are two refunds: CommerceOS never retries, a
     const piggy = await startPiggyServer({ idPrefix: "PB-", now: clock });
     try {
         const [sale] = await events(await fetch(`${piggy.url}/payments/pay-refund`, { method: "PUT", headers: context, body: JSON.stringify(init("10.00")) }));
-        const credit = { actions: ["Credit"], token: "tok-1", amount: "4.00", currencyCode: "SEK", methodId: METHOD_ID, reversalArgs: { originalTransactionId: sale.result.transactions[0].transactionId, originalTimestamp: sale.result.transactions[0].timestamp } };
+        // A refund's request carries a token other than the sale's; two equal partial refunds share theirs.
+        const credit = { actions: ["Credit"], token: "tok-refund-1", amount: "4.00", currencyCode: "SEK", methodId: METHOD_ID, reversalArgs: { originalTransactionId: sale.result.transactions[0].transactionId, originalTimestamp: sale.result.transactions[0].timestamp } };
         const post = body => fetch(`${piggy.url}/payments/pay-refund/transactions`, { method: "POST", headers: context, body: JSON.stringify(body) }).then(r => r.json());
         const first = await post(credit);
         const second = await post(credit);
         assert.notEqual(second.transactionId, first.transactionId);
+        // Each transaction echoes the token of its own request, never the sale's.
+        assert.notEqual(sale.result.transactions[0].token, "tok-refund-1");
+        assert.deepEqual([first.token, second.token], ["tok-refund-1", "tok-refund-1"]);
         assert.equal(piggy.bank.ledger.length, 3, "the sale and two refunds");
+        // An amount that is no decimal above zero is refused before it reaches the ledger.
+        for (const amount of ["abc", "Missing", "-5", "0"]) {
+            const bad = await fetch(`${piggy.url}/payments/pay-refund/transactions`, { method: "POST", headers: context, body: JSON.stringify({ ...credit, amount }) });
+            assert.equal(bad.status, 400, amount);
+            assert.equal((await bad.json()).errors[0].code, "BadAmount", amount);
+        }
+        assert.equal(piggy.bank.ledger.length, 3, "a refused amount moves no money");
         // 2.00 is left. A third refund of 4.00 is refused with an error body the cashier sees.
         const refused = await fetch(`${piggy.url}/payments/pay-refund/transactions`, { method: "POST", headers: context, body: JSON.stringify(credit) });
         assert.equal(refused.status, 422);

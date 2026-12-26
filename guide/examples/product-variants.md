@@ -1,6 +1,6 @@
 # From a Family to Its Variants
 
-Load a product that comes in several colours and sizes without posting each variant yourself: define the dimensions once, describe the family, and let CommerceOS make one product for each combination. At the end the family Tee has seven variants, each with a name and an article number made from the family and its values, your own SKU as an identifier, a GTIN from your GS1 series, and the instance types of its product group.
+Load a product that comes in several colors and sizes without posting each variant yourself: define the dimensions once, describe the family, and let CommerceOS make one product for each combination. At the end the family Tee has seven variants, each with a name and an article number made from the family and its values, your own SKU as an identifier, a GTIN from your GS1 series, and the instance types of its product group.
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
@@ -22,7 +22,7 @@ Load a product that comes in several colours and sizes without posting each vari
 
 | What | In the examples |
 |---|---|
-| The company whose assortment the family goes into. The key is bound to it | `com.example.companyId=COMPANY-A` |
+| The company whose assortment the family goes into. The key is bound to it: the key's `node` is this company | `com.example.companyId=COMPANY-A` |
 | A GS1 company prefix of your own, for step 7 | `7350022` |
 
 The names of properties are the tenant's: `Product::xColour` is one property for every product of the tenant. Read `GET /v1/elements/properties/Product::xColour` first. `null` means the name is free.
@@ -36,7 +36,7 @@ A variant is a product in a product family. The family says in which dimensions 
 | On the variant | Comes from | Step |
 |---|---|---|
 | Its value in each dimension, in `attributes` | The family's `variantDimensions` and `variantValues` | [4](#step-4-create-the-family), [5](#step-5-make-the-variants) |
-| `name` | The family's name, then the title of each value. A value without a title gives its key | [2](#step-2-give-the-values-codes-and-titles) |
+| `name` | The family's name, then the title of each value in the language of the key's user (the user's preferred language, else the tenant's default). A value without a title there gives its key | [2](#step-2-give-the-values-codes-and-titles) |
 | `articleNumber` in each assortment | The family's article number, then the code of each value. A value without a code gives its key | [2](#step-2-give-the-values-codes-and-titles) |
 | The other `attributes` | The family's `attributes` | [4](#step-4-create-the-family), [9](#step-9-change-an-attribute-for-the-whole-family) |
 | `instanceTypes` | The product group the family is in | [3](#step-3-the-group-and-its-instance-types) |
@@ -48,7 +48,7 @@ The order of the steps follows from the table: codes and titles are read when a 
 
 ## Step 1: Define the Dimensions
 
-A dimension is a property of products that takes its values from a list. Define one with a `PUT` at its id, `Product::x<Name>`. The values are keys: the texts your feed sends for a colour or a size.
+A dimension is a property of products that takes its values from a list. Define one with a `PUT` at its id, `Product::x<Name>`. The values are keys: the texts your feed sends for a color or a size.
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/elements/properties/Product::xColour" \
@@ -125,7 +125,7 @@ Response `200`:
                   "title": { "@type": "localized text", "en-US": "Off-white", "sv-SE": "Off-white" }, "code": "OW" } } }
 ```
 
-Give a value its title in every language the tenant uses. The sizes get neither a code nor a title here: `S`, `M` and `L` are what the name and the article number should say, and a value's key stands in for both. `xSizeEnum` reads `"S": { "title": {} }` for each of them.
+Give a value its title in every language the tenant uses: a variant's name takes the title in the language of the key's user (the user's preferred language, else the tenant's default), or the value's key when it has no title there. The sizes get neither a code nor a title here: `S`, `M` and `L` are what the name and the article number should say, and a value's key stands in for both. `xSizeEnum` reads `"S": { "title": {} }` for each of them.
 
 A code is distinct within its list. Writing `"NV"` to `offwhite` as well answers `400` `Another value already has the code NV.`
 
@@ -201,7 +201,7 @@ Response `200`:
     "attributes": { "Product::xMaterial": "Cotton" } } ]
 ```
 
-- `variantDimensions` is one text, the qualified names separated by a comma and a space. The variants are named and numbered in this order: colour, then size.
+- `variantDimensions` is one text, the qualified names separated by a comma and a space. The variants are named and numbered in this order: color, then size.
 - `variantValues` holds keys of the lists' values. The family comes in these, whatever else the lists hold.
 - `assortmentOwners: []` with one context puts the family in the assortment of `COMPANY-A` and nowhere else: see [Working with Assortments](../../reference/working-with/assortments.md).
 
@@ -253,7 +253,7 @@ Response `200`: the six variants it made.
     { "@type": "product", "identifiers": { … }, "name": "Tee Off-white L", "gtin": [], "status": "Active" } ] }
 ```
 
-Each name is the family's name and the titles of step 2, with the key where a value has no title. Read what else a variant got:
+Each name is the family's name and the titles of step 2 in the language of the key's user (the user's preferred language, else the tenant's default), with the key where a value has no title there. Read what else a variant got:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE/variants~just(name,attributes,instanceTypes,assortmentContexts~just(articleNumber))"
@@ -261,7 +261,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 Response `200`, the first of six shown:
 
-```json
+```jsonc
 [ { "@type": "product",
     "name": "Tee Navy S",
     "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Cotton", "Product::xSize": "S" },
@@ -270,7 +270,7 @@ Response `200`, the first of six shown:
   … ]
 ```
 
-The article numbers are `TEE-1-NV-S`, `TEE-1-NV-M`, `TEE-1-NV-L`, `TEE-1-OW-S`, `TEE-1-OW-M` and `TEE-1-OW-L`: the family's number, the colour's code and the size's key. Each variant holds its two values and the family's material in `attributes`, and took the group's instance types as its own.
+The article numbers are `TEE-1-NV-S`, `TEE-1-NV-M`, `TEE-1-NV-L`, `TEE-1-OW-S`, `TEE-1-OW-M` and `TEE-1-OW-L`: the family's number, the color's code and the size's key. Each variant holds its two values and the family's material in `attributes`, and took the group's instance types as its own.
 
 **The call answers what it made.** Send it again and nothing is missing:
 
@@ -302,7 +302,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-familie
 
 Response `200`: the family with its variants. The keys are those of step 5: no product was made.
 
-```json
+```jsonc
 { "@type": "product family",
   "identifiers": { "@type": "common identifiers", "key": "<key>", "com.example.familyId": "TEE" },
   "name": "Tee",
@@ -315,7 +315,7 @@ Response `200`: the family with its variants. The keys are those of step 5: no p
 
 From here every variant is addressed as any product: `GET /v1/products/com.example.sku=TEE-OFFWHITE-M` answers `Tee Off-white M`.
 
-A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, and only under a key bound to an organization, so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
+A combination the family has no variant for is made by the same entry, so steps 5 and 6 can be one request for a family you load with your own SKUs from the start. A variant made this way gets no GTIN, whatever `autoGtin` says: only `ensureVariants` gives a new variant one at once, and only under a key whose node has the owner of the series as its assortment owner (step 8), so give these theirs in step 7. An entry with a `name` keeps that name instead of the made one.
 
 Another identifier for a variant that has an external identifier is refused, in the same namespace or in a new one. Sending `com.example.sku` `TEE-NAVY-SMALL` for navy and `S` answers `400`, and so does `com.example.ean` for it. A second identifier is added by addressing the variant as a product: `PATCH /v1/products/com.example.sku=TEE-NAVY-S` with `{"identifiers": {"com.example.ean": "…"}}`.
 
@@ -329,7 +329,7 @@ Another identifier for a variant that has an external identifier is refused, in 
 
 ## Step 7: The GTINs
 
-The variants were made with `"gtin": []`. GTINs come from a GS1 series: your GS1 company prefix and the range of numbers you hold under it, registered once and owned by your company.
+The variants were made with `"gtin": []`. GTINs come from a GS1 series: your GS1 company prefix and the range of numbers you hold under it, registered once and owned by your company, the one the key is bound to.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/gs1-series" \
@@ -352,7 +352,7 @@ Response `200`:
     "nextCode": "7350022000018" } ]
 ```
 
-The action `issueTo` of the series gives its next code to each product it is handed that has none:
+The action `issueTo` of the series gives its next code to each product it is handed that has none. It is called under a key whose node has the company that owns the series as its assortment owner: the company itself, or a store that follows it:
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/gs1-series/com.example.seriesId=main-gtin13" \
@@ -394,13 +394,14 @@ Response `200`:
 
 The codes go out in the order the products are named. A product that has a GTIN is left out, so the request is safe to send again: a second `issueTo` for `TEE-NAVY-S` answers `200` with the series at `"offset": 6`, and the product keeps `7350022000018`.
 
-What `issueTo` refuses here, all `400`:
+What `issueTo` refuses here, `400` unless said:
 
 | Request | `details` |
 |---|---|
 | An empty `products` | `issueTo requires at least one product.` |
 | An entry that names no product | `Each product must reference exactly one existing product node.` |
 | The group among `products` | `A GTIN is issued to a product, a product family or a package: 'Tops' is none of these.` |
+| A key whose node has another assortment owner than the owner of the series: a store or a company that uses its own assortment | `409` `This GS1 series belongs to another organization.` |
 
 The other refusals, and the call that hands out codes without attaching them, are in [Working with Products → Codes on request](../../reference/working-with/products.md#codes-on-request).
 
@@ -408,7 +409,7 @@ The other refusals, and the call that hands out codes without attaching them, ar
 
 ## Step 8: Later Variants Get Their GTIN When They Are Made
 
-With `autoGtin` on the family, a variant the family makes takes the next code of the series at once, when the key is bound to an organization: a key without one makes the variant without a GTIN. The setting holds for the family and the products in it.
+With `autoGtin` on the family, a variant the family makes takes the next code of the series at once, when the assortment owner of the key's `node` is the company that owns the series: the node itself when it uses its own assortment, else the owner it follows (see [Assortments → How a Store Finds Its Assortment](../../reference/working-with/assortments.md#how-a-store-finds-its-assortment)). A key on a store that follows the company acts as the company. A key without a `node`, or on a store that uses its own assortment, makes the variant without a GTIN. The setting holds for the family and the products in it.
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE" \
@@ -477,14 +478,14 @@ Response `200`:
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.familyId=TEE/variants~just(name,attributes)"
 ```
 
-Response `200`, two of seven shown:
+Response `200`, the first and the last of seven shown:
 
-```json
-[ { "@type": "product", "name": "Tee Navy XL",
-    "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "XL" } },
-  { "@type": "product", "name": "Tee Navy S",
+```jsonc
+[ { "@type": "product", "name": "Tee Navy S",
     "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "S" } },
-  … ]
+  …,
+  { "@type": "product", "name": "Tee Navy XL",
+    "attributes": { "Product::xColour": "navy", "Product::xMaterial": "Organic cotton", "Product::xSize": "XL" } } ]
 ```
 
 All seven read `Organic cotton`. A variant that has been given a material of its own keeps it: see [Working with Products → A family's attributes](../../reference/working-with/products.md#a-familys-attributes).
@@ -503,7 +504,7 @@ The family is loaded. Its variants are products like any other: they take prices
 | The product group `TOPS` (step 3) | Cannot be removed through the API. `DELETE /v1/product-groups/com.example.groupId=TOPS` answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`, and the group reads as before, with the family in it. A group has no `status` |
 | The GS1 series `main-gtin13` (step 7), seven codes further on | `DELETE /v1/gs1-series/com.example.seriesId=main-gtin13`. It answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}` and the series is removed: its address reads `null`. The variants keep the GTINs it issued |
 | The value `XL` that step 8 added to `xSizeEnum` | `PATCH /v1/elements/types/xSizeEnum` with `{"values": ["S", "M", "L"]}` retires it. A product that carries a retired value keeps it: see [Defining a property](../../reference/working-with/products.md#defining-a-property) |
-| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property). The lists stay, with their codes and titles: `DELETE /v1/elements/types/xColourEnum` and `DELETE /v1/elements/types/xSizeEnum` remove them. With the three properties deleted, the family and each of its variants read `"attributes": null` |
+| The properties `Product::xColour`, `Product::xSize` and `Product::xMaterial` (step 1), with the codes and titles of step 2 | First clear `variantDimensions` on the family: `PATCH /v1/product-families/com.example.familyId=TEE` with `{"variantDimensions": null}`. A family whose dimension properties are deleted reads `"variantDimensions": "::, ::"`, and `ensureVariants` there answers `500`. Then `DELETE /v1/elements/properties/Product::xColour`, and the same for the other two. It answers `{"deletedCount": 1, …}` and the id then reads `null`: see [Defining a property](../../reference/working-with/products.md#defining-a-property). The lists stay, with their codes and titles: `DELETE /v1/elements/types/xColourEnum` and `DELETE /v1/elements/types/xSizeEnum` remove them. With the three properties deleted, the family and each of its variants read `"attributes": null` |
 
 A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 105](../../reference/common-gotchas.md#105-what-a-delete-does-differs-by-resource-and-deletedcount-does-not-say-which).
 
@@ -526,11 +527,12 @@ A `DELETE` answers `200` for nearly every address, whatever it did. See [gotcha 
 | `400` | `issueTo requires at least one product.` | An empty `products` (step 7) |
 | `400` | `Each product must reference exactly one existing product node.` | An entry of `products` that names no product (step 7) |
 | `400` | `A GTIN is issued to a product, a product family or a package: 'Tops' is none of these.` | A group or a category among `products` (step 7) |
+| `409` | `This GS1 series belongs to another organization.` | The assortment owner of the key's `node` is not the company that owns the series: the node is a store or a company that uses its own assortment. A store that follows the owning company is not refused (step 7) |
 | `400` | `Each combination needs a value for 'Product::xColour', 'Product::xSize'.` | A combination that lacks a dimension, or names one without its prefix (step 8) |
 | `400` | `A value of property 'Product::xSize' must be a non-empty string.` | An empty value in a combination (step 8) |
 | `400` | `'variants' must be an array of combinations of values.` | `variants` of `ensureVariants` is not an array (step 8) |
 | `400` | `Could not make the variants. The GS1 series cannot issue that many codes.` | `autoGtin` is on and the series has fewer codes left than there are variants to make. Nothing is made (step 8) |
-| `200`, a name or an article number with a value's key in it | none | The value had no title, or no code, when the variant was made. Set them before `ensureVariants` (step 2) |
+| `200`, a name or an article number with a value's key in it | none | The value had no title in the language of the key's user (the user's preferred language, else the tenant's default), or no code, when the variant was made. Set them before `ensureVariants` (step 2) |
 
 ---
 

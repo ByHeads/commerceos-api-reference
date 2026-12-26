@@ -1,15 +1,15 @@
-# Build a payment integration
+# Build a Payment Integration
 
 A payment integration is the HTTP service that you build so that CommerceOS can take, capture,
 release and refund payments through your provider. It follows the payment EPI (External Partner
 Interface), which is the Heads specification of the calls between CommerceOS and your service.
 This page gets you from nothing to a working integration in one sitting. The contract is in
-[Payment EPI reference](./payment-epi/reference.md).
+[Payment EPI Reference](./payment-epi/reference.md).
 
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
-> `com.heads.id=ourcompany` stands for your own company. Read its identifiers with
+> `com.heads.seedID=ourcompany` stands for your own company. Read its identifiers with
 > `GET /v1/company~just(identifiers,name)` and use one of them. The read takes `org:read` and answers
 > the company the key is bound to. A key bound to a store, or to no organization, reads `null` there,
 > and a store's key does not read its company at `GET /v1/store` either: the identifier then comes from
@@ -26,7 +26,7 @@ contact at Heads for one, or send the public URL of your integration and Heads r
 
 ---
 
-## 1. The picture
+## 1. The Picture
 
 One sale, paid with a phone tap, from the cashier to the receipt.
 
@@ -57,7 +57,7 @@ It is a stream of steps, one per line of progress. A `Wait` step tells the cashi
 step into a payment record on the payment order. The receipt then closes. Your integration never calls the
 POS, and the POS never calls your integration. Everything goes through CommerceOS, and your integration talks to your own provider in between. Four more flows: [flows](./payment-epi/flows.md).
 
-## 2. Ten minutes
+## 2. Ten Minutes
 
 Piggy Bank is a sample integration in four files, Node 22, no dependencies. Clone the repository and
 start it.
@@ -66,7 +66,7 @@ start it.
 git clone https://github.com/ByHeads/commerceos-api-reference.git
 cd commerceos-api-reference/guide/examples/payment-epi/sample
 node server.mjs
-# Piggy Bank integration at http://127.0.0.1:8787/piggy (tap and cancel window 3000 ms)
+# Piggy Bank integration at http://127.0.0.1:8787/piggy (tap and cancel window 3000 ms, state in memory)
 ```
 
 In a second terminal, play the CommerceOS side. The play script installs the integration, reads the
@@ -90,18 +90,24 @@ that you can tap by hand.
 PIGGY_WAIT_MS=60000 node server.mjs      # first terminal
 node play.mjs 10.04                      # second terminal
 # Method com.example.piggy (Piggy Bank)
-# → Wait {"message":"Waiting for the customer's phone","params":["PB-mucmciak-3"]}
-#   tap:    curl -X POST http://127.0.0.1:8787/piggy/tap/PB-mucmciak-3
+# → Wait {"message":"Waiting for the customer's phone","params":["PB-mucmf2ka-1"]}
+#   tap:    curl -X POST http://localhost:8787/piggy/tap/PB-mucmf2ka-1
 ```
 
-Run the tap command from a third terminal. The stream completes.
+The server was restarted, so the ids carry a new prefix and count from 1 again. Run the tap command
+from a third terminal.
 
 ```bash
-curl -X POST http://127.0.0.1:8787/piggy/tap/PB-mucmciak-3
-# → Complete {"result":{"processorsId":"PB-mucmciak-3","methodId":"com.example.piggy","amount":"10.04","currencyCode":"SEK","transactions":[{"transactionId":"PB-mucmciak-4","actions":["Authorize","Debit"],"amount":"10.04","currencyCode":"SEK","methodId":"com.example.piggy","token":"tok-10.04","specification":[{"identifier":"ART-0001","description":"Sample article","quantity":"1","unit":"pcs","totalAmount":"10.04","vatPercentage":"25","currencyCode":"SEK"}],"timestamp":"2026-09-22T11:56:53.521Z","means":{"type":"Singleton","id":"Piggy Bank"}}]}}
+curl -X POST http://localhost:8787/piggy/tap/PB-mucmf2ka-1
+```
+
+The stream completes, and the second terminal then prints:
+
+```bash
+# → Complete {"result":{"processorsId":"PB-mucmf2ka-1","methodId":"com.example.piggy","amount":"10.04","currencyCode":"SEK","transactions":[{"transactionId":"PB-mucmf2ka-2","actions":["Authorize","Debit"],"amount":"10.04","currencyCode":"SEK","methodId":"com.example.piggy","token":"tok-10.04","specification":[{"identifier":"ART-0001","description":"Sample article","quantity":"1","unit":"pcs","totalAmount":"10.04","vatPercentage":"25","currencyCode":"SEK"}],"timestamp":"2026-09-22T11:56:53.521Z","means":{"type":"Singleton","id":"Piggy Bank"}}]}}
 # transactionId  actions          amount  currencyCode  token      timestamp
 # -------------  ---------------  ------  ------------  ---------  ------------------------
-# PB-mucmciak-4  Authorize+Debit  10.04   SEK           tok-10.04  2026-09-22T11:56:53.521Z
+# PB-mucmf2ka-2  Authorize+Debit  10.04   SEK           tok-10.04  2026-09-22T11:56:53.521Z
 ```
 
 The server log adds `state pay-... not written`: the bank records the waiting session in its
@@ -124,18 +130,19 @@ node play.mjs 10.04 --cos
 # [cos] PUT /api/v1/context/kv/com.example.piggy/pay-1791720017198 200
 ```
 
+The sample fetches a token before each call back, for brevity: an integration caches the token until `expires_in`.
 The first three lines are the configuration round trip: the bank fetches a token with the client it
 received at install, reads the configuration behind the context id, checks it against its own
 `config-schema`, and answers `true` to `/test`. The element behind that read, its scopes and the
 key-value route are in [Working with the Configuration Store](../../reference/working-with/configuration-store.md#epi-configurations).
 
-## 3. What you build
+## 3. What You Build
 
 Ten routes under one base URL. CommerceOS holds that base URL on a *payment integration* record
 and appends a fixed path per call. A *bare* call carries no context headers. A *contextful* call
 carries the three context headers of the reference, section 3. Reject one that arrives without them
 with a 400, on every contextful route including the stream route: CommerceOS always sends them, so
-only a caller that is not CommerceOS reaches that answer.
+only a caller that is not CommerceOS reaches that answer. The conformance tool checks the 400 on `GET /methods` (scenario `H1`).
 The contract is two OpenAPI 3.1 documents: [`epi-openapi.yaml`](./payment-epi/epi-openapi.yaml) for these ten routes, with every field described and
 each operation saying when CommerceOS calls it, and [`commerceos-openapi.yaml`](./payment-epi/commerceos-openapi.yaml) for the calls your integration
 makes back. Generate a server stub from the first and a client from the second with your OpenAPI generator.
@@ -145,12 +152,12 @@ makes back. Generate a server stub from the first and a client from the second w
 | `POST /install` | bare | any 2xx. The body holds the OAuth2 client that your integration uses to call CommerceOS back |
 | `POST /uninstall` | bare | any 2xx |
 | `GET /config-schema` | bare | your configuration schema: the fields that an administrator fills in per organization node, as named types (reference, section 4). CommerceOS reads it at every install, after `/install` answers 2xx, and again before every `configure` |
-| `POST /test` | contextful | JSON `true` |
+| `POST /test` | contextful | the JSON literal `true`. The back office accepts only `true`; the `test` method of the API reports `success` for any truthy JSON body (reference, section 2) |
 | `GET /methods` | contextful | the payment methods that you offer, `MethodDto[]`. `configure` copies them into method records; the administrator adds the rest (reference, section 2) |
 | `GET /terminals` | contextful | the terminals that this configuration knows, `TerminalDto[]` |
 | `GET /terminals/{terminalId}` | contextful | one `TerminalDto` |
 | `PUT /payments/{paymentKey}` | contextful | a stream of steps that ends in `Complete`, `Decline`, `Cancel` or `Fail` |
-| `POST /payments/{paymentKey}/transactions` | contextful | one `TransactionDto`. Today only a till refund (`Credit`) calls it. The contract also allows a capture or a release |
+| `POST /payments/{paymentKey}/transactions` | contextful | one `TransactionDto`. Only a till refund (`Credit`) calls it. The contract also allows a capture or a release |
 | `POST /payments/{cancellationToken}/cancel` | contextful | any 2xx. The stream then ends with `Cancel` |
 
 Calls go in two directions, and each direction has its own authentication.
@@ -171,7 +178,7 @@ can carry a new one: always store the client that the latest install sent.
 everything in the table. The three context headers identify the configuration, and nothing
 identifies the caller. Protect the endpoint at the network level. How you do that is your choice.
 
-## 4. A tour of the sample
+## 4. A Tour of the Sample
 
 | File | Role |
 |---|---|
@@ -182,7 +189,7 @@ identifies the caller. Protect the endpoint at the network level. How you do tha
 
 The header check. Every route below this line is contextful, so one test covers them all.
 
-```js
+```javascript
 // Section 3: every call below is contextful. Section 7 gives the error shape.
 if (typeof request.headers["x-epi-context-config-id"] !== "string") {
     return json(response, 400, errorBody("Missing X-EPI-Context-Config-Id header"));
@@ -194,7 +201,7 @@ members, `merchantId` and `environment`. An administrator fills them in, and `PO
 back through the context id and checks them.
 The same helper serves a payment route that needs the merchant id.
 
-```js
+```javascript
 async function readConfig(request) {
     const id = request.headers["x-epi-context-config-id"];
     const hash = request.headers["x-epi-context-config-hash"];
@@ -214,35 +221,63 @@ const configProblems = configuration => [
 
 One step written to the stream: one `event:` line, one `data:` line, a blank line. The response stays open until the final step.
 
-```js
+```javascript
 const formatEvent = (type, data) => `event: ${type}\n${data == null ? "" : `data: ${JSON.stringify(data)}\n`}\n`;
 // ...
 response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-const send = (type, data) => response.write(formatEvent(type, data));
+const streams = new Set([response]); // a repeated PUT for a waiting payment adds its stream
+const send = (type, data) => { for (const stream of streams) stream.write(formatEvent(type, data)); };
 const complete = actions => {
     const { methodId, amount, currencyCode } = dto;
     resultsByKey.set(paymentKey, { processorsId: sessionId, methodId, amount, currencyCode, transactions: [bank.settle(sessionId, actions)] });
     send("Complete", { result: resultsByKey.get(paymentKey) });
 };
 // ...
-send("Wait", { message: "Waiting for the customer's phone", params: [sessionId] });
+// Sends the steps of a payment that waits, and keeps them for a repeated PUT until the wait is over.
+const wait = (...steps) => { waitingByKey.set(paymentKey, { streams, steps }); for (const [type, data] of steps) send(type, data); };
+// ...
+wait(["Wait", { message: "Waiting for the customer's phone", params: [sessionId] }]);
+```
+
+A second `PUT` for a payment key whose session still waits opens no second session. The sample writes the
+waiting steps to the new stream, `Cancellable` before `Wait` where the payment can be cancelled, and
+the outcome then goes to every stream of the session (reference, section 11).
+
+```js
+const waiting = waitingByKey.get(paymentKey);
+if (waiting) {
+    for (const [type, data] of waiting.steps) send(type, data);
+    waiting.streams.add(response);
+    return;
+}
 ```
 
 The transactions endpoint. A refund carries `reversalArgs`, so the bank credits the original
-session instead of opening a new one.
+session instead of opening a new one. It refuses an amount that is no decimal above zero, and a
+call that asks for more than the payment has left. The transaction echoes the token of the request:
+a refund's token is not the sale's.
 
-```js
+```javascript
 if ((match = /^POST \/payments\/([^/]+)\/transactions$/.exec(route))) {
     const dto = await readJson(request);
-    const sessionId = sessionsByKey.get(decodeURIComponent(match[1]));
-    if (!sessionId || bank.session(sessionId).state !== "settled") return json(response, 404, errorBody(`No completed payment ${match[1]}`));
+    const paymentKey = decodeURIComponent(match[1]);
+    const sessionId = sessionsByKey.get(paymentKey);
+    if (!sessionId || bank.session(sessionId).state !== "settled") return json(response, 404, errorBody(`No completed payment ${paymentKey}`));
     if (dto?.methodId !== METHOD_ID) return json(response, 400, errorBody(`Unknown method ${dto?.methodId}`));
-    const transaction = { ...bank.record(sessionId, dto.reversalArgs ? ["Credit"] : dto.actions, dto.amount), ...(dto.specification ? { specification: dto.specification } : {}) };
+    const actions = dto.reversalArgs ? ["Credit"] : dto.actions;
+    // Refuse an amount that is not a decimal above zero, before it reaches the ledger.
+    if (!/^\d+(\.\d+)?$/.test(String(dto.amount)) || Number(dto.amount) <= 0) return json(response, 400, errorBody("Amount is not a decimal string above zero", "BadAmount"));
+    // Refuse more than the payment has left. The cashier sees "<code>: <message>" from this body.
+    const left = bank.left(sessionId, actions.includes("Credit") ? "Credit" : "Debit");
+    if (Math.round(Number(dto.amount) * 100) > left) return json(response, 422, errorBody(`${dto.amount} is more than the ${(left / 100).toFixed(2)} left on payment ${paymentKey}`, "AmountExceeded"));
+    // The transaction echoes the token of this request: a refund's token is not the sale's.
+    const transaction = { ...bank.record(sessionId, actions, dto.amount, dto.token), ...(dto.specification ? { specification: dto.specification } : {}) };
+    save();
     return json(response, 200, transaction);
 }
 ```
 
-## 5. Connect it to CommerceOS
+## 5. Connect It to CommerceOS
 
 Run these seven steps yourself, against your test environment from Heads, with your administrator
 key in place of `banana`. Each step is one curl, and the order is load-bearing: step 3 fails without
@@ -278,14 +313,14 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 #   curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/identifiers/key"
 #   (the answer is a JSON string with its quotes: paste the 32 characters between them)
 # The user identifier can be any identifier of exactly three dot-separated parts, com.<namespace>.<name>,
-# for example com.myapp.userId. It needs no registration. A key with a fourth part (com.heads.myapp.userId)
+# for example com.example.userId. It needs no registration. A key with a fourth part (com.heads.example.userId)
 # is dropped without an error: the request still answers 200, and a later call by that key finds nothing.
-# The client node below uses the seed identifier of the Heads sample data. On your own CommerceOS,
+# The client node below uses the seed identifier of the Heads sample data, com.heads.seedID. On your own CommerceOS,
 # write {"key": "<company node key>"} instead, the same key as in step 4.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.userId": "user-piggy-integration"},
+    "identifiers": {"com.example.userId": "user-piggy-integration"},
     "agent": {"identifiers": {"key": "<integration key>"}},
     "oauth2Clients": [{
       "identifiers": {"clientID": "piggy-integration-client"},
@@ -295,7 +330,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
       "refreshTokenLifetimeSeconds": 2592000,
       "grants": ["client_credentials"],
       "isConfidential": true,
-      "node": {"identifiers": {"com.heads.id": "ourcompany"}}
+      "node": {"identifiers": {"com.heads.seedID": "ourcompany"}}
     }]
   }'
 
@@ -332,7 +367,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integra
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations" \
   -H "Content-Type: application/json" \
   -d '{
-    "identifiers": {"com.myapp.configId": "company-piggy-config"},
+    "identifiers": {"com.example.configId": "company-piggy-config"},
     "integration": {"identifiers": {"key": "<integration key>"}},
     "node": {"identifiers": {"key": "<node key>"}},
     "configuration": {"merchantId": "M-0001", "environment": "TEST"}
@@ -342,11 +377,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/epi-configuratio
 ```bash
 # 5) Configure. CommerceOS calls GET {baseUrl}/methods with the context of this node and
 #    creates one payment method per item. Address the configuration by the identifier from step 4,
-#    or by key=<the key in the answer of step 4>. An answer of 200 with the body null means that no
-#    configuration matched: nothing was configured. Check the result with
+#    or by key=<the key in the answer of step 4>. An address that matches no configuration
+#    answers 404: nothing was configured. Check the result with
 #    curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy?fields=methods"
 #    (the list must hold your methods before step 7).
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.myapp.configId=company-piggy-config" \
+curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurations/com.example.configId=company-piggy-config" \
   -H "Content-Type: application/json" \
   -d '{"configure": true}'
 ```
@@ -356,7 +391,9 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epi-configurati
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/test" \
   -H "Content-Type: application/json" \
   -d 'true'
-# → { "integrationName": "Piggy", "configurationTests": { "Shade AB": "success" } }
+# → { "integrationName": "Piggy", "configurationTests": { "Example AB": "success" } }
+# The answer is keyed by node name. Two configured nodes with the same name share one entry, and
+# the one tested last wins. A node without a name is keyed "".
 ```
 
 ```bash
@@ -410,7 +447,7 @@ the chain has an API resource, see [POS examples](./pos.md). Create these record
 environment with your administrator key, or ask Heads for a payment terminal when your method
 requires one and you have no environment. CommerceOS reads `GET /terminals/{terminalId}` on your integration when it creates its record.
 
-### The terminals an integration serves
+### The Terminals an Integration Serves
 
 A payment integration has two members for terminals. `assignedTerminals` lists the payment terminals
 that CommerceOS has stored, and a read of it calls nothing. `fetchTerminals` asks your integration
@@ -479,7 +516,8 @@ not fail the others, and an empty list is not a failure. With nothing listening 
 
 The other texts of `error` are your integration's own errors (several are joined after
 `Multiple errors occurred: `), `Request failed: 404.`, `The integration did not answer a list of terminals.`
-and `EPI configuration not found.` when no node has values.
+and, when no node has values, a text that starts with `EPI configuration not found.` (it goes on:
+`Could not find any defined EPI configuration from the node '<node>' and integration '<name>'.`).
 
 | Body sent to `fetchTerminals` | Answer |
 |---|---|
@@ -494,7 +532,7 @@ answer the same on `/v1/epi-integrations`.
 
 A stored payment terminal gets its `store` when it is created: see [Connect a Till's Hardware → The Payment Terminal](till-hardware.md#step-5-the-payment-terminal).
 
-## 6. Test amounts
+## 6. Test Amounts
 
 The conformance tool `epi-check` that Heads runs against your endpoint expects the cents of the
 amount to select the outcome, for a `Payment` and a `Payout` alike. The sample follows the same table.
@@ -528,16 +566,16 @@ refund with the card, a restart during a payment) are then certified on a till w
 
 Heads certifies your installed integration with the tool in `--cos` mode, through the CommerceOS. A profile file is needed only when your sandbox selects outcomes by other amounts, or when the method to test is not the first on your integration record. Tell Heads both.
 
-## 7. Go live
+## 7. Go Live
 
 - [ ] Your endpoint passes [`epi-check`](../../tools/epi-check/README.md), every scenario. While you build, run it on your laptop: `node tools/epi-check/run.mjs --local <your integration base url> --profile <your profile>`, with the values your `/test` checks under `configuration`. Local mode starts a stand-in CommerceOS and installs your integration on it, so point it at a laptop instance, never at the one a CommerceOS installed. Once section 5 is done on your environment, run `node tools/epi-check/run.mjs --cos <your environment> --key <your administrator key> --integration <name>` yourself: it is the exact command Heads certifies with, against the installed instance. Give `--timeout` at least your longest wait window: the default is thirty seconds.
-- [ ] A contextful call without the three context headers gets a 400 and an error body.
+- [ ] A contextful call without the three context headers gets a 400 and an error body. The conformance tool checks it on `GET /methods`.
 - [ ] A request your integration cannot take on the stream route is a 200 stream with one `Fail` step, never a non-2xx: CommerceOS discards the body there (reference, section 7).
 - [ ] A repeated `PUT` for a completed `paymentKey` answers the same `processorsId` and the same transactions, and `processorsId` is unique for all time.
 - [ ] `POST /test` answers per node: it reads the configuration of the context id and checks it.
 - [ ] State lives in your key-value store on CommerceOS, under `/v1/context/kv/<store>`, or in your database, never only in memory.
 - [ ] A restart never loses a charge: you keep a list of the payments that have a provider session and no outcome, and on start you stop each open one at the provider and complete each charged one with `PATCH /v1/payment-orders/{key}` (reference § 11).
-- [ ] Each provider outcome maps to one step, and two causes never share a step (reference § 5, "When a real provider owns the outcome").
+- [ ] Each provider outcome maps to one step, and two causes never share a step (reference § 5, "When a Real Provider Owns the Outcome").
 - [ ] You know which refunds your provider allows for each merchant. Where it cannot refund without the card, your method declares `supports.reversal: false` with `supports.outgoing: true`, and the *Refund* action becomes a refund with the card (flows § 3).
 - [ ] Your provider credentials are typed `secret` in your configuration schema: administrators see them masked in the back office and on the administrative API, and only your integration reads them (reference § 4). A credential that must never be stored by CommerceOS stays in your integration's environment. A key that your schema does not declare is typed from its name and its value, and one whose name holds `secret`, `password`, `token`, `apiKey`, `privateKey` or `certificate` reads `********` for the administrator: see [reference § 4](payment-epi/reference.md#4-configuration) and [Configuration Store → Secrets](../../reference/working-with/configuration-store.md#secrets).
 - [ ] `POST /payments/{paymentKey}/transactions` treats every call as a new transaction. CommerceOS never retries it, and two equal partial refunds of one line arrive with the same token and body: both must be paid. Refuse a call that asks for more than the payment has left, with a non-2xx and an error body: the cashier sees `<code>: <message>`.
@@ -547,14 +585,14 @@ Heads certifies your installed integration with the tool in `--cos` mode, throug
 - [ ] The base URL is `https://`, and the endpoint is protected at the network level (section 3).
 - [ ] Your `Decline` reasons are in the translated list (reference § 9), or you accept the generic text.
 
-## 8. One family, two paths
+## 8. One Family, Two Paths
 
 A payment integration is one kind of EPI integration. Shipment, loyalty and wallet integrations are
 the others ([the loyalty contract](loyalty-epi.md) has a page of its own), and they share the same base: a `baseUrl`, `install`, `uninstall`, and configurations on
 organization nodes. The API exposes the family at `/v1/epi-integrations` and each kind at its own
 path. A payment integration read through either path returns the same record.
-`/v1/payment-integrations` adds the members that only a payment integration has, such as `methods`
-and `assignedTerminals`. `install`, `uninstall` and `test` belong to the family and work on both
+A payment integration reads with the same members on both paths, `methods`, `assignedTerminals` and
+`fetchTerminals` included. `install`, `uninstall` and `test` belong to the family and work on both
 paths. Use `/v1/payment-integrations` for a payment provider, and `/v1/epi-integrations` only to list every kind at once.
 
 ## 9. Glossary

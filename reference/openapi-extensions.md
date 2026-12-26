@@ -10,7 +10,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 
 **Applies to:** OpenAPI root object (top-level)
 
-**Purpose:** Groups tags for Scalar UI organization. Tags are grouped by scope (e.g., Products, POS, Configuration), making navigation easier in documentation UIs that support this extension.
+**Purpose:** Groups tags for Scalar UI organization. Tags are grouped by scope (e.g., Products, Point of Sale, Configuration), making navigation easier in documentation UIs that support this extension.
 
 **Structure:** An array of objects, each with a `name` (group display name) and `tags` (array of tag names in that group).
 
@@ -22,16 +22,16 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
   "info": { ... },
   "x-tagGroups": [
     { "name": "Products", "tags": ["Products", "Product groups", "Product categories"] },
-    { "name": "POS", "tags": ["POS terminals", "POS functions", "Payment terminals"] },
-    { "name": "Configuration", "tags": ["OAuth2", "BankID", "Root order"] }
+    { "name": "Point of Sale", "tags": ["Barcode scanners", "Devices", "Payment terminals"] },
+    { "name": "Configuration", "tags": ["Oauth2", "BankID", "Root order"] }
   ]
 }
 ```
 
 **Behavior:**
 - Each tag appears in exactly **one** group (highest-priority scope wins if a resource belongs to multiple scopes)
-- Groups are sorted alphabetically by name
-- Utility tags (Utilities, System, Schema introspection) are placed in their own groups; key value stores sit in the Configuration group
+- Groups are sorted alphabetically by name; the group "Model definitions" comes last, after the sorted groups
+- The group "Utilities" holds the tags Utilities and System; Schema introspection has a group of its own; key value stores sit in the Configuration group
 
 ---
 
@@ -56,7 +56,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 ```
 
 **Notes:**
-- May be `undefined` in local development builds
+- Absent on a local server's document
 - Format: ISO 8601 date-time string (e.g., `"2026-01-26T12:34:56.000Z"`)
 
 ---
@@ -65,7 +65,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 
 **Applies to:** `info` object
 
-**Purpose:** Indicates the deployment environment for the spec (e.g., `"global"`, `"staging"`, `"local"`).
+**Purpose:** Indicates the deployment environment for the spec: `"production"`, `"test"`, `"dev"` or `"global"`. `GET /v1/about` shows the same value as `env` ([About](about.md)).
 
 **Example:**
 
@@ -80,7 +80,7 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
 ```
 
 **Notes:**
-- May be `undefined` in local development builds
+- Always present; a local server's document has `"x-environment": "dev"`. `x-buildDate` is the one that is absent on a local build
 - Affects base URL examples in the spec description
 
 ---
@@ -104,29 +104,44 @@ The CommerceOS API OpenAPI specification uses vendor extensions (`x-*` propertie
     "items": { "$ref": "#/components/schemas/product" },
     "x-array-members": {
       "count": {
-        "type": "number",
+        "$ref": "#/components/schemas/number",
         "description": "The number of elements in the array.",
         "readOnly": true
       },
       "add": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/product" },
-        "description": "Patch this array to add elements to the array."
+        "items": {
+          "$ref": "#/components/schemas/product",
+          "description": "Patch this array to add elements to the array."
+        }
       },
       "replace": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/product" },
-        "description": "Patch this array to replace the elements of the array."
+        "items": {
+          "$ref": "#/components/schemas/product",
+          "description": "Patch this array to replace the elements of the array."
+        }
       },
       "remove": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/product" },
-        "description": "Patch this array to remove elements from the array."
+        "items": {
+          "$ref": "#/components/schemas/product",
+          "description": "Patch this array to remove the given elements from the array."
+        }
+      },
+      "properties": {
+        "$ref": "#/components/schemas/defined properties"
+      },
+      "keys": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/COS database key" }
       }
     }
   }
 }
 ```
+
+The example is shortened: `items` also carries the type's examples, `readOnly`, `nullable` and `x-pillow-type`, and `count` and `properties` carry more keys.
 
 **Usage:**
 
@@ -144,17 +159,14 @@ That is also exactly what the API accepts, wherever these members appear. Sendin
 ```bash
 PATCH /products/{key}/labels
 {"add": [{"@type": "product", "identifiers": {"com.example.labelId": "vip"}}]}
-→ 400  Invalid type annotation 'product'.
-       Type is not assignable to parent relation return type 'label'
+→ 400  Invalid type annotation 'product' at 'add'. Type is not assignable to 'label'
 ```
 
 Omitting `@type` is the safe form — the element type is implied by where you are writing. One wrong type is *not* refused: a sibling that happens to declare everything the element declares is accepted, built as the element, and whatever it declared on top of that is dropped. See [gotcha 47](common-gotchas.md#47-a-declared-type-key-is-not-always-one-you-can-write).
 
-> **Regenerate a client built before 2026-08-23.** Until then a narrowed collection published these three members with the type it narrows from, so an older generated client types them too widely and carries an example to match. Sending the wider type is the loud `400` above; for the two rule-effect collections the example named a sibling, which is the quiet case.
-
 **Accessing Array Members:**
 
-Array members are accessed via **field selectors**, not standalone endpoints:
+Array members are accessed via **field selectors**. `count` has no path entry in the OpenAPI document; the path `/v1/products/count` answers all the same, with the same number as `/v1/products~count` (see [Pagination](pagination.md)):
 
 ```bash
 # Get count using field selector (correct)
@@ -212,13 +224,13 @@ PATCH /stores/{key}/stockRoots
 {"replace": []}
 ```
 
-Both approaches trigger the replace handler with an empty whitelist, removing all existing items.
+Both remove every item.
 
 **Notes:**
 - `x-array-members` is only present on array schemas where members exist
 - The member schemas follow standard OpenAPI schema conventions (`type`, `items`, `description`, `readOnly`, etc.)
-- Collection types (schemas with `conceptOf`) carry the members of the array they extend, plus any additional members defined on the collection type — with `add`, `replace` and `remove` typed to the collection's own element rather than the wider one
-- **Important:** `count` is accessed via field selectors (e.g., `~with(count)` or `?fields=count`), not as a standalone `/products/count` endpoint
+- Collection types (schemas with `x-conceptOf`) carry the members of the array they extend, plus any additional members defined on the collection type — with `add`, `replace` and `remove` typed to the collection's own element rather than the wider one
+- **Important:** `count` is accessed via field selectors (e.g., `~with(count)` or `?fields=count`). It has no path entry in the OpenAPI document; the path `/v1/products/count` answers all the same
 
 ---
 
@@ -247,7 +259,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 ```
 
 **Notes:**
-- Used when `wrapRefWithAllOf()` is applied to avoid `$ref` siblings (OpenAPI 3.0 compatibility)
+- Used where a `$ref` is wrapped in `allOf` to avoid `$ref` siblings (OpenAPI 3.0 compatibility)
 - The value typically mirrors the key type from the schema (e.g., `"[string]"`, `"[language code]"`)
 - Helps code generators create meaningful dictionary type names
 
@@ -289,9 +301,9 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
     "type": "array",
     "items": { "$ref": "#/components/schemas/product" },
     "x-indexer": {
-      "indexType": "common identifiers",
+      "indexType": "COS database key or common identifiers",
       "returnType": "product?",
-      "description": "Access a product by its identifier"
+      "defaultIndex": { "key": "new" }
     }
   }
 }
@@ -301,9 +313,9 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 
 | Field | Description |
 |-------|-------------|
-| `indexType` | The type accepted as an index (e.g., `common identifiers`, `number`) |
+| `indexType` | The type accepted as an index (e.g., `COS database key or common identifiers`, `number`) |
 | `returnType` | The type returned when indexing (may include `?` for optional) |
-| `description` | Human-readable description of the indexer |
+| `description` | Human-readable description of the indexer, where one is given; `products` has none |
 | `defaultIndex` | Default index value when none provided |
 | `tryExtractMembers` | Members to attempt extraction from when parsing indexes |
 
@@ -336,7 +348,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `typeKey` | string | Internal type key |
+| `typeKey` | string | The member's type as the document writes it, with its decorations (`strict string?`, `product node[]?`, `number (read-only)`) |
 | `readonly` | boolean | Whether the property is read-only |
 | `nullable` | boolean | Whether the property accepts null |
 | `requiredOnCreate` | boolean | Whether required when creating resources |
@@ -396,7 +408,7 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 
 **Notes:**
 - Emitted only where the member states it, and spelled both `true` and `false`. Most properties carry no `x-cos-essential` at all, so an **absent** one means "not stated" rather than `false`
-- It is the one of the three with no second home in the spec — required-on-create is also in the `required` array, and read-only is also in `readOnly`, but nothing else carries essentialness. The member lists in [Type members](type-members.md) are the reference's own record of it
+- It is the one of the three with no second home in the spec — required-on-create is also in the `required` array, and read-only is also in `readOnly`, but nothing else carries essentialness. The lines "A plain `GET` returns" in [Type members](type-members.md) are the reference's own record of it, for the types that have such a line
 
 ---
 
@@ -457,10 +469,10 @@ Both approaches trigger the replace handler with an empty whitelist, removing al
 | `parametersType` | The type of the body the method is called with; `dynamic` for a method that takes any value |
 | `returnType` | The type of the result; `void` for a method that answers nothing |
 | `defaultParameters` | The parameters the method starts from, where it has such a default: `{}` on every finder. Left out on a method without one, as on a boolean action |
-| `writes` | `true` on a method that stores something. A method without it is called in a read-only transaction |
+| `writes` | `true` on a method that stores something. A method without it stores nothing |
 
 **Notes:**
-- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"`, `"returnType": "agent finder results?"` and `"defaultParameters": {}`
+- A finder carries no `writes`: `find` on `agents` has `"parametersType": "agent finder parameters"` and `"returnType": "agent finder results?"`. `"defaultParameters": {}` sits on the `x-cos-method` of the `agent finder` schema, not on the `find` member of `agents`
 - The document has no path for `…/actions/<name>`. An action is called at that address all the same
 - How a method is called, and what does not call it: [Methods and Actions](methods-and-actions.md)
 
@@ -482,28 +494,35 @@ A property whose type is a fixed set of literal values — a product status, a r
 }
 ```
 
-That is the whole property. **None of the four extensions above appears on it**, and neither does the standard `readOnly` keyword — where a `$ref`-typed property such as `product.name` carries `x-pillow-type` and its `readOnly` flag alongside the type reference. On a property with an `enum`, `enum` and `nullable` are the only machine-readable facts, and the `description` is where the meaning of the individual values is written down.
+That is the whole property. **None of the five extensions above appears on it**, and neither does the standard `readOnly` keyword — where a `$ref`-typed property such as `product.name` carries `x-pillow-type` and its `readOnly` flag alongside the type reference. On a property with an `enum`, `enum` and `nullable` are the only machine-readable facts, and the `description` is where the meaning of the individual values is written down.
 
-Two other property shapes are bare in the same way, and neither is likely to matter: the `@type` discriminator, which is a fixed synthetic string on every polymorphic type, and the handful of properties published as an `anyOf` union of several models.
+One other property shape is bare in the same way: the `@type` discriminator, a fixed string on every type. A property published as an `anyOf` union of several models carries no `x-pillow-type` and no `readOnly`; twelve of the twenty are members of an `actions` object and carry `x-cos-method`, and three (`description` of `member metadata`, `member schema` and `type description`) carry `x-cos-required`.
 
-**Three of the four cost you nothing** — two are recorded elsewhere in the spec, and the third has no instances to record:
+**Four of the five cost you nothing** — two are recorded elsewhere in the spec, and two have no instances to record:
 
 | Extension | Read this instead on an `enum` property |
 |---|---|
-| `x-cos-required` | The schema's standard `required` array. It is built from the member rather than from the property's shape, so it is unaffected — and no member with a fixed value set is required on create today, so no `required` array currently names one. |
+| `x-cos-required` | The schema's standard `required` array. It is built from the member rather than from the property's shape, so it is unaffected — and no member with a fixed value set is required on create, so no `required` array names one. |
 | `x-pillow-type.nullable` | The property's own `nullable` flag, which is always present and spelled both `true` and `false`. |
-| `x-cos-readonly` | The standard `readOnly` keyword — except that it is absent here too. No member with a fixed value set is read-only today. |
+| `x-cos-readonly` | The standard `readOnly` keyword — except that it is absent here too. No member with a fixed value set is read-only. |
+| `x-cos-method` | Nothing to read: no member with a fixed set of values is a method |
 | `x-cos-essential` | **Nothing.** This is the one with live instances. |
 
-**Three members with a fixed set of values are non-essential**, and nothing in the spec says so:
+**Seventeen members with a fixed set of values are not in a plain read**, and nothing in the spec says so:
 
 - `receipt.type`
 - `receipt item.type`
-- `product family.status`
+- `product family.status` and `product family.fireCategory`
+- `product.volumeUnit`, `product.massUnit` and `product.fireCategory`
+- `trade order.underdeliveryPolicy` and `overdeliveryPolicy`
+- the same two on `trade order item`
+- `supplierStatus`, `customerStatus`, `underdeliveryPolicy` and `overdeliveryPolicy` on `trade relationship`
+- `file.accessControl`
+- `assortment context.receiptPaper`
 
-They are not in the default representation, so ask for them with `~with(type)` or a `fields=` list. Nothing in the spec records that — on a property with an `enum` the extension is not emitted at all, and an absent one is indistinguishable from a member that simply never stated the flag. The member lists in [Type members](type-members.md) mark all three, and are the fallback for anything the spec cannot say.
+Ask for them with `~with(…)` or a `fields=` list. Nothing in the spec records that — on a property with an `enum` the extension is not emitted at all, and an absent one is indistinguishable from a member that simply never stated the flag. The member lists in [Type members](type-members.md) mark these members, and its lines "A plain `GET` returns" say what a read answers for the types that have one; for any other type, a plain read settles it.
 
-**Two `enum` properties are also `nullable`** — `SQL settings.mode` and `numberHandling` on the JSON settings types. Their `enum` lists the named values only; the acceptance of JSON `null` is carried by `nullable: true` and explained in the `description`. See [The literal `null` as a parameter value](overview.md#the-literal-null-as-a-parameter-value) for what `null` means on those two.
+**An optional `enum` property is also `nullable`** — `SQL settings.mode` and `numberHandling` on the JSON settings types among them. Their `enum` lists the named values only; the acceptance of JSON `null` is carried by `nullable: true` and explained in the `description`. See [The literal `null` as a parameter value](overview.md#the-literal-null-as-a-parameter-value) for what `null` means on those two.
 
 ---
 
@@ -543,10 +562,10 @@ When generating documentation:
 | `x-additionalPropertiesName` | `additionalProperties` | Key type label for maps |
 | `x-conceptOf` | Collection schemas | Singular element type |
 | `x-indexer` | Indexable schemas | Index type and behavior |
-| `x-pillow-type` | Property schemas | Internal type metadata |
+| `x-pillow-type` | Property schemas | The member's type key, with nullability, read-only and required-on-create |
 | `x-cos-required` | Property schemas | Required on create |
 | `x-cos-essential` | Property schemas | Included in default response |
 | `x-cos-readonly` | Property schemas | Read-only property |
 | `x-cos-method` | Property schemas, method type schemas | A member that is called: what the call takes, answers, and whether it stores |
 
-> **The four property extensions apply to `$ref`-typed properties.** A property published as an inline schema with an `enum` carries none of them — see [Properties with a fixed set of values](#properties-with-a-fixed-set-of-values-carry-none-of-these).
+> **The five property extensions apply to `$ref`-typed properties**; `x-cos-method` is also on the `anyOf` members of an `actions` object, and `x-cos-required` on three `anyOf` properties. A property published as an inline schema with an `enum` carries none of them — see [Properties with a fixed set of values](#properties-with-a-fixed-set-of-values-carry-none-of-these).

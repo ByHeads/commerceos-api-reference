@@ -9,7 +9,7 @@ How to keep a tenant's configuration in a repository and deploy it with requests
 
 ---
 
-## Before you start
+## Before You Start
 
 **The key needs the `config` scope, and nothing else.** `config` reaches the three places this guide writes: `/v1/config-panels`, `/v1/key-value-stores` and the documents under `/v1/config`. The broad `write:api` scope holds it.
 
@@ -34,7 +34,7 @@ Every request below can be sent again with the same body and leaves the tenant a
 
 ---
 
-## Step 1 — The panel and its schema
+## Step 1 — The Panel and Its Schema
 
 `config/panels/com.example.carrier.json` declares the panel: a schema of named types and the type the values are an instance of. It carries no `configuration`, so applying it never touches a value.
 
@@ -92,7 +92,7 @@ The answer is `200` with the panel. Its values are empty, and `configurationHash
 The schema decides what every later step may write, so read a member's type from the server and not from memory. `~metadata` answers it, for one member or for the values as a whole:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/defaultService~metadata"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration/defaultService~metadata"
 ```
 ```json
 { "type": "'standard' or 'express' or 'pickup'", "description": "The service booked when the order names none." }
@@ -102,12 +102,12 @@ What a schema may hold, and what it refuses, is in [Configuration examples → C
 
 ---
 
-## Step 2 — Write only the values you own
+## Step 2 — Write Only the Values You Own
 
 A panel is shared ground. An administrator fills in part of it in the back office, and the repository owns the rest. Here the administrator has entered the parcel presets, the sender's name and a start date, and the panel holds:
 
 ```json
-{ "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }], "sender": { "name": "Shade AB" }, "since": "2026-10-01T00:00:00.000Z" }
+{ "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }], "sender": { "name": "Example AB" }, "since": "2026-10-01T00:00:00.000Z" }
 ```
 
 To follow along, write these values first, in the administrator's place. The answer is `200` with the values above.
@@ -115,7 +115,7 @@ To follow along, write these values first, in the administrator's place. The ans
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier/configuration" \
   -H "Content-Type: application/json" \
-  -d '{"parcels": [{"weightKg": 2}, {"weightKg": 5}], "sender": {"name": "Shade AB"}, "since": "2026-10-01T00:00:00.000Z"}'
+  -d '{"parcels": [{"weightKg": 2}, {"weightKg": 5}], "sender": {"name": "Example AB"}, "since": "2026-10-01T00:00:00.000Z"}'
 ```
 
 `config/values/com.example.carrier.json` names the values the repository owns and no others:
@@ -135,7 +135,7 @@ The answer is `200` with every value after the write. The body was merged into t
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "since": "2026-10-01T00:00:00.000Z",
   "defaultService": "express"
 }
@@ -175,7 +175,7 @@ Both stop a typing error in a file at the deployment, before the integration rea
 
 ---
 
-## Step 3 — `null` removes
+## Step 3 — `null` Removes
 
 Left out means kept, so a value is not removed by deleting its line from the file. The file says `null`:
 
@@ -190,7 +190,7 @@ The answer is `200`, and `since` is gone:
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "defaultService": "express"
 }
 ```
@@ -203,7 +203,7 @@ Sent again, the request answers `200` with the same values. Keep the `null` in t
 
 ---
 
-## Step 4 — A secret written once, and the mask after
+## Step 4 — A Secret Written Once, and the Mask After
 
 The carrier's API key is not in the repository. The pipeline takes it from its secret store and writes it at the member's own path, when the key is issued and each time it is replaced:
 
@@ -232,7 +232,7 @@ The answer is `200`:
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "defaultService": "express",
   "apiKey": "********"
 }
@@ -241,7 +241,7 @@ The answer is `200`:
 The secret is still `k-1`: the integration reads that value at `/v1/context/com.example.carrier/apiKey`. A `config` key cannot read it, but it can see that nothing moved. `configurationHash` changes with the values, a secret included (and with the schema, which this request does not touch), and reads the same before and after the request:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier~just(configurationHash)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.example.carrier~just(configurationHash)"
 ```
 ```json
 { "@type": "config panel", "configurationHash": "ASHqrri2V5b68dsxNRRx9u0zST4zsSwMKAe6LMJuFZk" }
@@ -251,7 +251,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/config-panels/com.exampl
 
 ---
 
-## Step 5 — A secret made at random once
+## Step 5 — A Secret Made at Random Once
 
 The webhook key is a secret nobody has to choose: the carrier is told it once and sends it with its callbacks. The server makes it. A [write envelope](../reference/resource-patterns.md#write-envelopes-if-resolvevalue-and-value) at the secret's own path stores a text from [`/v1/random`](../reference/overview.md#random-text-v1random), and its condition `!$this` holds only while the panel has no such value:
 
@@ -289,7 +289,7 @@ So this step is a request of its own in the deployment, not a line in `values/co
 
 ---
 
-## Step 6 — A key-value store made once
+## Step 6 — A Key-Value Store Made Once
 
 The integration keeps a cursor between its runs, and the repository decides which stores the integration is switched on for. Both live in a key-value store. Its name cannot be the panel's: one name is a panel or a store, and `PUT /v1/key-value-stores/com.example.carrier` answers `409`:
 
@@ -326,7 +326,7 @@ The answer is `200` with the store. A store reads without its keys:
 `/keys` lists them, in alphabetical order:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/keys"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/keys"
 ```
 ```json
 ["cursor", "rollout"]
@@ -335,7 +335,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.exa
 **The next deployment does not reset the cursor.** The integration has moved it to `2026-12-22T09:30:00Z` in the meantime. The same `POST` answers `200` with the same body as above, and the cursor is where the integration left it:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/cursor"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/com.example.carrier-state/cursor"
 ```
 ```json
 { "since": "2026-12-22T09:30:00Z" }
@@ -355,7 +355,7 @@ The merge ends at the key. A write to a key replaces the document under it whole
 
 ---
 
-## Step 7 — A tenant setting
+## Step 7 — A Tenant Setting
 
 The tenant's own settings are documents under `/v1/config`, shared by everyone who works in the tenant. Read a document before you write it. The repository owns one member of `/v1/config/retail`, the host that import requests come from, in `config/settings/retail.json`:
 
@@ -364,7 +364,7 @@ The tenant's own settings are documents under `/v1/config`, shared by everyone w
 ```
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/config/retail"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/config/retail"
 ```
 
 The answer is `200`. Here the document exists and holds nothing:
@@ -395,7 +395,7 @@ The secrets of these documents (`password` and `importKey` here) follow steps 4 
 
 ---
 
-## Step 8 — Assert the whole result
+## Step 8 — Assert the Whole Result
 
 Every request of the deployment answered `200`. That says each write was taken. `PUT /v1/assert` says what the tenant holds. `config/assert.json` is an array with one object for each file, a path from `api/v1/…` for each thing to check, and a `description` that a person can read in the pipeline's log:
 
@@ -456,7 +456,7 @@ The assert writes nothing, so it can also run first. Sent before step 1, the sam
 
 ---
 
-## Step 9 — A `409`, and writing `suggestion`
+## Step 9 — A `409`, and Writing `suggestion`
 
 Some days later an administrator has set the default service to `pickup` and entered a start date in the back office, and the integration's support has set `rollout` back to `pilot`. The pipeline runs the same assert on a schedule. The answer is `409`:
 
@@ -521,7 +521,7 @@ The answer is `200`. The suggestion was merged as a values file is: `defaultServ
 ```json
 {
   "parcels": [{ "weightKg": 2 }, { "weightKg": 5 }],
-  "sender": { "name": "Shade AB", "city": "Göteborg" },
+  "sender": { "name": "Example AB", "city": "Göteborg" },
   "defaultService": "express",
   "apiKey": "********",
   "webhookKey": "********"
@@ -544,7 +544,7 @@ The answer is `200` `"all"`. The assert of step 8, sent again, answers `200` `nu
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 | What | How to remove it |
 |---|---|
@@ -557,7 +557,7 @@ The assert of steps 8 and 9 writes nothing, and `/v1/random` leaves nothing. Aft
 
 ---
 
-## What can go wrong
+## What Can Go Wrong
 
 | Status | Message | Cause |
 |---|---|---|

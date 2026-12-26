@@ -48,7 +48,7 @@ GET /v1/sync-webhooks/com.example.hookId=product-sync
 |-------|------|-------------|
 | `in` | request | The API request to fetch source data |
 | `receive` | webhook receive | Deliveries pushed to the webhook, in place of `in`: see [Receiving Deliveries (`receive`)](#receiving-deliveries-receive). A webhook has `in` or `receive`, not both |
-| `out` | request \| webhook output | The external delivery target. Either an HTTP request, written as `{ "http": { ... } }` with `method`/`url`/`auth`/`headers` inside it, or a direct SQL Server write via `{ "tds": { ... } }`. A request written flat, as `"out": {"method": …, "url": …}` without the `http` member, is answered `201` and not stored: the webhook reads back `"out": {"@type": "webhook output"}` and has no target. Use one or the other — specifying both `http` and `tds` is rejected on write. **TDS targets do not support [resume-from-failure](#resume-after-failure)**: the entire batch is re-sent on retry, so make sure the target schema is idempotent (e.g. use `MERGE` rather than blind `INSERT`s). |
+| `out` | request \| webhook output | The external delivery target. Either an HTTP request, written as `{ "http": { ... } }` with `method`/`url`/`auth`/`headers` inside it, or a direct SQL Server write via `{ "tds": { ... } }`. A request written flat, as `"out": {"method": …, "url": …}` without the `http` member, is accepted and not stored (`201` for a `POST` of one webhook, `200` for a `PUT` or for a list): the webhook reads back `"out": {"@type": "webhook output"}` and has no target. Use one or the other — specifying both `http` and `tds` is rejected on write. **TDS targets do not support [resume-from-failure](#resume-after-failure)**: the entire batch is re-sent on retry, so make sure the target schema is idempotent (e.g. use `MERGE` rather than blind `INSERT`s). |
 | `map` | mapped type | Reference to a mapped type for data transformation |
 | `then` | object | Actions to perform after successful sync. Keys in `then.set` that look like a resource path become side-effect writes against that resource; all other keys are written back onto the source object. See [`then.set` key routing](#thenset-key-routing). |
 
@@ -58,11 +58,10 @@ GET /v1/sync-webhooks/com.example.hookId=product-sync
 |-------|------|-------------|
 | `when` | string or object | API request URL that returns a date-time for the next run, or an object of time-of-day windows (see [Time-of-day windows](#time-of-day-windows)). Re-read each time the webhook repeats or is unpaused; `"never"` or `null` pauses |
 | `backoff` | boolean or object | Idle backoff for this webhook: `true` uses the API config's parameters, `false` turns it off here, an object of `after`, `factor` and `max` sets its own; absent follows `webhookIdleBackoffEnabled` on `/v1/config/api`. See [Idle backoff](#idle-backoff) |
-| `idleRuns` | number (read-only) | Consecutive successful runs that found nothing to process, which idle backoff works from. A run that finds something, `runOnce`, `reactivate`, `reset`, `catchUp` and a new `when` reset it to 0 |
 | `repeat` | boolean | Whether to reschedule after each successful run |
-| `lastWhen` | string (read-only) | The previous `when` value, cached when `when` is changed or cleared due to errors. Used by [`reactivate`](#operator-methods). |
+| `lastWhen` | string or object (read-only) | The previous `when` value, a URL or an object of time-of-day windows, cached when `when` is changed or cleared due to errors. Used by [`reactivate`](#operator-methods). |
 | `next` | date-time (read-only) | The next scheduled execution time |
-| `last` | date-time (read-only) | Legacy alias for `lastStart`, kept for backwards compatibility. Prefer `lastStart` / `lastFinished` for new consumers. |
+| `last` | date-time (read-only) | The start of the most recent attempt, successful or not: a run sets it when it claims the webhook and again at its end. Not the same as `lastStart`, which moves only when a run succeeds. Do not use `last` as a delta lower bound |
 | `lastStart` | date-time (read-only) | When the last successful run started fetching its `in` selection. Advances only on success — useful as the lower bound for delta queries (e.g. `{api/v1/context/webhook/lastStart}` in URL templates). |
 | `lastFinished` | date-time (read-only) | When the last run finished, regardless of success. Pair with `lastStart` for run-window observability. |
 | `lastSuccess` | date-time (read-only) | When the last successful run finished. Only advances on success — answers "when was this webhook last healthy?". |
@@ -73,12 +72,12 @@ GET /v1/sync-webhooks/com.example.hookId=product-sync
 | Field | Type | Description |
 |-------|------|-------------|
 | `attempts` | number | Current retry count since last successful run |
-| `maxAttempts` | number | Maximum retry attempts before stopping |
+| `maxAttempts` | number | How many retries a failed run gets: N allows N retries, N+1 runs. Without it there is no retry, and the first failure sets `when` to `"never"`. See [Task-scheduler retry](#task-scheduler-retry-whole-run) |
 | `error` | string | Error message from the last failed attempt (system-managed but writable for manual clearing). Set while the webhook retries and when it has parked; cleared by the next success. Reads `Unreachable: <reason>` while a run that could not reach its target is re-run, which consumes no attempt (see [the unreachable-target retry](#task-scheduler-retry-whole-run)) |
 | `errorDetails` | object | Diagnostic payload stored beside `error`, set whenever `error` is. Its `stage` names what failed. Not in the default read: ask with `~with(errorDetails)`. Cleared with `error`. See [What went wrong in a run](#what-went-wrong-in-a-run) |
-| `lastError` | string (read-only) | "Message of the last failed run — the `error` text at the moment `lastFailed` was stamped. Survives later successful runs; pairs with `lastFailed`. Cleared by `reset` and `catchUp`." In the default read; `null` until the first failure |
+| `lastError` | string (read-only) | "Message of the last failed run — the `error` text at the moment `lastFailed` was stamped. Survives later successful runs; pairs with `lastFailed`. Cleared by `reset` and `catchUp`." In the default read once a run has failed. Before that a plain `GET` leaves it out, and `~just(lastError)` reads `null` |
 
-**Reading `error`.** An armed `when` with `error` set means the webhook is *retrying*, and the text is the last attempt's message; `when` of `"never"` with `error` set means it has *parked*. A later success clears `error` and `errorDetails`, and so do setting `when`, `runOnce` and `reactivate`; these leave `lastError` and `lastFailed`, which only `reset` and `catchUp` clear — so `lastFailed > lastSuccess` still says "the last run failed", and `lastError` says why even after the webhook has recovered. `~where(when=never,error)` selects the parked ones only. A transient conflict (`ECONFLICT`, retried after a 10 s back-off) stamps `error`, `lastError` and `lastFailed` too, so a later transient text can overwrite an earlier `400` text in `lastError`.
+**Reading `error`.** An armed `when` with `error` set means the webhook is *retrying*, and the text is the last attempt's message; `when` of `"never"` with `error` set means it has *parked*. A later success clears `error` and `errorDetails`, and so do setting `when`, `runOnce` and `reactivate`; these leave `lastError` and `lastFailed`, which only `reset` and `catchUp` clear — so `lastFailed > lastSuccess` still says "the last run failed", and `lastError` says why even after the webhook has recovered. `~where(when=never,error)` selects the parked ones only. A transient conflict with another write (retried after 10 s) stamps `error`, `lastError` and `lastFailed` too, so a later transient text can overwrite an earlier `400` text in `lastError`.
 
 These are the only per-webhook retry controls; `backoff` paces an idle webhook and is not one of them (see [Idle backoff](#idle-backoff)). The retry *timings* — the per-request stale-snapshot budget, the concurrency window, and the recovery cadence — are tenant-wide on the `API config` singleton; see [System Configuration](#system-configuration-v1configapi).
 
@@ -122,9 +121,9 @@ Then grant the webhook's `oauth2Client` the panel's scope, `com.example.vendor:r
 
 | Where | Form | What it reads |
 |---|---|---|
-| A URL template (`in.url`, `out.http.url`), a `resolveBody` selector, a `then.set` target | `{com.example.vendor/tenantCode}` — shorthand for `{api/v1/context/com.example.vendor/tenantCode}`, the panel's route | The member's value, URL-encoded in a URL. A missing member, or a panel the client's scopes do not reach, resolves to the text `null`; `{com.example.vendor/tenantCode!}` is **strict** and fails the resolution with `Placeholder {api/v1/context/com.example.vendor/tenantCode} resolved to nothing (strict)` |
+| A URL template (`in.url`, `out.http.url`), a `resolveBody` selector, a `then.set` target | `{com.example.vendor/tenantCode}` — shorthand for `{api/v1/context/com.example.vendor/tenantCode}`, the panel's route | The member's value, URL-encoded in a URL. A member that is not set, or a panel the client's scopes do not reach, resolves to the text `null`. A panel that does not exist, under a client with `admin` or `admin:read` (a scope that reads every panel), fails the run with `Error while executing: The requested resource was not found.`; `{com.example.vendor/tenantCode!}` is **strict**: a member that resolves to nothing fails the run. The webhook's `error` then reads `Error while executing: The request was invalid and could not be processed.` and does not name the placeholder; the same placeholder in the path of a request answers `400` with `details` `Placeholder {com.example.vendor/tenantCode} resolved to nothing (strict)`, which is the way to find out which one it is |
 | A credential: `auth.authorizationHeader`, a `customHeader` value, `auth.basic.username` / `password`, `auth.clientCredentials.client_secret`, `auth.sign.secret`, `receive.pathToken`, `receive.verification.secret` | `com.example.vendor/apiKey` — the bare `<panel>/<member>` form, no braces | The member's value at run time. `authorizationHeader`, a `customHeader` value, `password` and `client_secret` read back `********`, whatever they name. `username`, a `sign.secret` that is a reference, `receive.pathToken` and `receive.verification.secret` read back as written |
-| The credential members above, **in clear** | — | The webhook's client must hold `<panel>:read`, `<panel>:write` or `admin`. A client that reaches the panel only through `admin:read` sees `********`, and the run **stops with a configuration error** naming the scopes that read in clear — `Config panel credential is masked: the webhook's client reads the panel through admin:read; give it <panel>:read or admin` — rather than sending the mask as a credential. A client with no scope on the panel stops with `Config panel credential is missing or not a string` |
+| The credential members above, **in clear** | — | The webhook's client must hold `<panel>:read`, `<panel>:write` or `admin`. For `receive.pathToken` and `receive.verification.secret` it must be `<panel>:read` or `<panel>:write`: `admin` does not read them for the route. A client that reaches the panel only through `admin:read` sees `********`, and the run **stops with a configuration error** naming the scopes that read in clear — `Config panel credential is masked: the webhook's client reads the panel through admin:read; give it <panel>:read or admin` — rather than sending the mask as a credential. A client with no scope on the panel stops with `Config panel credential is missing or not a string` |
 
 A placeholder in a URL template is not guarded the same way: under `admin:read` alone it interpolates `********`. Give the webhook's client the panel's own scope.
 
@@ -159,21 +158,21 @@ The three auth shapes with a panel member, and the signing secret:
 
 ### Operator Methods
 
-The webhook resource exposes a few operator methods callable via POST against the resource (or as method-form PATCHes — see your tenant's `/api-docs`):
+The webhook resource exposes a few operator methods callable via POST against the resource (or as method-form PATCHes — see your tenant's `/api-docs`). A `POST` to a method needs a body, `true` for one; without a body it answers `400` `no request body`:
 
 | Method | Effect |
 |--------|--------|
-| `runOnce` | Trigger a one-shot run. Pass `true` to schedule it ~3 s from now, or a non-negative number `N` to schedule it `N` seconds from now. |
-| `reactivate` | Reactivate a paused or errored webhook by restoring its previous schedule from `lastWhen`. Clears `error` and resets `attempts` to 0. |
+| `runOnce` | Trigger a one-shot run. Pass `true` to schedule it 3 to 5 s from now, or a number `N` to schedule it `N` seconds from now; a negative number is taken as "now". The run itself starts when the scheduler next looks, a few seconds after `next`. In the answer of the `PATCH` itself `next` reads the moment of the write (or `null`), not the scheduled instant: read the webhook again. A failed `runOnce` run on a paused webhook (`"when": "never"`) is not retried, whatever `maxAttempts` says: retries need an armed `when`. |
+| `reactivate` | Reactivate a paused or errored webhook by restoring its previous schedule from `lastWhen`. Clears `error` and resets `attempts` to 0. It takes an object: `{"reactivate": {}}`. `{"reactivate": true}` answers `400` `failed coercion`. |
 | `reset` | Clear all `last*` timestamps (`last`, `lastStart`, `lastFinished`, `lastSuccess`, `lastFailed`) and `lastError`. The next run starts as a first run does, with `lastStart` `null`. That is not a full sync for a selection on the API's own `/after/` routes: an `in.url` on `/after/{api/v1/context/webhook/lastStart}` selects nothing while `lastStart` is `null`, and the run sets `lastStart` and sends nothing. Load what is older another way; see [Pulling Changes Without Losing Any](../guide/pulling-changes.md#step-8--the-first-run-sends-nothing). |
-| `catchUp` | Mark the webhook as if it had just completed a successful run. Sets `last`, `lastStart`, `lastFinished`, and `lastSuccess` to *now*; clears `error`, `attempts`, `lastFailed` and `lastError`. Use this to activate a webhook on a system with existing historical data without replaying that history. Inverse of `reset`. |
+| `catchUp` | Mark the webhook as if it had just completed a successful run. Sets `last`, `lastStart`, `lastFinished`, and `lastSuccess` to *now*; clears `error`, `attempts`, `lastFailed` and `lastError`. Use this to activate a webhook on a system with existing historical data without replaying that history. Inverse of `reset`. `"catchUp": "<date-time>"` sets the four to that moment instead of now: the way to start a delta pull from a known boundary. A text that is no date, or a moment in the future, answers `400`. |
 | `clearProgress` | Clear any pending resume snapshot in `resumeState`, so the next run starts from page 1. See [Resume After Failure](#resume-after-failure). |
-| `abort` | Stop the run that is executing **right now**. Rejected with `400` when no run is in flight — to stop *future* runs, pause the webhook instead. Cancellation is cooperative and the aborted run does not count as a failure. See [Aborting a Run in Progress](#aborting-a-run-in-progress). |
+| `abort` | Stop the run that is executing **right now**. Rejected with `400` when no run is in flight — to stop *future* runs, pause the webhook instead. Cancellation is cooperative: the run can go on for up to half a minute, and a run that ends before it has noticed the request ends as a success. An aborted run does not count as a failure. See [Aborting a Run in Progress](#aborting-a-run-in-progress). |
 
 `runOnce`, `reactivate`, `reset` and `catchUp` also reset `idleRuns` to 0, so a webhook stretched by [idle backoff](#idle-backoff) returns to its configured interval.
 
 ```bash
-# Run immediately (well, ~3 s from now).
+# Run immediately (well, 3 to 5 s from now).
 curl -X PATCH -u ":banana" \
   "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook" \
   -H "Content-Type: application/json" \
@@ -205,7 +204,7 @@ curl -X PATCH -u ":banana" \
 
 ## URL Template Variables
 
-The `in.url`, `out.url`, and `resolveBody` selectors support template variables resolved against API resources at run time. Use the `{path}` syntax with `/` as the path separator.
+The `in.url`, `out.http.url`, and `resolveBody` selectors support template variables resolved against API resources at run time. Use the `{path}` syntax with `/` as the path separator.
 
 **Per-item variables (in `out` requests):** resolved against the unmapped output item.
 
@@ -217,7 +216,7 @@ The `in.url`, `out.url`, and `resolveBody` selectors support template variables 
 
 | Path | Resolves to |
 |------|-------------|
-| `{api/v1/uuid}` | A random UUID. Append `..N` to truncate to the first N characters (e.g. `{api/v1/uuid/..8}`). |
+| `{api/v1/uuid}` | A random identifier of 32 hexadecimal characters, a UUID written without hyphens. Append `/..N` for the first N characters (`{api/v1/uuid/..8}`). |
 | `{api/v1/now}` | The current ISO timestamp. |
 
 **Webhook-context variables** (during execution, the running webhook is reachable via the `api/v1/context/webhook/` path):
@@ -225,7 +224,7 @@ The `in.url`, `out.url`, and `resolveBody` selectors support template variables 
 | Path | Resolves to |
 |------|-------------|
 | `{api/v1/context/webhook/lastStart}` | The start time of the previous successful run. Recommended lower bound for delta sync. |
-| `{api/v1/context/webhook/last}` | Legacy alias for `lastStart`. Prefer `lastStart` for new integrations. |
+| `{api/v1/context/webhook/last}` | The start of the most recent attempt, successful or not. A delta selection on it skips what a failed run did not send: use `lastStart`. |
 | `{api/v1/context/webhook/lastFinished}` | When the previous run finished, regardless of outcome. |
 | `{api/v1/context/webhook/lastSuccess}` | When the previous successful run finished. |
 | `{api/v1/context/webhook/lastFailed}` | When the previous failed run finished. |
@@ -238,12 +237,12 @@ A webhook-context variable resolves only when the webhook's `oauth2Client` holds
 
 | Path | Resolves to |
 |------|-------------|
-| `{<panel>/<member>}` | The value of a config panel member, read under the webhook's client's scopes — `{com.example.vendor/tenantCode}`. Shorthand for `{api/v1/context/<panel>/<member>}`, the panel's route under `/v1/context`; there is no `/configuration/` segment. A missing member, or a panel the scopes do not reach, resolves to the text `null`; a `secret` member under `admin:read` alone resolves to `********`. |
-| `{<panel>/<member>!}` | The same, **strict**: a member that resolves to nothing fails the resolution with `Placeholder {api/v1/context/<panel>/<member>} resolved to nothing (strict)` and the run stops. Use it for anything the request cannot do without. |
+| `{<panel>/<member>}` | The value of a config panel member, read under the webhook's client's scopes — `{com.example.vendor/tenantCode}`. Shorthand for `{api/v1/context/<panel>/<member>}`, the panel's route under `/v1/context`; there is no `/configuration/` segment. A member that is not set, or a panel the scopes do not reach, resolves to the text `null`. A panel that does not exist fails the run under `admin` or `admin:read`, with `error` `Error while executing: The requested resource was not found.`, and resolves to `null` under a client with no scope on panels; a `secret` member under `admin:read` alone resolves to `********`. |
+| `{<panel>/<member>!}` | The same, **strict**: a member that resolves to nothing fails the run. The webhook's `error` then reads `Error while executing: The request was invalid and could not be processed.` and does not name the placeholder; the same placeholder in the path of a request answers `400` with `details` `Placeholder {<panel>/<member>} resolved to nothing (strict)`, which is the way to find out which one it is. Use it for anything the request cannot do without. |
 
 Values are URL-encoded automatically. `%7B…%7D` is accepted for `{…}`. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels).
 
-> **Delta sync pattern.** Combine `{api/v1/context/webhook/lastStart}` with a server-side filter to fetch only items modified since the last successful run: `https://api.vendor.example.com/products?modifiedSince={api/v1/context/webhook/lastStart}`. `lastStart` is the canonical delta-sync lower bound; `last` is a legacy alias and should not be used for new integrations. On the first run `lastStart` is empty; design the upstream query so an empty value behaves as "fetch everything", or pre-populate via `catchUp` to start from a known boundary.
+> **Delta sync pattern.** Combine `{api/v1/context/webhook/lastStart}` with a server-side filter to fetch only items modified since the last successful run: `https://api.vendor.example.com/products?modifiedSince={api/v1/context/webhook/lastStart}`. `lastStart` is the canonical delta-sync lower bound. `last` is the start of the most recent attempt, failed ones included, so a delta selection on `{api/v1/context/webhook/last}` skips what a failed run did not send. On the first run `lastStart` is `null`, and the placeholder is sent as the text `null`: the request reads `…?modifiedSince=null`. Design the upstream query so that `null` behaves as "fetch everything", or set the boundary first with `catchUp`.
 
 > **Query from `lastStart` minus an overlap, and deduplicate.** `lastStart` is the time the last successful run started fetching its `in` selection. A record carries the start of the transaction that wrote it and becomes readable only after that transaction has committed, so a delta query from exactly `lastStart` misses, for good, every record whose transaction began before the run and committed after it. Subtract an overlap that covers the server's longest transaction (60 s is a safe default) and deduplicate by `identifiers/key`. The same holds for an `in` selection on the API's own `/after/` routes — see [Operators → Polling efficiently](operators.md#polling-efficiently).
 
@@ -251,7 +250,7 @@ Values are URL-encoded automatically. `%7B…%7D` is accepted for `{…}`. See [
 
 ## Request Configuration
 
-Both `in` and `out` use a request object with the following structure:
+`in` and `out.http` are request objects with the following structure:
 
 ```json
 {
@@ -267,20 +266,20 @@ Both `in` and `out` use a request object with the following structure:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `method` | string | HTTP method (used for `out` only; defaults to `POST` when omitted) |
-| `url` | string | Target URL (API path for `in`, external URL for `out`). Supports `{path}` template variables resolved per item against the unmapped output, the global virtual paths and the webhook context — and "a config panel member can be injected with the bare `{com.partner.panel/member}` shorthand, which expands to `api/v1/context/com.partner.panel/member`, the panel's route under `/v1/context`". See [URL Template Variables](#url-template-variables) |
-| `auth` | object | Authentication configuration (used for `out` only) |
-| `headers` | object | Additional HTTP headers (used for `out` only) |
-| `body` | object | **Ignored** — sync webhooks always send the mapped item as the body |
+| `method` | string | HTTP method. Not used by an internal `in` (a `url` that starts `api/v1/`). On an external `in` it defaults to `GET`. On `out.http` it defaults to `PUT` for an internal target and `POST` for an external one |
+| `url` | string | Target URL: an API path (`api/v1/…`) or an external URL, on `in` and on `out.http` alike. Supports `{path}` template variables resolved per item against the unmapped output, the global virtual paths and the webhook context — and "a config panel member can be injected with the bare `{com.partner.panel/member}` shorthand, which expands to `api/v1/context/com.partner.panel/member`, the panel's route under `/v1/context`". See [URL Template Variables](#url-template-variables) |
+| `auth` | object | Authentication configuration, its `sign` included. Used on `out.http` and on an external `in`; not used by an internal `in` |
+| `headers` | object | Additional HTTP headers. Used on `out.http` and on an external `in`; not used by an internal `in` |
+| `body` | object | On an external `in`: the body of the request, with `resolveBody` (see [Pagination](#pagination-for-in-requests)). **Ignored** on `out.http`, which always sends the mapped item as the body |
 | `wrapBody` | string | Optional. Set to `"array"` to wrap a non-array request body in a single-element JSON array immediately before the request is sent. Honored on **both** `in` and `out.http`. See [Request Body Wrapping](#request-body-wrapping). |
-| `fail` | object | Optional per-item failure policy. Honored only on `out.http`. Maps HTTP status codes (`"404"`) or class wildcards (`"4xx"`, `"5xx"`) to `"skip"` or `"stop"`. See [Request Failure Policy](#request-failure-policy). |
+| `fail` | object | Optional per-item failure policy. Honored only on `out.http`. Maps HTTP status codes (`"404"`) or class wildcards (`"4xx"`, `"5xx"`) to `"skip"`, `"stop"` or `"success"`. See [Request Failure Policy](#request-failure-policy). |
 
 **Notes:**
-- **`in` uses only `url`** — `method`, `headers`, and `body` are ignored
-- **`out.body` is ignored** — the payload is always the mapped (or unmapped) item JSON
-- **Content-Type defaults to `application/json;charset=utf-8`** — but `out.headers["Content-Type"]` can override it (custom headers are merged after the default)
+- **An internal `in` uses only `url`** — a `url` that starts `api/v1/` is read inside the API, and `method`, `auth`, `headers` and `body` are not used. An external `in` uses `method` (default `GET`), `auth` (its `sign` included), `headers`, `body` and `resolveBody`
+- **`out.http.body` is ignored** — the payload is always the mapped (or unmapped) item JSON
+- **Content-Type defaults to `application/json`** — but `out.http.headers["Content-Type"]` can override it (custom headers are merged after the default)
 - **`fail` is honored only on `out.http`** — ignored on the `in` request and on `out.tds` targets
-- **`then.set` runs per item** even when `out` is omitted (for mutation-only workflows)
+- **`then.set` alone needs `"out": null`** — for a mutation-only webhook write `"out": null`, or an `out.http` without `url`: `then.set` then runs for each item. When the `out` member is left out of the write altogether, the run logs `'out' has no http or tds target configured. Nothing to send.` and `then.set` does not run. A webhook written without `out` and one written with `"out": null` both read back `"out": null`, and the run without `out` ends as a success (`lastSuccess` set, `error` `null`): nothing tells the writer that `then.set` did not run. Check the record the `then.set` was to change
 - **`then.set` keys are routed by shape** — resource-path keys write to other resources, everything else writes back to the source object. See [`then.set` key routing](#thenset-key-routing).
 
 ### Request Body Wrapping
@@ -326,9 +325,9 @@ The fetch is sent with body `[{ "query": "active" }]`.
 
 ### Request Failure Policy
 
-By default, any 4xx or 5xx response from the `out.http` target aborts the entire webhook run — the failing item and every remaining item in the batch are left undelivered, and the task scheduler retries the whole run (see [Retries & Failure Handling](#retries--failure-handling)). Some integrations need to tolerate specific statuses instead — e.g. a `404 Not Found` on a target where the upstream resource has been removed should typically be skipped, not abort the rest of the batch.
+By default, any 4xx or 5xx response from the `out.http` target aborts the entire webhook run — the failing item and every remaining item in the batch are left undelivered, and the task scheduler retries the whole run (see [Retries & Failure Handling](#retries--failure-handling)). Some integrations need to tolerate specific statuses instead — e.g. a `404` on a target where the upstream resource has been removed should typically be skipped, not abort the rest of the batch.
 
-Set `fail` on the `out.http` request to declare which statuses skip vs. stop:
+Set `fail` on the `out.http` request to declare what a status does: skip the item, stop the run, or count as an answer:
 
 ```json
 {
@@ -346,19 +345,20 @@ Set `fail` on the `out.http` request to declare which statuses skip vs. stop:
 
 **Values** are one of:
 
-| Value | Behaviour |
+| Value | Behavior |
 |-------|-----------|
 | `"skip"` | Log the failure and continue with the next item. The failed item is **not** delivered, and its `then.set` is **not** applied. |
-| `"stop"` | Abort the whole webhook run. This is the historical / default behavior. |
+| `"stop"` | Abort the whole webhook run. This is the default. |
+| `"success"` | Treat the status as a final answer. `then.set` runs exactly as after a `2xx`, with the parsed error body as the response, and the run goes on to the next item. |
 
 **Precedence.** An exact status code wins over a wildcard. Any status not matched by an exact key or a wildcard key defaults to `"stop"`. Omitting `fail` entirely ⇒ every 4xx/5xx stops (the unchanged default, equivalent to `{ "4xx": "stop", "5xx": "stop" }`).
 
 **Scope and limits:**
 
 - **`out.http` only.** Set on the `in` request or on `out.tds`, `fail` is ignored.
-- **Network-level failures always stop the run.** Connection refused, DNS resolution failures, request timeouts — anything that prevents an HTTP response from coming back — abort the run regardless of `fail`. The policy is about HTTP status codes, not transport errors. The aborted run is re-run on `webhookUnreachableRetryMs` without consuming an attempt; see [the unreachable-target retry](#task-scheduler-retry-whole-run).
-- **TDS targets always stop.** The `out.tds` writer has no per-item failure granularity.
-- **401 refresh runs first.** For auth schemes that cache credentials (e.g. [`clientCredentials`](#authentication-options), [`customSignin`](#authentication-options)), a `401 Unauthorized` first triggers a one-shot credential refresh + retry. `fail` is only consulted if the *retried* response is still an error.
+- **Network-level failures always stop the run.** Connection refused, DNS resolution failures, request timeouts — anything that prevents an HTTP response from coming back — abort the run regardless of `fail`. The policy is about HTTP status codes, not transport errors. For a scheduled run, the aborted run is re-run on `webhookUnreachableRetryMs` without consuming an attempt; see [the unreachable-target retry](#task-scheduler-retry-whole-run). On a [receive webhook](#receiving-deliveries-receive) it counts as a failed attempt of the delivery.
+- **`fail` does not apply to `out.tds`.** An item that fails does not stop the items after it: they are still written, and the run then fails with `TDS: <n>/<m> items failed`. The retry sends the whole batch again, which is why the target must be idempotent.
+- **401 refresh runs first.** For auth schemes that cache credentials (e.g. [`clientCredentials`](#authentication-options), [`customSignin`](#authentication-options)), a `401` first triggers a one-shot credential refresh + retry. `fail` is only consulted if the *retried* response is still an error.
 
 **Example — best-effort delivery (skip all client errors, stop on server errors):**
 
@@ -380,6 +380,8 @@ Set `fail` on the `out.http` request to declare which statuses skip vs. stop:
 
 Every credential value below may be written literally or as a reference to a config panel member, `<panel>/<member>` — the recommended form for anything secret, since the secret then stays in the panel. See [Configuration for a webhook](#configuration-for-a-webhook-config-panels) for the scopes the webhook's client needs.
 
+One method is applied to a request. With several set, the first of `basic`, `clientCredentials`, `customSignin`, `authorizationHeader`, `customHeader` is used and the others are not sent. `sign` is separate and always applied.
+
 **Basic Authentication:**
 ```json
 {
@@ -391,6 +393,8 @@ Every credential value below may be written literally or as a reference to a con
   }
 }
 ```
+
+Basic auth needs a non-empty `password`. With an empty or missing one the run stops before the request with `Invalid configuration for basic auth. Missing password.` For a provider that takes a key as the user name with no password, send the header itself with `authorizationHeader`.
 
 **OAuth 2.0 Client Credentials:**
 ```json
@@ -406,7 +410,9 @@ Every credential value below may be written literally or as a reference to a con
 }
 ```
 
-**Token caching:** Access tokens are cached per `out.url` and automatically reused until 90 seconds before expiration. This avoids redundant token requests when the webhook processes multiple items or runs frequently.
+A run needs all four: `tokenUrl`, `client_id`, `client_secret` and `scope`. Without `scope` the run stops with a configuration error, although the schema shows `scope` as optional. The token request is a form post.
+
+**Token caching:** Access tokens are cached per `out.http.url` and automatically reused until 90 seconds before expiration. This avoids redundant token requests when the webhook processes multiple items or runs frequently.
 
 **Authorization Header:**
 ```json
@@ -449,7 +455,7 @@ Every request is stamped with `webhook-id`, `webhook-timestamp` and `webhook-sig
 
 **Custom Signin (vendor-specific handshake):**
 
-Use `customSignin` when the vendor requires a signin handshake that returns credentials to be replayed on subsequent requests — e.g. a token endpoint that returns an access token plus a TTL, or a non-OAuth login that returns a session key. The webhook performs the signin request, evaluates the `scheme` expressions against the JSON response, then writes the resulting `Authorization` header on every subsequent request to `out.url` (or `in.url`).
+Use `customSignin` when the vendor requires a signin handshake that returns credentials to be replayed on subsequent requests — e.g. a token endpoint that returns an access token plus a TTL, or a non-OAuth login that returns a session key. The webhook performs the signin request, evaluates the `scheme` expressions against the JSON response, then writes the resulting `Authorization` header on every subsequent request to `out.http.url` (or `in.url`).
 
 ```json
 {
@@ -457,8 +463,7 @@ Use `customSignin` when the vendor requires a signin handshake that returns cred
     "customSignin": {
       "method": "POST",
       "signinUrl": "https://api.example.com/oauth/token",
-      "headers": { "Content-Type": "application/x-www-form-urlencoded" },
-      "body": "grant_type=password&username=...&password=...",
+      "body": { "username": "...", "password": "..." },
       "scheme": { "bearer": "accessToken" },
       "tokenExpirationSeconds": "expiresIn"
     }
@@ -471,7 +476,7 @@ Use `customSignin` when the vendor requires a signin handshake that returns cred
 | `method` | yes | HTTP method for the signin request (e.g. `GET`, `POST`, `PUT`). |
 | `signinUrl` | yes | The signin endpoint URL. |
 | `headers` | no | Headers sent with the signin request. |
-| `body` | no | Request body sent with the signin request. |
+| `body` | no | Request body sent with the signin request, always as JSON: the member is serialized as JSON, and the content type is `application/json` unless `headers` overrides the header. A text goes out as a JSON string in double quotes, under whatever content type `headers` names, so a form-encoded signin cannot be expressed with `customSignin`. For an OAuth2 token endpoint use `clientCredentials`, which posts a form. |
 | `scheme` | yes | How to format the response into the outgoing `Authorization` header — see below. |
 | `tokenExpirationSeconds` | no | Expression evaluated against the signin response for the cache TTL (in seconds). Defaults to **3600** when omitted or when the expression doesn't resolve to a positive number. |
 
@@ -523,7 +528,7 @@ Given a response of `{ "value": { "token": "abc123", ... } }`, the webhook resol
 
 `signinUrl` reads as written, to every key that reads the webhook: a read masks the values in `customSignin.headers` and `customSignin.body`, and not the address. Write a token the address carries as a config panel placeholder, `{<panel>/<member>}`, as above: the placeholder resolves when the signin request is sent, under the scopes of the webhook's client, and a read of `out` shows the placeholder. A placeholder keeps the token out of that read, and not out of `error` and `errorDetails.url`: while the address cannot be reached (a refused connection, a DNS miss, a timeout, a reset), both hold the whole address with every placeholder resolved, `Unreachable: Connection refused when contacting signin endpoint 'https://…?consumerToken=<the token>&…'`, and `error` is in a plain read of the webhook. A signin that answers a status prints no address. Where the vendor takes the token in a header or in the body, write it in `customSignin.headers` or `customSignin.body`. `scheme.basic.password` reads `********` although it holds an expression and no secret; the mask goes by the member's name.
 
-**Token caching.** The full `Authorization` header value (`Bearer ...` or `Basic ...`) is cached per `out.url` for `tokenExpirationSeconds` seconds (default 3600). The cache is invalidated on a 401 from the target — a fresh signin handshake runs and the next request is retried with the new header.
+**Token caching.** The full `Authorization` header value (`Bearer ...` or `Basic ...`) is cached per `out.http.url` for `tokenExpirationSeconds` seconds (default 3600). The cache is invalidated on a 401 from the target — a fresh signin handshake runs and the next request is retried with the new header.
 
 ---
 
@@ -543,7 +548,7 @@ External APIs typically split large collections across many HTTP responses. Conf
 | `pageNumber` | Client increments a page counter (`?page=1`, `?page=2`)  | Fortnox, Visma eAccounting, WooCommerce, Xero |
 | `offset`     | Client increments a row offset by page size              | QuickBooks Online, NetSuite               |
 
-Place exactly **one** of these keys on `in.pagination`. Setting more than one is a configuration error.
+Place **one** of these keys on `in.pagination`. With several, the write is accepted and the run uses the first of `cursor`, `nextUrl`, `linkHeader`, `pageNumber`, `offset`; the others are ignored without a message.
 
 ```jsonc
 {
@@ -583,7 +588,7 @@ Strategy-specific fields:
 
 Each entry in `parameters`, `headers`, and `body` accepts one of three value shapes:
 
-| Value form                   | Example                                  | Behaviour                                                                                                                                |
+| Value form                   | Example                                  | Behavior                                                                                                                                 |
 |------------------------------|------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------|
 | **Number** (literal)         | `"limit": 100`                           | Sent as-is on **every** page request.                                                                                                    |
 | **String** (resolver)        | `"starting_after": "data~last/id"`       | Skipped on the first request (no previous response). On subsequent requests, evaluated against the previous page response. If it resolves to `null`/`undefined`, pagination stops. |
@@ -620,7 +625,7 @@ Resolver expressions in `parameters` / `headers` / `body` and the `while` predic
 - `Articles/length>=500` — continue while the page returned at least 500 items (heuristic: a "full" page suggests more).
 - `paging/next/after` — continue while a next-cursor field is present (truthy).
 
-> **Operator placement.** Operators must directly follow the path (`length>=500`, no `/` before `>=`). `Articles/length>=500` ✓, `Articles/length/>=500` ✗.
+> **Operator placement.** The operator may follow the path directly or after a `/`: `Articles/length>=500` and `Articles/length/>=500` both work.
 
 ### Stop conditions
 
@@ -655,7 +660,7 @@ Stripe returns a `data` array with `has_more`. The cursor is the ID of the last 
   "in": {
     "method": "GET",
     "url": "https://api.stripe.com/v1/customers",
-    "auth": { "basic": { "username": "sk_live_...", "password": "" } },
+    "auth": { "authorizationHeader": "Bearer <key>" },
     "resultSelector": "data",
     "pagination": {
       "cursor": {
@@ -837,10 +842,10 @@ Some APIs accept pagination fields in the request body rather than the query str
 | `cursor` strategy refetches the same page            | Resolver path doesn't actually advance (e.g., points at the request param, not a response field) | Verify the cursor field exists on the response. Walk it with the same path syntax you'd use in `resultSelector`. |
 | `nextUrl` strategy fetches the wrong host            | Response returned a relative URL the engine can't resolve                                     | Check `selector` resolves to a full URL or a path. Relative paths are resolved against the original request URL.  |
 | `linkHeader` doesn't advance                         | Wrong `rel` (server uses something other than `next`), or the header isn't returned at all    | Inspect headers with `verboseLogging: true`. Set `rel` to whatever the server uses.                              |
-| `while` expression always falsy / always truthy      | Operator placement (e.g., `length/>=500` instead of `length>=500`) or wrong path              | Operators must directly follow the path: `Articles/length>=500`, not `Articles/length/>=500`.                    |
-| Items from later pages aren't marked synced          | A page failed; everything before it is synced, the failing page and after aren't              | This is by design — the next run resumes (status-based `in` query skips already-marked items).                   |
+| `while` expression always falsy / always truthy      | Wrong path                                                                                    | Check the path against a response: the predicate is evaluated against the full response body.                    |
+| Items from later pages aren't marked synced          | A page failed; everything before it is synced, the failing page and after aren't              | The next run resumes (status-based `in` query skips already-marked items).                   |
 
-Use `verboseLogging: true` while developing — each page fetch is logged with its URL, response size, and the running totals.
+Use `verboseLogging: true` while developing — each page fetch is logged. The totals come once at the end, as `'in' pagination complete: <n> pages, <m> items`, and a resumed run logs `Resuming pagination from page <n> (strategy '<name>')`. No response size is logged per page.
 
 ---
 
@@ -870,7 +875,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/sync-webhooks" \
   }]'
 ```
 
-- `pathToken` and `verification.secret` each name a `secret` member of a config panel, as `<panel>/<member>`. They are references always: a value of another shape answers `400`. The webhook's client holds the panel's scope, belongs to a user and has a `node`, as for any webhook ([Authorized Scopes](#authorized-scopes)).
+- `pathToken` and `verification.secret` each name a `secret` member of a config panel, as `<panel>/<member>`. They are references always: a value of another shape answers `400`. The webhook's client holds the panel's own scope, `<panel>:read` or `<panel>:write`, belongs to a user and has a `node`, as for any webhook ([Authorized Scopes](#authorized-scopes)). `admin` does not read the two members for the route: with `admin` and without the panel's scope, a signed delivery answers `404`.
 - The write checks the shape of the two references and nothing more. A reference to a member that is not typed `secret`, to a member the panel does not have, or to a panel the client's scopes do not reach is stored with `200`, and the route then answers `404` (the path token) or `401` (the signing secret) to every delivery. The webhook's `error` stays `null`: read the route's answer, not the webhook.
 - The route is `/hooks/vendor-stock/<the value of pathToken>`. The first segment is the webhook's `com.heads.id`.
 - With the scheme `standard-webhooks` the sender signs as [Standard Webhooks](https://www.standardwebhooks.com) says: the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, the signature over `<id>.<timestamp>.<body>`. The header names `svix-id`, `svix-timestamp` and `svix-signature` are taken too. A signing secret that begins `whsec_` is base64-decoded to the key, and any other secret is used as its bytes, as for [`auth.sign`](#request-signing). The other schemes are `stripe`, `github`, `shopify` and `hmac` ([below](#the-members-of-receive)).
@@ -930,8 +935,9 @@ Every answer has an empty body.
 | `413` | The body is larger than `maxBodyBytes`, 262,144 bytes unless set |
 | `429` with `retry-after: 1` | More deliveries than the webhook's rate limit allows |
 | `429` with `retry-after: 30` | The inbox holds `maxPending` deliveries that wait for a run, with `overflow` `reject`, the default |
+| `503` with `retry-after: 30` | The server could not read the webhook just now. Send again |
 
-The write of the webhook checks neither reference beyond its shape, and neither answer sets the webhook's `error`: a `404` or a `401` on every delivery of a webhook just written is first a reference to check.
+The webhook's client reads the two `secret` members for the route with `<panel>:read` or `<panel>:write` only: `admin` does not count here. The write of the webhook checks neither reference beyond its shape, and neither answer sets the webhook's `error`: a `404` or a `401` on every delivery of a webhook just written is first a reference to check.
 
 A sender treats `200` and `202` as delivered, waits for the seconds of `retry-after` on a `429`, sends again after any `5xx`, and does not send a `401`, a `404` or a `413` again unchanged.
 
@@ -960,6 +966,8 @@ GET /v1/sync-webhooks/com.example.hookId=H-2~with(deliveries)
 - The `replay` action of a delivery puts it back in the inbox as `pending`, with all its attempts again, and starts a run.
 - `body` is the delivery as it was received, kept with the delivery for `retentionDays`. It is read with `…/deliveries~with(body)`, under `admin` only: under `advanced` without `admin`, and under `admin:read`, it reads `null`.
 - A run that fails before it reaches the inbox leaves the delivery `pending` and sets the webhook's `error` (`Webhook's oauth2Client has no node (tenant) set.` for a client without a `node`); the delivery goes out on the next run that reaches the inbox. `"runOnce": true` on the webhook runs the inbox at once.
+- A target that cannot be reached counts as a failed attempt of the delivery. The [unreachable-target retry](#task-scheduler-retry-whole-run) is for scheduled runs: here a `429`, `502`, `503`, `504` or no connection from the `out` target spends one of the delivery's `receive.maxAttempts`, and an outage that outlasts them leaves the delivery `failed`. The route has answered `202`; after the first run the delivery reads `"status": "pending", "attempts": 1, "error": "Connection refused when contacting webhook 'out' endpoint '…'"`, and the webhook itself shows nothing: `error`, `lastFailed` and `errorDetails` are `null` and `lastSuccess` is set, since the run ends as a success. With `"maxAttempts": 2` in `receive` the delivery is `failed` after two runs.
+- On a paused webhook a delivery left `pending` after a failed attempt is not run again by itself: it waits for the next delivery or a `runOnce`.
 
 ---
 
@@ -995,7 +1003,7 @@ POST /v1/mapped-types
   "body": {
     "sku": "identifiers/com.example.sku",
     "title": "name",
-    "price": "prices/default/amount"
+    "price": "prices~first/amount"
   }
 }
 ```
@@ -1098,7 +1106,7 @@ A single `then.set` can mix both. The following clears a flag on the source prod
 - **Defined members**: Any writable member on the source type (e.g., `name`, `status`)
 - **Pre-defined dynamic properties**: Top-level namespaced keys that have been defined via `properties.dynamic` (e.g., `com.example.lastSynced` if that property has been created on the type)
 
-> **Important:** `properties.dynamic.com.example.synced` is **not valid**. The `properties` member exposes metadata about defined properties, not actual values. To set a namespaced dynamic property value, use it as a top-level key (e.g., `"com.example.synced": "2024-01-15"`) — but only if the property has been pre-defined via `properties.dynamic`.
+> **Important:** `properties.dynamic.com.example.synced` is **not valid**. The `properties` member exposes metadata about defined properties, not actual values. To set a namespaced dynamic property value, use it as a top-level key (e.g., `"com.example.synced": "'2024-01-15'"`) — but only if the property has been pre-defined via `properties.dynamic`. A text value in `then.set` is read as a selector on the receiver's answer. A fixed text is written inside single quotes, `"'2024-01-15'"`. Without them the words `true` and `false` are read as booleans (on an identifier, which is a text, the run then fails after the send with `Error while executing: Type mismatch`), and any other text is read as a member of the answer. When the answer has no such member, a member inside an object such as `identifiers` is left out and the run ends as a success; a key at the top level of `then.set` is written as `null`, which clears the member, unless the key ends in `?`.
 
 Defining it is a separate deploy-time step with its own scope requirement: `PATCH /v1/{collection}/properties/dynamic` needs that collection's **write** scope, and under a read scope it answers `200` and registers nothing. A webhook whose `then.set` writes an undefined property is silent in the same way — the run succeeds and the value is not stored. See [Dynamic Properties](resource-patterns.md#dynamic-properties) and [gotcha 43](common-gotchas.md#43-registering-a-dynamic-property-under-a-read-scope-is-a-silent-200).
 
@@ -1115,7 +1123,7 @@ So a side-effect key that needs the response body (e.g. an external ID the targe
 
 > **Note:** When the `out.http` response is fanned out into several elements (via `out.http.resultSelector`), `$this` is the **individual element** currently being processed, not the whole response body.
 
-> **The operator is `~array`, not `~arr`.** [`~array`](operators-catalog.md#array) builds a list from the value piped into it **and/or** its arguments: a value gives `[value]`, which is what a collection target such as `api/v1/stock-entries` expects, and each argument — a resource selector or a single-quoted literal — contributes one more element in the order written. Piping a value in, as here, is the usual form; a chain that pipes in nothing at all answers `[]`. There are no operator aliases. An unknown or misspelled operator does **not** raise an error — it silently resolves to an empty value, so `~arr` drops the mapped payload and writes nothing, with no entry in the run log. This is a common cause of "the webhook reports success but no records were written." See [Misspelled Operators Fail Silently](common-gotchas.md#24-misspelled-operators-fail-silently).
+> **The operator is `~array`, not `~arr`.** [`~array`](operators-catalog.md#array) builds a list from the value piped into it **and/or** its arguments: a value gives `[value]`, which is what a collection target such as `api/v1/stock-entries` expects, and each argument — a resource selector or a single-quoted literal — contributes one more element in the order written. Piping a value in, as here, is the usual form; a chain that pipes in nothing at all answers `[]`. There are no operator aliases. In a webhook's selectors and side-effect writes an unknown or misspelled operator does **not** raise an error — it silently resolves to an empty value, so `~arr` drops the mapped payload and writes nothing, with no entry in the run log. This is a common cause of "the webhook reports success but no records were written." In the path of a request the same misspelling is a `404`. See [gotcha 24](common-gotchas.md#24-a-misspelled-operator-is-a-404-in-the-path-of-a-request-and-silent-inside-a-selector).
 
 ### 5. Reschedule
 
@@ -1136,7 +1144,7 @@ api/v1/now/+=0:0:5
 # Run 24 hours from now
 api/v1/now/+=24:0:0
 
-# Run at next midnight (cron expression: use underscores for spaces)
+# Run at the next midnight of the server's time zone (cron expression: use underscores for spaces)
 api/v1/now/0_0_*_*_*
 
 # Run at the time a config panel member holds
@@ -1147,7 +1155,7 @@ A panel's value is read at `/v1/context/<panel>/<member>`, and the webhook's cli
 
 **Supported date-time syntax:**
 - **Relative**: `+=HH:MM:SS` or `-=HH:MM:SS` (add/subtract time)
-- **Cron expressions**: Use underscores instead of spaces (e.g., `0_0_*_*_*` for midnight)
+- **Cron expressions**: Use underscores instead of spaces (e.g., `0_0_*_*_*` for midnight of the server's time zone)
 - **ISO 8601 dates**: Absolute timestamps
 
 > **Note:** There is no `floor(...)` operator. Use cron expressions for scheduling at specific times of day.
@@ -1173,7 +1181,8 @@ window opens.
 }
 ```
 
-- Window keys: `[weekdays ]HH:MM-HH:MM`, one clause of the same grammar as a store's `openingHours`.
+- Window keys: `[weekdays ]HH:MM-HH:MM`, one clause of a store's `openingHours` grammar, except that the
+  days may be left out here; a store's clause must name its days.
   Weekdays `Mo Tu We Th Fr Sa Su`, ranges `Mo-Fr`, lists `Sa,Su`; none means every day. Plain hyphen, no
   seconds. Start inclusive, end exclusive; an end before the start wraps past midnight (`22:00-06:00`);
   `00:00-24:00` is a whole day.
@@ -1255,7 +1264,7 @@ When the `out.http.url` is an internal API path (starts with `api/v1/...`), a pe
 { "error": "Internal server error.", "details": "Unexpected error: -2" }
 ```
 
-It means the per-item transaction's read snapshot aged out under load — the read-side history rolled past the transaction's start generation. Search operator logs for `"Unexpected error: -2"` or `"transaction-too-old"`.
+It means the item's read was overtaken by later writes while the server was under load.
 
 The operation retries up to **`internalTooOldMaxRetries`** times (default **50**) with a flat **`internalTooOldRetryDelayMs`** delay (default **3000 ms**) between attempts. The implicit per-operation ceiling is `maxRetries × delayMs` — **150 s** at the defaults — after which the error propagates to the task-scheduler retry layer below.
 
@@ -1269,16 +1278,17 @@ Both knobs are **system-wide** on the API configuration (no per-webhook override
 
 #### Task-scheduler retry (whole run)
 
-A run that cannot reach its target is not a failure: a connection refused, a DNS miss, a connect timeout, a connection reset or lost while the response body was being read, a `502`, `503` or `504` (no other 5xx) or a `429` reschedules the run on a fixed interval, `webhookUnreachableRetryMs` on `/v1/config/api` (default 60 000 ms, one minute), without consuming an attempt, so an outage never parks the webhook. While it retries, `error` reads `Unreachable: <reason>` (`Unreachable: Connection refused when contacting webhook 'out' endpoint 'http://…'`); `attempts`, `maxAttempts`, `lastFailed` and `lastError` are untouched, and `next` is one minute after `lastFinished`. The interval is fixed: neither [time-of-day windows](#time-of-day-windows) nor [idle backoff](#idle-backoff) move it.
+For a scheduled run, a run that cannot reach its target is not a failure (a delivery of a [receive webhook](#reading-the-inbox) is another matter: there it counts as a failed attempt of the delivery): a connection refused, a DNS miss, a connect timeout, a connection reset or lost while the response body was being read, a `502`, `503` or `504` (no other 5xx) or a `429` reschedules the run on a fixed interval, `webhookUnreachableRetryMs` on `/v1/config/api` (default 60 000 ms, one minute), without consuming an attempt, so an outage never parks the webhook. While it retries, `error` reads `Unreachable: <reason>` (`Unreachable: Connection refused when contacting webhook 'out' endpoint 'http://…'`); `attempts`, `maxAttempts`, `lastFailed` and `lastError` are untouched, and `next` is one minute after `lastFinished`. The interval is fixed: neither [time-of-day windows](#time-of-day-windows) nor [idle backoff](#idle-backoff) move it.
 
 When a run finishes with an error — either because the failure wasn't transient, or because the per-request retry budget above was exhausted — the scheduler reschedules the whole webhook:
 
 1. **Error recorded** — The `error` field is set with `"Error while executing: <message>"`, and stays set while the retries run; `lastFailed` is stamped and `lastError` takes the same text.
-2. **Attempts incremented** — The `attempts` counter increases by 1.
-3. **Retry scheduled** — If `attempts < maxAttempts`:
+2. **Retry scheduled** — While the stored `attempts` is below `maxAttempts`, the run is retried and `attempts` then goes up by one:
    - **Transient transaction errors** (stale snapshot, or an escaped optimistic-lock conflict): retry **10 s** later.
    - **All other errors**: retry **60 s** later.
-4. **Stopped** — If `attempts >= maxAttempts`, the webhook stops (`when` becomes `"never"`).
+3. **Stopped** — The failure that comes when `attempts` has reached `maxAttempts` stops the webhook (`when` becomes `"never"`) and does not raise `attempts`.
+
+So `maxAttempts` N allows N retries, N+1 runs: with `"maxAttempts": 3` the fourth failure in a row stops the webhook, with `attempts` reading 3. Without `maxAttempts` there is no retry: the first failure sets `when` to `"never"`. Retries also need an armed `when`: a failed run that `runOnce` started on a paused webhook is not retried.
 
 A sustained contention storm — every per-request retry exhausted, run after run — still increments `attempts` and eventually exhausts `maxAttempts`, pausing the webhook. The two layers compose; they don't shield each other from the `maxAttempts` ceiling.
 
@@ -1293,7 +1303,7 @@ On success:
 
 ### Aborting a Run in Progress
 
-A long-running webhook — a full catalogue sync started by mistake, a paginated run walking far more pages than expected, a delivery loop hammering a target that is having a bad day — can be stopped mid-flight with the [`abort`](#operator-methods) method:
+A long-running webhook — a full catalog sync started by mistake, a paginated run walking far more pages than expected, a delivery loop hammering a target that is having a bad day — can be stopped mid-flight with the [`abort`](#operator-methods) method:
 
 ```bash
 curl -X PATCH -u ":banana" \
@@ -1306,18 +1316,20 @@ curl -X PATCH -u ":banana" \
 
 #### It only works while a run is in flight
 
-The call is rejected with **`400`** when nothing is currently running — that is, when [`inFlightSince`](#sync-state-fields) is empty or has already gone stale (older than `webhookInFlightWindowMs`, see [Concurrency guard](#concurrency-guard--webhookinflightwindowms)). There is no "abort the next run" queueing; a request that found no run does not linger.
+The call is rejected with **`400`** ``No run is currently in flight; nothing to abort. (A pending schedule can be stopped by pausing the webhook: set `when` to null.)`` when nothing is currently running — that is, when [`inFlightSince`](#sync-state-fields) is empty or has already gone stale (older than `webhookInFlightWindowMs`, see [Concurrency guard](#concurrency-guard--webhookinflightwindowms)). There is no "abort the next run" queueing; a request that found no run does not linger.
 
 To stop *future* runs, pause the webhook instead — clear `when` (`null`) or set it to `"never"`; see [Pause and Stop Behavior](#pause-and-stop-behavior).
 
 #### Cancellation is cooperative
 
-The run is not killed. It is asked to stop, and it does so at its next checkpoint:
+The run is not killed. It notices the request some seconds after it was made, and then stops at its next checkpoint:
 
 - between attempts of the [per-request transient retry](#per-request-transient-retry-internal-targets);
 - between items of the `out` batch;
 - between elements of a fanned-out `out` response (`out.http.resultSelector`);
 - between page fetches of a paginated `in`.
+
+Count on up to half a minute, during which the run goes on sending items. A run that ends before it has noticed the request ends as a success: `lastStart` and `lastSuccess` move, `abortRequestedAt` is cleared, and `error` stays `null`. Read `error` after the run to know which of the two happened.
 
 Two consequences worth planning around:
 
@@ -1340,7 +1352,9 @@ The webhook then reschedules on its normal `when` cadence. Until the next clean 
 Previous run was aborted by operator request.
 ```
 
-That string is informational — it records why the run ended, not that anything is broken.
+That string is informational — it records why the run ended, not that anything is broken. `errorDetails` reads `{"stage": "abort", "reason": "operator", "timestamp": "…"}` beside it, and `lastFailed` stays `null`.
+
+The abort is recorded on a webhook that has a schedule. On a paused webhook (`"when": "never"`) the run stops and nothing is stored: `error`, `lastError`, `lastFailed` and `errorDetails` read `null`, and only `lastFinished` is set.
 
 #### Stopping a runaway webhook for good
 
@@ -1361,6 +1375,8 @@ curl -X PATCH -u ":banana" \
 ```
 
 In that order the aborted run has no schedule to return to. Reverse the order and the webhook simply starts again on its next tick. To bring it back afterwards, restore the schedule directly or call [`reactivate`](#operator-methods).
+
+After this sequence the abort leaves no `error` and no `errorDetails`: read `lastFinished` and `lastSuccess` to tell a stopped run from one that finished.
 
 ### Resume After Failure
 
@@ -1384,6 +1400,7 @@ When the `out` request is marked `idempotent: true` **and** the `in` request use
 2. If a subsequent page fails, retries pick up from the snapshot rather than re-running pages 1..N-1.
 3. On the first fully-successful run, `resumeState` is cleared.
 4. To force a full restart (e.g. after upstream data changes invalidate the cursor, or after realising `stableOrder` was set incorrectly), call [`clearProgress`](#operator-methods).
+5. A stored resume position is dropped when `in.url` or `in.pagination` has been edited since it was written: the next run starts from page 1. The answer of that `PATCH` itself still reads the old `resumeState`.
 
 #### Engagement rules
 
@@ -1392,7 +1409,7 @@ For `cursor` / `linkHeader` / `nextUrl`, the single gate is `out.http.idempotent
 1. `out.http.idempotent: true` — the operator's promise that re-posting an item is safe.
 2. `pagination.<strategy>.stableOrder: true` — the operator's promise that source-side order is stable across attempts (see the contract below).
 
-`out.idempotent` defaults to `false`. Internal COS PUTs are always idempotent regardless. External POST targets need explicit confirmation that re-sending items 1..N-1 of a failed page won't duplicate side-effects: opt in by setting `out.http.idempotent: true` (or `out.idempotent: true` in the legacy flat form).
+`out.http.idempotent` defaults to `false`, and resume after a failed page is on only with `out.http.idempotent: true`, for an internal target too. Set it there: a `PUT` by identifier can be sent again. External POST targets need explicit confirmation that re-sending items 1..N-1 of a failed page won't duplicate side-effects before the flag is set.
 
 #### The `stableOrder` contract
 
@@ -1459,7 +1476,8 @@ curl -X GET -u ":banana" \
 
 # Force the next run to start from page 1
 curl -X POST -u ":banana" \
-  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook/clearProgress"
+  "https://example.app.heads.com/api/v1/sync-webhooks/com.example.id=my-webhook/clearProgress" \
+  -H "Content-Type: application/json" -d 'true'
 ```
 
 ### Common Failure Causes
@@ -1475,7 +1493,7 @@ curl -X POST -u ":banana" \
 
 ## System Configuration (`/v1/config/api`)
 
-A handful of sync-webhook timings are **system-wide**, not per-webhook. They live on the `API config` singleton at `GET /v1/config/api` and apply to every webhook on the tenant. There is no per-webhook override — the per-webhook knobs are `maxAttempts`, `repeat`, `when` and `backoff` ([Retry Configuration](#retry-configuration), [Scheduling](#scheduling), [Idle backoff](#idle-backoff)).
+A handful of sync-webhook timings are **system-wide**, not per-webhook. They live on the `API config` singleton at `GET /v1/config/api` and apply to every webhook on the tenant. There is no per-webhook override, except for idle backoff, which a webhook's `backoff` sets for that webhook; the other per-webhook knobs are `maxAttempts`, `repeat` and `when` ([Retry Configuration](#retry-configuration), [Scheduling](#scheduling), [Idle backoff](#idle-backoff)).
 
 All nine fields are optional: eight numbers and one boolean, `webhookIdleBackoffEnabled`. Leaving a field unset (or setting it to `null`) means "use the default"; the defaults are what a healthy deployment should run with, so change them only in response to an observed problem.
 
@@ -1483,7 +1501,7 @@ All nine fields are optional: eight numbers and one boolean, `webhookIdleBackoff
 |-------|------|---------|----------|
 | `webhookInFlightWindowMs` | ms | `60000` (60 s) | How long a webhook's in-flight marker stays trusted by the concurrent-execution guard. |
 | `webhookRecoveryIntervalMs` | ms | `300000` (5 min) | How often the periodic recovery sweep runs. |
-| `internalTooOldMaxRetries` | count | `50` | Per-request retry budget for stale-snapshot (`ETOOOLD`) failures on internal-target calls. |
+| `internalTooOldMaxRetries` | count | `50` | Per-request retry budget for stale-snapshot failures on internal-target calls. |
 | `internalTooOldRetryDelayMs` | ms | `3000` (3 s) | Flat delay between those per-request retries. |
 | `webhookUnreachableRetryMs` | ms | `60000` (1 min) | Cadence for re-running a webhook whose external target is down or unreachable; such runs consume no attempt. |
 | `webhookIdleBackoffEnabled` | boolean | `false` | Idle backoff for every sync webhook that has no `backoff` member of its own. |
@@ -1498,7 +1516,7 @@ A webhook must never run twice concurrently: two workers pushing the same delta 
 A running webhook refreshes that marker as a heartbeat, so the window is a **staleness threshold, not a run-duration cap**: a run that legitimately takes an hour keeps its marker fresh the whole time and is never mistaken for a crash. What the window does bound is how long a *crashed* run keeps the slot locked — the marker stops being refreshed, goes stale after one window, and the next attempt (or the recovery sweep) takes over.
 
 - **Raise it** if you see spurious skips because workers are heavily contended and heartbeats are being delayed. The cost is a slower rescue of genuinely crashed runs.
-- **Lower it** to recover faster from crashed runs. The cost is a higher risk of two workers overlapping under load — and more heartbeat writes, since the heartbeat cadence tracks the window (roughly a third of it, clamped to 5–30 s).
+- **Lower it** to recover faster from crashed runs. The cost is a higher risk of two workers overlapping under load — and more heartbeat writes, since the heartbeat cadence tracks the window.
 
 The marker is read-only over the API, and `reset` / `catchUp` deliberately leave it alone — it belongs to the worker holding the slot, not to the delta high-water mark. To stop *future* runs, set `when` to `"never"` (see [Pause and Stop Behavior](#pause-and-stop-behavior)); to stop the run currently holding the slot, call [`abort`](#aborting-a-run-in-progress); to release a slot held by a *crashed* worker, wait for the window to lapse or for the recovery sweep below — `abort` cannot help there, since it needs a live run to reach a checkpoint.
 
@@ -1509,7 +1527,7 @@ A background sweep runs every `webhookRecoveryIntervalMs` and repairs webhooks t
 - clears in-flight markers older than `webhookInFlightWindowMs` (releasing slots held by crashed runs);
 - schedules a fresh task for any **active** webhook (`when` set and not `"never"`) that no longer has one.
 
-It never touches a paused or stopped webhook — a webhook whose `when` is `"never"` stays stopped, by design. Recovery is not a substitute for fixing a failing webhook; it only restores webhooks that lost their schedule to a crash or an unclean shutdown.
+It never touches a paused or stopped webhook — a webhook whose `when` is `"never"` stays stopped. Recovery is not a substitute for fixing a failing webhook; it only restores webhooks that lost their schedule to a crash or an unclean shutdown.
 
 Lowering the interval detects a lost schedule sooner at the cost of a periodic scan of every webhook. Because the next sweep is scheduled when the current one finishes, a change to this field takes effect only after the currently-pending sweep fires — expect up to one *old* interval of lag.
 
@@ -1666,13 +1684,15 @@ GET /v1/sync-webhooks/com.example.hookId=H-1/out/http/auth
 }
 ```
 
+This webhook stores three methods, and a request carries one: the first of `basic`, `clientCredentials`, `customSignin`, `authorizationHeader`, `customHeader` that is set, here `clientCredentials`. The `authorizationHeader` and the `customHeader` are not sent. `sign` is applied beside it. See [Authentication Options](#authentication-options).
+
 `~metadata` says which members are secrets: `.../in/auth/basic/password~metadata` answers `"type": "secret?"`, and so do `client_secret`, `authorizationHeader`, a custom header value and the `tds` password. `sign.secret` answers `"type": "string"`, because it may hold a reference.
 
 **The mask written back keeps the secret.** `********` where a secret is stored keeps the secret, in a `PATCH` of the webhook and in a `PUT` of `in` or `out`. A new text beside masks replaces that one secret. `********` where nothing is stored stores nothing.
 
 **Take `@type` out of `customHeader` and of `customSignin.headers` before you write a read back.** Every name in these two is a header, `@type` included: a `customHeader` written as it reads, `{"@type": "custom header", "X-Api-Key": "********"}`, answers `200` and then reads `{"@type": "********", "X-Api-Key": "********"}`. The next run cannot send, and `error` reads `Unreachable: Failed to reach webhook 'out' endpoint '<url>': @type is not a legal HTTP header name`; an armed webhook repeats that run every minute without consuming an attempt. Write the member again without `@type` to mend it. A request's own `headers` take their `@type` back without storing it.
 
-`"customHeader": null` and `"customSignin": null` are stored and read back as `null`, and a `customSignin.body` may be one text.
+`"customHeader": null` and `"customSignin": null` are stored and read back as `null`. A `customSignin.body` may be stored as one text, but it is sent as a JSON string in double quotes, not as a form: see [Authentication Options](#authentication-options).
 
 ### Payload Safety
 
@@ -1695,6 +1715,7 @@ Push latest inventory items to an external system without any transformation:
   "description": "Push latest inventory items to external system",
   "when": "api/v1/now/+=0:5:0",
   "repeat": true,
+  "maxAttempts": 3,
   "in": {
     "url": "api/v1/products~with(stockLevels)"
   },
@@ -1724,8 +1745,8 @@ POST /v1/mapped-types
   "active": true,
   "body": {
     "externalId": "identifiers/com.example.personId",
-    "fullName": "givenName + ' ' + familyName",
-    "email": "contactMethods/email/address",
+    "fullName": "fullName",
+    "email": "contactMethods/email",
     "mainAddress": "addresses/main"
   }
 }
@@ -1758,7 +1779,7 @@ POST /v1/mapped-types
   "then": {
     "set": {
       "identifiers": {
-        "com.example.syncedAt": "2024-01-15T10:00:00Z"
+        "com.example.syncedAt": "'2024-01-15T10:00:00Z'"
       }
     }
   },
@@ -1766,6 +1787,8 @@ POST /v1/mapped-types
   "verboseLogging": true
 }
 ```
+
+A text value in `then.set` is read as a selector on the receiver's answer. A fixed text is written inside single quotes, as the date above is (and `'true'` in [4. Apply Post-Sync Actions](#4-apply-post-sync-actions-then)). Without them the words `true` and `false` are read as booleans (on an identifier, which is a text, the run then fails after the send with `Error while executing: Type mismatch`), and any other text is read as a member of the answer. When the answer has no such member, a member inside an object such as `identifiers` is left out and the run ends as a success; a key at the top level of `then.set` is written as `null`, which clears the member, unless the key ends in `?`.
 
 ### Testing with a Sandbox Endpoint
 
@@ -1796,6 +1819,7 @@ For development and testing, use a request logging service:
 - Set `repeat: false` for one-time test runs
 - Use short `when` intervals (e.g., `+=0:0:10` for 10 seconds)
 - Check the `error` field if the webhook stops unexpectedly
+- The example has no `maxAttempts`, so there is no retry: its first failure sets `when` to `"never"`. Add `maxAttempts` to a webhook that is to retry
 
 ### OAuth 2.0 Client Credentials Authentication
 
@@ -1918,20 +1942,20 @@ Aborting on its own is not a pause: the aborted run reschedules on the normal `w
 | `"Cannot schedule 'WebHook '<name>'' — its oauth2Client has no usable scopes. Add scopes to the OAuth2 client, then unpause the webhook. Webhook paused."` | The webhook's client has an empty `scopes`. `when` reads `"never"` and `errorDetails` carries `"stage": "schedule"` and `"reason": "no scopes"` | Give the client the scopes the run needs, then write `when` again |
 | `"Webhook's oauth2Client has no node (tenant) set."` | A run started on a webhook whose client has no `node`. The webhook parks with `errorDetails.stage` `config` | `PATCH /v1/oauth2-clients/clientID=<id>` with the `node`, then write `when` again |
 | `"Webhook's oauth2Client is not bound to a user. The OAuth2 client needs an owning user."` | A run started on a webhook whose client no user holds: the client was written at `/v1/oauth2-clients`, or deleted under its user, which takes it off the user and leaves the record. The webhook parks with `errorDetails.stage` `config` | Make the client under a user, with `POST /v1/users/{id}/oauth2Clients`, name it on the webhook, then write `when` again |
-| `"Error while executing: Request to {url} with item N in sequence failed with: {status}: {statusText} – {body}"` | External endpoint returned non-2xx status | Check `out.auth` credentials and external API permissions |
-| `"Error while getting date for 'when' using URI '{whenUri}': The response was not a date. Result was: {result}. Could be a permissions issue..."` | Invalid `when` expression | Ensure `when` URL returns a date-time value, or check authorized scopes |
+| `"Error while executing: Request to {url} with item N in sequence failed with: {status}: {statusText} – {body}"` | External endpoint returned non-2xx status | Check `out.http.auth` credentials and external API permissions |
+| `"Error while getting date for 'when' using '<when>': The response for '<path>' was not a date. Result was: <result>. Could be a permissions issue."` | Invalid `when` expression | Ensure `when` URL returns a date-time value, or check authorized scopes |
 | `"Invalid configuration for client credentials. Missing tokenUrl, client_id"` | Missing OAuth fields | Provide all required fields: `tokenUrl`, `client_id`, `client_secret`, `scope` |
 | `"Invalid configuration for basic auth. Missing password."` | Basic auth without password | Provide the password field |
 | `"Config panel credential is masked: the webhook's client reads the panel through admin:read; give it <panel>:read or admin"` | A credential names a config panel member, and the webhook's `oauth2Client` reaches the panel only through `admin:read`, which masks secrets | Grant the client `<panel>:read` (or `:write`, or `admin`). See [Configuration for a webhook](#configuration-for-a-webhook-config-panels) |
 | `"Config panel credential is missing or not a string"` | A credential names a panel member that does not exist, is not a string, or is on a panel the client's scopes do not reach | Check the member name and type on `/v1/config-panels/<name>~with(schema)` and the client's scopes |
 | The webhook saved (`200`) with a reference to a panel or member that does not exist, or that the client's scopes do not reach | Only the *form* of a reference is checked on write; whether the panel and member exist, whether the member is a string and whether the client reaches it are checked when the value is used | The first run stops with `Config panel credential is missing or not a string`. Check the reference against `/v1/config-panels/<name>~with(schema)` and the client's scopes before arming the webhook |
-| `"Placeholder {api/v1/context/<panel>/<member>} resolved to nothing (strict)"` | A strict `{<panel>/<member>!}` placeholder found no value | Set the value on the panel, or drop the `!` to let the text `null` through |
+| `"Error while executing: The request was invalid and could not be processed."` on a webhook whose URL, body or `then.set` holds a strict placeholder | A strict `{<panel>/<member>!}` placeholder found no value | Set the value on the panel, or drop the `!` to let the text `null` through |
 | `400` with the details ``A sync webhook polls (`in`) or is pushed to (`receive`), never both. Clear `in` first.`` | A write gives `receive` to a webhook that has `in`, or names both | Take `in` off the webhook first |
 | `400` with the details ``A sync webhook polls (`in`) or is pushed to (`receive`), never both. Clear `receive` first.`` | A write gives `in` to a webhook that has `receive` | Take `receive` off the webhook first |
 | `400` with the details `` `receive.verification` is required: an unverified delivery is never stored.`` | A write names `receive` without `verification`, a `PATCH` of one member of `receive` among them | Send `receive` whole |
 | `400` with the details `` `receive.pathToken` must name a config panel secret by its path (e.g. `com.partner.configuration/pathToken`).``, or the like for `receive.verification.secret` | The member holds a value that is not of the shape `<panel>/<member>` | Put the value in a `secret` member of a config panel and name the member |
 | `abort` rejected with `400` | No run is in flight — `inFlightSince` is empty or has gone stale | Nothing is running to stop. To prevent *future* runs, pause the webhook (`when: "never"`). See [Aborting a Run in Progress](#aborting-a-run-in-progress) |
-| `"Previous run was aborted by operator request."` in `error` | An operator called `abort` and the run stopped at its next checkpoint | Informational, not a failure — no attempt was consumed and `lastStart` is unchanged. It clears on the next clean run |
+| `"Previous run was aborted by operator request."` in `error` | An operator called `abort` on a webhook that has a schedule, and the run stopped at its next checkpoint, up to half a minute after the request | Informational, not a failure — no attempt was consumed and `lastStart` is unchanged. It clears on the next clean run |
 
 ### What went wrong in a run
 
@@ -1951,12 +1975,12 @@ On a webhook that has not failed, both read `null`:
 
 | `stage` | What failed | Members beside `stage` and `timestamp` | What to do |
 |---------|-------------|-----------------------------------------|------------|
-| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData`, and for an external `out` `requestHeaders` and `responseHeaders` (a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]`; any other, `X-Api-Key` among them, reads as sent: [What `errorDetails` shows of a header](#what-errordetails-shows-of-a-header)) | Read `responseData` for the receiver's answer and `requestBody` for what was sent; correct the mapping or the receiver |
+| `out.http` | The call for one item | `item`, `method`, `urlTemplate`, `resolvedUrl`, `sourceInput`, `mappedOutput`, `requestBody`, `responseData` (`responseData` reads `"{}"` whatever the receiver answered), and for an external `out` `requestHeaders` and `responseHeaders` (a header whose name holds `authorization`, `password`, `secret`, `token`, `apikey` or `api_key` reads `[redacted]`; any other, `X-Api-Key` among them, reads as sent: [What `errorDetails` shows of a header](#what-errordetails-shows-of-a-header)) | Read `error` for the receiver's status and body (`… failed with: 400: Bad Request – <body>`) and `requestBody` for what was sent; correct the mapping or the receiver |
 | `run` | The run, before or outside a call for one item | `transient`: `true` for a conflict with another write or a stale snapshot, which is retried within seconds | Wait when `transient` is `true`; read `error` otherwise |
 | `config` | The webhook's configuration | — | Correct the webhook or the config panel it names ([Common Errors](#common-errors)) |
 | `unreachable` | A target could not be reached | `endpoint` (`in`, `out`, `signin` or `token`) and `url` | Check the address and the network; the run is repeated without consuming an attempt ([Unreachable target](#unreachable-target--webhookunreachableretryms)) |
 | `schedule` | `when` did not resolve to a time | `when`, with `reason` or `result` | Correct `when` ([Scheduling with `when`](#scheduling-with-when)) |
-| `abort` | An operator stopped the run | — | Nothing: see [Aborting a Run in Progress](#aborting-a-run-in-progress) |
+| `abort` | An operator stopped the run of a webhook that has a schedule. On a paused webhook the abort stores no `errorDetails` | `reason` (`operator`) | Nothing: see [Aborting a Run in Progress](#aborting-a-run-in-progress) |
 
 A run that passed over one item's failure and then ended on another error describes the error that ended the run (stage `run`), not the earlier item's.
 
@@ -1968,20 +1992,20 @@ A run that passed over one item's failure and then ended on another error descri
 
 | Log line | When |
 |----------|------|
-| `response body (<status>)` followed by the body as compact JSON, on one line | A successful `out` call, when the webhook has `"verboseLogging": true` |
+| `response body (<status>)` followed by the body as compact JSON, on one line | A successful `out` call for the first item of each page (or batch), when the webhook has `"verboseLogging": true`. The items after it are not logged |
 | `<name> 'in' is unreachable; tried '<url>'; retrying in 1 min without consuming an attempt.` | Once for each run that could not reach a target |
 | `selected 0` | A run that found nothing |
 | `then.set pending — retrying then.set only` | A run that applies a `then.set` left over from an earlier send, when the webhook has `"verboseLogging": true` |
 
-A run that resumes a paginated selection logs `Resuming pagination from page N` once, when the webhook has `"verboseLogging": true`.
+A run that resumes a paginated selection logs `Resuming pagination from page <n> (strategy '<name>')` once, when the webhook has `"verboseLogging": true`.
 
 ### Copying a webhook without its secrets
 
-The credential members of `auth` read `********` ([What a read shows of a secret](#what-a-read-shows-of-a-secret)), so a copy made from a read does not carry them. The default read is not enough to copy from: it has no `in`, `out`, `map`, `then`, `oauth2Client` or `backoff`. Ask for them:
+The credential members of `auth` read `********` ([What a read shows of a secret](#what-a-read-shows-of-a-secret)), so a copy made from a read does not carry them. The default read is not enough to copy from: it has no `in`, `receive`, `out`, `map`, `then`, `oauth2Client` or `backoff`. Ask for them:
 
 ```bash
 # Read it where it works
-GET /v1/sync-webhooks/com.example.id=my-webhook~with(in,out,map,then,oauth2Client,backoff)
+GET /v1/sync-webhooks/com.example.id=my-webhook~with(in,receive,out,map,then,oauth2Client,backoff)
 ```
 
 The body is not posted as it reads. Before you send it to another tenant:

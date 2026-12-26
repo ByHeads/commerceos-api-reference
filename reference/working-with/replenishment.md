@@ -4,23 +4,6 @@ This page covers the purchasing plan: **replenishment rules** that say how a pro
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Replenishment Rules](#replenishment-rules)
-4. [What Resolves for a Product at a Store](#what-resolves-for-a-product-at-a-store)
-5. [The Stock Progression](#the-stock-progression)
-6. [Order Proposals](#order-proposals)
-7. [Deciding](#deciding)
-8. [Placing the Orders](#placing-the-orders)
-9. [The Recalculation](#the-recalculation)
-10. [Pitfalls](#pitfalls)
-11. [Endpoint Matrix](#endpoint-matrix)
-12. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 | Resource | What it holds |
@@ -67,7 +50,7 @@ This page covers the purchasing plan: **replenishment rules** that say how a pro
 
 Under `supply-chains:read` alone a proposal reads `site`, `supplier` and the numbers. Under `read:api` it reads the product too, and not the route.
 
-**A rule's `product` condition is written with `products:read` beside `supply-chains:write`.** Under `supply-chains:write` alone a `POST` or `PATCH` that names products in `product.include` or `product.exclude` answers `200` and stores none of them. The answer reads `"product": {"include": [], "exclude": []}`, and a rule without an included product covers every product: a rule meant for one category then gives its policy to the whole catalogue, at every site it covers. A product that does not exist is not refused either. An exception sent under that key is refused, because its one product is dropped: `400` `An override names exactly one product and one site and excludes none.` Read `product` in the answer of every write of a rule.
+**A rule's `product` condition is written with `products:read` beside `supply-chains:write`.** Under `supply-chains:write` alone a `POST` or `PATCH` that names products in `product.include` or `product.exclude` answers `200` and stores none of them. The answer reads `"product": {"include": [], "exclude": []}`, and a rule without an included product covers every product: a rule meant for one category then gives its policy to the whole catalog, at every site it covers. A product that does not exist is not refused either. An exception sent under that key is refused, because its one product is dropped: `400` `An override names exactly one product and one site and excludes none.` Read `product` in the answer of every write of a rule.
 
 **The scope set for an integration that runs purchasing from proposals** is `supply-chains:write`, `products:read`, `logistics:read` and `orders.sales:read`. One that writes the rules needs `supply-chains:write` and `products:read`. A recalculation of one holding needs scopes that reach the product and the store it names: under `supply-chains:write` alone the product is not found.
 
@@ -83,7 +66,7 @@ Every member is part of a plain `GET`; an unset one is left out.
 |---|---|---|
 | `identifiers` | identifiers | The identifiers of the rule |
 | `name` | string | "The name of the rule. A rule needs one; an exception created without one is named after its product and site" |
-| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the organisation of the caller's key, for an exception to its site's company, and is not changed afterwards. A key without an organisation names it in the body |
+| `organisation` | agent | "The organisation that owns the rule; priorities are unique within it." It defaults on creation to the supplier owner of the caller's organization: the organization itself where no supplier owner reaches it. For a key bound to a store that a supplier owner reaches, the rule, and with it its priority, belongs to the company, not the store. For an exception it defaults to its site's company, and is not changed afterwards. A key without an organization names it in the body |
 | `override` | boolean | "Whether the rule is the exception for one product at one site … Set on creation only, with exactly one product and one site included and nothing excluded" |
 | `priority` | number | "The order in which rules are consulted, highest first; unique within the organisation. Left out or null, it is the organisation's highest priority plus 10. An exception has none" |
 | `validFrom` | string | "The first day the rule applies, YYYY-MM-DD, at the site; empty for no start" |
@@ -235,8 +218,8 @@ Each is a `400` `bad request` with the text in `details`, unless said.
 | Request | `details` |
 |---|---|
 | A rule without a name | `A replenishment rule needs a name.` |
-| A key without an organisation, and no `organisation` in the body | `A replenishment rule needs an organisation: name one in "organisation", or call with a credential bound to an organization.` |
-| A `priority` another rule of the organisation holds | `Priority 10 is already used by Dairy, min/max.` |
+| A key without an organization, and no `organisation` in the body | `A replenishment rule needs an organisation: name one in "organisation", or call with a credential bound to an organization.` |
+| A `priority` another rule of the organization holds | `Priority 10 is already used by Dairy, min/max.` |
 | `PATCH {"organisation": {…}}` | `The organisation of a replenishment rule cannot be changed.` |
 | A policy without `method` | `A policy states its "method": MinMax, CoverDays, ServiceLevel or Optimized.` |
 | A policy with an unknown member | `"minStock" is not a member of a policy.` |
@@ -255,7 +238,9 @@ Each is a `400` `bad request` with the text in `details`, unless said.
 | An exception with a `priority` | `An override has no priority of its own.` |
 | `PATCH {"override": true}` on a rule, or `false` on an exception | `A rule cannot be turned into or out of an override.` |
 | A product node in a condition that does not exist | `400` `failed indexing`, `Found no matching 'product node' using this index. Check identifiers.` The reference creates no product |
-| A `priority` or a quantity sent as text; a `method`, `basis` or `safetyStockUnit` outside its values | `400` `failed coercion` |
+| A `priority` or a quantity sent as text that is no number, such as `"ten"`; a `method`, `basis` or `safetyStockUnit` outside its values | `400` `failed coercion` |
+
+Text that holds a number is taken as the number: `"priority": "55"` is stored and reads `"priority": 55`.
 
 ---
 
@@ -401,7 +386,7 @@ Asked for with `~with(…)`:
 | `entries` | order proposal entry[], read-only | "The planned ordering occasions, earliest arrival first" |
 | `actions` | object | `decide` and `applyProposal`; see [Deciding](#deciding). Reads under the write scope |
 
-`status` is `Ordered` when the proposal was ordered in the period, else `Decided` when it holds a decision, else `Proposed` when `proposedQty` is above zero, else `NothingDue`.
+`status` is `Ordered` when the proposal was ordered in the period, else `Decided` when it holds a decision, else `Proposed` when `proposedQty` is above zero, else `NothingDue`. A proposal that was ordered keeps reading `Ordered`, with its `decidedQty` and without an `orderDay`, on the days after the order as well: `Ordered` alone does not say that the order was placed on the day of the read.
 
 An occasion (an element of `entries`):
 
@@ -439,7 +424,7 @@ GET /v1/order-proposals/{key}/entries/0
   "orderingAt": "2026-12-22T02:49:29.128Z", "arriveTime": "2026-12-24T02:49:29.128Z", "qty": "42" }
 ```
 
-This proposal was read on 22 December 2026 for a product with 4 units in stock, a `MinMax` policy of 20 to 48, a carton of 6 and a route without calendars: the one occasion is ordered at the moment of the recalculation and arrives after the route's `transitTime`. `nextOrderDay` and `nextProposedQty` are left out when the plan holds no later occasion.
+In this example it is 22 December 2026; the product has 4 units in stock, with a `MinMax` policy of 20 to 48, a carton of 6 and a route without calendars: the one occasion is ordered at the moment of the recalculation and arrives after the route's `transitTime`. `nextOrderDay` and `nextProposedQty` are left out when the plan holds no later occasion.
 
 A proposal with nothing due and no planned occasion, read with `~with(policyRule,stockQty,supplierOrderQty,customerOrderQty,needsAttention,entries)`:
 
@@ -471,7 +456,7 @@ A rule with a policy makes the proposal. Whether it proposes an order depends on
 
 | What | Without it, the proposal reads |
 |---|---|
-| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above. A product that is in the assortment without a `primarySupplier` keeps this proposal through every run. A product that is not in the assortment, or is discontinued there, has a proposal only when a run of one holding made it, and the next whole run removes it: see [The Recalculation](#the-recalculation) |
+| The product is in the assortment the store uses, and its assortment context there names a `primarySupplier`. A store whose `assortmentOwner` is `null` uses its own assortment, and the context to write is the store's; see [Assortments → Editing a Context](assortments.md#editing-a-context) | `"status": "NothingDue"`, `"proposedQty": "0"`, no `supplier`, `"entries": []`: the example above. A product that is in the assortment without a `primarySupplier` keeps this proposal through every run. A product that is not in the assortment has a proposal only when a run of one holding made it, and the next whole run removes it. For a product that is discontinued in the assortment a run of one holding makes none: the answer is `200` `[]` and no proposal. A proposal that existed before the product was discontinued stays until the next whole run. See [The Recalculation](#the-recalculation) |
 | A [supply route](calendars-and-supply-routes.md#supply-routes) from that supplier to the store that is valid today and can be scheduled | `NothingDue` with the `supplier` and `"entries": []`. A route past its `untilDate` or without a `transitTime` gives no occasion |
 | The route's first open occasion is ordered today | `NothingDue` with the occasion ahead |
 
@@ -494,7 +479,8 @@ Proposals are made and removed by [the recalculation](#the-recalculation): "none
 
 | Request | Answer |
 |---|---|
-| `POST /v1/order-proposals` with a body that names no existing proposal | `200` `[null]`, and none is made |
+| `POST /v1/order-proposals` with a body without `identifiers` | `200` `[null]` for a list, `201` `null` for a single object, and none is made |
+| `POST /v1/order-proposals` with `identifiers` that match no proposal | `400` `failed indexing`, `Found no matching 'order proposal' using this index. Check identifiers.` |
 | `DELETE /v1/order-proposals/{key}` | `400` `An order proposal cannot be deleted; the recalculation removes the proposals of holdings that are no longer replenished.` |
 | `DELETE /v1/order-proposals` | `200` `{"deletedCount": 0, "info": "Nothing happened"}` |
 | `PUT` at an address that is no proposal | `404` |
@@ -526,7 +512,9 @@ PATCH /v1/order-proposals/{key}
 - The status of a call at an action's own address is not the outcome. Read the proposal afterwards: `status`, `decidedQty`. See [Methods and Actions](../methods-and-actions.md).
 - A `POST` to an action needs a body: `true`, an object, or `{}`.
 
-**A decision holds for the day it was made.** A decision made on an earlier day still reads in `decidedQty` with `"status": "Decided"`, and it is not ordered: `placeOrders` counts it under `earlierDecision`. Writing the same number to `decidedQty` changes nothing. `actions/decide` with that number makes it today's.
+**A decision holds for the day it was made.** A decision that was not ordered on its day is withdrawn by the next recalculation (the daily run, a whole run or a run of that holding). Until that run it reads `Decided` and counts under `earlierDecision`; after it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day.
+
+Between midnight at the store and that recalculation, the decision still reads in `decidedQty` with `"status": "Decided"`, and it is not ordered. Writing the same number to `decidedQty` changes nothing; `actions/decide` with that number makes it today's. After the recalculation the proposal has no `decidedQty` and reads `Proposed` or `NothingDue`: there is no number to repeat, so decide it anew.
 
 ### Order Limits
 
@@ -562,7 +550,8 @@ Response `200` `null`. The proposal then reads:
 | A decision that is not whole packages | `400` `A decision of 7 is not whole packages of 6.` |
 | A negative decision | `400` `A decision is zero or more; null withdraws it.` |
 | Text that is no number | `400` `failed coercion`, target type `decimal` |
-| A decision on a proposal without a planned occasion | `409` `state conflict`, `There is no planned occasion to carry an order; run the recalculation first.` |
+| A decision by `decidedQty` on a proposal without a planned occasion, `"0"` included | `409` `state conflict`, `There is no planned occasion to carry an order; run the recalculation first.` |
+| `applyProposal` on a proposal that reads `NothingDue` with `"proposedQty": "0"` and no planned occasion | `200` `null`; the proposal then reads `"status": "Decided"`, `"decidedQty": "0"`, `"needsAttention": true`. `placeOrders` counts it under `withoutDecision`. `{"decidedQty": null}` withdraws it |
 | `applyProposal` on a proposal that is ordered or decided, or not computed | `409` `The proposal cannot be applied: it is already ordered or decided, or nothing has been computed for it.` |
 | `decide` with `{}` | `400` `Name the quantity to decide in "quantity"; null withdraws the decision.` |
 | A `POST` to an action without a body | `400` `POST requests require a request body.` |
@@ -611,7 +600,7 @@ Response `200`, for three proposals of one store and supplier: the milk decided 
 
 **The order's `customer` is the agent that is the customer towards suppliers for the store.** The store is always in `buyers`. In the example no supplier owner reaches Store 1, so the store is the `customer` and the order is placed under the trade relationship between the supplier and the store. Where the tenant's supplier owner reaches the store, the `customer` is that company: an order placed for a store of such a company reads `"customer": {"@type": "company", …}`, `"buyers": [{"@type": "store", …}]`, and in `relationship` the company's trade relationship with the supplier. See [A store's order under the company's relationship](../../guide/examples/suppliers.md#a-stores-order-under-the-companys-relationship).
 
-The currency is the `defaultCurrency` of the trade relationship the order is placed under: the one between the supplier and the `customer`. `invoiceAddresses` holds the store's main address in both cases. An order placed for a relationship without a currency has none. The package of a proposal comes from the same relationship: a [supply relation](../../guide/examples/product-packages.md#section-4-supply-relations--linking-packages-to-trade-terms) written under the relationship between the supplier and the store is not read while the store orders under its company's.
+The currency is the `defaultCurrency` of the trade relationship the order is placed under: the one between the supplier and the `customer`. `invoiceAddresses` holds the buying store's invoice address, or its main address when it has none, in both cases. An order placed for a relationship without a currency has none. The package of a proposal comes from the same relationship: a [supply relation](../../guide/examples/product-packages.md#section-4-supply-relations--linking-packages-to-trade-terms) written under the relationship between the supplier and the store is not read while the store orders under its company's.
 
 The same request again answers `"orders": []`, `"ordered": 0`, `"alreadyOrdered": 2`, `"withoutDecision": 1`.
 
@@ -714,24 +703,6 @@ The counts are those of the last whole run of the server process that answers th
 
 ---
 
-## Pitfalls
-
-- **`policy`, `forecast`, `profile` and `adjustments` of a rule are each written whole.** Send every parameter each time.
-- **Numbers differ by type.** A rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings. An [order rule's](purchasing.md#order-rules) `priority` is a string too.
-- **A changed rule moves no proposal until the next recalculation.**
-- **A decision from an earlier day reads as `Decided` and is not ordered.** `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not.
-- **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
-- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run of the server process that answers: a run that another request started can be missing from them.
-- **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
-- **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
-- **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.
-- **A rule's products are written with `products:read` beside `supply-chains:write`.** Without it the write answers `200`, the `product` condition is dropped, and the rule covers every product. See [Scopes](#scopes).
-- **`capped` overlaps `ordered`** in the answer of `placeOrders`: the counters need not add up to the proposals named.
-- **A second whole recalculation while one runs starts nothing** and answers `200` `[]` at once.
-- **A purchase order for a store takes from the trade relationship it is placed under**: the one between the supplier and the store, or the one between the supplier and the store's company where the tenant's supplier owner reaches the store. See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
-
----
-
 ## Endpoint Matrix
 
 | Operation | Method | Endpoint | Notes |
@@ -750,6 +721,24 @@ The counts are those of the last whole run of the server process that answers th
 | Place orders | POST | `/v1/order-proposals/placeOrders` | `{"proposals": [<references>]}` |
 | Recalculate | POST | `/v1/order-proposal-recalculation` | `{}` or `{"product": …, "site": …}`; `supply-chains:write` |
 | Counts of the last run | GET | `/v1/order-proposal-recalculation` | `supply-chains:write` |
+
+---
+
+## Pitfalls
+
+- **`policy`, `forecast`, `profile` and `adjustments` of a rule are each written whole.** Send every parameter each time.
+- **Numbers differ by type.** A rule's quantities and `priority` are JSON numbers; a proposal's quantities are strings. An [order rule's](purchasing.md#order-rules) `priority` is a string too.
+- **A changed rule moves no proposal until the next recalculation.**
+- **A decision that was not ordered on its day is withdrawn by the next recalculation** (the daily run, a whole run or a run of that holding). Until that run it reads `Decided`, is not ordered and counts under `earlierDecision`: `actions/decide` with the same number makes it today's; a write of the same number to `decidedQty` does not. After it the proposal is undecided again and counts under `withoutDecision`. Decide and place the orders on the same day.
+- **`placeOrders` answers `200` also when nothing was ordered.** Read the counters. Under `supply-chains:write` alone it places the orders and lists none.
+- **A `POST` to the recalculation answers `[]`.** The counts are a `GET`, and they are those of the last whole run of the server process that answers: a run that another request started can be missing from them.
+- **A `POST` to an action or to the progression needs a body**: `true`, an object, or `{}`.
+- **A proposal is not deleted through the API** (`400`), and a `POST` to the collection makes none.
+- **A warning shows only as `warningSummary`.** One that is `Blocking` is acknowledged in the back office; the API does not release it.
+- **A rule's products are written with `products:read` beside `supply-chains:write`.** Without it the write answers `200`, the `product` condition is dropped, and the rule covers every product. See [Scopes](#scopes).
+- **`capped` overlaps `ordered`** in the answer of `placeOrders`: the counters need not add up to the proposals named.
+- **A second whole recalculation while one runs starts nothing** and answers `200` `[]` at once.
+- **A purchase order for a store takes from the trade relationship it is placed under**: the one between the supplier and the store, or the one between the supplier and the store's company where the tenant's supplier owner reaches the store. See [What a New Purchase Order Takes, and from Where](purchasing.md#what-a-new-purchase-order-takes-and-from-where).
 
 ---
 

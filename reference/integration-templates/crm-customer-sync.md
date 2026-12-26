@@ -2,7 +2,7 @@
 
 This guide provides a comprehensive template for integrating CommerceOS with a Customer Relationship Management (CRM) system. It covers bidirectional customer data sync, identifier strategies, conflict resolution, GDPR compliance, and operational patterns for production deployments.
 
-**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope names](../credentials.md#scope-names).
+**Scopes:** `supply-chains:write` for people, companies, trade relationships and customer groups, `labels:write` for labels, `advanced` for mapped types and sync webhooks, `admin` for the OAuth2 clients of the webhooks and for naming a client on a webhook ([Before the Webhooks](#before-the-webhooks)), and for the GDPR export one scope of each of `orders.sales`, `orders.payments`, `logistics` and `retail`. The tables are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ---
 
@@ -19,32 +19,14 @@ This guide provides a production-ready integration template with copy-paste payl
 
 ---
 
-## Table of Contents
-
-1. [Business Value and ROI](#business-value-and-roi)
-2. [Data Model Overview](#data-model-overview)
-3. [Identifier Strategy](#identifier-strategy)
-4. [Integration Architecture](#integration-architecture)
-5. [Phase 1: Initial Customer Load](#phase-1-initial-customer-load)
-6. [Phase 2: Bidirectional Sync](#phase-2-bidirectional-sync)
-7. [Phase 3: Deduplication and Conflict Resolution](#phase-3-deduplication-and-conflict-resolution)
-8. [Phase 4: GDPR and Consent Management](#phase-4-gdpr-and-consent-management)
-9. [Webhook Configuration](#webhook-configuration)
-10. [Pagination and Delta Sync](#pagination-and-delta-sync)
-11. [Error Handling and Recovery](#error-handling-and-recovery)
-12. [Production Checklist](#production-checklist)
-13. [Copy-Paste Payload Reference](#copy-paste-payload-reference)
-
----
-
 ## Business Value and ROI
 
 ### Quantifiable Benefits
 
 | Benefit | Impact | How CommerceOS Enables It |
 |---------|--------|---------------------------|
-| **Reduced data entry** | 40-60% less manual customer creation | PUT-based upserts from CRM master |
-| **Faster checkout** | 20-30% reduction in new customer friction | Agent finder locates existing records |
+| **Reduced data entry** | Less manual customer creation | PUT-based upserts from CRM master |
+| **Faster checkout** | Less friction for a new customer | Agent finder locates existing records |
 | **Accurate segmentation** | Customer groups drive dynamic pricing | Trade relationships + customer groups |
 | **Compliance automation** | Automated GDPR erasure workflows | `gdprForgotten` flag propagation |
 | **Single source of truth** | Eliminate "which system is correct?" debates | Clear identifier mapping |
@@ -80,7 +62,8 @@ All agents share these members relevant to CRM sync:
 |--------|------|-------------|
 | `identifiers` | object | Namespaced external IDs (CRM ID goes here) |
 | `name` | string | Display name |
-| `addresses` | object | Named address slots (main, home, invoice, delivery) |
+| `addresses` | object | Named address slots (main, home, invoice, delivery, visiting) |
+| `vatId` | string | VAT identification number |
 | `contactMethods` | object | Email, phone, mobile |
 | `emailAddresses`, `phoneNumbers`, `postalAddresses` | array | Every e-mail address, phone number (with its `role`) and postal address (with its `role`) of the agent. Each list is written whole. `contactMethods` and `addresses` read one value of each role from them, and a write to `contactMethods.email` replaces every e-mail address with the one: a CRM that keeps several per customer writes the lists. `~with(emailAddresses,phoneNumbers,postalAddresses)`. See [Every E-mail Address and Phone Number](../working-with/customers.md#every-e-mail-address-and-phone-number) |
 | `labels` | array | Custom tags for segmentation |
@@ -90,7 +73,7 @@ All agents share these members relevant to CRM sync:
 | `nationality` | string | ISO 3166-1 alpha-2 country code. Plays no part in VAT placement; the address does |
 | `languages` | array | Preferred languages |
 | `addresses.*` | object | Every address member is optional; `{"countryCode": "SE"}` alone is a real address, found by `~where(addresses/main/countryCode=SE)`. An all-empty address reads as `null` |
-| `attachments` | array | Files attached to the agent (contracts, certificates): `name`, `data`, `accessControl`, `contentUrl`, `expiresAt`, `verified`. Scopes `media:read` / `media:write` |
+| `attachments` | array | Files attached to the agent (contracts, certificates): `name`, `data`, `accessControl`, `contentUrl`, `expiresAt`, `verified`. Scopes `media:read` / `media:write`, beside the scope that reaches the agent |
 
 ### Person-Specific Fields
 
@@ -107,7 +90,6 @@ All agents share these members relevant to CRM sync:
 | Field | Type | Description |
 |-------|------|-------------|
 | `organizationNumber` | string | Business registration number |
-| `vatId` | string | VAT identification number |
 | `parent` | reference | Parent company (subsidiaries) |
 | `fiscalYearStart` | datetime | Fiscal year start date |
 
@@ -140,9 +122,9 @@ Use reverse-domain notation based on your actual domain:
 | `retailcorp.se` | `se.retailcorp.` | `se.retailcorp.customer-id` |
 | `example-retail.io` | `io.example-retail.` | `io.example-retail.crm-customer` |
 
-> **Exactly three segments, and the count is worth checking before you commit.** `com.acme.crm-id` is recognised; `com.acme.crm.id` is not. Two shapes overshoot without looking wrong — nesting a namespace a level deeper (`com.acme.customers.id`), and reversing a country-code domain, where the domain alone uses all three (`acme.co.uk` → `uk.co.acme.` has no segment left for the identifier; use `uk.co-acme.crmId` or `com.acme.crmId`).
+> **Exactly three segments, and the count is worth checking before you commit.** `com.acme.crm-id` is recognized; `com.acme.crm.id` is not. Two shapes overshoot without looking wrong — nesting a namespace a level deeper (`com.acme.customers.id`), and reversing a country-code domain, where the domain alone uses all three (`acme.co.uk` → `uk.co.acme.` has no segment left for the identifier; use `uk.co-acme.crmId` or `com.acme.crmId`).
 >
-> A key outside the shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": ":0/identifiers/^com.acme.crm.id", "message": "The key 'com.acme.crm.id' is not a valid namespaced key", …}]` — the same for a key inside a reference such as `parent` or `owner`. Treat that `400` as a configuration error, not a transient one. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
+> A key outside the shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": "/identifiers/^com.acme.crm.id", "message": "The key 'com.acme.crm.id' is not a valid namespaced key", …}]` for a `PUT` at an identifier, with the path `:0/identifiers/^com.acme.crm.id` for a `POST` or a list body, and `/parent/identifiers/^com.acme.crm.id` for a key inside a reference such as `parent`. Treat that `400` as a configuration error, not a transient one. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
 
 ### Identifier Key Naming
 
@@ -330,7 +312,7 @@ Content-Type: application/json
     }
   },
   "contactMethods": {
-    "email": "info@acmeretail.se",
+    "email": "info@acmeretail.example",
     "landlinePhone": "+46317001000"
   }
 }
@@ -382,9 +364,9 @@ Content-Type: application/json
 }
 ```
 
-The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`.
+The answer is `201` with the relationship; `intervalStart` reads the time of creation. The same `POST` a second time, with the same identifier, answers `409` `This resource, or a resource with these identifiers, already exists.`: treat that `409` as "already loaded", and change an existing relationship with `PATCH /v1/trade-relationships/com.acme.rel-id=REL-ACCT-00005678`. A `POST` for the same pair under another identifier is not refused: it answers `201` with the relationship that is there, puts its statuses and delivery policies back to those of a new one, moves `intervalStart` to now and gives it the identifier of the body. Look the pair up before a `POST` ([One Relationship for a Supplier and a Customer](../working-with/customers.md#one-relationship-for-a-supplier-and-a-customer)). The `409` is the answer of a `POST` of one object; a list is create-or-update ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)).
 
-> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier, no type and no name. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
+> **A reference to an identifier that nothing holds creates the object.** If no agent carries `com.acme.company-id=OUR-COMPANY`, the `POST` still answers `201`, and the supplier of the relationship is a new agent with that identifier and no name, which reads `"@type": "agent"`: it is no company, and `/v1/companies` does not list it. Load your own company and the customers before the relationships, and read `supplierAgent` in the answer: it shows the `name` of the company you meant. See [What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates).
 
 > **Name the agent that actually owns the relationship.** `POST /v1/trade-relationships` uses exactly the two agents in the payload — it does not resolve either of them to a parent. In a chain or franchise setup where individual stores trade on the parent company's account, `supplierAgent` must be that parent; a relationship created against a store is not the one a trade order will find, and you end up maintaining a record nobody trades on. See [Resource Patterns → Relationships created implicitly by a trade order](../resource-patterns.md#relationships-created-implicitly-by-a-trade-order).
 
@@ -425,7 +407,7 @@ POST /v1/trade-relationships
 
 The `PUT` and the `PATCH` answer `200`, the `POST` `201`, each with `groups` holding the group and its `name`. A `PATCH` of a relationship that does not exist answers `404`. Create the group before a relationship names it: a group identifier that nothing holds creates a customer group with that identifier, no name and no owner.
 
-> **Note**: The `/people/{id}/customerGroups` and `/companies/{id}/customerGroups` endpoints manage group *ownership*, not group *membership*. To add a customer to a group for pricing purposes, use the trade relationship's `groups` member as shown above.
+> **Note:** The `/people/{id}/customerGroups` and `/companies/{id}/customerGroups` endpoints manage group *ownership*, not group *membership*. To add a customer to a group for pricing purposes, use the trade relationship's `groups` member as shown above.
 
 A customer group is itself an agent (`"@type": "customer group"`, listed by `/v1/agents` beside people and companies), so a CRM that mirrors the agent list should expect the type and not treat it as a customer. See [Working with Customers → Customer Groups](../working-with/customers.md#customer-groups).
 
@@ -453,7 +435,7 @@ The `PUT` answers `200` and the `POST` `201`. The same `POST` again answers `409
 
 ### Bulk Loading Pattern
 
-For large customer bases, use NDJSON streaming. The answer is `200` with the list of people written, and the same body sent again answers the same:
+For large customer bases, send the people as NDJSON, one object per line. The answer is `200` with the list of people written, and the same body sent again answers the same:
 
 ```bash
 PUT /v1/people
@@ -500,7 +482,7 @@ PUT /v1/people/com.acme.crm-id=CRM-CUST-00001234
 
 ### Before the Webhooks
 
-Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the four clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope: under a key without it the answer is `404`.
+Each sync webhook of this guide names an `oauth2Client`, and reads and writes with the scopes of that client. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the four clients before the first webhook, on the integration's user, a user with an `agent` ([Provisioning Users and Access](../../guide/provisioning-users.md) makes one; here it carries the identifier `com.acme.user-id=CRM-SYNC`). The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`.
 
 ```bash
 POST /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients
@@ -530,7 +512,7 @@ Content-Type: application/json
 ]
 ```
 
-`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
+`OUR-COMPANY` is the company of [Step 4](#step-4-establish-trade-relationships); name your own company, which must exist before the request: a `node` whose identifier no company carries binds the client to a new agent and to no company ([What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates)). The answer is `200` with the four clients, each with its `scopes` list sorted, its `node` the company, `grants` `[]` and `isConfidential` `false`. `GET /v1/users/com.acme.user-id=CRM-SYNC/oauth2Clients` reads them back.
 
 A webhook takes four things from its client:
 
@@ -550,7 +532,7 @@ A webhook takes four things from its client:
 
 A webhook keeps the client it names only when the key that writes it holds `admin` or `admin:read` beside `advanced`. Under a key with `advanced` alone the write answers `200` and the webhook reads back with `oauth2Client` `null`. Read `oauth2Client` back after the write.
 
-None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope names](../credentials.md#scope-names).
+None of these selections uses `{api/v1/context/webhook/lastStart}`. A webhook that does needs a client that also holds `me`, `admin:read`, `admin`, or the scope of a config panel or of a key-value store: see [Sync Webhooks → Authorized Scopes](../sync-webhooks.md#authorized-scopes). The scope tables are in [Credentials → Scope Names](../credentials.md#scope-names).
 
 ### CommerceOS → CRM: Transaction Events
 
@@ -640,7 +622,7 @@ POST /v1/agents/@find
 }
 ```
 
-The answer is `200` with an object: `modifiedTag` and `results`, the list of agents found, which is empty when there is no match. `POST /v1/agents/@find/results` answers the list alone. A name only narrows what `email`, `phone` or `nationalId` found: `{"name": "John Doe"}` alone answers no results, so a dedup rule cannot rest on the name. See [Resource Patterns → Finders](../resource-patterns.md#finders).
+The answer is `200` with an object: `modifiedTag` and `results`, the list of agents found, which is empty when there is no match. `POST /v1/agents/@find/results` answers the list alone. `name`, `givenName` and `familyName` only narrow what `email`, `phone` or `nationalId` found: `{"name": "John Doe"}` alone answers no results. To look for a duplicate by name alone, send the name in `search`: `{"search": "Doe"}` answers the agents whose name matches the text. A name is no proof of a duplicate: use it to list candidates for a person to review. See [Resource Patterns → Finders](../resource-patterns.md#finders).
 
 ### Dedup Decision Flow
 
@@ -719,7 +701,7 @@ function resolveConflict(crmRecord, commerceOsRecord) {
 }
 ```
 
-> **Note**: Customer group membership for pricing is set via trade relationships (`trade-relationship.groups`), not directly on agents. The `agent.customerGroups` field manages groups *owned* by the agent. To merge CRM segment membership, update the relevant trade relationships separately.
+> **Note:** Customer group membership for pricing is set via trade relationships (`trade-relationship.groups`), not directly on agents. The `agent.customerGroups` field manages groups *owned* by the agent. To merge CRM segment membership, update the relevant trade relationships separately.
 
 ---
 
@@ -764,7 +746,7 @@ CRM                              Integration                     CommerceOS
 
 ### Mark Person as Forgotten
 
-This example was not run: the erasure cannot be undone.
+The erasure cannot be undone. The answer is `200` with the person, `fullName` `"GDPR Forgotten"` and `gdprForgotten` `true`.
 
 ```bash
 PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234
@@ -835,7 +817,7 @@ Each forgotten person is sent as its own `POST`: `identifiers`, `fullName` `"GDP
 
 ## Webhook Configuration
 
-Sync webhooks require a two-step setup: first create a mapped type to transform the data, then create the webhook referencing that mapped type by its key.
+A webhook that reshapes what it sends takes two steps: first create a mapped type, then create the webhook that names it in `map`. A webhook without `map` sends each object as the selection reads it, as the two above do.
 
 ### Step 1: Create Mapped Type for Customer Export
 
@@ -863,7 +845,7 @@ PUT /v1/mapped-types/com.acme.mapped-type=crm-customer-export
 }
 ```
 
-> **Note**: Mapped types use `identifiers.mappedTypeName` for naming—there is no top-level `name` field. The answer is `200` and shows `identifiers.key` (the database key) and `mappedTypeName`; your own identifier is stored and shows in a later `GET`. A webhook may name the mapped type by either.
+> **Note:** Mapped types use `identifiers.mappedTypeName` for naming—there is no top-level `name` field. The answer is `200` and shows `identifiers.key` (the database key) and `mappedTypeName`; your own identifier is stored and shows in a later `GET`. A webhook may name the mapped type by either.
 
 ### Step 2: Create Webhook Referencing the Mapped Type
 
@@ -986,7 +968,7 @@ GET /v1/people?orderby=identifiers/key&limit=500&after=<X-Cursor-Next>
 # X-Has-More: true without X-Cursor-Next is a walk that stopped before the end.
 ```
 
-The sort is on `identifiers/key` because it is unique and always present. See [Walking a collection](../pagination.md#walking-a-collection).
+The sort is on `identifiers/key` because it is unique and always present. See [Walking a Collection](../pagination.md#walking-a-collection).
 
 ### Delta Sync Using Timestamp
 
@@ -1018,7 +1000,7 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 
 > **Write the value bare.** `~where(identifiers/key>11f1ac366f501a7cf6e7d935d4d717b3)` answers the people after that key. With the value in double quotes the answer is `200` and the first page again, so a walk written that way never ends.
 
-> **Note**: Path members use `/` separators, not dots. For example, use `identifiers/key` not `identifiers.key`.
+> **Note:** Path members use `/` separators, not dots. For example, use `identifiers/key` not `identifiers.key`.
 >
 > **Sort on `identifiers/key` for a full walk, not on `fullName`.** The resume idiom above carries its position in the last value it saw, so it inherits the same two requirements as a [cursor walk](../pagination.md#requirements-and-notes): the sort field must be **unique** — two people sharing a `fullName` at a page boundary means one of them is skipped — and **always populated**, or the walk has nothing to resume from. `identifiers/key` satisfies both. Being read-only does not matter here; you are sorting on it, not writing it. Sort on a user-facing field only when the *order itself* is the point, and accept that such a walk can drop records.
 >
@@ -1038,11 +1020,11 @@ GET /v1/people~where(identifiers/key><last key>)~orderBy(identifiers/key)~take(5
 
 | Error Type | Retry? | Strategy |
 |------------|--------|----------|
-| 400 Bad Request | No | Fix the payload — or, on a `POST`, check the key's scopes first ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
-| 401 Unauthorized | Yes | Refresh token, retry once |
-| 403 Forbidden | No | From the API with `"@type": "forbidden"` and `authorizedScopes`: the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([GDPR Access Request: the Export](#gdpr-access-request-the-export)). Without that body, from a gateway or proxy in front of the API |
-| 404 Not Found | No | Create referenced entities first — or check the key reaches this collection |
-| 409 Conflict | No | A `POST` of what already exists (a trade relationship, a label on a customer): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
+| `400` | No | Fix the payload — or, on a `POST`, check the key's scopes first ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
+| `401` | Yes | Refresh token, retry once |
+| `403` | No | From the API with `"@type": "forbidden"` and `authorizedScopes`: the configuration store under `/v1/context`, config panels, key-value stores, EPI configurations and the personal data export ([GDPR Access Request: the Export](#gdpr-access-request-the-export)). Without that body, from a gateway or proxy in front of the API |
+| `404` | No | Create referenced entities first — or check the key reaches this collection |
+| `409` | No | A `POST` of one object whose identifier already exists (a trade relationship under the same identifier, a label on a customer); a `POST` of a list answers `200` and changes what exists ([one object or a list](../overview.md#a-post-of-one-object-creates-a-post-of-a-list-creates-or-updates)): treat it as done, and change the object with `PATCH`. Any other `409` names its reason in `details` |
 | 5xx Server Error | Yes | Exponential backoff, max 5 retries |
 
 **A missing scope does not show up in this table as itself.** Outside the `403` row above, the API raises no permission error: a collection the key's scopes do not reach is absent rather than refused, so a read or a write against it answers `404`, and a write that landed on a read-only twin answers `200` and persists nothing. A `POST` there is the one that misleads — it answers `400` complaining that your identifiers matched nothing, so a create that has been working can start failing as a payload problem when the key was re-scoped. And a `200` is not evidence a write landed — read the value back. Check the key up front with `GET /v1/scopes` ([Checking what a key can do](../overview.md#checking-what-a-key-can-do-v1scopes)) and the whole question goes away. See [gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200).
@@ -1232,7 +1214,7 @@ Content-Type: application/json
     }
   },
   "contactMethods": {
-    "email": "info@acmeretail.se",
+    "email": "info@acmeretail.example",
     "landlinePhone": "+46317001000"
   },
   "preferredCurrency": {"identifiers": {"currencyCode": "SEK"}}

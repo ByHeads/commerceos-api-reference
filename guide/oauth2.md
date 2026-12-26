@@ -6,11 +6,11 @@ An integration that sends a static API key can send tokens instead, and an app c
 **OAuth2 server:** `https://example.app.heads.com/oauth2/v1`
 **API Key:** `banana` (passed via Basic Auth with an empty username: `-u ":banana"`)
 
-> **See also:** [OAuth2: clients, tokens and the server](../reference/oauth2.md) is the contract for every request of this guide | [Credentials → OAuth2 clients](../reference/credentials.md#oauth2-clients) | [Provisioning Users and Access](provisioning-users.md)
+> **See also:** [OAuth2: Clients, Tokens and the Server](../reference/oauth2.md) is the contract for every request of this guide | [Credentials → OAuth2 Clients](../reference/credentials.md#oauth2-clients) | [Provisioning Users and Access](provisioning-users.md)
 
 ---
 
-## Before you start
+## Before You Start
 
 **Scopes.**
 
@@ -24,14 +24,16 @@ An integration that sends a static API key can send tokens instead, and an app c
 **What must exist.**
 
 - **A user with an `agent`**, for the integration: here `com.example.userId=U-1`. [Provisioning Users and Access](provisioning-users.md#step-2--the-user-account) makes one. A client is a credential on a user, and a client-credentials token acts as that user.
+- **The integration's API key, on that user**: identifier `com.example.keyId=erp-integration`, scopes `me` and `products:read`. [Step 5](#step-5--replace-the-api-key) deletes it. [Provisioning Users and Access](provisioning-users.md#step-3--credentials) makes a key of the same identifier with the scopes `products:read`, `products:write` and `stock:read`: this guide means a key with `me` and `products:read`, so write those scopes when you make it, or `PATCH` them onto the key. Without the key, the `DELETE` of step 5 answers an empty `200` and not the body printed there.
+- **The company the clients act within**: here `com.example.companyId=C-1`, Example AB. A `node` that names no company is not refused: the client is bound to a new agent without a name.
 - **The OAuth2 server, switched on.** [Step 0](#step-0--is-the-server-there) asks.
-- **For steps 6 to 9: the sign-in pages of the tenant and a person who can sign in there** with an e-mail address and a password. The pages are not part of this reference.
+- **For steps 6 to 10: the sign-in pages of the tenant and a person who can sign in there** with an e-mail address and a password. The pages are not part of this reference.
 
 The token endpoint takes no API key. The requests to `/oauth2/v1` carry the client's id and secret, or a token.
 
 ---
 
-## Step 0 — Is the server there
+## Step 0 — Is the Server There
 
 ```bash
 curl "https://example.app.heads.com/oauth2/v1/.well-known/openid-configuration"
@@ -68,7 +70,7 @@ A `404` with `"error": "not_found"` says the tenant's server is off. An administ
 
 ---
 
-## Step 1 — Make a client
+## Step 1 — Make a Client
 
 The integration gets a client of its own, on its user. Generate the secret on your side and keep it: no read returns it.
 
@@ -116,7 +118,7 @@ The answer is `200`:
 
 ---
 
-## Step 2 — Get a token with client credentials
+## Step 2 — Get a Token with Client Credentials
 
 The client sends its id and secret in a Basic header:
 
@@ -142,7 +144,7 @@ The answer is `200`:
 | Answer | When it was met |
 |---|---|
 | `401` `invalid_client`, `"error_details": "Client has been revoked or is invalid."` | A wrong secret. The client with `isConfidential` set to `false`. The client's user set `inactive` |
-| `400` `invalid_scope`, ``"error_details": "Check the `nope` scope(s)"`` | `scope=me nope`: a name outside the catalogue refuses the whole request |
+| `400` `invalid_scope`, ``"error_details": "Check the `nope` scope(s)"`` | `scope=me nope`: a name outside the catalog refuses the whole request |
 
 The three causes of the `401` read alike. The whole answer:
 
@@ -154,7 +156,7 @@ The three causes of the `401` read alike. The whole answer:
 }
 ```
 
-A scope of the catalogue that the client does not hold is not refused: it is dropped, and `scope` in the answer is shorter than what was asked for. See [Client Credentials](../reference/oauth2.md#client-credentials).
+A scope of the catalog that the client does not hold is not refused: it is dropped, and `scope` in the answer is shorter than what was asked for. See [Client Credentials](../reference/oauth2.md#client-credentials).
 
 ---
 
@@ -213,7 +215,7 @@ The whole list is in [Access Tokens](../reference/oauth2.md#access-tokens).
 
 ---
 
-## Step 4 — Keep the token
+## Step 4 — Keep the Token
 
 - **Reuse the token** until shortly before `expires_in` runs out, then ask for a new one as in step 2. Count from the moment the answer arrived.
 - **There is no refresh for client credentials.** The next token is asked for with the id and secret again.
@@ -222,12 +224,12 @@ The whole list is in [Access Tokens](../reference/oauth2.md#access-tokens).
 
 ---
 
-## Step 5 — Replace the API key
+## Step 5 — Replace the API Key
 
 Run both for a while. The integration's key and its token read the same data:
 
 ```bash
-curl -u ":<the integration's key>" "https://example.app.heads.com/api/v1/products~take(1)~just(identifiers)"
+curl -X GET -u ":<the integration's key>" "https://example.app.heads.com/api/v1/products~take(1)~just(identifiers)"
 curl -H "Authorization: Bearer eyJ…" "https://example.app.heads.com/api/v1/products~take(1)~just(identifiers)"
 # → both 200, the same product
 ```
@@ -247,7 +249,7 @@ Afterwards the key's address reads `null`, the user's `apikeyCredentials` reads 
 
 ---
 
-## Step 6 — Sign a person in: the authorization code flow
+## Step 6 — Sign a Person In: The Authorization Code Flow
 
 An app that signs a person in gets a client of its own.
 
@@ -317,7 +319,7 @@ The callback handler reads `error` before it looks for `code`, and compares `sta
 
 ---
 
-## Step 7 — Exchange the code
+## Step 7 — Exchange the Code
 
 The code lives 60 seconds and is used once. Exchange it at once, from the server side, with the same `redirect_uri` and the verifier:
 
@@ -407,7 +409,7 @@ A refresh token lives 30 days for a client that states no lifetime. Its access t
 
 ---
 
-## Step 9 — Sign out: revoke
+## Step 9 — Sign Out: Revoke
 
 ```bash
 curl -X POST "https://example.app.heads.com/oauth2/v1/revoke" \
@@ -427,7 +429,7 @@ Revoking ends the tokens. It does not sign the person out of anything else: the 
 
 ---
 
-## Step 10 — Check a token: introspect
+## Step 10 — Check a Token: Introspect
 
 A service that receives tokens from others asks the server whether one is good. It asks as a client of its own: a confidential client that holds the grant `client_credentials`. The integration's client of step 1 is one.
 
@@ -437,7 +439,7 @@ curl -X POST "https://example.app.heads.com/oauth2/v1/introspect" \
   -d "token=eyJ…"
 ```
 
-For a live access token of the web shop's session the answer is `200`:
+Sign the person in again (steps 6 and 7): the session of step 9 is revoked, and its tokens introspect `{"active": false}`. For a live access token of the new session the answer is `200`. The values printed, here and for the refresh token below, are those of the first sign-in:
 
 ```json
 {
@@ -477,7 +479,7 @@ For a live access token of the web shop's session the answer is `200`:
 
 ---
 
-## Step 11 — Verify a token yourself (optional)
+## Step 11 — Verify a Token Yourself (Optional)
 
 A service can check a token's signature without a request per token.
 
@@ -502,7 +504,7 @@ Do not go by `aud` in an access token. It is there only when the token request s
 
 ---
 
-## Step 12 — When the signing key changes
+## Step 12 — When the Signing Key Changes
 
 An administrator changes the key in one of two ways, and a client meets them differently.
 
@@ -532,7 +534,7 @@ The contract of both is in [Signing Keys](../reference/oauth2.md#signing-keys).
 
 ---
 
-## What each refusal means
+## What Each Refusal Means
 
 The refusals of this guide in one table. The server's errors are JSON objects with `error`, `error_description` and, for most, `error_details`; the API's `401` is its own document.
 
@@ -540,10 +542,10 @@ The refusals of this guide in one table. The server's errors are JSON objects wi
 |---|---|---|---|---|
 | `POST …/oauth2Clients` | `404` `not found` | | The key holds no `admin` | Write the client under a key with `admin` |
 | `token`, `introspect` | `401` `invalid_client` | `Client has been revoked or is invalid.` | A wrong secret; a client that is not confidential asking for client credentials; a client that does not hold the grant; a client whose user is `inactive`; a deleted client | Read the client at `/v1/oauth2-clients/clientID=<id>` and its user. Do not retry unchanged |
-| `token` | `400` `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalogue | Correct the name. `scopes_supported` of discovery lists them |
+| `token` | `400` `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalog | Correct the name. `scopes_supported` of discovery lists them |
 | `authorize` | `401` `invalid_client` | `Client has been revoked or is invalid.` | An unknown or deleted `client_id` | Correct the id |
 | `authorize` | `401` `invalid_client` | `Invalid redirect_uri` | An address that is not one of the client's `redirectURIs` | Register the address, or send a registered one |
-| `authorize`, by redirect | `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalogue | Correct the name |
+| `authorize`, by redirect | `invalid_scope` | ``Check the `<name>` scope(s)`` | A scope name outside the catalog | Correct the name |
 | `authorize`, by redirect | `login_required` | | `prompt` with a value other than `login` | Leave `prompt` out |
 | `token`, code | `400` `invalid_request` | `Authorization code is expired or revoked` | The code was used, or is older than 60 seconds | Send the person through `/authorize` again |
 | `token`, code | `400` `invalid_grant` | `Failed to verify code challenge.` | The verifier is not the one of the challenge | Send the verifier kept with the session. The code is not used up |
@@ -559,7 +561,7 @@ Every code and text of the server is in [Errors](../reference/oauth2.md#errors).
 
 ---
 
-## What this leaves on the tenant
+## What This Leaves on the Tenant
 
 | What | How to remove it |
 |---|---|
@@ -577,9 +579,9 @@ Every code and text of the server is in [Errors](../reference/oauth2.md#errors).
 
 ## Related
 
-- [OAuth2: clients, tokens and the server](../reference/oauth2.md) — the routes, the client record, the three grants, what the API checks, every error
-- [Credentials → OAuth2 clients](../reference/credentials.md#oauth2-clients) — the client among the credential types, and how its secret reads
-- [Credentials → API-key credentials](../reference/credentials.md#api-key-credentials) — the key that step 5 removes
+- [OAuth2: Clients, Tokens and the Server](../reference/oauth2.md) — the routes, the client record, the three grants, what the API checks, every error
+- [Credentials → OAuth2 Clients](../reference/credentials.md#oauth2-clients) — the client among the credential types, and how its secret reads
+- [Credentials → API-Key Credentials](../reference/credentials.md#api-key-credentials) — the key that step 5 removes
 - [Provisioning Users and Access](provisioning-users.md) — the user and its agent
 - [Users & Authentication Examples → OAuth2 Clients](examples/users.md#oauth2-clients) — the same requests as curl one-liners
 - [Overview → Authentication](../reference/overview.md#authentication) — an API key and a bearer token side by side

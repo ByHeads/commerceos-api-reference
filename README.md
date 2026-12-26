@@ -18,9 +18,9 @@ This is a **high-level reference, example database and cookbook-style guide** fo
 
 **Why no endpoint listings?** The API serves its own documentation at each deployed instance. Endpoint schemas and model definitions are always up-to-date there, so this repository focuses on the higher-level patterns that don't change between versions.
 
-The one exception is the payment EPI: CommerceOS calls *your* service there, so no running instance can document it. Its contract ships here as two OpenAPI 3.1 documents, next to a tutorial, a sample integration and a conformance tool. See [Build a payment integration](guide/examples/payment-epi.md).
+The one exception is the payment EPI: CommerceOS calls *your* service there, so no running instance can document it. Its contract ships here as two OpenAPI 3.1 documents, next to a tutorial, a sample integration and a conformance tool. See [Build a Payment Integration](guide/examples/payment-epi.md).
 
-**Version.** This reference describes one release of the CommerceOS API: the one named in the title of the [upgrading page](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api/docs` on the instance), and that page for what changed.
+**Version.** This reference describes one release of the CommerceOS API: the one named in the title of the [upgrading page](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api-docs` on the instance), and that page for what changed.
 
 ---
 
@@ -33,7 +33,7 @@ The one exception is the payment EPI: CommerceOS calls *your* service there, so 
 | [dev.heads.com/api-docs](https://dev.heads.com/api-docs) | Global documentation (when no tenant available) |
 | [dev.heads.com/openapi/spec.json](https://dev.heads.com/openapi/spec.json) | Global OpenAPI spec |
 
-`<base-uri>` here is the URL to the running CommerceOS instance, for example `mycompany.app.heads.com`. `dev.heads.com` hosts a public such instance for public documentation.
+`<base-uri>` here is the URL to the running CommerceOS instance, for example `https://example.app.heads.com`. `dev.heads.com` hosts a public such instance for public documentation.
 
 **Best practice:** Use the tenant's documentation when available - it reflects the specific API version and configuration for that deployment.
 
@@ -43,6 +43,10 @@ The one exception is the payment EPI: CommerceOS calls *your* service there, so 
 
 ```
 commerceos-api-reference/
+├── AGENTS.md                     # Instructions for AI agents that work with this repository
+├── STYLE.md                      # Style guide: how a page is written, and the checks before a commit
+├── README.md                     # This file
+├── LICENSE                       # The license
 ├── getting-started/              # Onboarding and learning resources
 │   └── learning-path.md          # Structured learning progression
 ├── guide/                        # Practical guides and examples
@@ -69,15 +73,16 @@ commerceos-api-reference/
 │   │   ├── orders.md             # Trade order examples
 │   │   ├── users.md              # User management examples
 │   │   ├── configuration.md      # Settings and config examples
-│   │   ├── payment-epi.md        # Build a payment integration: the tutorial
+│   │   ├── payment-epi.md        # Build a Payment Integration: the tutorial
 │   │   ├── loyalty-epi.md        # Loyalty EPI contract: identify, member search, on-identify, rewards
 │   │   ├── payment-epi/          # The payment EPI contract and its test material
 │   │   │   ├── reference.md      # Contract reference: every call, header, step and error
 │   │   │   ├── flows.md          # Decline, cancel, refund, asynchronous completion, troubleshooting
 │   │   │   ├── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to your integration
 │   │   │   ├── commerceos-openapi.yaml # OpenAPI 3.1: the calls your integration makes to CommerceOS
-│   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies)
-│   │   │   └── scenarios/        # The conformance scenarios, one JSON file each
+│   │   │   ├── images/           # The till's screens during a payment: pos-cancel.png, pos-cancellable.png, pos-decline.png, pos-fail.png, pos-wait.png
+│   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies); README.md
+│   │   │   └── scenarios/        # The conformance scenarios, one JSON file each; README.md
 │   │   ├── labels.md             # Labels guide (all entity types)
 │   │   ├── query-operators.md    # Query operator examples
 │   │   ├── advanced.md           # Advanced usage patterns
@@ -91,7 +96,7 @@ commerceos-api-reference/
 │   │   ├── product-instances-tracking.md # Instance-level stock tracking
 │   │   ├── serial-number-tracking.md # Serial numbers and IMEIs
 │   │   └── stock-inventory-guide.md # End-to-end stock walkthrough
-│   ├── advanced-queries.md       # 300 advanced query examples
+│   ├── advanced-queries.md       # 315 advanced query examples
 │   ├── provisioning-users.md     # End-to-end user, credential and role setup
 │   ├── idempotent-writes.md      # Guide: writes that are safe to send twice
 │   ├── pulling-changes.md        # Guide: pulling changes without losing any
@@ -138,7 +143,7 @@ commerceos-api-reference/
 │   ├── working-with/             # Domain-specific guides
 │   │   ├── calendars-and-supply-routes.md  # Time zones, calendars, supply routes and their schedule
 │   │   ├── replenishment.md      # Replenishment rules and order proposals
-│   │   ├── supplier-compliance.md  # Manufacturers, certifications, site audits
+│   │   ├── supplier-compliance.md  # Manufacturers, certifications, site audits, trade restrictions
 │   │   ├── dangerous-goods.md    # Dangerous goods, hazard classes, fire permits
 │   │   ├── exchange-rates.md     # Currency pairs and rates; an order's rate
 │   │   ├── assortments.md        # Assortment owners, contexts, what makes a product sell
@@ -162,7 +167,10 @@ commerceos-api-reference/
 │   ├── sql-export.md             # SQL export specification
 │   └── config-import-export.md   # The config import/export utility of the API utilities page, and the requests it sends
 └── tools/
-    └── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
+    ├── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
+    │   ├── README.md             # How to run the tool and read its report
+    │   └── contract/             # The schema of the contract's bodies, which the tool checks against
+    └── style-check/              # The checks of STYLE.md for the pages of this repository (Node 22, no dependencies); README.md
 ```
 
 ---
@@ -172,7 +180,7 @@ commerceos-api-reference/
 1. **New to the API?** Start with [`getting-started/learning-path.md`](getting-started/learning-path.md)
 2. **How do I...?** See [`guide/agent-guide.md`](guide/agent-guide.md) for task recipes and troubleshooting
 3. **Need examples?** See [`guide/examples.md`](guide/examples.md) for curl examples
-4. **Advanced queries?** Check [`guide/advanced-queries.md`](guide/advanced-queries.md) for 300 examples
+4. **Advanced queries?** Check [`guide/advanced-queries.md`](guide/advanced-queries.md) for 315 examples
 5. **Looking for operators?** See [`reference/operators.md`](reference/operators.md)
 6. **Avoiding pitfalls?** Read [`reference/common-gotchas.md`](reference/common-gotchas.md)
 7. **Building a payment integration?** Start with [`guide/examples/payment-epi.md`](guide/examples/payment-epi.md), then test it with [`tools/epi-check`](tools/epi-check/README.md)
@@ -215,6 +223,7 @@ commerceos-api-reference/
 | Creating Skills | [`guide/creating-skills.md`](guide/creating-skills.md) |
 | Payment Integration (EPI) | [`guide/examples/payment-epi.md`](guide/examples/payment-epi.md), [`guide/examples/payment-epi/reference.md`](guide/examples/payment-epi/reference.md) |
 | Payment Conformance Tool | [`tools/epi-check/README.md`](tools/epi-check/README.md) |
+| Style Guide for Writers of These Pages | [`STYLE.md`](STYLE.md), checked with [`tools/style-check`](tools/style-check/README.md) |
 | Loyalty Integration (EPI) | [`guide/examples/loyalty-epi.md`](guide/examples/loyalty-epi.md) |
 
 ---
@@ -231,7 +240,7 @@ GET /v1/products~where(status=Active)~take(10)
 GET /v1/products/com.example.sku=ABC~with(prices,categories)
 
 # Project specific fields only
-GET /v1/orders~just(identifiers,totalAmount,status)
+GET /v1/trade-orders~just(identifiers,totalAmount,status)
 
 # Apply mapped type transformation
 GET /v1/receipts~map(com.heads.receipt-csv)
@@ -243,18 +252,18 @@ Resources support user-defined external identifiers using reverse-domain notatio
 
 ```bash
 # Lookup by external ID
-GET /v1/products/com.myapp.sku=WIDGET-001
+GET /v1/products/com.example.sku=WIDGET-001
 
 # Create with external ID
 PUT /v1/products
-[{ "identifiers": { "com.myapp.sku": "WIDGET-001" }, "name": "Widget" }]
+[{ "identifiers": { "com.example.sku": "WIDGET-001" }, "name": "Widget" }]
 ```
 
 ---
 
 ## Pitfalls
 
-- Sync webhook `in` requests only use `url`; `method`, `headers`, and `body` are ignored, and `out.body` is ignored because sync webhooks always send the mapped item JSON.
+- A sync webhook's `in` that reads the API itself (a `url` that starts `api/v1/`) uses `url` only: `method`, `auth`, `headers` and `body` are not used. An external `in` uses them. `out.http.body` is ignored: the mapped item is sent, or what `resolveBody` answers where one is set.
 - `~map` only accepts mapped type names, not inline selectors like `~map(name)`. Use `~just(...)` for simple projections or define a mapped type.
 - `X-Request-Map` maps the body of a `PUT` with a mapped type before it is written. A `POST` or a `PATCH` that carries the header fails and stores nothing: use `PUT`, or transform the data on your side.
 - Query parameters are normalized into a fixed operator order; `orderby` runs before `offset/limit`, so sorting happens before pagination. If you need a different operator sequence, use path operators.
@@ -263,7 +272,7 @@ PUT /v1/products
 - `fields=a,b` uses projection (`~just`/`~simpleJust`) unless `fields=all/none/default`; use `~with(...)` when you need expansion semantics.
 - Operator chains run in URL order; rearranging operators can change results, so keep them in a logical sequence.
 - `~orderBy` accepts a single selector; there is no compound sort, and multi-field ordering is rejected with a `400`.
-- `/after`/`/before` time-relative endpoints accept Date-parsable timestamps and the relative `-=`/`+=` shorthand, where the leading number is **hours** — `-=2000` is ~83 days, not 2000 days.
+- `/after`/`/before` time-relative endpoints accept ISO 8601 timestamps, the day-month-year form without weekday and comma (`01%20Jan%202024%2000:00:00%20GMT`), and the relative `-=`/`+=` shorthand, where the leading number is **hours** — `-=2000` is ~83 days, not 2000 days.
 - Operator chains are literal: `~where(...)~take(N)` stops scanning at the Nth match, while `~take(N)~where(...)` truncates first and then filters (usually returning nothing). Filter before you limit.
 - Product category/group hierarchies do not accept a `parent` field or `/children` endpoints; use `childCategories` on the parent category and `parentGroup` + `members` on product group nodes.
 - Product images are keyed by `identifiers.url` or by an external identifier, with no `altText`/`sortOrder` metadata. An image refers to a URL or carries its content, sent inline as `data`; CommerceOS then serves it at `contentUrl` (resize with `?w=`/`?h=`/`&fit=`). Documents go under a product's `files` or an agent's `attachments`. See [Working with Products → Images](reference/working-with/products.md#images).

@@ -1,6 +1,8 @@
 # Type Members Reference
 
-Quick reference for the members available on each resource type.
+Quick reference for the members of each resource type. The lists are a selection: they name the members an integration reads and writes most, not every member of a type, and a mark such as "(read-only)" or "(non-essential)" is not on every member it holds for. The whole list of a type is its schema in the OpenAPI document, which says for each member whether it is read-only. See [About → Where the OpenAPI Documents Are Served](about.md#where-the-openapi-documents-are-served).
+
+A plain `GET` returns the default representation of a type. For most members that is the flag `x-cos-essential` in the OpenAPI document; a member that is an enumeration carries no flag there and is in the default representation of some types (a product's `status`, a trade order item's `classification`, a VAT rule's `treatment`, a surcharge rule's `kind`) and not of others (a product family's `status`). Where the lists below and the document differ, the line "A plain `GET` returns" is what a read answers. Where a type below has a line "A plain `GET` returns", that line is the default representation, and every other member of the type is asked for with `~with(...)` or `~withAll`, whether or not it carries the mark "(non-essential)" in the list. For a type without such a line, a member marked "(non-essential)" is asked for, and for the others the flag in the schema or a plain read says which it is.
 
 ---
 
@@ -13,8 +15,11 @@ manufacturerRelations, labels, timeline, stockRoots, assortmentOwner,
 assortmentRoots, assortment, preferredCurrency,
 functionalCurrency (read-only, non-essential), attachments (non-essential),
 timeZone (non-essential), emailAddresses (non-essential),
-phoneNumbers (non-essential), postalAddresses (non-essential)
+phoneNumbers (non-essential), postalAddresses (non-essential),
+users, stocks, transportStock, externalProductAvailability (all non-essential)
 ```
+
+A plain `GET` returns `identifiers` and `name`.
 
 `emailAddresses` (a list of strings), `phoneNumbers` (entries of `role`, `number`) and `postalAddresses` (entries of `role` and the address members) hold every e-mail address, phone number and postal address of the agent. Each is written whole; `contactMethods` and `addresses` read one value of each role from them. See [Working with Customers → Every E-mail Address and Phone Number](working-with/customers.md#every-e-mail-address-and-phone-number) and [→ Every Postal Address](working-with/customers.md#every-postal-address).
 
@@ -37,6 +42,8 @@ givenName, familyName, fullName, personalNumber, gdprForgotten,
 gdprExportData (a method: answers the export to a write of true)
 ```
 
+A plain `GET` returns `identifiers`, `givenName`, `familyName`, `fullName` and `personalNumber`.
+
 See [Working with Customers → GDPR Considerations](working-with/customers.md#gdpr-considerations).
 
 ## Company-specific Members
@@ -53,6 +60,8 @@ owner, organizationNumber, openingHours, gln (non-essential),
 fiscalYearStart (non-essential), contactPersons (read-only, non-essential)
 ```
 
+A plain `GET` of a company or a store returns `identifiers` and `name`.
+
 `gln` is the Global Location Number: 13 digits, the last a GS1 check digit; a code that is not valid is refused. `contactPersons` lists the organization's contact person relationships. See [Working with Customers → The GLN of a Company and a Store](working-with/customers.md#the-gln-of-a-company-and-a-store) and [→ Contact Persons](working-with/customers.md#contact-persons).
 
 ## Customer Group-specific Members
@@ -61,7 +70,7 @@ fiscalYearStart (non-essential), contactPersons (read-only, non-essential)
 memberMoniker, owner, members
 ```
 
-A customer group is a type of agent and reads with `"@type": "customer group"`; `members` are trade relationships. See [Working with Customers → Customer Groups](working-with/customers.md#customer-groups).
+A customer group is a type of agent and reads with `"@type": "customer group"`; `members` are trade relationships. A plain `GET` of a customer group returns `identifiers`, `name`, `owner` and `memberMoniker`; `members` is asked for with `~with(members)`. See [Working with Customers → Customer Groups](working-with/customers.md#customer-groups).
 
 ---
 
@@ -69,15 +78,17 @@ A customer group is a type of agent and reads with `"@type": "customer group"`; 
 
 ```
 identifiers, name, assortmentOwners, assortmentContexts, gtin, plu, hidden,
-createdBy, createdAt, promotionTitle, promotionBanner, promotionDescription,
+createdBy, createdAt (non-essential; both read `null`), promotionTitle, promotionBanner, promotionDescription,
 notesForPicking, labels, images, files (non-essential), categories, prices, xrefs, application,
-autoGtin (non-essential), globalNotes (non-essential), optionGroups (non-essential),
-imageRelations (non-essential)
+globalNotes (non-essential), optionGroups (non-essential),
+imageRelations (non-essential), discountRules (non-essential), tradeRestrictions (non-essential)
 ```
+
+A plain `GET` of a category, a family or a group returns `identifiers` and `name`. `/v1/product-nodes` lists each node as its own type: a product there reads as a product does.
 
 `xrefs` holds six lists of product nodes: `compatibles`, `alternatives`, `upsales`, `accessories`, `spareParts`, `replacements`. `globalNotes` is free text, the global notes of the back office. `optionGroups` is the choices offered when the node is sold, written as a whole list. `imageRelations` holds the `rank` and the `salesChannels` of each of the node's images. See [Working with Products](working-with/products.md#option-groups).
 
-`files` holds the documents attached to the node, such as datasheets (the `file` type, below). `autoGtin` reads the setting in effect (its own, else the nearest ancestor's) for getting a GTIN from the buyer's own GS1 series when an order is approved; written, the node's own setting, cleared with `null`. See [Working with Products → Getting a GTIN from your own series](working-with/products.md#getting-a-gtin-from-your-own-series).
+`files` holds the documents attached to the node, such as datasheets (the `file` type, below). `autoGtin` is a member of a product, a family and a group (a category has none); it reads the setting in effect (its own, else the nearest ancestor's) for getting a GTIN from the buyer's own GS1 series when an order is approved; written, the node's own setting, cleared with `null`. See [Working with Products → Getting a GTIN from your own series](working-with/products.md#getting-a-gtin-from-your-own-series).
 
 ## Product/Family/Group Members
 
@@ -87,7 +98,9 @@ vatClassInferred (read-only, non-essential), instanceTypes (non-essential),
 stockCountShortageTolerancePercentage, stockCountOverageTolerancePercentage,
 stockCountShortageToleranceQuantity, stockCountOverageToleranceQuantity,
 stockCountShortageToleranceValue, stockCountOverageToleranceValue,
-stockCountHitMissTolerancePercentage, stockCountHitMissToleranceQuantity (all non-essential)
+stockCountHitMissTolerancePercentage, stockCountHitMissToleranceQuantity (all non-essential),
+autoGtin, parentGroup, instanceType, members, ageRestriction, unit, hsCode, cnCode, taricCode,
+defaultVatCode, maxDiscountPercentage, tracking (all non-essential)
 ```
 
 `vatClassSource` is the group, family or product whose own class is the one in effect; `null` when no class applies. `instanceTypes` lists the node's instance types by type name, in order of name; `instanceType` is the first of them. The eight tolerances read the value in effect (the node's own, else the nearest ancestor's) and are written as the node's own. See [Working with Products → Setting Up a Product Group](working-with/products.md#setting-up-a-product-group).
@@ -98,7 +111,9 @@ stockCountHitMissTolerancePercentage, stockCountHitMissToleranceQuantity (all no
 
 ```
 salesChannels, salesChannelRelations (non-essential), pickingInstructions (non-essential),
-fireCategory ('FlammableGas', 'Aerosol', 'FlammableLiquid', 'CombustibleLiquid', 'Other') (non-essential)
+fireCategory ('FlammableGas', 'Aerosol', 'FlammableLiquid', 'CombustibleLiquid', 'Other') (non-essential),
+brand, supplyRelations, hiddenInPos, hiddenInSeeker, hiddenInMatrix, standalone,
+priceComparisonUnit, priceComparisonFactor, countryOfOrigin, dangerousGood (all non-essential)
 ```
 
 `salesChannelRelations` holds one relation for each sales channel the node is assigned to, with its `publishingStatus` (`'Draft'`, `'Ready'`, `'Published'`, `'Unpublished'`). `pickingInstructions` reads the text in effect, the node's own or else its family's. A product **family** also carries `attributes` (non-essential): the values it holds for its variants. See [Working with Products → Publishing to a Sales Channel](working-with/products.md#publishing-to-a-sales-channel).
@@ -111,14 +126,18 @@ you ask for it with `~with(status)` or a `fields=` list.
 
 ```
 status ('Active', 'Inactive', 'Pending'), instanceProperties, keywords,
-designatedStockPlaces, stockLevels, receiptText, signText,
+stockLevels, receiptText, signText,
 vatRates (read-only, non-essential), attributes (non-essential),
-netVolume, volumeUnit, netMass, massUnit (all non-essential)
+netVolume, volumeUnit, netMass, massUnit (all non-essential),
+stockEntries, stockAccounts, stockPlaceAccounts, instancesStock, nextArrival,
+warning, walletProduct (all non-essential)
 ```
+
+A plain `GET` returns `identifiers`, `name`, `gtin` and `status`. The product's stock members are `stockLevels`, `stockEntries`, `stockAccounts`, `stockPlaceAccounts` and `instancesStock`.
 
 `instanceProperties` (non-essential) reads the properties of every instance type the product has, keyed by the plain property name, and is written with qualified keys (`SecurityTagged::armed`). `netVolume` and `netMass` are the net content of one unit, in `volumeUnit` (litres when unset) and `massUnit` (kilograms when unset). See [Working with Dangerous Goods](working-with/dangerous-goods.md#net-content-of-a-product).
 
-`attributes` carries the product's values for the tenant-defined attributes of products, by qualified name (`Product::season`); `null` clears one, attributes left out are untouched. See [Working with Products → Tenant-Defined Attributes](working-with/products.md#tenant-defined-attributes).
+`attributes` carries the product's values for the tenant-defined attributes of products, by qualified name (`Product::xSeason`); `null` clears one, attributes left out are untouched. See [Working with Products → Tenant-Defined Attributes](working-with/products.md#tenant-defined-attributes).
 
 `vatRates` lists the treatment and percentage the product's class carries in each VAT area right now, one entry per area whose rules cover it.
 
@@ -149,7 +168,9 @@ mediaType (read-only, non-essential), width (read-only, non-essential), height (
 data (write-only)
 ```
 
-`data` is the content, as a `data:` URL or base64 (JPEG, PNG, WebP, GIF, AVIF, TIFF or SVG, at most 20 MiB); `contentUrl` serves it, with `w`, `h` and `fit` to resize. Reached as `images` on a product node. Scopes `media:read` / `media:write`. See [Working with Products → Images](working-with/products.md#images).
+A plain `GET` returns `identifiers`, `name` and `contentUrl`.
+
+`data` is the content, as a `data:` URL or base64 (JPEG, PNG, WebP, GIF, AVIF, TIFF or SVG, at most 20 MiB); `contentUrl` serves it, with `w`, `h` and `fit` to resize. Reached as `images` on a product node. Scopes `media:read` / `media:write`, beside the product's own scope. See [Working with Products → Images](working-with/products.md#images).
 
 ## File Members
 
@@ -159,6 +180,8 @@ data (write-only), accessControl ('Public', 'Signed', 'Private') (non-essential)
 expiresAt (non-essential), verified (non-essential), verifiedAt (read-only, non-essential),
 verifiedBy (read-only, non-essential)
 ```
+
+A plain `GET` returns `identifiers`, `name`, `mediaType` and `contentUrl`.
 
 `verifiedBy` is "The user who last marked the document as verified; set by writing `verified`". It reads `null` without `users:read`.
 
@@ -213,7 +236,7 @@ vatArea (non-essential)
 ```
 identifiers, name, products, currency, kind ('Fixed', 'Percentage'), amount, includesTax,
 percentage, worthAtLeast, worthAtMost, reason, seller (non-essential), buyer (non-essential),
-time (non-essential)
+time (non-essential), items (non-essential), effects (non-essential), where (non-essential)
 ```
 - `amount` is per unit for a `Fixed` rule, gross when `includesTax` is true; `percentage` is for a `Percentage` rule. See [Surcharge Rules](../guide/examples/surcharge-rules.md)
 
@@ -241,10 +264,14 @@ supplierContactPerson, customerContactPerson, carrier, projectReference,
 exchangeRate, fixedExchangeRate, diningOption, storeTransfer,
 totalAmountExclVat, totalDiscountAmountInclVat, totalDiscountAmountExclVat,
 totalSurchargeAmountInclVat, totalSurchargeAmountExclVat,
-matchingCustomerOrders, matchingSupplierOrders, costs, totalFreightAmount, totalDutyAmount
+matchingCustomerOrders, matchingSupplierOrders, costs, totalFreightAmount, totalDutyAmount,
+pickingOrders, supplierConfirmed, receiverNotes, suppliersReference, customersReference,
+suppliersInternalNotes, suppliersExternalNotes, customersInternalNotes, customersExternalNotes,
+deliveryDiscrepancy (read-only), deliveries, returns
 ```
 - Plus inherited: `status`, `items`, the four dates, the two delivery policies and the two terms
-- The members from `supplierContactPerson` on are non-essential; the sums, the matching orders, `costs`, `totalFreightAmount` and `totalDutyAmount` are read-only. See [Working with Orders → Field Reference](working-with/orders.md#field-reference)
+- A plain `GET` returns `identifiers`, `timestamp`, `supplier`, `customer`, `currency`, `invoiceAddresses`, `deliveryAddresses`, `items`, `status`, `totalAmount` and `balanceAmount`. Every other member is non-essential, among them `suppliersId`, `customersId`, `relationship`, `sellers`, `buyers`, `labels`, `reservedUntil`, `records`, `payments`, `shipments`, the notifications, `createdBy`, `manualDiscounts`, `actions`, `storeTransfer` and `diningOption`
+- `timestamp`, `totalAmount`, `balanceAmount`, the other sums, the matching orders, `costs`, `totalFreightAmount`, `totalDutyAmount` and `deliveryDiscrepancy` are read-only. See [Working with Orders → Field Reference](working-with/orders.md#field-reference)
 
 ## Trade Order Item Members
 
@@ -254,9 +281,14 @@ statusDetails, totalAmount, unitAmountInclVat, discountAmountInclVat,
 unitAmountExclVat, vatPercentage, package, splitFrom, shipmentItems, instances,
 manualDiscount, discountable,
 suppliersInternalNotes, suppliersExternalNotes, customersInternalNotes,
-customersExternalNotes, manufacturer
+customersExternalNotes, manufacturer,
+sellerStock, buyerStock, deliveryAddresses, splitRoot, productInstances
 ```
+
+A plain `GET` returns `identifiers`, `product`, `quantity`, `classification`, `totalAmount`, `unitAmountInclVat`, `discountAmountInclVat` and `vatPercentage`. Every other member is non-essential.
+
 - Plus inherited: `status`, `items`, the four dates, the two delivery policies and the two terms
+- `totalAmount`, `unitAmountInclVat`, `discountAmountInclVat`, `vatPercentage` and `splitFrom` are read-only
 - The four notes and `manufacturer` are the row's own and non-essential; `discountable` is taken when the line is created
 
 ## Trade Record Members
@@ -294,8 +326,11 @@ intervalEnd, acceptedMembershipTerms, acceptedPromotionalMaterial, creditAllowed
 supplierIsManufacturer, defaultSupplierInstruction (non-essential),
 supplierStatus, customerStatus, creditApproved, customersDescription,
 suppliersDescription, customersNotes, suppliersNotes, underdeliveryPolicy,
-overdeliveryPolicy (the nine non-essential), subRelationships (read-only, non-essential)
+overdeliveryPolicy (the nine non-essential), subRelationships (read-only, non-essential),
+labels, minimumOrderValue, projectReferences, echo, actions (all non-essential)
 ```
+
+A plain `GET` returns `identifiers`, `supplierAgent` and `customerAgent`.
 
 `supplierStatus` and `customerStatus` are `Active`, `Inactive` or `Pending`; `underdeliveryPolicy` is `LeaveOpen` or `Cancel` and `overdeliveryPolicy` is `Accept`, `Warn` or `Reject`, and a new order copies both. See [Working with Customers → Statuses, Credit Approval, Texts and Delivery Policies](working-with/customers.md#statuses-credit-approval-texts-and-delivery-policies).
 
@@ -359,8 +394,14 @@ type ('Sale', 'Return', 'Mixed', 'Other') (non-essential),
 items, labels, totalAmount (read-only), totalTaxAmount (read-only), totalDiscountAmount (read-only),
 roundingAmount (read-only), totalPayableAmount (read-only), totalPaidAmount (read-only),
 totalExternalSettlementsAmount (read-only), externalSettlements (read-only), vatGroups (read-only),
-payments (read-only), orders (read-only, non-essential)
+payments (read-only), orders (read-only, non-essential),
+checkoutId, diningOption, surcharges, totalAmountInclVat, totalAmountExclVat, totalVatAmount,
+totalDiscountAmountExclVat, totalDiscountAmountInclVat, walletIssuanceLines, couponUses, related,
+checkoutSiblings, siteName, buyerName, userName, posTerminalName, deviceName, projectReference,
+manualNotes, deliveryMediums, lastPrintError
 ```
+
+A plain `GET` returns `identifiers`, `checkoutId` (on a receipt a till made; an imported receipt, or a till receipt written before receipts carried the member, has no such key), `seller`, `buyer`, `timestamp`, `totalAmount`, `roundingAmount`, `items`, `payments` and `externalSettlements`. Every other member is non-essential, among them `ordinal`, `prefix`, `currencyCode`, `relationship`, `user`, `device`, `posTerminal`, `labels`, `totalTaxAmount`, `totalDiscountAmount`, `totalPayableAmount`, `totalPaidAmount`, `totalExternalSettlementsAmount` and `vatGroups`.
 
 ## Receipt Item Members
 
@@ -375,13 +416,21 @@ unitAmountAfterDiscountInclVat (read-only, non-essential),
 vatArea (read-only, non-essential), vatTreatment (read-only, non-essential),
 vatExemptionReason (read-only, non-essential), supplyKind (read-only, non-essential),
 receipt (read-only, non-essential), related (read-only, non-essential),
-orderItems (read-only, non-essential)
+orderItems (read-only, non-essential),
+receiptText, package, packageQuantity, packageUnitAmount, surchargeAmount,
+identifiers, productInstances, surcharges, the other amounts ending in InclVat and ExclVat,
+returnReason, returnReasonName, returnNotes, restock, returnInternalNotes, manualReturn,
+productName, articleNumber, discountReasonName, manualDiscountReasonName, manualWeight,
+parentItem, option (from identifiers on: non-essential)
 ```
+
+A plain `GET` returns `description`, `receiptText`, `product`, `quantity`, `unitAmount`, `salesAmount`, `taxAmount`, `discountAmount`, `surchargeAmount`, `totalAmount`, `vatPercentage` and `discountPercentage`, and `package`, `packageQuantity` and `packageUnitAmount` on a line sold as a package. Every other member is non-essential, `instances`, `discounts`, `vatAmount`, `currencyCode` and `manualNotes` among them.
 
 `vatArea`, `vatTreatment`, `vatExemptionReason` and `supplyKind` record what the line was taxed by. The receipt's `vatGroups` are keyed by area, treatment, percentage and exemption reason. See [Working with VAT → VAT in Receipts and Z Reports](working-with/vat.md#vat-in-receipts-and-z-reports).
 
 `unitAmountExclVat` / `unitAmountInclVat` are the VAT-explicit unit prices, mirroring the pair on
-`trade order item` but read-only here. `unitAmountExclVat` is the same number as the essential
+`trade order item`. Both are read-only here; on an order item `unitAmountExclVat` is written and
+`unitAmountInclVat` is read-only. `unitAmountExclVat` is the same number as the essential
 `unitAmount`. See [Receipts → Item Unit Amounts](receipts.md#item-unit-amounts-vat-explicit).
 
 `unitAmountAfterDiscountInclVat` is the *net* unit price including VAT — `totalAmount / quantity`,
@@ -394,7 +443,9 @@ to price part of a line (a per-unit return credit). See
 receipt. See [Receipts → Item → Receipt Navigation](receipts.md#item-to-receipt-navigation-the-receipt-backlink).
 
 `orderItems` is a `trade order item[]` naming the order lines this receipt line settles — the per-line
-counterpart of the receipt-level `orders`. It is empty for ordinary walk-in sales. See
+counterpart of the receipt-level `orders`. Under a scope that reads orders a walk-in line of a till
+receipt reads one order item too, the line of the till's own order (`Fulfilled`, without an order
+number); under a key that does not read orders it reads `[]`. See
 [Receipts → Item → Order Navigation](receipts.md#item-to-order-navigation-the-orderitems-member).
 
 ---
@@ -405,6 +456,8 @@ counterpart of the receipt-level `orders`. It is empty for ordinary walk-in sale
 identifiers, sellers, buyers, products, amount, includesTax, open, currency, from, to,
 period (read-only, non-essential), changeReason (write-only)
 ```
+
+A plain `GET` returns `identifiers`, `sellers`, `buyers`, `amount`, `includesTax` and `currency`, and `from` and `to` when they are set.
 
 `includesTax` (boolean, default `false`, essential) says whether `amount` is gross. See [Working with Prices → Prices That Include VAT](working-with/prices.md#prices-that-include-vat).
 
@@ -444,14 +497,18 @@ fx pair: identifiers, base, quote
 fx rate: identifiers, pair, entity, rate, effectiveFrom
 ```
 
+A plain `GET` of an fx pair returns `identifiers`. `base` and `quote` are written and cannot be read back: `~with(base,quote)` reads both as `null`. A plain `GET` of an fx rate returns all five members.
+
 A trade order reads and writes `exchangeRate` and `fixedExchangeRate` (non-essential); a return has `exchangeRate`. See [Exchange Rates](working-with/exchange-rates.md).
 
 ## Stock Place Members
 
 ```
-identifiers, name, parent, children, effectiveAddress, labels, owner, entries,
-transactions, transactionItems
+identifiers, name, code, parent, placeType, children, effectiveAddress (read-only), labels, owner,
+entries, transactions, transactionItems
 ```
+
+A plain `GET` returns `identifiers`, `name`, `code` and `parent`.
 
 ## Assortment Context Members
 
@@ -470,7 +527,7 @@ A context with only `owner` puts the node in that owner's assortment. `primarySu
 identifiers, agent, localCredentials, retailCredentials, bankIDCredentials,
 mobileCredentials, entraIdCredentials, oauth2Clients, apikeyCredentials,
 pinCredentials (non-essential), scanTokenCredentials (non-essential),
-roleAssignments (non-essential), inactive (non-essential),
+oidcGenericCredentials (non-essential), roleAssignments (non-essential), inactive (non-essential),
 hidden (non-essential), labels (non-essential), config (non-essential),
 posMode (non-essential)
 ```

@@ -13,7 +13,7 @@ Every object on this page is configuration: it is created, read, changed and del
 
 ## Before You Start
 
-**Two keys.** The devices, scanners, printers, scales, tills and payment terminals are under `pos:write`. The device roles are under `admin`, and `admin` alone reaches neither a device nor a store. The requests on this page were sent with two keys (see [API-key credentials](../../reference/credentials.md#api-key-credentials) and [Provisioning Users and Access](../provisioning-users.md#step-3--credentials)):
+**Two keys.** The devices, scanners, printers, scales, tills and payment terminals are under `pos:write`. The device roles are under `admin`, and `admin` alone reaches neither a device nor a store. The requests on this page were sent with two keys (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials) and [Provisioning Users and Access](../provisioning-users.md#step-3--credentials)):
 
 | Key | Scopes | What it does here |
 |---|---|---|
@@ -23,10 +23,10 @@ Every object on this page is configuration: it is created, read, changed and del
 Ask each key what it holds before the first request:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/scopes"
 # → 200 ["supply-chains:read","pos:write","retail:read"]
 
-curl -u ":banana-admin" "https://example.app.heads.com/api/v1/scopes"
+curl -X GET -u ":banana-admin" "https://example.app.heads.com/api/v1/scopes"
 # → 200 ["supply-chains:read","pos:read","admin"]
 ```
 
@@ -86,7 +86,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals" \
   "associatedNode": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "HARBOUR"}, "name": "Harbour Store"}}]
 ```
 
-`posPrefix` is the register's id. It was left out of the request, so the server issued one at random. It is set once: to choose it, send it in this request ([The register id, `posPrefix`](pos.md#the-register-id-posprefix)).
+`posPrefix` is the register's id. It was left out of the request, so the server issued one at random. It is set once: to choose it, send it in this request ([The Register Id, `posPrefix`](pos.md#the-register-id-posprefix)).
 
 A key without `supply-chains:read` does not reach the store, and the same request answers `400`:
 
@@ -108,7 +108,7 @@ A barcode scanner is an object of its own, and a device names it in `barcodeScan
  "details": "A barcode scanner needs a concrete @type: '…', '…'."}
 ```
 
-The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. The six kinds, with the members and the defaults of each, are the rows of the table in [Scanners and the read-only device collections](pos.md#scanners-and-the-read-only-device-collections). The counter's scanner is a `USB HID POS barcode scanner`, created with its USB ids and with one prefix that it puts in front of every code:
+The message lists five kinds and leaves out `USB HID POS barcode scanner`, which is created like the others. The six kinds, with the members and the defaults of each, are the rows of the table in [Scanners and the Read-Only Device Collections](pos.md#scanners-and-the-read-only-device-collections). The counter's scanner is a `USB HID POS barcode scanner`, created with its USB ids and with one prefix that it puts in front of every code:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanners" \
@@ -180,7 +180,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/barcode-scanner
  "prefixToRemove": "A"}
 ```
 
-A symbology may appear once. A list with two entries for `qr_code` answers `400` with `details` `Duplicate prefixes.symbology 'qr_code'`, and the stored list stays. The symbologies and the other two refusals are in [A prefix to remove from every scan](pos.md#a-prefix-to-remove-from-every-scan).
+A symbology may appear once. A list with two entries for `qr_code` answers `400` with `details` `Duplicate prefixes.symbology 'qr_code'`, and the stored list stays. The symbologies and the other two refusals are in [A Prefix to Remove from Every Scan](pos.md#a-prefix-to-remove-from-every-scan).
 
 Then name the scanner on the device:
 
@@ -286,7 +286,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/epson-label-usb
 # → 200 {"@type": "Epson label USB printer", "device": "04b8:0202"}
 ```
 
-No request of this guide names the label printer on a till or a device: it is registered in its collection, with its store. The serial kind and `transport` are in [Label printers and Bluetooth printers](pos.md#label-printers-and-bluetooth-printers).
+No request of this guide names the label printer on a till or a device: it is registered in its collection, with its store. The serial kind and `transport` are in [Label Printers and Bluetooth Printers](pos.md#label-printers-and-bluetooth-printers).
 
 ### 3c. The tablet's Bluetooth printer, and the tablet's till
 
@@ -337,7 +337,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals" \
 ### The store's printers
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/printers~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(name)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/printers~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(name)"
 ```
 
 `200`:
@@ -416,7 +416,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminal
 
 ```json
 [{"@type": "payment terminal",
-  "identifiers": {"@type": "payment terminal identifiers", "key": "<key>", "com.example.terminalId": "CARD-1"},
+  "identifiers": {"@type": "payment terminal identifiers", "key": "<key>"},
   "name": "Counter card terminal",
   "methods": [{"@type": "payment method", "identifiers": {"@type": "payment method identifiers", "key": "<key>", "methodId": "com.example.card"}, "name": "Card"}],
   "method": {"@type": "payment method", "identifiers": {"@type": "payment method identifiers", "key": "<key>", "methodId": "com.example.card"}, "name": "Card"},
@@ -425,11 +425,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-terminal
   "store": {"@type": "store", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.storeId": "HARBOUR"}, "name": "Harbour Store"}}]
 ```
 
+The answer that creates a payment terminal holds its `key` and not the identifier you sent. The identifier is stored: a `GET` of the terminal, and the answer of a later write, hold it.
+
 **Look at `methods` in the answer.** Under a key without `retail:read` the same request answers `200` and the terminal reads `"method": null` and `"methods": []`: the key does not reach the payment method, and the terminal is stored without it. With `retail:read`, a `methodId` that no payment method has answers `400` `Found no matching 'payment method' using this index. Check identifiers.`
 
 A plain `GET` of a payment terminal is `identifiers`, `name` and `methods`. Name `directUrl`, `connectedDevice` and `store` to read them.
 
-`store` is also what places the terminal under a payment integration: a terminal without a `store` is not among the terminals an integration serves. See [The terminals an integration serves](payment-epi.md#the-terminals-an-integration-serves). A terminal on a serial port is a `serial payment terminal`: see [Payment Terminals](pos.md#payment-terminals).
+`store` is also what places the terminal under a payment integration: a terminal without a `store` is not among the terminals an integration serves. See [The Terminals an Integration Serves](payment-epi.md#the-terminals-an-integration-serves). A terminal on a serial port is a `serial payment terminal`: see [Payment Terminals](pos.md#payment-terminals).
 
 ---
 
@@ -438,7 +440,7 @@ A plain `GET` of a payment terminal is `identifiers`, `name` and `methods`. Name
 The counter's device with its scanner and its scale:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=COUNTER-1~just(name,barcodeScanner,scale)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.deviceId=COUNTER-1~just(name,barcodeScanner,scale)"
 ```
 
 `200`:
@@ -460,7 +462,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/devices/com.example.devi
 The store's tills, each with its device and its receipt printer:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(identifiers,assignedDevice,receiptPrinter)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals~where(associatedNode/identifiers/com.example.storeId=HARBOUR)~just(identifiers,assignedDevice,receiptPrinter)"
 ```
 
 `200`, trimmed to the names:
@@ -479,7 +481,7 @@ curl -u ":banana" "https://example.app.heads.com/api/v1/pos-terminals~where(asso
 And the store's payment terminals:
 
 ```bash
-curl -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals~where(store/identifiers/com.example.storeId=HARBOUR)~just(name,connectedDevice)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/payment-terminals~where(store/identifiers/com.example.storeId=HARBOUR)~just(name,connectedDevice)"
 ```
 
 `200`:
@@ -561,7 +563,7 @@ curl -X POST -u ":banana-admin" "https://example.app.heads.com/api/v1/device-rol
 The role's assignments, read by the role:
 
 ```bash
-curl -u ":banana-admin" "https://example.app.heads.com/api/v1/device-role-assignments~where(role/identifiers/deviceRoleID=example.kiosk)~just(identifiers,device)"
+curl -X GET -u ":banana-admin" "https://example.app.heads.com/api/v1/device-role-assignments~where(role/identifiers/deviceRoleID=example.kiosk)~just(identifiers,device)"
 ```
 
 `200`:
@@ -575,7 +577,7 @@ curl -u ":banana-admin" "https://example.app.heads.com/api/v1/device-role-assign
   "device": {"@type": "device", "identifiers": {"@type": "common identifiers", "key": "<key>", "com.example.deviceId": "COUNTER-1"}, "status": "Active", "name": "Harbour counter 1"}}]
 ```
 
-The model behind the three collections is in [Device roles](pos.md#device-roles).
+The model behind the three collections is in [Device Roles](pos.md#device-roles).
 
 ---
 
@@ -603,7 +605,7 @@ curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/payment-termin
 {"deletedCount": 1, "info": "Deleted 1 items"}
 ```
 
-Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal that a POS terminal is using is kept, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). That refusal was not run: no request puts a terminal in use, and the terminal of this guide, which names the counter's device in `connectedDevice`, is removed.
+Read `deletedCount`, not the status. Afterwards `GET /v1/payment-terminals/com.example.terminalId=CARD-1` answers `200` `null`. A terminal is kept while a till has a payment in progress on it, and the `DELETE` answers `409`: see [Payment Terminals](pos.md#payment-terminals). The terminal of this guide, which names the counter's device in `connectedDevice`, is removed when no payment is running on it.
 
 ---
 
@@ -647,7 +649,7 @@ Afterwards `GET /v1/device-roles/deviceRoleID=example.kiosk` and `GET /v1/device
 | The tills `Harbour 1` and `Harbour floor` (steps 1 and 3), each with its `posPrefix` | Cannot be removed through the API. `DELETE /v1/pos-terminals/posTerminalName=Harbour%201`, with `banana`, answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the till is unchanged. Retire each one: `PATCH /v1/pos-terminals/posTerminalName=Harbour%201` with `{"status": "Inactive"}`, and the till reads `"status": "Inactive"` |
 | The scale `SCALE-1` (step 4) | `DELETE /v1/scales/com.example.scaleId=SCALE-1`, with `banana`, answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards the scale reads `200` `null` and the device `COUNTER-1` reads `"scale": null`. See [Scales](pos.md#scales) |
 | The scanner `SCAN-1` (step 2) | `DELETE /v1/barcode-scanners/com.example.scannerId=SCAN-1`, with `banana`, answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards the scanner reads `200` `null` and the device `COUNTER-1` reads `"barcodeScanner": null` |
-| The label printer `LABEL-1` and the Bluetooth printer `BT-1` (step 3) | `DELETE /v1/epson-label-usb-printers/com.example.printerId=LABEL-1` and `DELETE /v1/star-bluetooth-printers/com.example.printerId=BT-1`, with `banana`, each answer `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards each printer reads `200` `null`, and a till that named the Bluetooth printer reads `"receiptPrinter": null`. See [Label printers and Bluetooth printers](pos.md#label-printers-and-bluetooth-printers) |
+| The label printer `LABEL-1` and the Bluetooth printer `BT-1` (step 3) | `DELETE /v1/epson-label-usb-printers/com.example.printerId=LABEL-1` and `DELETE /v1/star-bluetooth-printers/com.example.printerId=BT-1`, with `banana`, each answer `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards each printer reads `200` `null`, and a till that named the Bluetooth printer reads `"receiptPrinter": null`. See [Label Printers and Bluetooth Printers](pos.md#label-printers-and-bluetooth-printers) |
 | The receipt printer `RECEIPT-1` (step 3) | `DELETE /v1/epson-epos-printers/com.example.printerId=RECEIPT-1`, with `banana`, answers `200` `{"deletedCount": 1, "info": "Deleted 1 items"}`. Afterwards the printer reads `200` `null` and the till `Harbour 1` reads `"receiptPrinter": null` |
 | The devices `COUNTER-1` and `TABLET-1` (step 1), the first with the scanner and the scale that steps 2 and 4 named on it | Cannot be removed through the API. `DELETE /v1/devices/com.example.deviceId=COUNTER-1`, with `banana`, answers `200` `{"deletedCount": 0, "info": "Nothing happened"}` and the device is unchanged, whether a till names it or not. Retire each one: `PATCH /v1/devices/com.example.deviceId=COUNTER-1` with `{"status": "Inactive"}`, and the device reads `"status": "Inactive"` |
 
@@ -668,7 +670,7 @@ A `DELETE` answers `200` for nearly every address, whatever it did: see [gotcha 
 | 5 | `400` | `Found no matching 'payment method' using this index. Check identifiers.` | A `methodId` that no payment method has, under a key with `retail:read` |
 | 7 | `404` | `The requested resource was not found.` | The device role collections under a key without `admin`. `admin:read` does not open them |
 | 7 | `400` | `Found no matching 'device' using this index. Check identifiers.` | An assignment for a device identifier that no device has, under a key with `pos:read` |
-| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal that a POS terminal is using. Not run: no request puts a terminal in use |
+| 8 | `409` | `This terminal is currently in use by <POS terminal name>.` | `DELETE` of a payment terminal while a till has a payment in progress on it. Once the payment has ended the `DELETE` answers `200` |
 
 Five things answer `200` and still go wrong:
 
@@ -683,12 +685,12 @@ Five things answer `200` and still go wrong:
 ## Related
 
 - [POS Examples → Devices](pos.md#devices) — a device's members, `optOutOfPin`, and the device's own scanner, serial printer and scale
-- [POS Examples → Scanners and the read-only device collections](pos.md#scanners-and-the-read-only-device-collections) — every scanner kind with its members and defaults, and [the two prefix members](pos.md#a-prefix-to-remove-from-every-scan)
-- [POS Examples → Printers](pos.md#printers) and [Label printers and Bluetooth printers](pos.md#label-printers-and-bluetooth-printers) — every printer kind
+- [POS Examples → Scanners and the Read-Only Device Collections](pos.md#scanners-and-the-read-only-device-collections) — every scanner kind with its members and defaults, and [the two prefix members](pos.md#a-prefix-to-remove-from-every-scan)
+- [POS Examples → Printers](pos.md#printers) and [Label Printers and Bluetooth Printers](pos.md#label-printers-and-bluetooth-printers) — every printer kind
 - [POS Examples → Scales](pos.md#scales)
 - [POS Examples → Payment Terminals](pos.md#payment-terminals) — `directUrl`, serial payment terminals and `DELETE`
-- [POS Examples → Device roles](pos.md#device-roles) — permissions, roles and assignments
+- [POS Examples → Device Roles](pos.md#device-roles) — permissions, roles and assignments
 - [POS Examples → POS Terminals](pos.md#pos-terminals) — a till's printers, templates and customer display, and [enrollment tokens](pos.md#enrollment-tokens) for a machine that claims its till on first boot
-- [Build a payment integration → The terminals an integration serves](payment-epi.md#the-terminals-an-integration-serves) — the stored terminals of an integration, by store
+- [Build a Payment Integration → The Terminals an Integration Serves](payment-epi.md#the-terminals-an-integration-serves) — the stored terminals of an integration, by store
 - [Provisioning Users and Access](../provisioning-users.md) — a user, its API keys and their scopes
 - [Credentials → Scopes](../../reference/credentials.md#scope-names)

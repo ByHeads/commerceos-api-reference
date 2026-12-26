@@ -11,7 +11,7 @@ A campaign pushed from a merchandising system, from its first request to its end
 
 ## Before You Start
 
-**The key.** Every request on this page was sent with one key that holds these scopes (see [API-key credentials](../../reference/credentials.md#api-key-credentials)):
+**The key.** Every request on this page was sent with one key that holds these scopes (see [API-Key Credentials](../../reference/credentials.md#api-key-credentials)):
 
 | Scope | What it is for here |
 |---|---|
@@ -20,7 +20,8 @@ A campaign pushed from a merchandising system, from its first request to its end
 | `users:read` | The people in `responsibles` (step 2). The period scopes do not reach the agents: without a scope that does, a write of the list answers `200` and stores nothing, and a read answers `[]` |
 | `products:read` | The products that the campaign, the prices and the order lines name |
 | `orders.sales:write` | The sales of steps 4, 7 and 8. An integration that only reads the orders of a campaign takes `orders.sales:read` |
-| `customers:read`, `geo:read` | The customer and the currency that a sale names |
+| `geo:read` | The currency that a price and a sale name |
+| a scope that reaches the store (here `customers:read`) | The store in a price's `sellers`, the customer of a sale |
 
 A list that points into another area needs that area's scope as well, and a request without it is not refused: it answers `200`. Read back after the first write of each list under a new key.
 
@@ -190,7 +191,7 @@ Response `200`. Each price reads the window's `start` and `end` as its `from` an
 ]
 ```
 
-**Look at the answer.** Under a key without `prices:write` the request answers `200` with no price in it and stores nothing.
+**Look at the answer.** Under a key without `prices:write` the request answers `200` with no price in it and stores nothing. The key must also reach what the price names. A product, a seller or a currency it does not reach is dropped with `200`: the price is then stored for no product and no seller, in USD, the currency of a price that names none. Read `sellers`, `currency` and `~with(products)` of each price back after the first write under a new key: `products` is not in a plain read of a price.
 
 A bound price reads its campaign in `period`, and the prices of one campaign are found through it:
 
@@ -316,7 +317,7 @@ Response `200`:
 ]
 ```
 
-A window whose `end` is not after its `start` is refused with `400` and nothing moves:
+A window whose `end` is before its `start` is refused with `400` and nothing moves:
 
 ```json
 {
@@ -487,10 +488,11 @@ The campaign itself stays. A period cannot be deleted: `DELETE /v1/campaigns/com
 | 2 | `400` | `A responsible of a period must be an agent that holds a user.` | `responsibles` names an agent without a user: a customer, a store |
 | 2 | `200` | (none) | `responsibles` written by a key that does not reach the agents is not stored, and reads `[]` under such a key. Add `users:read` |
 | 3 | `200` | (none) | `salesPrices` written without `prices:write` beside `periods:write`: no price is made. Under `periods:read` without `prices:read` the list reads `[]` |
+| 3 | `200` | (none) | A price in `salesPrices` names a product, a seller or a currency that the key does not reach: the price is stored for no product and no seller, in USD, the currency of a price that names none. Give the key the scopes that reach them and read `sellers`, `currency` and `~with(products)` back |
 | 3 | `400` | `The purchase prices of a period are read-only.` | A write to `purchasePrices` |
 | 4 | `400` | `Missing or invalid member 'currency' of the input object. Expected object of type currency` | A new order without `currency` |
 | 4 | `200` | (none) | The sale takes the ordinary price: the campaign price is less specific than it (no `sellers`, no `buyers`, or a node above the product), or the window does not cover the time of the sale |
-| 5, 8 | `400` | `The end date, if specified, must be greater than the start date.` | A window whose `end` is not after its `start` |
+| 5, 8 | `400` | `The end date, if specified, must be greater than the start date.` | A window whose `end` is before its `start` |
 | 6 | `200` | (none) | `supplierPeriods` reads `[]`: the key holds no `periods` scope, the order was made outside the window, neither the row's product nor a group above it is in the campaign's `products`, or the campaign's `node` is neither the seller nor an organization above it |
 | 7 | `200` | `null` | A read of a price that left `salesPrices` or was deleted: a bound price is removed, not ended |
 

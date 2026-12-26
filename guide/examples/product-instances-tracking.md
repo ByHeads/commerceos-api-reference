@@ -7,38 +7,18 @@ A comprehensive guide to product instance management in CommerceOS — covering 
 
 > **See also:** [Stock & Inventory Guide](./stock-inventory-guide.md) | [Products & Catalog](./products.md) | [Orders & Fulfillment](./orders.md) | [Examples Index](../examples.md) | [Common Gotchas](../../reference/common-gotchas.md)
 
----
+**Scopes.** What a key needs for the requests of this page:
 
-## Table of Contents
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/products`, `/v1/batches` | `products:read` | `products:write` |
+| `/v1/stock-adjustments`, `/v1/stock-adjustment-items`, `/v1/stock-transfers`, `/v1/stock-counts`, `/v1/stocks`, `/v1/stock-places` | `stock:read` | `stock:write` |
+| `/v1/trade-orders` | `orders.sales:read` | `orders.sales:write` |
+| `/v1/delivery-items` | `deliveries:read` | `deliveries:write` |
+| `/v1/receipts` | `retail:read` | `receipts:write` |
+| `/v1/stores` | `org:read` (the stores of the key's own organization), `supply-chains:write` (every store) | |
 
-- [Part 1: What Are Product Instances?](#part-1-what-are-product-instances)
-- [Part 2: Setting Up Instance Types](#part-2-setting-up-instance-types)
-  - [2.1 Using Artifact for Generic Serial-Tracked Products](#21-using-artifact-for-generic-serial-tracked-products)
-  - [2.2 Using MobileDevice for Phones and Tablets](#22-using-mobiledevice-for-phones-and-tablets)
-  - [2.3 Configuring Batch Tracking](#23-configuring-batch-tracking)
-  - [2.4 Creating Batches](#24-creating-batches)
-  - [2.5 Combining Serial Number and Batch Tracking](#25-combining-serial-number-and-batch-tracking)
-- [Part 3: The serialNumber Field — A Universal Accessor](#part-3-the-serialnumber-field--a-universal-accessor)
-- [Part 4: Working with Product Instances in Transactions](#part-4-working-with-product-instances-in-transactions)
-  - [4.1 Stock Adjustments with Serial-Tracked Instances](#41-stock-adjustments-with-serial-tracked-instances)
-  - [4.2 Stock Adjustments with Batch-Tracked Instances](#42-stock-adjustments-with-batch-tracked-instances)
-  - [4.3 Trade Orders with Serial-Tracked Items](#43-trade-orders-with-serial-tracked-items)
-  - [4.4 MobileDevice + MobilePlan Bundling](#44-mobiledevice--mobileplan-bundling)
-  - [4.5 Stock Transfers with Instances](#45-stock-transfers-with-instances)
-  - [4.6 Stock Counts with Tracked Products](#46-stock-counts-with-tracked-products)
-  - [4.7 Reading Instances on Receipts](#47-reading-instances-on-receipts)
-  - [4.8 Replacing a Row's Units](#48-replacing-a-rows-units)
-- [Part 5: Reading Instance Data](#part-5-reading-instance-data)
-  - [5.1 Expanding Product Instances on Transactions](#51-expanding-product-instances-on-transactions)
-  - [5.2 The domain Field — Type-Specific Properties](#52-the-domain-field--type-specific-properties)
-  - [5.3 Reading Instance Data Across Multiple Items](#53-reading-instance-data-across-multiple-items)
-  - [5.4 Directives in domain, and What a Member Takes](#54-directives-in-domain-and-what-a-member-takes)
-- [Part 6: Integration Patterns](#part-6-integration-patterns)
-  - [6.1 WMS Integration — Serial Number Sync](#61-wms-integration--serial-number-sync)
-  - [6.2 E-Commerce — Serial Assignment at Fulfillment](#62-e-commerce--serial-assignment-at-fulfillment)
-  - [6.3 Pharma / Food — Batch Tracking for Recalls](#63-pharma--food--batch-tracking-for-recalls)
-- [Part 7: Field Reference Tables](#part-7-field-reference-tables)
-- [Part 8: Pitfalls and Gotchas](#part-8-pitfalls-and-gotchas)
+A stock adjustment, a stock transfer and an order name products, places and agents: the key needs a scope that reads each (`products:read`, `geo:read`, and `supply-chains:read` for one that reaches the agents) beside the scope it writes under.
 
 ---
 
@@ -59,23 +39,23 @@ Products can have:
 - **Both** — each unit has a serial number AND belongs to a batch (medical devices, high-value perishables)
 - **Neither** — no tracking at all (generic retail, commodities)
 
-Every inventory document carries instance data alongside quantities, but the field name varies by document type. Stock adjustments, trade orders, and receipts use `productInstances`. Stock transfers and stock count observations use `instances`. Stock count items split the data across `expectedInstances`, `countedInstances`, `overageInstances`, and `shortageInstances`. Stock transfer record item actions also expose `instances` for audit-trail visibility (read-only). The structure inside is the same in every case — see [Section 4](#part-4-working-with-product-instances-in-transactions) for the per-document field name and [Pitfalls 11–12](#11-stock-transfer-instances-use-the-instances-field) for the full mapping. For tracked products, entries provide per-unit or per-batch detail (serial numbers, batches). For non-tracked products, expanded entries contain just `quantity` and auto-generated `identifiers` — `serialNumber` and `batch` are omitted entirely, and `domain` is an empty object.
+Every inventory document carries instance data alongside quantities, but the field name varies by document type. Stock adjustments, trade orders, and receipts use `productInstances`; on a receipt the list is read-only (see [Section 4.7](#47-reading-instances-on-receipts)). Stock transfers and stock count observations use `instances`. Stock count items split the data across `expectedInstances`, `countedInstances`, `overageInstances`, and `shortageInstances`. Stock transfer record item actions also expose `instances` for audit-trail visibility (read-only). The structure inside is the same in every case — see [Section 4](#part-4-working-with-product-instances-in-transactions) for the per-document field name and [Pitfalls 11–12](#11-stock-transfer-instances-use-the-instances-field) for the full mapping. For tracked products, entries provide per-unit or per-batch detail (serial numbers, batches). For non-tracked products, expanded entries contain just `quantity` and `identifiers` — `serialNumber` and `batch` are omitted entirely, and `domain` is an empty object. An instance reads `"identifiers": { "@type": "product instance identifiers" }` plus the external identifiers it was given. It has no `key`.
 
 Whether instance fields appear in default responses depends on the document type:
 
-| Document type | Instance field | Default behaviour |
+| Document type | Instance field | Default behavior |
 |---|---|---|
 | Stock adjustment item | `productInstances` | Included by default |
 | Stock transfer item | `instances` | Included by default |
 | Stock count observation | `instances` | Included by default |
 | Trade order item | `productInstances` | Non-essential — expand with `~with(productInstances)` |
 | Receipt item | `productInstances` | Non-essential — expand with `~with(productInstances)` |
-| Stock count item | `expectedInstances` / `countedInstances` / `overageInstances` / `shortageInstances` | Non-essential — included when items are expanded |
+| Stock count item | `expectedInstances` / `countedInstances` / `overageInstances` / `shortageInstances` | Non-essential — expand with `~with(items~with(…))`, naming the lists wanted |
 | Stock transfer record item action | `instances` | Non-essential — expand with `~with(instances)` |
 
 ### The productInstances Pattern
 
-The `productInstances` field is the canonical instance carrier on stock adjustments, trade orders, and receipts. Stock transfers and stock counts use document-specific field names (`instances`, `expectedInstances`, etc.) but accept the same per-entry structure.
+The `productInstances` field is the canonical instance carrier on stock adjustments, trade orders, and receipts. On a receipt it is read-only: an imported receipt carries no unit data (see [Section 4.7](#47-reading-instances-on-receipts)). Stock transfers and stock counts use document-specific field names (`instances`, `expectedInstances`, etc.) but accept the same per-entry structure.
 
 A product instance has these fields:
 
@@ -98,13 +78,27 @@ A product instance has these fields:
 - **`serialNumber`**: The universal serial number accessor (see [Part 3](#part-3-the-serialnumber-field--a-universal-accessor))
 - **`batch`**: Reference to the batch this instance belongs to (for batch-tracked products)
 - **`domain`**: Type-specific properties (IMEI, color, condition, etc.)
-- **`product`**: The product this is an instance of (read-only, populated in responses)
+- **`product`**: The product this is an instance of (read-only). It is not in a plain read of a unit: ask for it with `~with(productInstances~with(product))` (on a receipt `~with(items~with(productInstances~with(product)))`). It reads on an order line, a receipt line and a stock count's expected, overage and shortage units, with a key that reads products. On a stock adjustment row it reads `null`; the row's own `product` names the product.
+- **`serialNumberPropertyName`**: The name of the property that `serialNumber` stands for, for example `"serialNumber"` or `"imei"` (read-only). A unit of a product with serial number registration carries it in a plain read; a unit of a product without serial number registration has no such member.
 
 ---
 
 ## Part 2: Setting Up Instance Types
 
-Before tracking can work, products need to be configured with an **instance type** and **tracking settings**. The instance type determines what properties each unit carries. The tracking settings control when serial numbers and batches are required.
+Before tracking can work, products need to be configured with an **instance type** and **tracking settings**. The instance type determines what properties each unit carries. The tracking settings say where the till and the back office ask for serial numbers and batches.
+
+**What must exist** before the requests of this guide:
+
+- a store with an address (here `com.example.storeId=stockholm`), and an address on the supplier of a delivery;
+- a stock place of that store (`com.example.id=stockholm-store`);
+- the store's stocks `com.example.id=default-stock` and `com.example.id=display-stock`, posted in that order before the first stock adjustment of 4.1: the first stock posted to a store is its default stock, and a stock adjustment made before it gives the store a default stock without an identifier of yours. Section 4.5 moves the units of 4.1 out of `default-stock`;
+- the stock adjustment reasons named in the rows (`restock`, `damaged`, `purchase-receipt`, `sold`);
+- a batch for every batch identifier a request names, each with its `batchNumber` and its product. Section 2.4 creates `batch-milk-2026-03`; `batch-milk-2026-02` (of `MILK-WHOLE-1L`), `batch-insulin-2026-03` (of `INSULIN-PEN-3ML`) and `batch-yogurt-2026-w12` are created the same way. A unit that names a batch that does not exist is refused with `400`;
+- for 6.3, the product `YOGURT-VANILLA-200G` and a stock place for each of two stores (`com.example.id=store-stockholm`, `com.example.id=store-gothenburg`);
+- for 4.6, a stock count `com.example.id=count-phones` with the row `com.example.id=count-item-phones`, and the user `com.example.userId=anna` who counts;
+- for 4.7 and 5.1, a receipt `com.example.receiptId=RCP-2026-001` from a sale of tracked units;
+- the customers named on the orders;
+- a VAT class on each product, as in the bodies below. Without a VAT class the order is created and cannot be approved.
 
 ### 2.1 Using Artifact for Generic Serial-Tracked Products
 
@@ -122,6 +116,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
       "serialNumberRegistration": ["IncomingTransactions", "OutgoingTransactions"],
       "serialNumberProperty": "Artifact::serialNumber"
     },
+    "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } },
     "status": "Active"
   }'
 ```
@@ -129,7 +124,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 Key points:
 - **`instanceType: "Artifact"`** — tells CommerceOS to use the Artifact type for product instances.
 - **`serialNumberProperty: "Artifact::serialNumber"`** — the property on the Artifact type that carries the serial number. `Artifact` defines `serialNumber` as its own domain property, so the `domain` object for Artifact instances contains `serialNumber`.
-- **`serialNumberRegistration`** — an array of transaction scenarios where serial numbers are required (see [Registration Scenarios](#registration-scenarios) below).
+- **`serialNumberRegistration`** — an array of transaction scenarios where the till and the back office ask for the serial number (see [Registration Scenarios](#registration-scenarios) below). The API does not refuse a unit without one.
+- A product needs a VAT class before an order for it can be approved: without one the approval answers `400` `Could not approve order. No VAT rate applies to <name>; the line cannot be posted until a VAT rule covers it.` A VAT class set afterwards helps a new order, not the one already made.
 
 ### 2.2 Using MobileDevice for Phones and Tablets
 
@@ -147,6 +143,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
       "serialNumberRegistration": ["IncomingTransactions", "OutgoingTransactions", "InternalTransactions"],
       "serialNumberProperty": "MobileDevice::imei"
     },
+    "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } },
     "status": "Active"
   }'
 ```
@@ -154,7 +151,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 Key points:
 - **`instanceType: "MobileDevice"`** — each unit is a MobileDevice instance.
 - **`serialNumberProperty: "MobileDevice::imei"`** — the IMEI number serves as the serial number.
-- The `domain` for MobileDevice instances includes: `imei`, `color`, `z_condition` (device condition), `storage`, `financingRate`, `financingPeriod`, `financing`.
+- The `domain` for MobileDevice instances includes: `imei`, `unverifiedImei`, `color`, `z_condition` (device condition), `storage`, `financingRate`, `financingPeriod`, `financing`.
 
 #### MobilePlan — for cellular plans
 
@@ -168,6 +165,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
     "identifiers": { "com.example.sku": "PLAN-UNLIMITED-12M" },
     "name": "Unlimited Plan 12 months",
     "instanceType": "MobilePlan",
+    "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } },
     "status": "Active"
   }'
 ```
@@ -175,7 +173,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
 MobilePlan instances have:
 - **`subscriber`** — the person subscribing to the plan
 - **`device`** — reference to the MobileDevice this plan is bound to (set this on input via `domain.device.serialNumber`)
-- **`phoneImei`** — read-only computed property, equivalent to `device.[MobileDevice::imei]` — appears in responses but is not used as input on `productInstances`
+- **`phoneImei`** — the IMEI of the plan's phone. `domain.phoneImei` on a new plan unit is accepted and stored, without a line for the phone before it. It does not bind the plan to the phone unit of another line; `domain.device.serialNumber` does.
 
 > **Important:** When selling a phone with a plan, the phone item (MobileDevice) must appear **before** the plan item (MobilePlan) in the items array. See [Section 4.4](#44-mobiledevice--mobileplan-bundling).
 
@@ -193,11 +191,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
     "tracking": {
       "batchRegistration": ["IncomingTransactions", "OutgoingTransactions"]
     },
+    "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } },
     "status": "Active"
   }'
 ```
 
-- **`batchRegistration`** — controls which transaction scenarios require batch tracking. Same values as `serialNumberRegistration`.
+- **`batchRegistration`** — says in which transaction scenarios the till and the back office ask for the batch. Same values as `serialNumberRegistration`.
 - No `instanceType` is needed for batch-only tracking (the default instance type handles batches).
 - No `serialNumberProperty` since there are no serial numbers.
 
@@ -207,13 +206,15 @@ Both `serialNumberRegistration` and `batchRegistration` accept an array of these
 
 | Value | Meaning | Examples |
 |-------|---------|---------|
-| `"IncomingTransactions"` | Require tracking when receiving goods | Stock adjustments (increase), purchase orders |
-| `"OutgoingTransactions"` | Require tracking when shipping/selling goods | Sales orders, stock adjustments (decrease) |
-| `"InternalTransactions"` | Require tracking for internal movements | Stock transfers, stock counts |
+| `"IncomingTransactions"` | The till and the back office ask for the number when receiving goods | Stock adjustments (increase), purchase orders |
+| `"OutgoingTransactions"` | The till and the back office ask for the number when shipping/selling goods | Sales orders, stock adjustments (decrease) |
+| `"InternalTransactions"` | The till and the back office ask for the number for internal movements | Stock transfers, stock counts |
+
+`serialNumberRegistration` and `batchRegistration` say where the till and the back office ask for the number. The API does not refuse a unit without one: a stock adjustment row or an order line for such a product is booked as sent, and the stock then holds units with an empty serial number or no batch. Send one element per unit, each with its `serialNumber` (and `batch`).
 
 Combine them as needed:
 
-```json
+```jsonc
 // Track serial numbers everywhere
 "serialNumberRegistration": ["IncomingTransactions", "OutgoingTransactions", "InternalTransactions"]
 
@@ -262,9 +263,10 @@ Batch fields:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `identifiers` | common identifiers | Yes | External identifiers for the batch |
-| `batchNumber` | string | Yes | The batch/lot number (e.g., `LOT-2026-0315`) |
-| `product` | product reference | No | The product this batch is associated with |
+| `identifiers` | common identifiers | No | External identifiers for the batch. A batch made without them has a key only |
+| `batchNumber` | string | Yes | The batch/lot number (e.g., `LOT-2026-0315`). A create without it answers `400` `Batch number is required.` |
+| `product` | product reference | Yes | The product this batch is associated with. A create without it answers `400` `Product is required.` |
+| `countryOfOrigin` | country reference (`countryCode` or key) | No | The country of origin, written as `"countryOfOrigin": {"identifiers": {"countryCode": "SE"}}`; read in a plain read. `{"identifiers": {"key": "SE"}}` answers `400` `failed coercion` |
 | `manufacturer` | agent reference | No | The manufacturer, if known |
 | `productionDate` | string (ISO 8601) | No | When the batch was produced |
 | `expirationDate` | string (ISO 8601) | No | When the batch expires |
@@ -297,11 +299,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/products" \
       "serialNumberProperty": "Artifact::serialNumber",
       "batchRegistration": ["IncomingTransactions", "OutgoingTransactions"]
     },
+    "vatClass": { "identifiers": { "com.heads.cid": "vat-class-standard" } },
     "status": "Active"
   }'
 ```
 
-When both are enabled, each `productInstances` entry must have both `serialNumber` and `batch`:
+When both are enabled, send one `productInstances` entry per unit, each with its `serialNumber` and `batch`. The API does not refuse an entry without them: the stock then holds units with an empty serial number or no batch.
 
 ```json
 {
@@ -361,13 +364,17 @@ When reading instances back, the `serialNumber` field is always populated (if th
 {
   "productInstances": [
     {
-      "identifiers": { "key": "abc123" },
-      "quantity": 1,
+      "identifiers": { "@type": "product instance identifiers" },
+      "quantity": "1",
       "serialNumber": "353456789012345",
+      "serialNumberPropertyName": "imei",
       "domain": {
-        "imei": "353456789012345",
         "color": "Black",
-        "storage": 128
+        "financing": false,
+        "imei": "353456789012345",
+        "storage": 128,
+        "unverifiedImei": "",
+        "z_condition": ""
       }
     }
   ]
@@ -375,6 +382,8 @@ When reading instances back, the `serialNumber` field is always populated (if th
 ```
 
 Notice: `serialNumber` contains the same value as `domain.imei`. The `serialNumber` field is the universal way to access it; `domain.imei` is the type-specific way.
+
+A MobileDevice unit reads `color`, `financing`, `imei`, `unverifiedImei` and `z_condition` whether or not they were written, empty where they were not; `storage`, `financingRate` and `financingPeriod` only when set.
 
 ### Cross-instance references via serial number
 
@@ -390,7 +399,7 @@ Some instance types reference other instances by serial number. The most importa
 }
 ```
 
-When you set `domain.device.serialNumber` on a MobilePlan instance, the API looks up the MobileDevice instance with that IMEI (within the same transaction) and binds it to the plan's `device` property. On the way out, the plan's domain also exposes `phoneImei` — a read-only computed property derived from `device.[MobileDevice::imei]` — so responses may show either or both.
+When you set `domain.device.serialNumber` on a MobilePlan instance, the API looks up the MobileDevice instance with that IMEI (within the same transaction) and binds it to the plan's `device` property. On the way out, the plan's domain also exposes `phoneImei`, the IMEI of that device, so responses may show either or both. A `domain.phoneImei` sent on a new plan unit is stored as sent and binds nothing.
 
 This is why **item order matters** in orders — the MobileDevice must exist before the MobilePlan can reference it. See [Section 4.4](#44-mobiledevice--mobileplan-bundling).
 
@@ -398,7 +407,7 @@ This is why **item order matters** in orders — the MobileDevice must exist bef
 
 ## Part 4: Working with Product Instances in Transactions
 
-All inventory and sales documents use the `productInstances` field to carry instance data. This section covers every transaction type.
+Stock adjustments, trade orders, deliveries, returns and receipts carry the units in `productInstances`; stock transfers and stock count observations in `instances`; a stock count row in its four lists. This section covers each.
 
 ### 4.1 Stock Adjustments with Serial-Tracked Instances
 
@@ -480,6 +489,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
         "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
         "place": { "identifiers": { "com.example.id": "stockholm-store" } },
         "reason": { "identifiers": { "com.example.id": "damaged" } },
+        "direction": "Decrease",
         "productInstances": [
           { "quantity": 1, "serialNumber": "353456789012345" }
         ]
@@ -487,6 +497,10 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
     ]
   }'
 ```
+
+A row without `direction` follows its reason's direction; when the reason has none it follows the sign of `quantity`, and a row with neither is an increase. A stock adjustment reason created with a `name` only has no direction: the body above without `"direction": "Decrease"` then answers `201`, the row reads `"direction": "Increase"`, and the stock holds one unit more, with the same serial number as the unit that was to leave.
+
+The serial number of a decrease is not checked against the stock: a number that is not there is booked all the same, the quantity drops, and another unit of the product leaves the unit list. Read the units first (a stock count's `expectedInstances`) when the number comes from outside.
 
 ### 4.2 Stock Adjustments with Batch-Tracked Instances
 
@@ -598,6 +612,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "identifiers": { "com.example.orderId": "ORD-2026-001" },
     "supplier": { "identifiers": { "com.example.storeId": "stockholm" } },
     "customer": { "identifiers": { "com.example.customerId": "CUST-001" } },
+    "sellers": [{ "identifiers": { "com.example.storeId": "stockholm" } }],
+    "currency": { "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
         "identifiers": { "com.example.itemId": "item-phone" },
@@ -626,6 +642,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "identifiers": { "com.example.orderId": "ORD-2026-002" },
     "supplier": { "identifiers": { "com.example.storeId": "stockholm" } },
     "customer": { "identifiers": { "com.example.customerId": "CUST-002" } },
+    "sellers": [{ "identifiers": { "com.example.storeId": "stockholm" } }],
+    "currency": { "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
         "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
@@ -676,6 +694,8 @@ A transfer moves stock **between two different logical stocks of the same agent*
 
 To move tracked units to a different agent, post a stock adjustment on each side; for supplier goods use [deliveries and returns](../../reference/working-with/purchasing.md). See the [Stock & Inventory Guide — 5.4 Inter-Store Transfers](./stock-inventory-guide.md#54-inter-store-transfers).
 
+Both stocks must exist and carry these identifiers: create them first (see the [Stock & Inventory Guide, 2.1](./stock-inventory-guide.md#21-creating-stocks-logical-containers)), the store's default stock among them, since a store's own first stock has no identifier of yours. A stock transfer that names an identifier no stock has answers `201` and makes a stock with that identifier, without a name and without an owner; `tryFulfill` then takes the quantity out of that new stock.
+
 ```bash
 # Transfer a specific iPhone from the default stock to the display stock
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers" \
@@ -688,7 +708,6 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers"
     "receiverStock": { "identifiers": { "com.example.id": "display-stock" } },
     "items": [
       {
-        "identifiers": { "com.example.id": "transfer-item-phone-1" },
         "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
         "quantity": 1,
         "instances": [
@@ -718,7 +737,6 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-transfers"
     "receiverStock": { "identifiers": { "com.example.id": "display-stock" } },
     "items": [
       {
-        "identifiers": { "com.example.id": "transfer-item-phone-2" },
         "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
         "quantity": 1,
         "instances": [
@@ -748,7 +766,7 @@ When counting serial-tracked products, stock count observations carry instance-l
 # Count observation: staff scanned 3 phones
 # Observations are created via the nested resource path on the stock count item
 curl -X POST -u ":banana" \
-  "https://example.app.heads.com/api/v1/stock-count-items/com.example.id=count-item-phones/observations/new" \
+  "https://example.app.heads.com/api/v1/stock-count-items/com.example.id=count-item-phones/observations" \
   -H "Content-Type: application/json" \
   -d '{
     "identifiers": { "com.example.id": "obs-phones-anna" },
@@ -761,41 +779,49 @@ curl -X POST -u ":banana" \
   }'
 ```
 
+The `POST` of one observation answers `201`, and a list of observations at the same address answers `200`. `…/observations/new` is no address for a `POST`: it answers `405` `POST is restricted to array types, found stock count observation`.
+
 #### Reviewing instance-level variance
 
-After observations are recorded, the stock count item shows both quantity-level and instance-level variance:
+After observations are recorded, the stock count item shows both quantity-level and instance-level variance. `items` is already in a plain read of a stock count, so `~with(items)` adds nothing: the four instance lists are asked for by name inside it.
 
 ```bash
-# Get count items with instance details
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-phones~with(items)"
+# Get the stock count, its items with instance details
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-phones~with(items~with(expectedInstances,countedInstances,overageInstances,shortageInstances))"
 ```
 
-Response:
+Response (excerpt: the stock count, with one of its items), an illustration: after sections 4.1 to 4.5 the place holds other units than these three.
 
 ```json
 {
-  "@type": "stock count item",
-  "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
-  "counted": true,
-  "expectedQuantity": "3",
-  "countedQuantity": "3",
-  "overageQuantity": "1",
-  "shortageQuantity": "1",
-  "expectedInstances": [
-    { "serialNumber": "353456789012345", "quantity": 1 },
-    { "serialNumber": "353456789012346", "quantity": 1 },
-    { "serialNumber": "353456789012347", "quantity": 1 }
-  ],
-  "countedInstances": [
-    { "serialNumber": "353456789012345", "quantity": 1 },
-    { "serialNumber": "353456789012346", "quantity": 1 },
-    { "serialNumber": "353456789012999", "quantity": 1 }
-  ],
-  "overageInstances": [
-    { "serialNumber": "353456789012999", "quantity": 1 }
-  ],
-  "shortageInstances": [
-    { "serialNumber": "353456789012347", "quantity": 1 }
+  "@type": "stock count",
+  "identifiers": { "com.example.id": "count-phones" },
+  "items": [
+    {
+      "@type": "stock count item",
+      "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
+      "counted": true,
+      "expectedQuantity": "3",
+      "countedQuantity": "3",
+      "overageQuantity": "1",
+      "shortageQuantity": "1",
+      "expectedInstances": [
+        { "serialNumber": "353456789012345", "quantity": "1" },
+        { "serialNumber": "353456789012346", "quantity": "1" },
+        { "serialNumber": "353456789012347", "quantity": "1" }
+      ],
+      "countedInstances": [
+        { "serialNumber": "353456789012345", "quantity": "1" },
+        { "serialNumber": "353456789012346", "quantity": "1" },
+        { "serialNumber": "353456789012999", "quantity": "1" }
+      ],
+      "overageInstances": [
+        { "serialNumber": "353456789012999", "quantity": "1" }
+      ],
+      "shortageInstances": [
+        { "serialNumber": "353456789012347", "quantity": "1" }
+      ]
+    }
   ]
 }
 ```
@@ -808,12 +834,14 @@ In this example, the total quantity is the same (3 expected, 3 counted), but at 
 
 ### 4.7 Reading Instances on Receipts
 
-Receipts contain instance data for tracked products. Use `~with(items~with(productInstances))` to expand them:
+Receipts contain instance data for tracked products. Use `~with(items~with(productInstances))` to expand them, and `~with(items~with(productInstances~with(product)))` to read each unit's `product` as well:
 
 ```bash
-# Get a receipt with product instance details
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=RCP-2026-001~with(items~with(productInstances))"
+# Get a receipt with product instance details and each unit's product
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=RCP-2026-001~with(items~with(productInstances~with(product)))"
 ```
+
+On a receipt `productInstances` and the legacy `instances` are read-only: a `POST /v1/receipts` whose line carries either is accepted (`201` for one object, `200` for a list) and stores nothing of them: the line reads one unit with an empty `serialNumber` and empty `domain` members. An imported receipt carries no unit data.
 
 Response (excerpt):
 
@@ -828,13 +856,17 @@ Response (excerpt):
       "quantity": "1",
       "productInstances": [
         {
-          "identifiers": { "key": "abc123" },
-          "quantity": 1,
+          "identifiers": { "@type": "product instance identifiers" },
+          "quantity": "1",
           "serialNumber": "353456789012346",
+          "serialNumberPropertyName": "imei",
           "domain": {
-            "imei": "353456789012346",
             "color": "Black",
-            "storage": 128
+            "financing": false,
+            "imei": "353456789012346",
+            "storage": 128,
+            "unverifiedImei": "",
+            "z_condition": ""
           },
           "product": {
             "@type": "product",
@@ -850,9 +882,10 @@ Response (excerpt):
       "quantity": "1",
       "productInstances": [
         {
-          "identifiers": { "key": "def456" },
-          "quantity": 1,
+          "identifiers": { "@type": "product instance identifiers" },
+          "quantity": "1",
           "domain": {
+            "device": { "@type": "product instance", …, "serialNumber": "353456789012346", … },
             "phoneImei": "353456789012346"
           },
           "product": {
@@ -869,8 +902,8 @@ Response (excerpt):
 
 Notice:
 - The phone's `productInstances` includes `serialNumber` (the universal accessor) and `domain.imei` (the type-specific field) — both contain the IMEI.
-- The plan's `productInstances` shows `domain.phoneImei` — a read-only computed property derived from `device.[MobileDevice::imei]`. On input, the plan was created with `domain.device.serialNumber`; on read, `phoneImei` is exposed for compatibility.
-- The `product` field on each instance is read-only — populated automatically in the response.
+- The plan's `productInstances` shows `domain.device`, the unit of the plan's phone, and `domain.phoneImei`, the IMEI of that device. On input, the plan was created with `domain.device.serialNumber`; on read, `phoneImei` is exposed for compatibility. A `domain.phoneImei` sent on a new plan unit is accepted and stored too, but binds the plan to no phone unit.
+- The `product` field on each instance is read-only and is not in a plain read of a unit: the request above asks for it with `~with(productInstances~with(product))`. With `~with(items~with(productInstances))` alone a unit reads `identifiers`, `quantity`, `domain` (and its serial number or batch) and no `product`. A key that reads no products gets `"product": null`.
 
 #### Querying receipts with instance expansion for date ranges
 
@@ -916,9 +949,10 @@ Response `200`:
 
 Approved, the delivery puts 4 units of the one batch and 6 of the other into the receiver's stock. On a product without tracking the same `replace` of `4` and `6` reads back as one entry of `"quantity": "10"`.
 
-- **The list ends as the body, or stays as it was.** When one element is refused, such as a `batch` that does not exist, the answer is `400` and the row keeps the units it had.
+- **The list ends as the body, or stays as it was.** When one element is refused, such as a `batch` that does not exist (see [Pitfall 9](#9-batch-references-must-exist-before-use)), the answer is `400` and the row keeps the units it had.
 - **`null` after a unit does not empty the row.** `{"replace": [{"quantity": "3", …}, null]}` leaves the row with the 3 units.
 - **Send the units under `replace` in a `PATCH` of the row.** A `PUT` of units at the list's own address, `PUT /v1/delivery-items/{key}/productInstances [{"quantity": "4"}, {"quantity": "6"}]`, does not store them.
+- **Do not project into the list on the write.** At `~just(quantity,productInstances~just(quantity))` or `~with(productInstances~with(product))` the `PATCH` answers `200` and the row's units are as before, while a `quantity` sent in the same body is stored. Project the list whole, as the request above does (`~just(quantity,productInstances)`), and read a unit's `product` in a second request: see [Operators → Projections on a write](../../reference/operators.md#projections-on-a-write).
 - **A delivery row made from an order row** holds the units and books them into stock, and the order row is not fulfilled by them: see [Delivery Items](../../reference/working-with/purchasing.md#delivery-items).
 
 **An empty list empties the row.** `{"productInstances": {"replace": []}}`, or `PUT /v1/delivery-items/{key}/productInstances` with `[]`, answers `200`, and the row reads `"quantity": "0"`, `"productInstances": []`.
@@ -941,11 +975,11 @@ The three `409` rows answer the same to a `replace` that holds units, and the ro
 
 ### 5.1 Expanding Product Instances on Transactions
 
-Product instances are expandable fields on transaction items. They're not included in default responses — you need `~with()` to expand them.
+On an order line and a receipt line the units are read with `~with(productInstances)`; a stock adjustment row, a stock transfer row and a stock count observation carry them in a plain read.
 
 ```bash
-# Stock adjustment with instances expanded
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.id=adj-phones-001~with(items~with(productInstances))"
+# Stock adjustment: the units are in a plain read
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments/com.example.id=adj-phones-001"
 
 # Trade order with instances expanded
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=ORD-2026-001~with(items~with(productInstances))"
@@ -954,10 +988,12 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/receipts/com.example.receiptId=RCP-2026-001~with(items~with(productInstances))"
 
 # Stock count with instances on items
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-phones~with(items)"
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-counts/com.example.id=count-phones~with(items~with(expectedInstances,countedInstances,overageInstances,shortageInstances))"
 ```
 
-For stock count items, the instance fields (`expectedInstances`, `countedInstances`, `overageInstances`, `shortageInstances`) are included when items are expanded — no additional nested `~with()` is needed.
+For stock count items, the instance fields (`expectedInstances`, `countedInstances`, `overageInstances`, `shortageInstances`) are asked for by name inside `~with(items~with(…))`. `items` is already in a plain read of a stock count, so `~with(items)` adds nothing: each row then reads `identifiers`, `product`, `place`, `counted`, `settled`, `excluded` and its four quantities, and none of the four lists.
+
+A unit's `product` is not in a plain read of the unit either: ask for it with `~with(productInstances~with(product))` (see [The productInstances Pattern](#the-productinstances-pattern) for what it reads on each document).
 
 ### 5.2 The domain Field — Type-Specific Properties
 
@@ -980,7 +1016,7 @@ The `domain` field contains all properties specific to the instance type. It's a
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `phoneImei` | string | IMEI of the associated phone (computed from `device.[MobileDevice::imei]`) |
+| `phoneImei` | string | The IMEI of the plan's phone: that of the bound `device`, or the value sent on a new plan unit |
 | `device` | MobileDevice reference | The phone this plan is bound to |
 | `subscriber` | person reference | The plan subscriber |
 
@@ -997,11 +1033,11 @@ Artifact defines `serialNumber` as its own domain property. When you read instan
 When reading transaction items in bulk, expand instances across all items:
 
 ```bash
-# Get all stock adjustment items with instances
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~with(productInstances)~take(100)"
+# Get all stock adjustment items with their instances
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~take(100)"
 
-# Get all items for a specific product with instances
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments~with(items~with(productInstances))~take(50)"
+# Get the stock adjustment items of one product with their instances
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~where(product/identifiers/com.example.sku=IPHONE-15-128)~take(50)"
 ```
 
 You can also use `~just()` to limit the response to only instance-related fields:
@@ -1033,6 +1069,7 @@ Response `200`, the unit without `storage`:
   "@type": "delivery item",
   "productInstances": [
     { "@type": "product instance", "identifiers": { "@type": "product instance identifiers" }, "quantity": "1",
+      "serialNumberPropertyName": "imei",
       "domain": { "color": "", "financing": false, "imei": "", "unverifiedImei": "", "z_condition": "" } }
   ]
 }
@@ -1078,13 +1115,14 @@ The same `400` answers a `device` of `{}`, a `serialNumber` under a false `@if`,
 | A flag, such as `financing` | `true`, `false`, `"true"` | `'financing' takes true or false.` for `"yes"`, `1`, `[true]` |
 | A text, such as `color` | A text | `'color' takes a text.` for `5` |
 
-`null` and `""` for a number leave the member unset. A refused value writes nothing: the order, the delivery, the stock adjustment, the stock transfer or the stock entry of the request is not made.
+`0`, `false`, `null` and `""` for a number leave the member unset. Write `"0"` to store zero. A refused value writes nothing: the order, the delivery, the stock adjustment, the stock transfer or the stock entry of the request is not made.
 
 ```bash
 # "128GB" is not a number
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   -H "Content-Type: application/json" \
-  -d '[{ …, "items": [{ "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } }, "quantity": 1,
+  -d '[{ …, "sellers": [{ "identifiers": { "com.example.storeId": "stockholm" } }], "currency": { "identifiers": { "currencyCode": "SEK" } },
+        "items": [{ "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } }, "quantity": 1,
         "productInstances": [{ "quantity": 1, "domain": { "storage": "128GB" } }] }] }]'
 ```
 
@@ -1135,11 +1173,15 @@ Expected response:
   "name": "iPhone 15 128GB",
   "instanceType": "MobileDevice",
   "tracking": {
-    "serialNumberRegistration": ["IncomingTransactions", "OutgoingTransactions", "InternalTransactions"],
-    "serialNumberProperty": "MobileDevice::imei"
+    "@type": "product tracking properties",
+    "serialNumberRegistration": ["IncomingTransactions", "InternalTransactions", "OutgoingTransactions"],
+    "serialNumberProperty": "MobileDevice::imei",
+    "batchRegistration": []
   }
 }
 ```
+
+The two registration lists read in alphabetical order, whatever order they were written in, and a list that was never set reads `[]`.
 
 #### Step 2: Receive goods with serial numbers
 
@@ -1188,6 +1230,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
         "product": { "identifiers": { "com.example.sku": "IPHONE-15-128" } },
         "place": { "identifiers": { "com.example.id": "stockholm-store" } },
         "reason": { "identifiers": { "com.example.id": "sold" } },
+        "direction": "Decrease",
         "productInstances": [
           { "quantity": 1, "serialNumber": "353456789012345" }
         ]
@@ -1196,11 +1239,13 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
   }'
 ```
 
+A row without `direction` follows its reason's direction, and a row with neither a direction nor a negative `quantity` is an increase. The serial number of a decrease is not checked against the stock either: see [Decreasing stock with serial numbers](#decreasing-stock-with-serial-numbers).
+
 ### 6.2 E-Commerce — Serial Assignment at Fulfillment
 
-**Scenario:** An e-commerce system creates orders without serial numbers (the customer doesn't choose a specific unit). Serial numbers are assigned later during warehouse fulfillment.
+**Scenario:** An e-commerce system takes orders without serial numbers (the customer doesn't choose a specific unit). The unit is known when the warehouse picks it. An order line made without units cannot be given them later (Step 2), so the line is made when the unit is known.
 
-#### Step 1: Create the order without instances
+#### Step 1: An order made without instances
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
@@ -1209,6 +1254,8 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
     "identifiers": { "com.example.orderId": "WEB-ORD-2026-001" },
     "supplier": { "identifiers": { "com.example.storeId": "stockholm" } },
     "customer": { "identifiers": { "com.example.customerId": "CUST-WEB-001" } },
+    "sellers": [{ "identifiers": { "com.example.storeId": "stockholm" } }],
+    "currency": { "identifiers": { "currencyCode": "SEK" } },
     "items": [
       {
         "identifiers": { "com.example.itemId": "item-laptop" },
@@ -1219,26 +1266,32 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
   }'
 ```
 
-#### Step 2: Assign serial number at fulfillment
+#### Step 2: The unit cannot be assigned afterwards
 
-When the warehouse picks a specific unit, update the order item with the serial number:
+A line's units are set when the line is made and cannot be written afterwards: a `PATCH` of `items[].productInstances` on an existing line answers `200` and changes nothing. A read with `~with(items~with(productInstances))` shows the line's unit with `"serialNumber": ""`, as before the `PATCH`.
+
+Make the line with its `productInstances` when the unit is known: create the order when the warehouse has picked the unit, or add a new line at picking time. A new line has an identifier of its own: a body that names `item-laptop`, the line of Step 1, addresses that line, and its serial number is dropped with `200`. A `POST` to the order's `items` answers `201` and the new line reads its unit:
 
 ```bash
-curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=WEB-ORD-2026-001" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=WEB-ORD-2026-001/items" \
   -H "Content-Type: application/json" \
   -d '{
-    "items": [
+    "identifiers": { "com.example.itemId": "item-laptop-picked" },
+    "product": { "identifiers": { "com.example.sku": "LAPTOP-PRO-15" } },
+    "quantity": 1,
+    "productInstances": [
       {
-        "identifiers": { "com.example.itemId": "item-laptop" },
-        "productInstances": [
-          {
-            "quantity": 1,
-            "serialNumber": "SN-LAPTOP-2026-00042"
-          }
-        ]
+        "quantity": 1,
+        "serialNumber": "SN-LAPTOP-2026-00042"
       }
     ]
   }'
+```
+
+The line of Step 1 is still on the order. While it is `New`, a `DELETE` removes it (`200`, `"deletedCount": 1`):
+
+```bash
+curl -X DELETE -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=WEB-ORD-2026-001/items/com.example.itemId=item-laptop"
 ```
 
 ### 6.3 Pharma / Food — Batch Tracking for Recalls
@@ -1246,6 +1299,8 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/co
 **Scenario:** A food distributor needs to track batches for recall capability. When a batch is recalled, they need to find all stock locations that still have units from that batch.
 
 #### Step 1: Receive goods with batch tracking
+
+All rows of an adjustment are at places of one owner; a delivery to two stores is two adjustments.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
@@ -1264,7 +1319,16 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
             "batch": { "identifiers": { "com.example.id": "batch-yogurt-2026-w12" } }
           }
         ]
-      },
+      }
+    ]
+  }'
+
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identifiers": { "com.example.id": "adj-yogurt-delivery-002" },
+    "timestamp": "2026-03-20T07:00:00Z",
+    "items": [
       {
         "product": { "identifiers": { "com.example.sku": "YOGURT-VANILLA-200G" } },
         "place": { "identifiers": { "com.example.id": "store-gothenburg" } },
@@ -1283,11 +1347,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment
 #### Step 2: On recall, query adjustment history to find affected locations
 
 ```bash
-# Find all adjustments for the recalled product
-curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments~with(items~with(productInstances))~where(items/product/identifiers/com.example.sku=YOGURT-VANILLA-200G)"
+# Find all adjustment rows for the recalled product
+curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustment-items~where(product/identifiers/com.example.sku=YOGURT-VANILLA-200G)"
 ```
 
-Inspect the `productInstances` on each item to identify which stock places received the recalled batch.
+Filter the rows, not the adjustments: `GET /v1/stock-adjustments~where(items/product/identifiers/…)` answers `200` `[]` although adjustments hold the product. Inspect the `place` and the `productInstances` of each row to identify which stock places received the recalled batch.
 
 ---
 
@@ -1297,20 +1361,22 @@ Inspect the `productInstances` on each item to identify which stock places recei
 
 | Field | Type | On Create | Read-Only | Description |
 |-------|------|-----------|-----------|-------------|
-| `identifiers` | common identifiers | Optional | No | External identifiers for this instance |
+| `identifiers` | product instance identifiers | Optional | No | External identifiers for this instance. A unit has no `key` |
 | `quantity` | decimal | Optional (defaults to 1) | No | Number of units. Always 1 for serial-tracked. |
 | `serialNumber` | string | For serial-tracked | No | Universal serial number accessor |
 | `batch` | batch reference | For batch-tracked | No | The batch this instance belongs to |
 | `domain` | dynamic object | Optional | No | Type-specific properties (IMEI, color, etc.). It and each member of it take a write envelope, and a value of the wrong kind is `400`: see [Section 5.4](#54-directives-in-domain-and-what-a-member-takes) |
-| `product` | product reference | — | Yes | The product this is an instance of |
+| `product` | product reference | — | Yes | The product this is an instance of. Not in a plain read of a unit: ask for it with `~with(productInstances~with(product))`. On a stock adjustment row it reads `null` |
+| `serialNumberPropertyName` | string | — | Yes | The name of the property that `serialNumber` stands for, for example `"serialNumber"` or `"imei"`. In a plain read of a unit of a product with serial number registration; absent otherwise |
 
 ### Batch
 
 | Field | Type | On Create | Read-Only | Description |
 |-------|------|-----------|-----------|-------------|
-| `identifiers` | common identifiers | Required | No | External identifiers |
+| `identifiers` | common identifiers | Optional | No | External identifiers |
 | `batchNumber` | string | Required | No | The batch/lot number |
-| `product` | product reference | Optional | No | Associated product |
+| `product` | product reference | Required | No | Associated product |
+| `countryOfOrigin` | country reference (`countryCode` or key) | Optional | No | Country of origin; read in a plain read |
 | `manufacturer` | agent reference | Optional | No | Manufacturer, if known |
 | `productionDate` | string (ISO 8601) | Optional | No | Production date |
 | `expirationDate` | string (ISO 8601) | Optional | No | Expiration date |
@@ -1319,16 +1385,16 @@ Inspect the `productInstances` on each item to identify which stock places recei
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `tracking.serialNumberRegistration` | string[] | Transaction scenarios requiring serial numbers: `"IncomingTransactions"`, `"OutgoingTransactions"`, `"InternalTransactions"` |
+| `tracking.serialNumberRegistration` | string[] | Transaction scenarios where the till and the back office ask for the serial number (the API does not refuse a unit without one): `"IncomingTransactions"`, `"OutgoingTransactions"`, `"InternalTransactions"` |
 | `tracking.serialNumberProperty` | string | Qualified property name for serial number (e.g., `"MobileDevice::imei"`, `"Artifact::serialNumber"`) |
-| `tracking.batchRegistration` | string[] | Transaction scenarios requiring batch tracking: `"IncomingTransactions"`, `"OutgoingTransactions"`, `"InternalTransactions"` |
+| `tracking.batchRegistration` | string[] | Transaction scenarios where the till and the back office ask for the batch (the API does not refuse a unit without one): `"IncomingTransactions"`, `"OutgoingTransactions"`, `"InternalTransactions"` |
 
 ### Instance Types
 
 | Type | Use Case | Serial Number Property | Domain Fields |
 |------|----------|----------------------|---------------|
 | `Artifact` | Generic serial-tracked products | `Artifact::serialNumber` | `serialNumber` |
-| `MobileDevice` | Phones, tablets | `MobileDevice::imei` | `imei`, `color`, `z_condition`, `storage`, `financingRate`, `financingPeriod`, `financing` |
+| `MobileDevice` | Phones, tablets | `MobileDevice::imei` | `imei`, `unverifiedImei`, `color`, `z_condition`, `storage`, `financingRate`, `financingPeriod`, `financing` |
 | `MobilePlan` | Cellular plans | — | `phoneImei`, `device`, `subscriber` |
 
 ### Instance Fields on Transaction Types
@@ -1337,10 +1403,10 @@ Inspect the `productInstances` on each item to identify which stock places recei
 |-------------|------------------------|----------------------|-------|
 | Stock adjustment item | `productInstances` | `productInstances` (default) | Included by default in responses |
 | Trade order item | `productInstances` | `productInstances` (via `~with`) | Non-essential — expand to read |
-| Receipt item | — | `productInstances` (via `~with`) | Read-only; non-essential — expand to read |
+| Receipt item | — | `productInstances` (via `~with`) | Read-only: units sent on an imported receipt line are not stored; non-essential — expand to read |
 | Stock transfer item | `instances` | `instances` (default) | Transfer-specific field name; included by default |
 | Stock count observation | `instances` | `instances` (default) | Count-specific field name; included by default |
-| Stock count item | — | `expectedInstances`, `countedInstances`, `overageInstances`, `shortageInstances` | Non-essential — included when items are expanded |
+| Stock count item | — | `expectedInstances`, `countedInstances`, `overageInstances`, `shortageInstances` | Non-essential — expand with `~with(items~with(…))`, naming the lists wanted |
 | Stock transfer record item action | — | `instances` (via `~with`) | Read-only audit trail; non-essential — expand to read |
 
 ---
@@ -1353,16 +1419,16 @@ When selling a phone with a plan, the phone item **must** appear before the plan
 
 ### 2. Use productInstances, not the legacy instance / instances fields
 
-The `productInstances` field is the current, supported way to provide instance data on stock adjustments, trade orders, and receipts. Two legacy fields still parse for backwards compatibility:
+The `productInstances` field is the current, supported way to provide instance data on stock adjustments and trade orders. On a receipt `productInstances` and the legacy `instances` are read-only: a receipt line imported with either reads one blank unit, and nothing is refused. Two legacy fields still parse for backwards compatibility:
 
 - **`instance`** (singular dynamic on stock adjustment items) accepts raw domain properties like `{ "imei": "..." }`.
-- **`instances`** (plural array on trade order items) accepts ICE-era entries shaped like `[{ "imei": "..." }, { "phoneImei": "..." }]`. ICE-era integrators sending `phoneImei` directly on this legacy field will keep working until the field is removed. On `productInstances`, `phoneImei` is read-only and the canonical input form is `domain.device.serialNumber` (see [Section 3](#part-3-the-serialnumber-field--a-universal-accessor)).
+- **`instances`** (plural array on trade order items) accepts the older entries shaped like `[{ "imei": "..." }, { "phoneImei": "..." }]`. Integrations that send `phoneImei` directly on this field keep working. On `productInstances`, `domain.phoneImei` on a new plan unit is accepted and stored, without a line for the phone before it. It does not bind the plan to the phone unit of another line; `domain.device.serialNumber` does (see [Section 3](#part-3-the-serialnumber-field--a-universal-accessor)).
 
 For new code, always use `productInstances` with the structured format (`quantity`, `serialNumber`, `batch`, `domain`). The legacy `instance` of a stock row takes no directive and writes text members only: see [Section 5.4](#54-directives-in-domain-and-what-a-member-takes).
 
 ### 3. Serial-tracked instances always have quantity 1
 
-Each serial number identifies exactly one physical unit. A `productInstances` entry for a serial-tracked product must have `quantity: 1`. To handle multiple serial-tracked units, include multiple entries in the `productInstances` array — one per unit.
+Each serial number identifies exactly one physical unit. Send a `productInstances` entry for a serial-tracked product with `quantity: 1`. To handle multiple serial-tracked units, include multiple entries in the `productInstances` array — one per unit. A `serialNumber` on an element whose `quantity` is above 1 is refused, with `500` `Serial number must be assigned to a single instance.`, and nothing is booked. A row for a serial-tracked product without `productInstances`, or with units that carry no `serialNumber`, is not refused: it is booked as sent, and the stock then holds units with an empty serial number.
 
 ### 4. serialNumber is a universal accessor
 
@@ -1382,11 +1448,11 @@ If your product just needs a serial number without additional domain-specific fi
 
 ### 8. Instance identifiers round-trip
 
-If you set `identifiers` on a product instance when creating it, those identifiers are preserved and returned when reading the instance back. This is useful for external system integration — you can use your WMS instance ID as the identifier and look it up later.
+If you set `identifiers` on a product instance when creating it, those identifiers are preserved and returned when reading the instance back. This is useful for external system integration — you can send your WMS's ID as the unit's identifier and read it back on the row. A unit has no address of its own: it is read through the row that holds it.
 
 ### 9. Batch references must exist before use
 
-When including a `batch` reference in `productInstances`, the batch must already exist in the system. Create the batch first with `POST /v1/batches`, then reference it by identifiers. If the batch doesn't exist, the request will fail.
+When including a `batch` reference in `productInstances`, the batch must already exist in the system. A unit that names a batch that does not exist answers `400` `Batch number is required.`: the reference is taken as a batch to create, and it has no number. Create the batch first with `POST /v1/batches`, then reference it by identifiers.
 
 ### 10. Stock count instance variance can differ from quantity variance
 

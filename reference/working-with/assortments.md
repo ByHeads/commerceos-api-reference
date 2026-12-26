@@ -4,28 +4,6 @@ This guide covers how a tenant runs one assortment for the whole chain, one per 
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [How a Store Finds Its Assortment](#how-a-store-finds-its-assortment)
-4. [Choosing a Setup](#choosing-a-setup)
-5. [Putting Products into Assortments](#putting-products-into-assortments)
-6. [What Makes a Product Show Up and Sell](#what-makes-a-product-show-up-and-sell)
-7. [The Agent-Side Lists: `assortment` and `assortmentRoots`](#the-agent-side-lists-assortment-and-assortmentroots)
-8. [Reading Assortments](#reading-assortments)
-9. [Editing a Context](#editing-a-context)
-10. [Removing a Product from an Assortment](#removing-a-product-from-an-assortment)
-11. [Changing the Owner of a Store](#changing-the-owner-of-a-store)
-12. [Suppliers and Manufacturers as Owners](#suppliers-and-manufacturers-as-owners)
-13. [Scopes](#scopes)
-14. [Error Responses](#error-responses)
-15. [Endpoint Matrix](#endpoint-matrix)
-16. [Pitfalls](#pitfalls)
-17. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 An **assortment** is the set of product nodes an agent offers. Every agent has one: companies, stores, suppliers, people. A store does not have to keep its own. It can use the assortment of its company, or of any other agent, and most setups work that way.
@@ -159,7 +137,7 @@ PATCH /v1/stores/com.example.storeId=N2            # the store uses its own asso
 | When the agent is set to itself, the response to the write has no `assortmentOwner` member | Read it back with `~with(assortmentOwner)`; it reads `null` |
 | Changing the owner moves no products | See [Changing the owner of a store](#changing-the-owner-of-a-store) |
 
-> **Current behaviour.** `DELETE /v1/stores/{id}/assortmentOwner` answers `200 {"deletedCount": 1, "info": "Deleted 1 items"}` and clears nothing. The owner is also not validated: an identifier that matches nothing creates a nameless agent and makes it the owner, `200`. Read the owner back after every write. Both may change.
+> **Current behavior.** `DELETE /v1/stores/{id}/assortmentOwner` on a store that names an owner answers `200 {"deletedCount": 1, "info": "Deleted 1 items"}` and does what `{"assortmentOwner": null}` does: the store becomes its own assortment owner (`assortmentOwner` reads `null`, the store is found by `~where(!assortmentOwner)`) and its tills stop reading the former owner's assortment. It does not put the store back to following its organization. The owner is also not validated: an identifier that matches nothing creates a nameless agent and makes it the owner, `200`. Read the owner back after every write. Both may change.
 
 ### The tenant-wide default
 
@@ -240,8 +218,9 @@ A new product node whose body has no `assortmentOwners` array is put into the as
 | `"assortmentOwners": []` | none |
 | `assortmentOwners: [SOUTH]` | `SOUTH` |
 | `"assortmentOwners": []` and `assortmentContexts: [SOUTH]` | `SOUTH` |
+| `"assortmentOwners": []` and a context that sets `primaryManufacturer` | the owner named, the manufacturer, **and** the organization of the key (see [The primary manufacturer](#the-primary-manufacturer)) |
 
-**The rule:** only an `assortmentOwners` array switches the default off. To place a product in named assortments with article numbers, send `"assortmentOwners": []` together with `assortmentContexts`.
+**The rule:** only an `assortmentOwners` array switches the default off. To place a product in named assortments with article numbers, send `"assortmentOwners": []` together with `assortmentContexts`. A context that sets `primaryManufacturer` is the exception: it also puts the product into the assortment of the manufacturer and of the key's organization.
 
 ### Naming the owners
 
@@ -272,7 +251,7 @@ POST  /v1/products/com.example.sku=P1/assortmentContexts          # add, one ele
 [{"owner": {"identifiers": {"com.example.companyId": "NORTH"}}, "articleNumber": "N-100"}]
 
 PATCH /v1/products/com.example.sku=P1/assortmentContexts/com.example.companyId=NORTH
-{"articleNumber": "N-101"}                                         # adds the product if it was not there
+{"articleNumber": "N-101"}                                         # 404 if the product has no context there; PUT makes it
 
 POST  /v1/products/com.example.sku=P1/assortmentOwners             # add without any context data
 [{"identifiers": {"com.example.companyId": "SOUTH"}}]
@@ -281,7 +260,7 @@ POST  /v1/products/com.example.sku=P1/assortmentOwners             # add without
 | Fact | Detail |
 |---|---|
 | A context with only `owner` puts the product in that owner's assortment | No `articleNumber` is needed, on create, in a product `PATCH` and on `POST …/assortmentContexts` alike. The context reads back with `owner` only |
-| A `PATCH` on a context of an owner that does not have the product adds the product to that owner | |
+| A `PATCH` at the address of a context the product does not have answers `404` and adds nothing | Make the context with a `PUT` at that address (it adds the product to that owner), or with `assortmentContexts` in a write of the product; a `PATCH` then changes it |
 | Arrays in a product `PUT` or `PATCH` body only add, for both members | Owners left out stay. `"assortmentOwners": []` in such a body changes nothing |
 | The owner in a path can be an external identifier or the database key | |
 | `owner` in the body of a context `PATCH` is ignored | The rest of the body is stored |
@@ -299,7 +278,7 @@ POST  /v1/products/com.example.sku=P1/assortmentOwners             # add without
 
 `GET /v1/products/{id}/assortmentContexts/{agent}` for any agent that does not have the product answers `200 null`.
 
-> **Current behaviour.** An unknown owner identifier creates a nameless agent and assigns the product to it, `200`; given with `@type` and `name`, the agent is created with that name together with its relation. `GET` the owner first, or read the product's `assortmentOwners` back. [Scopes](#traps) has what a narrower key gets. This may change.
+> **Current behavior.** An unknown owner identifier creates a nameless agent and assigns the product to it, `200`; given with `@type` and `name`, the agent is created with that name together with its relation. `GET` the owner first, or read the product's `assortmentOwners` back. [Scopes](#traps) has what a narrower key gets. This may change.
 
 ### Groups, families, categories and brands
 
@@ -362,7 +341,7 @@ On an agent whose nodes all have their own entry, the two lists are the same len
 
 ### Do not write `assortmentRoots`
 
-> **Current behaviour.** This is a known platform defect and may change.
+> **Current behavior.** It may change.
 
 The API accepts `POST`, `DELETE` and `PUT` on `assortmentRoots`. What it changes is the list that the API and the back office show. It does not change what the till accepts.
 
@@ -381,7 +360,7 @@ Once an entry has been written this way, the product-side requests no longer cor
 | a `POST` to `assortmentRoots` | `PATCH …/assortmentOwners {"remove": […]}`, `PUT …/assortmentOwners []` | `200`, the owner still in the list | none |
 | a `POST` to `assortmentRoots` | `POST /v1/products/{id}/assortmentOwners` naming the same owner | `200` | none, the till still refuses |
 | a `DELETE` on `assortmentRoots` | `POST /v1/products/{id}/assortmentOwners` naming the owner | `200`, the owner echoed | none: not back in the lists |
-| a `DELETE` on `assortmentRoots` | `DELETE /v1/products/{id}/assortmentOwners/{owner}` | `200 null` | none, the till still accepts |
+| a `DELETE` on `assortmentRoots` | `DELETE /v1/products/{id}/assortmentOwners/{owner}` | `200` with an empty body | none, the till still accepts |
 
 None of the queries in [Reading assortments](#reading-assortments) can see the difference. A product added through `assortmentRoots` reads as assigned in every one of them.
 
@@ -389,12 +368,12 @@ None of the queries in [Reading assortments](#reading-assortments) can see the d
 
 | State | Repair |
 |---|---|
-| Added through `assortmentRoots`: listed, refused by the till | `PATCH /v1/products/{id}/assortmentContexts/{owner}` with any field, for example the article number |
+| Added through `assortmentRoots`: listed, refused by the till | `PATCH /v1/products/{id}/assortmentContexts/{owner}` with any field, for example the article number. Where the product has no context for that owner the `PATCH` answers `404`: send the same body with `PUT` |
 | Removed through `assortmentRoots`: not listed, still sold | `POST /v1/companies/{owner}/assortmentRoots` with the node. The article number is kept. After that, remove it from the product side if it should go |
 
 ### Writes on `assortment`
 
-> **Current behaviour.** The `500` is a known defect and may change. Nothing is stored in any of these.
+> **Current behavior.** The `500` may change. Nothing is stored in any of these.
 
 | Request | Answer |
 |---|---|
@@ -496,7 +475,7 @@ The third query counts own entries under any owner. For one owner use the fourth
 
 ### Forms that match nothing
 
-These answer `200 []` whatever the data:
+These answer `200 []` whatever the data, except the two negated forms through the array members, which answer `400` `Invalid where key '!…': field not found`:
 
 | Form | Use instead |
 |---|---|
@@ -505,16 +484,16 @@ These answer `200 []` whatever the data:
 | `~where(assortmentContexts/owner/name=South)` | `assortmentContexts/{owner id}/…` |
 | `~where(assortmentContexts/articleNumber=S-900)` | `assortmentContexts/{owner id}/articleNumber=S-900`, or the nested `~where` for any owner |
 | `~where(assortmentContexts/discontinued=true)` | `assortmentContexts/{owner id}/discontinued=true` |
-| `~where(!assortmentOwners/com.example.companyId=NORTH)` | the `own` marker above, filtered in the client |
-| `~where(!assortmentContexts/com.example.companyId=NORTH/discontinued)` | `…/discontinued=false` |
+| `~where(!assortmentOwners/com.example.companyId=NORTH)`: `400` `Invalid where key '!assortmentOwners/com.example.companyId': field not found` | the `own` marker above, filtered in the client |
+| `~where(!assortmentContexts/com.example.companyId=NORTH/discontinued)`: `400` `Invalid where key '!…': field not found` | `…/discontinued=false` |
 | `~where(@type=product)` inside an assortment | `~where(status)` |
 
-- `~where(assortmentContexts/com.example.companyId=NORTH/owner)` matches every product
-- Negation works on the single reference of a store or company, `~where(!assortmentOwner)`. It does not work through the two array members
+- `~where(assortmentContexts/com.example.companyId=NORTH/owner)` matches every product that has a context for that owner, so it does not tell an own entry from a covered one
+- Negation works on the single reference of a store or company, `~where(!assortmentOwner)`. Through the two array members it answers `400`
 
-### What is not a membership test
+### Testing membership
 
-`GET /v1/products/{id}/assortmentContexts/{owner}` answers `200` for an owner that does not have the product, with `owner` only. To test membership use one of these:
+`GET /v1/products/{id}/assortmentContexts/{owner}` answers `200 null` for an owner that does not have the product, a removed one included; `articleNumber` and `primarySupplier` are kept and read again when the owner is added back, and `discontinued` starts at `false`. To test membership read `assortmentOwners`, or the owner's assortment:
 
 ```bash
 GET /v1/companies/{owner}/assortment/com.example.sku=P1                          # in the assortment: the product, or null
@@ -557,7 +536,7 @@ PATCH /v1/products/com.example.sku=P1/assortmentContexts/com.example.companyId=N
 | The flag on a group is not shown on the contexts of the products under it | They read `false` |
 | `minimumOrderQuantity` is not a member of the context | A write is accepted and dropped; naming it in `~just` reads `null` |
 
-`discontinued` is a member of the context, not of the product. `GET /v1/products~where(discontinued)` does not find discontinued products; filter through the context of a named owner as in [Forms that work](#forms-that-work).
+`discontinued` is a member of the context, not of the product. `GET /v1/products~where(discontinued)` answers `400` `Invalid where key 'discontinued': field not found`; filter through the context of a named owner as in [Forms that work](#forms-that-work).
 
 ---
 
@@ -591,7 +570,7 @@ Nothing on `assortmentContexts` removes:
 | Fact | Detail |
 |---|---|
 | Remove and add again | `articleNumber` and `primarySupplier` come back, `discontinued` is reset to `false` |
-| After a removal the context list no longer has the owner | A `GET` on that owner's context still shows the old values. It is [not a membership test](#what-is-not-a-membership-test) |
+| After a removal the context list no longer has the owner | A `GET` on that owner's context answers `200 null`, as for an owner that never had the product. See [Testing membership](#testing-membership) |
 | The owner list includes suppliers and manufacturers | A `PUT` naming only your own companies drops the supplier, and the product leaves the supplier's assortment |
 | `PUT …/assortmentOwners` with `[]` and `PATCH …/assortmentOwners {"replace": []}` empty the list | |
 | Removing a group from an owner | Leaves the own entries below it in place |
@@ -641,7 +620,7 @@ GET /v1/products/{id}~just(name,assortmentOwners~just(name),assortmentContexts~j
 
 `primaryManufacturer` on a context is "the owner's primary manufacturer of the product, e.g. the factory that one of your suppliers makes it at: the one set here while it is one of the owner's manufacturers and has the product in its assortment, else the owner's only such manufacturer."
 
-Setting it takes one of the owner's manufacturers: a supplier of the owner whose trade relationship has `supplierIsManufacturer`. The write stores the company as the context's `primarySupplier` and puts the product in the manufacturer's assortment. When the key is bound to an organization, that organization also becomes a monitor of the manufacturer (a row in `/v1/manufacturer-relationships`) and gets the product in its own assortment.
+Setting it takes one of the owner's manufacturers: a supplier of the owner whose trade relationship has `supplierIsManufacturer`. The write stores the company as the context's `primarySupplier` and puts the product in the manufacturer's assortment. The write also makes a row in `/v1/manufacturer-relationships` for the manufacturer. The `monitor` of the new row is the tenant's `supplierOwner` (`/v1/config/root-trade-relationship`), whichever organization's context was written. When the key is bound to an organization, that organization gets the product in its own assortment.
 
 ```bash
 # MAKER is a supplier of COMPANY-A whose trade relationship has supplierIsManufacturer: true
@@ -687,7 +666,8 @@ GET /v1/products/com.example.sku=BOOT/assortmentOwners~just(name)
 | Set `assortmentOwner` on a store or company | `supply-chains:write` |
 | Tenant-wide default, read and write | `config` |
 | Create products that take the default owner | `products:write` |
-| Name owners or write contexts | `products:write` plus one of `supply-chains:read`, `suppliers:read`, `customers:read`, `users:read`, `supply-chains:write` |
+| Name owners in `assortmentOwners` | `products:write` plus one of `supply-chains:read`, `suppliers:read`, `customers:read`, `users:read`, `supply-chains:write` |
+| Write contexts | `products:write`; with one of the scopes above the answer also shows each context's `owner` |
 | Read contexts with their owners | `products:read` plus `supply-chains:read` or `suppliers:read`; or `read:api` |
 | Read an assortment | a scope that reaches the agent, plus `products:read` |
 | Address any company or agent by id | `supply-chains:write`. No read scope does |
@@ -711,7 +691,7 @@ GET /v1/products/com.example.sku=BOOT/assortmentOwners~just(name)
 | the same, key on store `N1` | `GET /v1/stores/{S1}` | `200 null` |
 | the same plus `products:read`, key on store `N1` | `GET /v1/stores/{S1}/assortmentOwner/assortment` | `200 null` |
 
-A key on a store reads its own store and the assortment it uses at `/v1/store` and `/v1/store/assortmentOwner/assortment`, and any store resolves where another resource refers to it. Listing or addressing every store takes `supply-chains:write`. See [Credentials → A read scope on the org or geo side resolves, it does not list](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
+A key on a store reads its own store and the assortment it uses at `/v1/store` and `/v1/store/assortmentOwner/assortment`, and any store resolves where another resource refers to it. Listing or addressing every store takes `supply-chains:write`. See [Credentials → A Read Scope on the Org or Geo Side Resolves, It Does Not List](../credentials.md#a-read-scope-on-the-org-or-geo-side-resolves-it-does-not-list).
 
 ### Traps
 
@@ -731,7 +711,7 @@ All `200` unless stated.
 | `org:read` alone, or `me` alone, key on a store | read `assortmentOwner` | `null`, although the store follows a company |
 | `supply-chains:write` alone | `GET /v1/companies/{id}/assortment` | `[]`, although the assortment has nodes |
 | `supply-chains:write` alone | `POST` or `DELETE` on `assortmentRoots` | `200 [[]]` or `deletedCount 0`, nothing stored |
-| any read scope | write | nothing stored ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)) |
+| any read scope | write | nothing stored ([gotcha 41](../common-gotchas.md#41-a-write-under-a-read-only-scope-is-a-silent-200)); a `DELETE` of an owner answers `deletedCount` `0`. A `POST` to `assortmentOwners` answers `400 failed indexing` |
 | `supply-chains:read` alone | `PATCH /v1/stores/{id}` | `404` |
 
 Three of them read as success and matter most. With too narrow a key:
@@ -740,7 +720,7 @@ Three of them read as success and matter most. With too narrow a key:
 - an empty assortment and "no products scope" look the same
 - a product can be created into no assortment at all
 
-The `500` is current behaviour and may change.
+The `500` is current behavior and may change.
 
 ---
 
@@ -771,7 +751,7 @@ The `500` is current behaviour and may change.
 | `400` | an unknown owner in `assortmentOwners`, for a key that cannot create agents; an owner in `assortmentContexts` that the key does not reach, such as another store of its company |
 | `404` | a company or agent by id under a read scope; `PATCH` on a product that does not exist; `/v1/us` under `read:api` |
 
-Both `500`s are current behaviour and may change. Do not match on the `details` text.
+Both `500`s are current behavior and may change. Do not match on the `details` text.
 
 ---
 
@@ -788,7 +768,7 @@ Both `500`s are current behaviour and may change. Do not match on the `details` 
 | A store's effective assortment | [The assortment a store actually uses](#the-assortment-a-store-actually-uses) |
 | Add a product to an owner, with data | `POST /v1/products/{id}/assortmentContexts` |
 | Add a product to an owner, no data | `POST /v1/products/{id}/assortmentOwners` |
-| Edit one owner's data | `PATCH /v1/products/{id}/assortmentContexts/{owner}` |
+| Edit one owner's data | `PATCH /v1/products/{id}/assortmentContexts/{owner}`; `404` when the product has no context there, a `PUT` at that address makes it |
 | Remove a product from an owner | `DELETE /v1/products/{id}/assortmentOwners/{owner}` |
 | Is it in the assortment | `GET /v1/companies/{id}/assortment/{product}`, same under `/v1/stores/{id}` |
 | Does it have its own entry | `GET /v1/products/{id}/assortmentOwners/{owner}` |
@@ -806,7 +786,7 @@ The product paths work the same on `/v1/product-groups`, `/v1/product-families`,
 4. A write to `assortmentRoots` changes what the API and the back office list, and not what the till sells.
 5. A product also has to be `Active`, not `hidden` and not `hiddenInPos` to sell.
 6. `/stores/{id}/assortment` lists the store's own entries, not the assortment it uses.
-7. `assortmentOwner: null` means "itself", not "inherit". `DELETE` on it reports a deletion and clears nothing.
+7. `assortmentOwner: null` means "itself", not "inherit". `DELETE` on it does what `null` does: the store gets its own assortment, and does not go back to following its organization.
 8. An owner that follows another owner gets nothing of what is assigned to it.
 9. A company without `parent`, or a store without `owner`, is outside the tree. The tenant default does not reach it.
 10. A misspelt owner identifier creates a nameless agent, `200`. Read the owner back, or `GET` it first.
@@ -814,7 +794,7 @@ The product paths work the same on `/v1/product-groups`, `/v1/product-families`,
 12. Nothing on `assortmentContexts` removes.
 13. `PUT …/assortmentOwners` replaces the list, suppliers included.
 14. `minimumOrderQuantity` is gone. A write is accepted and dropped; naming it in `~just` reads `null`.
-15. Filters through `assortmentOwners` and `assortmentContexts` by anything but an identifier match nothing, and so does a negation through them.
+15. Filters through `assortmentOwners` and `assortmentContexts` by anything but an identifier match nothing, and a negation through them answers `400`.
 16. Writes on `/assortment` answer `500`. A context without `owner` is stored for the key's default owner, without its `articleNumber`.
 17. Too narrow a key reads as an empty assortment or as "uses its own"; see [Traps](#traps).
 18. Article numbers are not unique within an owner.

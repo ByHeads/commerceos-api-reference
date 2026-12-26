@@ -20,33 +20,13 @@ This guide provides a production-ready integration template with copy-paste payl
 
 ---
 
-## Table of Contents
-
-1. [Business Value and ROI](#business-value-and-roi)
-2. [Data Model Overview](#data-model-overview)
-3. [Identifier Strategy](#identifier-strategy)
-4. [Integration Architecture](#integration-architecture)
-5. [Phase 1: Foundation Setup](#phase-1-foundation-setup)
-6. [Phase 2: Full Catalog Sync](#phase-2-full-catalog-sync)
-7. [Phase 3: Incremental Updates](#phase-3-incremental-updates)
-8. [Phase 4: Pricing Synchronization](#phase-4-pricing-synchronization)
-9. [Phase 5: Multi-Channel Assortments](#phase-5-multi-channel-assortments)
-10. [Media and Asset Handling](#media-and-asset-handling)
-11. [VAT and Currency Configuration](#vat-and-currency-configuration)
-12. [Error Handling and Recovery](#error-handling-and-recovery)
-13. [Backfill and Replay Patterns](#backfill-and-replay-patterns)
-14. [Production Checklist](#production-checklist)
-15. [Copy-Paste Payload Reference](#copy-paste-payload-reference)
-
----
-
 ## Business Value and ROI
 
 ### Quantifiable Benefits
 
 | Benefit | Impact | How CommerceOS Enables It |
 |---------|--------|---------------------------|
-| **Reduced time-to-shelf** | 60-80% faster product launches | Bulk upsert via NDJSON streaming |
+| **Reduced time-to-shelf** | 60-80% faster product launches | Bulk upsert via NDJSON, one object per line |
 | **Price accuracy** | Near-zero pricing errors | Validity-windowed prices with seller/currency scoping |
 | **Channel consistency** | Same data across all touchpoints | Assortment contexts per owner/channel |
 | **Stock-product alignment** | Eliminated "ghost inventory" | Product identifiers link to stock places |
@@ -118,6 +98,8 @@ Product Node (base type)
                    └─────────┘ (can reactivate)
 ```
 
+A product sent without `status` is `Active`; send `"status": "Pending"` for a product that is to wait.
+
 | Status | Description | Visibility |
 |--------|-------------|------------|
 | `Pending` | Draft, not yet published | Hidden from POS/webshop |
@@ -151,7 +133,7 @@ Use reverse-domain notation based on your actual domain:
 | `acme.com` | `com.acme.` | `com.acme.pim-id` |
 | `retailcorp.se` | `se.retailcorp.` | `se.retailcorp.item-code` |
 
-> **Check the segment count before you commit to a namespace — this one is expensive to get wrong.** A key is recognised only if it is **exactly three** dot-separated segments, so `com.acme.pim-id` works and `com.acme.pim.id` does not. Two shapes reach four segments without looking wrong: nesting a namespace a level deeper (`com.acme.products.id`), and reversing a country-code domain, where the domain alone spends all three (`acme.co.uk` → `uk.co.acme.` leaves nothing to name the identifier with — use `uk.co-acme.pimId` or `com.acme.pimId`).
+> **Check the segment count before you commit to a namespace — this one is expensive to get wrong.** A key is recognized only if it is **exactly three** dot-separated segments, so `com.acme.pim-id` works and `com.acme.pim.id` does not. Two shapes reach four segments without looking wrong: nesting a namespace a level deeper (`com.acme.products.id`), and reversing a country-code domain, where the domain alone spends all three (`acme.co.uk` → `uk.co.acme.` leaves nothing to name the identifier with — use `uk.co-acme.pimId` or `com.acme.pimId`).
 >
 > A key outside that shape is **refused with `400 failed coercion`**; nothing is stored, so a retry creates no duplicate. The body names the key: `"failedCoercions": [{"path": ":0/identifiers/^com.acme.pim.id", "message": "The key 'com.acme.pim.id' is not a valid namespaced key", …}]`. Treat that `400` as a configuration error, not a transient one — it will not pass on retry. Full rules: [A Malformed Identifier Key Is Refused](../overview.md#a-malformed-identifier-key-is-refused).
 
@@ -191,7 +173,7 @@ PUT /v1/products
 }]
 ```
 
-The product is afterwards reachable by both keys, and nothing else about it changes. The array form takes as many elements as the migration batch needs, so the whole catalogue can be re-keyed in bulk rather than one read-then-write round trip per product.
+The product is afterwards reachable by both keys, and nothing else about it changes. The array form takes as many elements as the migration batch needs, so the whole catalog can be re-keyed in bulk rather than one read-then-write round trip per product.
 
 Two properties worth planning the migration around:
 
@@ -445,7 +427,7 @@ Then set them as top-level keys on any product write, and read them back with `~
 **Three things to build into the deploy step:**
 
 - **It needs `products:write`.** Under `products:read` the request is a `200` that registers nothing, with no error anywhere. The `PATCH` answers with the registry as it stands, so assert that your properties are in that response body rather than trusting the status.
-- **Re-running the step is safe as long as the `propertyType` does not change.** Registering the same name with the same type again is a no-op for stored values. Changing a property's type — or removing it — makes it stop reading on every product in the catalogue at once.
+- **Re-running the step is safe as long as the `propertyType` does not change.** Registering the same name with the same type again is a no-op for stored values. Changing a property's type — or removing it — makes it stop reading on every product in the catalog at once.
 - **`~withAll` and `fields=all` do not include dynamic property values.** A reconciliation query that dumps "everything" about a product will not show them; name them.
 
 Full rules in [Dynamic Properties](../resource-patterns.md#dynamic-properties).
@@ -594,10 +576,10 @@ Each `PUT` answers `200` with the product, its `parentGroup` the family and its 
 >
 > This template creates each variant itself, because the PIM owns the SKUs. A family can also make its variants from its dimensions and values, named and numbered; [From a Family to Its Variants](../../guide/examples/product-variants.md) walks through that from the properties to the GTINs.
 
-**Sizes, colours and attributes the PIM owns.** The properties are defined once; their values are not. Two members take a value key the list does not have yet and add it to the list as a new value:
+**Sizes, colors and attributes the PIM owns.** The properties are defined once; their values are not. Two members take a value key the list does not have yet and add it to the list as a new value:
 
 - `variantValues` on the family (and on a group, for the families under it): which values the variants take in each dimension whose property takes its values from a list, as arrays of value keys — `{"Product::xSize": ["S", "M", "L", "XL"], "Product::xColour": ["Black", "White"]}`. Read, the lists in effect (its own, else the nearest group's); `null` or `[]` clears the family's own list for a dimension. A free-text dimension is refused: `400` `Property '<name>' does not take its values from a list.`
-- `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; `Value for <what> must be a numeric string or a number.` for a non-numeric string in a number attribute.
+- `attributes` on the product: the product's values for the tenant-defined attributes of products, by qualified name — `{"Product::xSeason": "SS26", "Product::xMaterial": "cotton"}`. A text, number or boolean attribute takes a value of that kind; a list attribute takes a value key. `null` clears one, attributes left out are untouched. Refused, `400`: `Attribute '<name>' not found.`; a non-numeric string in a number attribute is a `failed coercion` without `details`, where `failedCoercions[0]` has `path` the attribute's name and `message` `The input value was not a valid number`.
 
 ```bash
 # The family's value lists, from the PIM's own vocabulary: XL is added to the size list
@@ -660,7 +642,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00002/labels
 
 ### Bulk Loading with NDJSON
 
-For large catalogs, stream products as NDJSON:
+For large catalogs, send the products as NDJSON, one object per line:
 
 ```bash
 PUT /v1/products
@@ -673,7 +655,7 @@ Content-Type: application/x-ndjson
 
 **A bulk load commits in chunks of 200 products, not as one transaction.** If product 401 fails, that chunk rolls back and products 1–400 are already in the catalog — and the response is an ordinary error status that looks like nothing landed. Plan the loader around that:
 
-- **Replay the whole file, do not resume.** `PUT` upserts by identifier, so re-sending the full array after fixing the bad row re-applies the committed products harmlessly. The error body has no item index to resume from.
+- **Replay the whole file, do not resume.** `PUT` upserts by identifier, so re-sending the full array after fixing the bad row re-applies the committed products harmlessly. The `path` of a failed coercion begins with the element's place in the part that failed (`:0/name` is the first element of that part), not its place in the file, so it gives no place to resume from.
 - **`X-Transaction-Count: all`** puts the entire array in one transaction — either every product lands or none does. Worth it for a cutover that must not leave a half-migrated catalog; the cost grows with the array, so it is not the setting for a routine nightly load.
 See [Transaction chunking](../../features/streaming.md#3-transaction-chunking).
 
@@ -729,7 +711,7 @@ PATCH /v1/products/com.acme.pim-id=PIM-PROD-00002
 
 ### Before the Webhook
 
-The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope: under a key without it the answer is `404`. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
+The webhook below writes as the OAuth2 client `pim-product-pull`, and no other step of this guide makes it. A webhook asks the token endpoint for nothing and holds no token: each run reads the client's record, and takes from it the `scopes`, the `node` and the user that holds the client. Create the client on the integration's user, here `com.acme.user-id=U-1`, a user with an `agent`, made as in [Provisioning Users and Access → Step 2](../../guide/provisioning-users.md#step-2--the-user-account). Name a user that exists: a path that names no user makes one, with no person. The request takes the `admin` scope, and a scope that reads the company beside it, such as `supply-chains:read`, for the `node` to be stored: under `admin` alone the answer is `200` and the client has no `node` ([gotcha 180](../common-gotchas.md#180-an-oauth2-client-written-under-admin-alone-has-no-node)). Under a key without `admin` the answer is `404`. `products:write` is for the `PUT` of the products the webhook sends to `api/v1/products`.
 
 ```bash
 POST /v1/users/com.acme.user-id=U-1/oauth2Clients
@@ -740,7 +722,7 @@ POST /v1/users/com.acme.user-id=U-1/oauth2Clients
 }]
 ```
 
-`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The company must exist before this request: create it first, as [Phase 5](#create-product-with-assortment-contexts) describes. A `node` whose identifier no company carries is accepted with `200`, and the client is bound to a new agent with that identifier, no type and no name ([What a write creates](../../guide/idempotent-writes.md#what-a-write-creates)): a client bound to such an agent is bound to no company. The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
+`COMPANY-STOCKHOLM` is one of the companies of [Phase 5](#phase-5-multi-channel-assortments); name your own company. The company must exist before this request: create it first, as [Phase 5](#create-product-with-assortment-contexts) describes. A `node` whose identifier no company carries is accepted with `200`, and the client is bound to a new agent with that identifier, no type and no name ([What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates)): a client bound to such an agent is bound to no company. The answer is `200` with the client, its `node` the company, `grants` `[]` and `isConfidential` `false`. A product the webhook creates goes into the assortment of that company.
 
 A webhook takes four things from its client:
 
@@ -1099,7 +1081,7 @@ A product also has to be `Active`, not `hidden` and not `hiddenInPos` to sell at
 
 ### Adding Images to Products
 
-An image either refers to a URL (`identifiers.url`, fetched by CommerceOS when shown) or carries its content, sent as `data` under your own identifier. Writes need `media:write` beside `products:write`: without it the `POST` answers `204` and stores nothing.
+An image either refers to a URL (`identifiers.url`, fetched by CommerceOS when shown) or carries its content, sent as `data` under your own identifier. Writes need `media:write` beside `products:write`: without it the `POST` is not refused and stores nothing. One object answers `204` with no body, a list answers `200` `[[]]`.
 
 ```bash
 # Add primary image by URL
@@ -1113,8 +1095,8 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 [{"identifiers": {"com.acme.asset-id": "ASSET-001-MAIN"}, "name": "pim-001-main.jpg", "data": "data:image/jpeg;base64,/9j/4AAQ…"}]
 # -> [{"@type": "image", "identifiers": {…}, "name": "pim-001-main.jpg",
-#      "contentUrl": "/images/<key>.jpeg"}]
-# contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
+#      "contentUrl": "https://example.app.heads.com/images/<key>.jpeg"}]
+# contentUrl is absolute when the API's configuration has a public base URL, else a path (/images/<key>.jpeg). contentUrl?w=400 resizes; .webp converts; fit=cover|contain|fill|inside|outside
 
 # Add additional images
 POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
@@ -1128,7 +1110,7 @@ POST /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 }
 ```
 
-> **Note:** Fields like `altText` and `sortOrder` are not persisted. The list does not read back in the order the images were added: the position of an image is the `rank` of its relation in the product's `imageRelations`, see [Images: Rank and Sales Channels](../working-with/products.md#images-rank-and-sales-channels). Sending `data` again replaces the content; it is never returned. A single-object `POST` of an image the product already has answers `409`.
+> **Note:** Fields like `altText` and `sortOrder` are not persisted. The list reads back in the order the images were added. The API does not sort by `rank`: sort the product's `imageRelations` by `rank` yourself, see [Images: Rank and Sales Channels](../working-with/products.md#images-rank-and-sales-channels). Sending `data` again replaces the content; it is never returned. A single-object `POST` of an image the product already has answers `409`.
 
 ### Datasheets and Other Documents
 
@@ -1160,7 +1142,7 @@ GET /v1/products/com.acme.pim-id=PIM-PROD-00001/images
 | **URL stability** | Use CDN URLs that won't change |
 | **Format** | JPEG for photos, PNG for graphics |
 | **Size** | Optimize for web (< 500KB); inline content is capped at 20 MiB per image, and a hosted environment may cap the request body at the proxy — keep each image well under, or send fewer per request |
-| **Ordering** | Write a `rank` for each image in `imageRelations`; the order of the adds is not kept |
+| **Ordering** | Write a `rank` for each image in `imageRelations` and sort by it yourself: `images` and `imageRelations` read back in the order the images were added, not by `rank` |
 
 ### Replacing Images
 
@@ -1261,7 +1243,7 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 
 **Three things answer `200` and are not errors, so look for them after a load:**
 
-- **A reference to an identifier nothing holds creates the object it names.** A product whose `parentGroup` names a group that was never loaded gets a group called `Unnamed product group node`; an assortment context whose `owner` names a company that is not there gets an agent with that identifier and no name; a price in a `currencyCode` that does not exist creates the currency. Load in the order of this guide, or search for the unnamed objects afterwards. See [What a write creates](../../guide/idempotent-writes.md#what-a-write-creates).
+- **A reference to an identifier nothing holds creates the object it names.** A product whose `parentGroup` names a group that was never loaded gets a group called `Unnamed product group node`; an assortment context whose `owner` names a company that is not there gets an agent with that identifier and no name; a price in a `currencyCode` that does not exist creates the currency. Load in the order of this guide, or search for the unnamed objects afterwards. See [What a Write Creates](../../guide/idempotent-writes.md#what-a-write-creates).
 - **A GTIN that another product already has is accepted.** Both products then carry it. Check with `GET /v1/products~where(gtin~any(=…))` before the write if the PIM does not guarantee uniqueness.
 - **A `GET` at an identifier nothing holds answers `200` with `null`**, not `404`.
 
@@ -1269,9 +1251,9 @@ PUT /v1/stores/com.acme.store-id=STORE-EU
 
 | Error Type | Retry? | Strategy |
 |------------|--------|----------|
-| 400 Bad Request | No | Fix payload |
-| 404 Not Found | No | A `PATCH` at an address nothing holds: create with `PUT` |
-| 409 Conflict | No | The object is there: use `PUT`, or an array body, to write it again |
+| `400` | No | Fix payload |
+| `404` | No | A `PATCH` at an address nothing holds: create with `PUT` |
+| `409` | No | A single-object `POST` of an object that is there (`conflict`): write it again with `PUT` or an array body. An identifier value that two products carry (`failed indexing`): find the two and repair one; a repeat answers the same. Any other `409` names its reason in `details` |
 | 5xx Server Error | Yes | Retry with backoff |
 
 ### Idempotent Operations
@@ -1313,7 +1295,7 @@ A refusal names its kind in `@type`. A value that does not fit is a `failed coer
 }
 ```
 
-A rule of the catalogue that the request breaks is a `bad request`, `400`, with the reason in `details`:
+A rule of the catalog that the request breaks is a `bad request`, `400`, with the reason in `details`:
 
 ```json
 {
@@ -1334,7 +1316,7 @@ When you need to resync the entire catalog:
 ```bash
 # Step 1: Export all products from PIM
 
-# Step 2: Stream to CommerceOS using NDJSON
+# Step 2: Send to CommerceOS as NDJSON, one object per line
 PUT /v1/products
 Content-Type: application/x-ndjson
 
@@ -1435,7 +1417,7 @@ PUT /v1/prices/com.acme.price-id=PRICE-MISMATCH
 
 ### Go-Live
 
-- [ ] **Incremental sync** — Configure ongoing sync schedule, run the webhook once by hand and read what it wrote: a webhook whose client does not reach the collection of `in.url` runs, reports success and sends nothing
+- [ ] **Incremental sync** — Configure ongoing sync schedule, run the webhook once by hand, then read `error`, `lastSuccess` and a product it wrote: a client without `products:write` fails the run with the `400` kept in `error`, and a webhook that was saved without its client does not run at all
 - [ ] **Monitoring** — Set up sync status dashboards
 - [ ] **Alerting** — Configure alerts for sync failures
 - [ ] **Runbook** — Document manual intervention procedures
@@ -1524,6 +1506,8 @@ Content-Type: application/json
 }
 ```
 
+`WHOLESALE-PARTNER-001` is a company that exists; a buyer that names none is created as a company without a name.
+
 ### Complete Category Hierarchy
 
 Create categories first, then establish parent-child relationships via `childCategories`. The links are written with array bodies here, so the whole block can be sent again: a single-object `POST` of a link that is there answers `409`.
@@ -1582,7 +1566,7 @@ GET /v1/products~where(gtin~any(=7312345670996))~first
 # Get category tree
 GET /v1/product-categories/com.acme.cat-id=ROOT~with(childCategories~with(childCategories))
 
-# Count products per category
+# Count the members of a category (its products and its child categories)
 GET /v1/product-categories/com.acme.cat-id=PHONES/members~count
 
 # List prices with products

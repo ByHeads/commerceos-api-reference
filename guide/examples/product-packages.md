@@ -7,6 +7,14 @@ Curl examples for product packages, package classes, product compositions, suppl
 
 > **See also:** [Examples Index](../examples.md) | [Discount Rules](./discount-rules.md) | [Orders & Fulfillment](./orders.md) | [Products & Catalog](./products.md) | [Reference Documentation](../../reference/)
 
+**Scopes.** What a key needs for the requests of this page:
+
+| Collection | To read | To write |
+|---|---|---|
+| `/v1/product-packages`, `/v1/product-package-classes`, `/v1/product-sets`, `/v1/product-families`, `/v1/products` | `products:read` | `products:write` |
+| `/v1/trade-orders` | `orders.sales:read` | `orders.sales:write` |
+| `/v1/discount-rules` | `discounts.system:read` | `discounts.system:write` |
+
 ---
 
 ## Type Hierarchy
@@ -27,26 +35,26 @@ A product package holds **exactly one `(product, size)` pair**: ten Levis 501 to
 | `packageClass` | References a `product package class` — the classification (Carton, Pallet, etc.). **Required on create.** |
 | `product` | The product, family or group the package contains. **Required on create.** |
 | `size` | How many units of `product` fit in one package. **Required on create.** |
-| `name` | Display name. Optional — a package that does not set one reads its class's name instead, see [A package class supplies a default name](#a-package-class-supplies-a-default-name). |
+| `name` | Display name. Optional — a package created without one is given its class's name at that moment, see [A Package Class Supplies a Default Name](#a-package-class-supplies-a-default-name). |
 | `active` | Whether the package is available for use in new transactions. |
 | `identifiers` | External identifiers for lookup. |
-| `manifest` | **Deprecated** — a one-entry facade over `product` and `size`. See [The deprecated `manifest`](#the-deprecated-manifest). |
+| `manifest` | **Deprecated** — a one-entry facade over `product` and `size`. See [The Deprecated `manifest`](#the-deprecated-manifest). |
 
-> **The member is `size`, and it is not `quantity`.** `quantity` is what the entries of the deprecated `manifest` call it, and it is not a member of the package itself — so a payload putting `quantity` next to `product` has its value dropped like any unknown member, and the create then fails for having no size. You get a `400` naming the size rather than the member you actually mistyped, which is the one thing to recognise about that message.
+> **The member is `size`, and it is not `quantity`.** `quantity` is what the entries of the deprecated `manifest` call it, and it is not a member of the package itself — so a payload putting `quantity` next to `product` has its value dropped like any unknown member, and the create then fails for having no size. You get a `400` naming the size rather than the member you actually mistyped, which is the one thing to recognize about that message.
 
 > **There is no such thing as a mixed package.** A package cannot hold two different products: "a pallet of 24 chips + 24 nuts" is not expressible. A manifest carrying more than one entry is rejected with a `400`. For a group of different products, use a [product set](#section-3-packages-vs-sets) instead.
 
 ---
 
-## Section 1: Package Classes — CRUD and Predefined Classes
+## Section 1: Package Classes — CRUD and Standard Classes
 
-Package classes are classifications for packages. They are intentionally minimal — only `identifiers`, `name` and `active`, with no physical properties like dimensions, weight, or volume. If you need to track physical attributes, use custom identifiers and manage the mapping externally.
+Package classes are classifications for packages. A class has `identifiers`, `name` and `active`, and no physical properties like dimensions, weight, or volume. If you need to track physical attributes, keep them in your own system under the class's identifier.
 
-### Predefined package classes
+### Standard Package Classes
 
-The system ships with 8 predefined classes:
+A tenant seeded with the standard package classes has these eight, each under the identifier `com.heads.seedID` (address `…/product-package-classes/com.heads.seedID=package-class-carton`). List `/v1/product-package-classes` to see what yours has.
 
-| Identifier | Name | Description |
+| `com.heads.seedID` | Name | Description |
 |------------|------|-------------|
 | `package-class-carton` | Krt | Carton — standard shipping box |
 | `package-class-pallet` | Pall | Full pallet (EUR pallet: 120×80 cm) |
@@ -57,7 +65,7 @@ The system ships with 8 predefined classes:
 | `package-class-tray` | Lav | Tray / display tray |
 | `package-class-pack` | Pack | Pack |
 
-### Create a package class
+### Create a Package Class
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes" \
@@ -86,10 +94,10 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-package
 # 200 once no active package uses the class
 ```
 
-### More package class examples
+### More Package Class Examples
 
 ```bash
-# Shrink-wrap (custom class not in the predefined set)
+# Shrink-wrap (custom class not in the standard set)
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes" \
   -H "Content-Type: application/json" \
   -d '{
@@ -108,27 +116,35 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-
   }'
 ```
 
-### List all package classes
+### List All Package Classes
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes"
 ```
 
-### Get a specific package class
+### Get a Specific Package Class
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes/com.example.id=carton"
 ```
 
-> **Note:** Package classes are immutable after creation. To use a different name, create a new package class.
+> **Note:** `name` and `active` of a package class can be written with `PATCH`. Renaming a class does not rename the packages that took their name from it, see [A Package Class Supplies a Default Name](#a-package-class-supplies-a-default-name).
 
 ---
+
+**What must exist** before the requests of the sections below. The page creates package classes, packages, one set, supply relations and two discount rules; everything else it names is there beforehand:
+
+- the product families `levis-501-family`, `sparkling-water-family` and `tropical-juice-family` with their variants (`LEVIS-501-32-32`, `LEVIS-501-34-34`, `TROP-MANGO-1L`, `TROP-PASSION-1L`), and the product `COLA-33CL`;
+- the products of the set (`burger`, `fries`, `soda`) and the products the two discount rules name;
+- the store `com.example.storeId=downtown` and the seller `com.example.id=ourcompany`;
+- a supplier company and a trade relationship between it and the store for each supplier, both carrying the same identifier: `supplier-acme`, `supplier-nordic-beverages` and `supplier-tropicana`;
+- for the pallet-level supply relation of Section 4, a package `sparkling-water-pallet` of `sparkling-water-family`, created as the packages of Section 2 are.
 
 ## Section 2: Product Packages — Creating and Managing
 
 A product package needs three things: the package class it belongs to, the product it contains, and how many of that product fit inside one.
 
-### Create a package — Carton of 10
+### Create a Package — Carton of 10
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages" \
@@ -143,9 +159,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages
   }'
 ```
 
-`product` here names a product *family*, so any variant (size, colour) of Levis 501 can be packed in this carton. It can equally name a single SKU or a whole product group — whichever level the packing rule actually applies at.
+`product` here names a product *family*, so any variant (size, color) of Levis 501 can be packed in this carton. It can equally name a single SKU or a whole product group — whichever level the packing rule actually applies at.
 
-### Create a 6-pack of soda
+### Create a 6-Pack of Soda
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages" \
@@ -160,11 +176,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages
   }'
 ```
 
-Both creates above set a `name`. That is optional, and what happens when you leave it out is worth knowing before you build a catalogue.
+Both creates above set a `name`. That is optional, and what happens when you leave it out is worth knowing before you build a catalog.
 
-### A package class supplies a default name
+### A Package Class Supplies a Default Name
 
-A package that does not set a `name` of its own reads its class's name, so a catalogue built without names lists as "Carton" and "Shrink-wrap" rather than by what is in the box. Setting one in the create payload — alongside `packageClass`, which every create has to carry — is all it takes:
+A package created without a `name` is given its class's name at that moment, so a catalog built without names lists as "Carton" and "Shrink-wrap" rather than by what is in the box. Setting one in the create payload — alongside `packageClass`, which every create has to carry — is all it takes:
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=6pack-cola~just(name)"
@@ -174,16 +190,16 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/
 { "@type": "product package", "name": "6-Pack Cola" }
 ```
 
-The class supplies a **default**, not an override, and the difference shows when a package is reclassified. `PATCH`ing a Carton package to the Pallet class:
+At a change of `packageClass`, a package whose name is empty or equal to the old class's name takes the new class's name; any other name stays. `PATCH`ing a Carton package to the Pallet class:
 
 | The package | Reads afterwards |
 |---|---|
-| named `Levis 501 Carton x10` | `Levis 501 Carton x10` — a name of its own is left alone |
-| unnamed, so reading `Carton` | `Pallet` — it follows its class into the new one |
+| named `Levis 501 Carton x10` | `Levis 501 Carton x10` — a name that differs from the old class's stays |
+| named `Carton`, by the create or by you | `Pallet` — it takes the new class's name |
 
-So a name you gave survives everything, and a package that never had one keeps tracking whichever class it is in. Naming is worth doing: every package of a class otherwise reads identically in a listing, and "Levis 501 Carton x10" tells you far more than "Carton".
+Renaming a class does not rename its packages: a package keeps the name it was given at create, and since that name is no longer its class's, a later reclassification leaves it too. Naming is worth doing: every package of a class otherwise reads identically in a listing, and "Levis 501 Carton x10" tells you far more than "Carton".
 
-### What a create refuses
+### What a Create Refuses
 
 Three members are required on create — `packageClass`, `product` and `size` — and all three are enforced. Each has its own `400`, and the request is refused outright:
 
@@ -208,7 +224,7 @@ The requirement is on create only. A later `PATCH` that names `product` and not 
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=6pack-cola~just(product,size)"
 ```
 
-### There is no mixed package
+### There Is No Mixed Package
 
 A package holds one product. A "pallet of 24 chips + 24 nuts" cannot be expressed as a package, and reaching for the deprecated multi-entry manifest to do it is refused:
 
@@ -236,19 +252,19 @@ The request is refused outright — nothing is written under that identifier. Tw
 - **One package per product.** A chips pallet ×24 and a nuts pallet ×24, each referenced where it applies. This is what you want when the two products are ordered and shipped as separate lines that happen to travel together.
 - **A [product set](#section-3-packages-vs-sets).** A set carries a genuine multi-entry manifest and is the type for "these things go together". It is not a packaging unit, so it does not appear on supply relations.
 
-### List all product packages
+### List All Product Packages
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages"
 ```
 
-### Get a specific package
+### Get a Specific Package
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=levis-501-carton?fields=all"
 ```
 
-### Change a package's size
+### Change a Package's Size
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=6pack-cola" \
@@ -258,7 +274,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-package
 
 This turns the 6-pack into an 8-pack. Note what it does *not* touch: the `name`. A package called "6-Pack Cola" keeps saying six, so send `name` alongside `size` whenever the name carries the count.
 
-### Retire a package
+### Retire a Package
 
 ```bash
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-packages/com.example.id=6pack-cola" \
@@ -268,7 +284,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/product-package
 
 `active` marks whether a package is available for use in new transactions. Clearing it retires the package without deleting it, leaving existing references intact.
 
-### The deprecated `manifest`
+### The Deprecated `manifest`
 
 `manifest` predates `product` and `size` and is kept so integrations written against the older, multi-entry model keep working. It is a **one-entry facade** over that pair rather than storage of its own:
 
@@ -307,11 +323,11 @@ Prefer the second. Everything the manifest can express, `product` and `size` exp
 | Additional field | `packageClass` (required) | none |
 | Purpose | Supply chain packaging units | Bundled products for sale |
 | Examples | "Carton of 10", "6-pack", "Pallet of 48" | "Dinner Set (table + 4 chairs)", "Combo Meal" |
-| Typical use | Referenced in supply relations; read back on trade order and delivery lines | Used in bundle discount rules |
+| Typical use | Referenced in supply relations | Used in bundle discount rules |
 
 **The multi-entry manifest lives on the set**, and only there. A package's `manifest` is a [deprecated one-entry facade](#the-deprecated-manifest) over `product` and `size`; a set's is the real thing, and nothing about it is deprecated. So "1 table + 4 chairs" is a product set, not a package.
 
-### Create a product set
+### Create a Product Set
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-sets" \
@@ -339,7 +355,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-sets" \
 
 Note the absence of `packageClass` — product sets don't have one because they represent logical bundles, not physical packaging.
 
-### When to use which
+### When to Use Which
 
 - **Product package**: You're modeling how one product is physically shipped or stored. A carton, a pallet, a shrink-wrapped 6-pack.
 - **Product set**: You're modeling several items that go together as a conceptual unit. A combo meal, a furniture set, a gift box — or a mixed pallet, which a package cannot express.
@@ -354,7 +370,9 @@ Supply relations specify the terms under which a product is traded between parti
 
 A supply relation belongs to a product or a product family and is addressed under it, by the trade relationship it holds terms for: `/v1/products/{id}/supplyRelations/{trade relationship id}` for a product, `/v1/product-families/{id}/supplyRelations/{trade relationship id}` for a family. Do not address a family under `/v1/products`: a `PUT` at `/v1/products/{family's identifier}/supplyRelations/…` answers `200`, creates a product named `Unnamed product` with that identifier and stores the relation on it, while the family's own `supplyRelations` stays as it was. What is left is a product that cannot be deleted and shares the family's identifier, so `/v1/products/{that identifier}` answers it from then on. There is no `/v1/supply-relations` collection: that address answers `404`.
 
-### Create a supply relation with carton packaging
+### Create a Supply Relation with Carton Packaging
+
+The examples assume a supplier company and a trade relationship between it and the store `downtown`, each created beforehand and each carrying the identifier `com.example.id=supplier-acme`: the address of a supply relation ends in the trade relationship's identifier, and `supplier` on an order names the company. The family `levis-501-family` and its variants exist too.
 
 A `PUT` at the relation's address creates it, or replaces its terms:
 
@@ -391,7 +409,7 @@ This means: "Levis 501 products are traded with ACME supplier in cartons of 10, 
 | `orderInterval` | "The step above the MOQ, in the product's base unit: an order above the MOQ is the MOQ plus whole intervals, then whole packages. Absent means any quantity above the MOQ." With `moq` 100 and `orderInterval` 50 an order is 100, 150, 200 and so on. `null` clears it. Not in a plain `GET`: ask with `~with(orderInterval)`. Text for the number is a `400` `failed coercion`, path `/orderInterval`. |
 | `package` | The physical packaging unit used when trading this product. |
 
-### Create a pallet-level supply relation
+### Create a Pallet-Level Supply Relation
 
 ```bash
 curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=sparkling-water-family/supplyRelations/com.example.id=supplier-nordic-beverages" \
@@ -404,13 +422,13 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 This means: "Sparkling water is supplied by Nordic Beverages on full pallets, minimum order 576 units (e.g., 24 cases × 24 bottles)."
 
-### List a product's supply relations
+### List a Product's Supply Relations
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations"
 ```
 
-### Query supply relations with specific fields
+### Query Supply Relations with Specific Fields
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/com.example.id=levis-501-family/supplyRelations~just(moq,orderInterval,package)"
@@ -428,7 +446,7 @@ Supply relations read under `products:read`.
 
 A trade order item and a delivery item each declare a `package` member, but **it is read-only**: a line sent with `"package": { "identifiers": {…} }` naming an existing product package is accepted (`200`) and reads `"package": null` afterwards, and so does the delivery line created from it. Order in base units and leave `package` out.
 
-### Creating a purchase order for packaged goods
+### Creating a Purchase Order for Packaged Goods
 
 30 units of one variant and 20 of another, both shipped in cartons of 10 — the quantities are the unit counts, and the carton is known from the supply relation:
 
@@ -470,17 +488,17 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 The `package discount rule effect` sets a **total price for a group of matched items**. It's used for bundle deals like "2 for 55 SEK" or coupon-redeemed meal deals.
 
-### Bundle deal — 2 Barebells for 55 SEK
+### Bundle Deal — 2 Protein Bars for 55 SEK
 
-This is a real production rule. When a customer buys any 2 qualifying Barebells protein bars, they pay 55 SEK total instead of individual prices.
+When a customer buys any 2 of the qualifying protein bars, they pay 55 SEK in total instead of the individual prices.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
   -H "Content-Type: application/json" \
   -d '{
     "@type": "discount rule",
-    "identifiers": { "com.example.id": "barebells-2for55" },
-    "name": "Barebells 2 för 55:-",
+    "identifiers": { "com.example.id": "protein-bars-2for55" },
+    "name": "Protein bars 2 for 55",
     "includesTax": true,
     "seller": {
       "include": [{ "identifiers": { "com.example.id": "ourcompany" } }]
@@ -498,12 +516,12 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "end": "2030-12-31T23:59:59"
     },
     "items": {
-      "barebells": {
+      "proteinBars": {
         "@type": "product condition",
         "include": [
-          { "identifiers": { "ean": "7340001803303" } },
-          { "identifiers": { "ean": "7340001804812" } },
-          { "identifiers": { "ean": "7340001802016" } }
+          { "identifiers": { "com.example.sku": "PROTEIN-BAR-COOKIES" } },
+          { "identifiers": { "com.example.sku": "PROTEIN-BAR-CARAMEL" } },
+          { "identifiers": { "com.example.sku": "PROTEIN-BAR-HAZELNUT" } }
         ],
         "exclude": [],
         "atLeast": 2,
@@ -513,25 +531,25 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "effects": [
       {
         "@type": "package discount rule effect",
-        "items": ["barebells"],
+        "items": ["proteinBars"],
         "amount": "55"
       }
     ],
     "reason": {
-      "identifiers": { "com.example.id": "barebells-deal-reason" },
-      "name": "Barebells 2 för 55:-"
+      "identifiers": { "com.example.id": "protein-bars-deal-reason" },
+      "name": "Protein bars 2 for 55"
     }
   }'
 ```
 
 **How it works:**
-- `items.barebells` defines qualifying products with `atLeast: 2` and `atMost: 2` — exactly 2 items must match.
+- `items.proteinBars` defines qualifying products with `atLeast: 2` and `atMost: 2` — exactly 2 items must match. Each product is named by a namespaced identifier it carries. A key without a namespace, such as `ean`, is refused: `400` `failed coercion`, `The key 'ean' is not a valid namespaced key`, and nothing is stored.
 - The `package discount rule effect` with `amount: "55"` sets the **total price for all matched items combined** to 55 SEK.
 - `includesTax: true` means the 55 SEK is the consumer-facing price including VAT.
 
-### Coupon-redeemed deal — Loyalty Glass (amount "0")
+### Coupon-Redeemed Deal — Loyalty Glass (Amount "0")
 
-This pattern is used in production for coupon-based promotions. A coupon product (scanned at checkout) triggers a deal where the entire bundle costs 0 SEK — effectively making the glass ice cream free when redeemed with the coupon.
+A coupon product, scanned at checkout, triggers a deal where the whole bundle costs 0 SEK: the ice cream is free when redeemed with the coupon.
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" \
@@ -547,7 +565,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
     "phase": {
       "identifiers": { "com.example.id": "promotions" },
       "name": "Promotions",
-      "priority": "100"
+      "priority": 300
     },
     "time": {
       "start": "2024-01-01T00:00:00",
@@ -557,9 +575,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "glass": {
         "@type": "product condition",
         "include": [
-          { "identifiers": { "ean": "7310090452010" } },
-          { "identifiers": { "ean": "7310090452027" } },
-          { "identifiers": { "ean": "7310090452034" } }
+          { "identifiers": { "com.example.sku": "ICE-CREAM-VANILLA" } },
+          { "identifiers": { "com.example.sku": "ICE-CREAM-CHOCOLATE" } },
+          { "identifiers": { "com.example.sku": "ICE-CREAM-STRAWBERRY" } }
         ],
         "exclude": [],
         "atLeast": 1,
@@ -568,7 +586,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
       "coupon": {
         "@type": "product condition",
         "include": [
-          { "identifiers": { "ean": "1920" } }
+          { "identifiers": { "com.example.sku": "LOYALTY-GLASS-COUPON" } }
         ],
         "exclude": [],
         "atLeast": 1,
@@ -590,11 +608,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/discount-rules" 
 ```
 
 **How it works:**
-- Two item groups: `glass` (the product) and `coupon` (the redemption coupon with EAN `1920`).
+- Two item groups: `glass` (the product) and `coupon` (the redemption coupon, the product `LOYALTY-GLASS-COUPON`).
 - The `package discount rule effect` targets **both groups** with `amount: "0"` — the combined price for glass + coupon = 0 SEK.
 - The coupon is consumed as part of the deal. The customer gets the glass for free.
 
-### Comparison with other discount effect types
+### Comparison with Other Discount Effect Types
 
 | Effect type | What `amount` means | Example |
 |-------------|---------------------|---------|
@@ -609,7 +627,7 @@ The `package discount rule effect` is the only effect type where `amount` repres
 
 ## Section 7: Querying Packages and Related Resources
 
-### Package classes
+### Package Classes
 
 ```bash
 # List all package classes
@@ -619,7 +637,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-c
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes/com.example.id=carton"
 ```
 
-### Product packages
+### Product Packages
 
 ```bash
 # List all packages
@@ -632,7 +650,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages/
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-packages?fields=name,packageClass"
 ```
 
-### Product sets
+### Product Sets
 
 ```bash
 # List all product sets
@@ -642,7 +660,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-sets"
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-sets/com.example.id=lunch-combo?fields=all"
 ```
 
-### Supply relations
+### Supply Relations
 
 ```bash
 # List the supply relations of a product or a product family
@@ -658,9 +676,9 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 This walkthrough sets up supply for a new juice product that comes in cases of 12, shipped on quarter-pallets of 48 cases (576 units).
 
-### Step 1: Create a custom package class (if needed)
+### Step 1: Create a Custom Package Class (if Needed)
 
-The predefined classes may not cover your needs. Here we create a "Case" class:
+The standard set may not cover your needs. Here we create a "Case" class:
 
 ```bash
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-classes" \
@@ -672,7 +690,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-package-
   }'
 ```
 
-### Step 2: Create the product package
+### Step 2: Create the Product Package
 
 Define how the juice is packaged — cases of 12:
 
@@ -689,9 +707,11 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/product-packages
   }'
 ```
 
-The `name` sticks, as it does on any create. Leave it out and the package lists as "Case", after its class — see [A package class supplies a default name](#a-package-class-supplies-a-default-name).
+The `name` sticks, as it does on any create. Leave it out and the package lists as "Case", after its class — see [A Package Class Supplies a Default Name](#a-package-class-supplies-a-default-name).
 
-### Step 3: Create a supply relation
+### Step 3: Create a Supply Relation
+
+The step assumes a supplier company and a trade relationship between it and the store `downtown`, each created beforehand and each carrying the identifier `com.example.id=supplier-tropicana`: the address of a supply relation ends in the trade relationship's identifier, and `supplier` on an order names the company. The family `tropical-juice-family` and its variants exist too.
 
 Link the package to the supplier agreement, with a `PUT` at the family's relation for that trade relationship:
 
@@ -706,7 +726,7 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/product-families/
 
 This means: minimum order 576 units (= 48 cases of 12), traded in case packaging.
 
-### Step 4: Place a supplier order
+### Step 4: Place a Supplier Order
 
 Quantities are base units; the case is known from the supply relation, and `package` on an order line is read-only (sending it stores nothing). The receiving store is the `customer`:
 
@@ -734,7 +754,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/trade-orders" \
 
 This orders 576 total units: 288 mango (24 cases) + 288 passion fruit (24 cases), fitting on one quarter-pallet.
 
-### Step 5: Verify the order
+### Step 5: Verify the Order
 
 ```bash
 curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.example.orderId=PO-2026-JUICE-001?fields=all"
@@ -746,17 +766,17 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/trade-orders/com.
 
 - **Package class is required on create.** You cannot create a `product package` without a `packageClass`. Create or reference an existing class first. Omitting it will fail validation.
 
-- **A package's `product` can be a family, not just a SKU.** A "Carton of 10 Levis 501" can reference the product family, meaning any variant (size/colour) can be packed in it. Use product families for flexible packaging that accommodates multiple SKUs.
+- **A package's `product` can be a family, not just a SKU.** A "Carton of 10 Levis 501" can reference the product family, meaning any variant (size/color) can be packed in it. Use product families for flexible packaging that accommodates multiple SKUs.
 
 - **The size member is called `size`, not `quantity`.** All three of `packageClass`, `product` and `size` are enforced on create, so a payload that omits the size — or that spells it `quantity`, the deprecated manifest's name for it — is refused with `A package must have a size (or a legacy manifest entry with a quantity).` The message names the size rather than the member you mistyped, so read it as "nothing in this payload gave me one".
 
 - **Quantities are always in base units.** When specifying `moq` in supply relations or `quantity` in trade order items, always use base units (individual items), not package counts. 100 units in a carton of 10 = 10 cartons. The system converts by dividing by the package's `size`.
 
-- **Name every package.** `name` is optional, and a package without one reads its class's name — so a catalogue loaded without names has every carton called "Carton". A name of your own also survives a later reclassification, where an unnamed package follows its new class.
+- **Name every package.** `name` is optional, and a package created without one is given its class's name at that moment — so a catalog loaded without names has every carton called "Carton". A name that differs from the class's also stays at a later reclassification, where a package named as its old class takes the new class's name. Renaming a class does not rename its packages.
 
 - **Don't confuse `package discount rule effect` with product packages.** The former is about pricing bundles ("2 for 55 SEK"), the latter is about physical packaging ("carton of 10"). They are completely unrelated concepts that unfortunately share the word "package".
 
-- **Package classes are intentionally simple.** They have no dimensions, weight, or volume fields. This is by design — the system does not currently model physical packaging attributes. If integrators need to track those, they should use custom identifiers (e.g., `com.myapp.widthCm`) and manage the mapping in an external system.
+- **A package class has no physical attributes.** It has no dimensions, weight, or volume members. Keep those in your own system, keyed by the identifier you gave the class (`com.example.id`). Do not put a measure in an identifier: an identifier value names one class, so a second class with the same `com.example.widthCm` is refused with `409` as an object, and in a list body it overwrites the class that holds the value.
 
 - **A package holds one product.** There is no mixed package and no multi-entry manifest — `product` and `size` are single-valued, and the unit-to-package conversion is exactly `size`. For a group of different products, reach for a [product set](#section-3-packages-vs-sets).
 

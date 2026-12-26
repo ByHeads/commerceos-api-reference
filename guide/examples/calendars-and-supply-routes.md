@@ -13,7 +13,7 @@ Give a store and its supplier their time zones, describe when the store receives
 
 | To do this | The credential needs |
 |---|---|
-| Read and set an agent's `timeZone` (step 1) | `geo:write`, beside a scope that reaches the agent. There is no read scope for time zones: without `geo:write` the zone reads `null`, and a write of it answers `200` and changes nothing |
+| Read and set an agent's `timeZone` (step 1) | `geo:write`, beside a scope that reaches the agent. There is no read scope for time zones: without `geo:write` the zone reads `null`, and a write that names a zone answers `200` and changes nothing. A write of `null` clears the agent's own zone without it |
 | Create, read and change calendars (steps 2 to 4, 8) | `calendars:write`. It has no read twin |
 | Create and change the route (step 5) | `logistics:write`, with `calendars:write` and a scope that reaches the two agents beside it, such as `supply-chains:write`. Under `logistics:write` alone a calendar or a `sender` named in the request is not stored, and the answer is `200` |
 | Read the cycles and the windows (steps 6 and 7) | `logistics:read` is enough |
@@ -190,7 +190,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/calendars/com.exa
 
 Response `200`. The list holds 85 intervals, from 22 December 2026 to 19 February 2027; these are the ones of 23 to 29 December:
 
-```json
+```jsonc
 { "@type": "calendar",
   "intervals": [
     …,
@@ -303,7 +303,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/supply-routes/com
 
 Response `200`. The list holds 18 cycles; these are the second to the sixth:
 
-```json
+```jsonc
 { "@type": "supply route",
   "cycles": [
     …,
@@ -385,7 +385,7 @@ A closed order day delays the order to the next open one. It does not end the ro
 
 ## Step 9: When the Route Has No Cycles
 
-`cycles` reads `[]` when the route cannot be scheduled, and `cyclesUnavailable` says why. The write that causes it answers `200`. The route above, after `PATCH {"transitTime": null}`:
+`cycles` reads `[]` when the route cannot be scheduled, and `cyclesUnavailable` says why. The write that causes it answers `200`. The route above, read with a `GET` after `PATCH {"transitTime": null}`:
 
 ```json
 { "@type": "supply route", "transitTime": null, "cycles": [],
@@ -399,7 +399,7 @@ After `PATCH {"transitTime": "P1M"}`, which is stored though a month is not a le
   "cyclesUnavailable": "Transit time supports weeks, days, hours, minutes and seconds only." }
 ```
 
-With `"transitTime": "P2D"` written again, `cyclesUnavailable` reads `null` and the cycles are back. Read `cyclesUnavailable` after every change to a route.
+With `"transitTime": "P2D"` written again, `cyclesUnavailable` reads `null` and the cycles are back. Read `cyclesUnavailable` with a `GET` after every change to a route. The answer of the `PATCH` itself, asked with `~just(transitTime,cycles,cyclesUnavailable)`, carries the new `transitTime` beside the `cycles` and the `cyclesUnavailable` of the route as it was before the write.
 
 ---
 
@@ -443,7 +443,7 @@ Step 9 ends with `transitTime` written back to `P2D`, as step 5 set it. The requ
 |---|---|---|
 | `400` `failed coercion` | `The input value was not a valid time zone`, path `/timeZone` | `timeZone` was sent as a string. It takes `{"identifiers": {"tzId": …}}` |
 | `400` `failed coercion` | `The input value was not a valid tz id`, path `/timeZone/identifiers/tzId` | The id is not in the IANA time zone database |
-| `200`, and `timeZone` reads `null` | none | The key lacks `geo:write`. Neither the read nor the write of a zone works without it |
+| `200`, and `timeZone` reads `null` | none | The key lacks `geo:write`. A zone is neither read nor set without it; `null` clears the agent's own zone without it |
 | `400` `bad request` | `Creating a date pattern requires @type naming a concrete date pattern subtype.` | A rule's `pattern` has no `@type`. Nothing of the request is stored |
 | `200`, and `intervals` is `[]` | `intervalsUnavailable` says why | The rules cannot be evaluated, such as two rules at one `position` |
 | `400` `failed coercion` | `The input value was not a valid duration`, path `:0/transitTime` | `transitTime` is not an ISO duration |

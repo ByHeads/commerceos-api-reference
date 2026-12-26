@@ -4,22 +4,13 @@ Two collections show the work the server does on its own. `/v1/system-tasks` lis
 
 ---
 
-## Table of Contents
-
-1. [System Tasks](#system-tasks)
-2. [The Message Log](#the-message-log)
-3. [Pitfalls](#pitfalls)
-4. [Related](#related)
-
----
-
 ## System Tasks
 
 - **Scopes:** `admin:read` reads; `admin` reads and writes (`write:api` holds `admin`). Other scopes answer `404`.
 - **The three writes need more than the scope**: `retryNow`, `unschedule` and `DELETE` need a caller whose user holds the Heads permission. See [Changing a task](#changing-a-task).
-- The collection is in no OpenAPI document.
+- The collection is among no OpenAPI document's paths: a generated client has no operation for it; the document's models hold the type `system task`.
 
-A task is deleted when it has run, so the collection holds the tasks that wait, run or fail. `attempts` above `0` means the last attempt failed; the task is tried again at `next`.
+A task that runs once (`SendEmailTask`, a reservation's release) is deleted when it has run. A task that repeats (`PosCreateZReportTask`, one for each POS terminal; `OAuth2PurgeTask`; `WalletExpirySweepTask`) stays in the collection and reads its next time in `next`. So the collection holds the tasks that wait, run or fail, and a task with `attempts` `0` and a `next` in the future has not failed. `attempts` above `0` means the last attempt failed; the task is tried again at `next`.
 
 | Member | Type | In a plain GET | What it is |
 |---|---|---|---|
@@ -108,6 +99,7 @@ Under `admin:read` the writes are the silent answers of a read scope: a `PATCH` 
 - **Scopes:** `supply-chains:read` and `supply-chains:write` (`write:api` holds both). `admin` alone answers `404`.
 - The collection is in the OpenAPI document.
 - Nothing can be written: a `DELETE` answers `{"deletedCount": 0, "info": "Nothing happened"}`.
+- The OpenAPI document lists `post` and `patch` for `/message-deliveries` and `put` and `patch` for `/message-deliveries/{key}={index}`. The collection is read-only under both scopes: these writes store nothing, and a client generated from the document gets write calls that do nothing.
 
 `/v1/message-deliveries` holds one element for each e-mail or text message the system queued: when, from whom, to whom, about what, and how it went. The text of a message is not read.
 
@@ -157,7 +149,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliverie
     "recipients": [
       {
         "@type": "message recipient delivery",
-        "recipient": { "@type": "person", "identifiers": { "key": "417e3359…", "com.example.personId": "P-1" }, "fullName": "Ada Lovelace", "givenName": "Ada", "familyName": "Lovelace" },
+        "recipient": { "@type": "person", "identifiers": { "@type": "common identifiers", "key": "417e3359…", "com.example.personId": "P-1" }, "fullName": "Ada Lovelace", "givenName": "Ada", "familyName": "Lovelace" },
         "address": "ada@example.com",
         "role": "to",
         "status": "Pending",
@@ -199,13 +191,13 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/message-deliverie
 - **`Retrying` is not always "will be tried again".** Ask for `queued`: without it, a delivery that will never be sent looks like one that waits.
 - **A scope is not enough to change a system task.** `retryNow`, `unschedule` and `DELETE` answer `409` for a key that has no user or whose user lacks the Heads permission.
 - **Deleting a task does not fail its delivery.** The delivery stays `Pending` or `Retrying` with `queued: false`.
-- **`/v1/system-tasks` is in no OpenAPI document.** A generated client does not have it.
+- **`/v1/system-tasks` is among no OpenAPI document's paths.** A generated client has no operation for it; the document's models hold the type `system task`.
 
 ---
 
 ## Related
 
-- [Credentials → Inviting a user by e-mail](credentials.md#inviting-a-user-by-e-mail) — the e-mails of an invitation and a reset
+- [Credentials → Inviting a User by E-mail](credentials.md#inviting-a-user-by-e-mail) — the e-mails of an invitation and a reset
 - [Email Integrations](email-integrations.md) — the providers that send
 - [Sync Webhooks](sync-webhooks.md) — the webhooks a `SyncWebHookTask` runs
 - [Sign-in and Audit](sign-in-and-audit.md) — sign-in attempts, lockouts, the audit log

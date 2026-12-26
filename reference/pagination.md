@@ -3,17 +3,17 @@
 Pagination keeps responses fast and predictable when working with large collections. CommerceOS supports offset
 pagination (limit/offset query parameters or `~skip`/`~take` operators) and cursor pagination (an opaque `after` token).
 
-## Choose a pagination approach
+## Choose a Pagination Approach
 - **Query parameters (basic):** `?limit=N&offset=N&orderby=selector`
 - **Operators (pipe-friendly):** `~orderBy(selector[:desc])~skip(N)~take(N)`
 - **Cursor (stable under concurrent writes):** `?limit=N&orderby=selector&after=<token>` — see
-  [Cursor pagination](#cursor-pagination)
+  [Cursor Pagination](#cursor-pagination)
 
 Use query parameters for simple, familiar pagination. Use operators when you need explicit control over evaluation order
 or need to chain with other operators like `~where` or `~with`. Use a cursor when the collection is being written to
 while you walk it, or when growing offsets are making pages slow.
 
-## Query parameter normalization
+## Query Parameter Normalization
 
 Query parameters are internally translated to operators in a **canonical order** regardless of how you write them in the URL:
 
@@ -22,8 +22,8 @@ format → where → orderBy → fields → skip → take → simpleJust
 ```
 
 This means:
-- **Sorting always runs before pagination** — `?orderby=name&limit=10` and `?limit=10&orderby=name` produce identical results
-- Query parameters can be **mixed** with path operators — the system normalizes all parameters into the canonical pipeline
+- **Among query parameters, sorting always runs before pagination** — `?orderby=name&limit=10` and `?limit=10&orderby=name` produce identical results
+- Query parameters can be **mixed** with path operators. The path operators run first, in the order written; the query parameters are then added after them in this order: `format` -> `where` -> `orderBy` -> `fields` -> `skip` -> `take` -> `simpleJust`. So `~take(2)?orderby=name` takes two and then sorts them; to sort first, write the sort in the path or the limit as `?limit=`
 - **Filtering and sorting run before projection** — so `?status=Active&fields=name` filters on `status` even though `status` is not in the projection
 - The `fields` projection lands **ahead of `skip`/`take`**, which is what makes `?fields=…&offset=…` more expensive than `?offset=…` alone (see [Operators: `~skip` and `~take`](#operators-skip-and-take) below)
 - **`~skip` is only added when `offset` is present** — `?limit=50` translates to `~take(50)` (no `~skip`); `?limit=50&offset=0` translates to `~skip(0)~take(50)`
@@ -40,7 +40,7 @@ GET /v1/products~where(status=Active)?orderby=name&limit=50
 # ~where(status=Active)~orderBy(name)~take(50)
 ```
 
-## Query parameters: limit/offset
+## Query Parameters: limit/offset
 
 ```bash
 # Page 1 (sorted for stability)
@@ -85,7 +85,7 @@ GET /v1/people?fields=name&offset=1000&limit=10
 GET /v1/people~skip(1000)~take(10)~just(name)
 ```
 
-## Cursor pagination
+## Cursor Pagination
 
 Cursor pagination marks your position in a result set with an opaque token instead of a numeric offset. Because the
 token encodes *where you left off* rather than *how many rows to skip*, pages stay stable when items are inserted or
@@ -94,7 +94,7 @@ removed while you are walking the collection, and page cost does not grow as you
 `limit` and `orderby` are both required on every request of a walk. The cursor is passed back as the `after` query
 parameter.
 
-### Walking a collection
+### Walking a Collection
 
 **1. First request** — send `limit` **and** `orderby`, no `after`. Both are required: with `orderby` alone the
 response is the whole collection and carries no pagination headers at all, so there is nothing to walk from.
@@ -119,7 +119,8 @@ no value for the sort field, so there is nothing to resume from; the next item s
 a cursor would resume past it; or the request rendered an item the sort value cannot be read from, which is what a
 path-operator projection does when it does not reach the sort field — `~just(name)` stalls under
 `orderby=identifiers/key` and mints under `orderby=name`
-([where the sort value comes from](#requirements-and-notes)). A walk written as "repeat while `X-Has-More` is true"
+([where the sort value comes from](#requirements-and-notes)). A page that ends on a sort value of digits only is a
+fourth cause (below). A walk written as "repeat while `X-Has-More` is true"
 spins on a request it cannot advance; one written as "repeat while a cursor is present" stops mid-collection and
 reports success. Loop on the cursor, and read the two headers together: **a missing `X-Cursor-Next` on a page
 reporting `X-Has-More: true` means stop and treat the walk as incomplete.** It is not the end of one, and retrying
@@ -131,24 +132,33 @@ case of a key of digits only: change `limit` and pull again. It does not avoid t
 `orderby=identifiers/key` stalls on page one. That cause is a property of what the request rendered rather than of the
 field you sorted on, so the fix for it is to add a `fields=` parameter rather than to change the sort.
 
+**A sort value of digits only can also end the walk early, with `X-Has-More: false`.** A cursor that stands on a sort
+value of digits only (a key, or a text member that holds only digits) is compared as a number. With four labels titled
+`111`, `222`, `alpha` and `beta`, sorted by `title` with `limit=1`: page 1 answers `111` with a cursor, and page 2
+answers `222` with `X-Has-More: false` and no cursor. The two other labels are never served, and the walk reads as
+complete. With `limit=2` the page that ends on `222` answers `X-Has-More: true` and no `X-Cursor-Next`; with `limit=3`
+the page ends on `alpha` and has a cursor. A last value of `0222` gives no cursor either; `22x` gives one. When the
+sort member can hold a value of digits only, check a walk that has ended against `~count`.
+
 **3. Follow the cursor** — pass the `X-Cursor-Next` value as `after` (or just request the `Link` URL):
 
 ```bash
-GET /v1/products?limit=50&orderby=identifiers/key&after=eyJ2IjoiV0lER0VULTAwMSIsImYiOiJpZGVudGlmaWVycy9rZXkiLCJkIjoiYXNjIn0=
+GET /v1/products?limit=50&orderby=identifiers/key&after=<token>
 ```
 
 **4. Repeat** while `X-Cursor-Next` is present. `X-Has-More: false` is the normal end of the collection; a missing
 cursor while `X-Has-More` is still `true` is the stalled walk described above, and should be surfaced rather than
 treated as the end. Read `X-Has-More: false` as a walk over the *whole* collection only when the sort field is unique
 and always present — sorting `:desc` on a field that is sometimes empty ends the walk early and still reports
-completion, which is the one failure in this section that says nothing at all.
+completion, which is one of the two failures in this section that say nothing at all (the other is a sort value of
+digits only, above).
 
 Cursor pagination combines with the rest of the query pipeline — `~where` filters and a `:desc` sort direction work as
-usual, as long as every request in the walk uses the *same* query apart from `after`. Projections compose too, with one
-current restriction when the sort selector is nested — see
+usual, as long as every request in the walk uses the *same* query apart from `after`. Projections compose too: a `fields=` list may
+leave the sort field out, nested or not, and a projection written as a path operator has to reach it — see
 [`fields` and the sort field](#requirements-and-notes) below.
 
-### Requirements and notes
+### Requirements and Notes
 
 **Sort on a field with unique values.** The cursor tracks position by sort value alone — the next page is fetched with
 a strict `field > lastValue` filter, with no secondary tiebreaker — so it cannot resume *inside* a run of items that
@@ -176,35 +186,34 @@ Only the walk forward is withheld.
 
 **Sort on a field that holds a single value.** A cursor carries your position as one value, so the sort field has to
 *be* one value. A member that renders as a list, an object or a boolean is refused with a `400` on the first request,
-and the `details` name both the field and what it holds:
+and the `details` name the field and what it holds. A list and an object are refused by the sort itself, in every
+spelling (`orderby=`, `~orderBy(…)`, with or without `limit`); a boolean is refused by the cursor:
 
 ```bash
 GET /v1/products?limit=2&orderby=gtin
-# 400  Cursor pagination requires a sort field holding a single text or numeric value: 'gtin' holds a list
+# 400  orderBy cannot sort key 'gtin': it resolves to a list, and a sort key has to be one value per item — sort on a scalar member of the item, or on one member of the list
 
 GET /v1/products?limit=2&orderby=identifiers
-# 400  ... 'identifiers' holds an object
+# 400  orderBy cannot sort key 'identifiers': at least one resolved value is an object; sort values must be scalars, Numeric values, dates, null or undefined
 
 GET /v1/product-nodes?limit=2&orderby=hidden&fields=name
-# 400  ... 'hidden' holds a boolean
+# 400  Cursor pagination requires a sort field holding a single text or numeric value: 'hidden' holds a boolean
 ```
 
 The object case is the one you are most likely to hit by accident: sort on `identifiers/key`, a member *inside* the
 object, rather than on `identifiers` itself. The boolean example carries a `fields=` parameter deliberately: `hidden`
 is outside that resource's default representation, and without a projection the request comes back `200` with
 `X-Has-More: true` and no cursor — the stall described in the next requirement — rather than this error. The refusal
-needs the sort value to have been resolved. If you saw this refused on the second request instead, with
-`Malformed cursor token`, that was the older behaviour — the token minted on page 1 held an empty list and page 2
-rejected it, which pointed at the token rather than at the sort field. Nothing about your token handling needs
-changing.
+needs the sort value to have been resolved.
 
 Three things about when it fires:
 
 - **On every page, not only pages that have a successor.** A `limit` larger than the whole collection is still a
   `400`. That is deliberate — otherwise the sort field would appear to work until the collection outgrew one page.
-- **On any request shaped as a page**, which means `orderby` together with a positive `limit`, including one paging by
-  `offset` — that shape gets cursor headers too. The path-operator form is not a walk and is unaffected either way:
-  both `~orderBy(gtin)~take(2)` and `~orderBy(gtin)?limit=2` sort a list-valued member and return `200`.
+- **The boolean refusal fires only on a request shaped as a page**, which means `orderby` together with a positive
+  `limit`, including one paging by `offset` — that shape gets cursor headers too. The refusal of a list or an object
+  does not depend on the shape: `~orderBy(gtin)~take(2)~just(name)` and `~orderBy(gtin)?limit=2&fields=name` are a
+  `400` with the same `orderBy cannot sort key 'gtin'` text.
 - **Not on an empty page.** `~where(status=__nope__)?limit=2&orderby=gtin` returns `200 []`; no item on the page has a
   value to carry, and an empty page is already a complete walk.
 
@@ -221,7 +230,7 @@ end of the very first page and the walk never starts. Note that this is a requir
 ([what you can sort on](operators-catalog.md#orderbyselectordesc)); it is carrying a position from one request to the
 next that needs a value on every item.
 
-**Sorting `:desc` on such a member is the one failure in this section that is silent, so treat it as the thing to get
+**Sorting `:desc` on such a member is silent, as a sort value of digits only is, so treat it as the thing to get
 right first.** Descending, the items holding no value sort last — but the resume request filters on the sort field
 (`field < lastValue`), and an item that holds no value at all does not pass that filter. The walk therefore never
 reaches them: it ends on the last item that *has* a value, reports `X-Has-More: false`, and is indistinguishable from
@@ -244,11 +253,11 @@ Ascending is safe from this, because those items sort *first* and are read befor
 past. Sorting on a field that is unique and always present — `identifiers/key` — is what makes the difference between
 a walk that tells you when it stopped and one that may not.
 
-If you sort a walk on one of your own identifiers rather than on `identifiers/key`, note that a misspelled namespace
-lands in exactly this state instead of erroring — `orderby=identifiers/com.example.Sku` when the items carry
-`com.example.sku` is a `200` with `X-Has-More: true` and no `X-Cursor-Next`, because no item has a value under the name
-you asked for. The identifier namespace is open, so there is no member list to check the spelling against
-([details](operators-catalog.md#orderbyselectordesc)).
+If you sort a walk on one of your own identifiers rather than on `identifiers/key`, a namespace that no item of the
+collection holds is refused: `orderby=identifiers/com.example.Sku` when the items carry `com.example.sku` is a `400`
+`Invalid sort key 'identifiers/com.example.Sku': field not found`
+([details](operators-catalog.md#orderbyselectordesc)). A namespace that only some items hold sorts, and the walk then
+stalls where an item without a value ends a page.
 
 Compound sorting is not a workaround: **there is no compound sort.** `~orderBy` takes one selector, so `status,name`
 is read as a single member name that no type declares, and `?orderby=status,name` fails with `details` of
@@ -325,10 +334,9 @@ The third only shows up once the walk is under way, so a check on page 1 will no
 a request that does not name its fields carries one member more than page 1 did — a literal `identifiers/key`
 alongside the real `identifiers` object. Resuming means filtering on the sort path, the filter is a
 [`~where`](operators-catalog.md#wherepredicates), and a `~where` on a nested path renders that path as a member of
-its own. Measured on `?orderby=identifiers/key`, it is there under `fields=default`, under `fields=all` and with no
-`fields=` at all; naming the members you want (`fields=name`, `fields=name,identifiers`, even `fields=none`) filters
-it out on every page. That is the remedy and it is worth doing anyway — but treat this as an observation about the
-current build rather than a shape to code against.
+its own. On `?orderby=identifiers/key` it is there under `fields=default`, under `fields=all` and with no
+`fields=` at all; naming the members you want (`fields=name`, `fields=name,identifiers`, even `fields=none`) leaves
+it out on every page. Name the members, and do not code against this shape.
 
 > **A `fields=` parameter is what makes the projection irrelevant.** The sort value is fetched behind the scenes only
 > when the request carries a `fields=` list — that is the one spelling the API rewrites for you. Without one you get
@@ -439,7 +447,7 @@ carries `"organizationNumber": null`. The member's presence is the point; its va
 - **Cursors are stateless.** They encode a position, not a server-side session, and stay valid indefinitely as long as
   the sort field still exists.
 
-### Repeated query parameters
+### Repeated Query Parameters
 
 **`orderby`, `limit`, `offset`, `after` and `format` may each be given once.** Each of them names one thing, so a
 request carrying any of them twice is refused with a `400` whose `details` name the parameter and the count:
@@ -475,19 +483,20 @@ GET /v1/products?limit=2&orderby=name&status=Active&status=Active&fields=name
 ```
 
 A parameter carrying no `=` is not an occurrence of the reserved name. `?limit&limit=2` is a filter on a member called
-`limit` — which no product has, so nothing matches — plus a page size of 2, and answers `200 []`.
+`limit`, which no product has, plus a page size of 2: it answers `400` `Invalid where key 'limit': field not found`,
+the refusal of any filter key that no type declares, and not the refusal of a repeated parameter.
 
 **A malformed percent-escape is a `400` on every request.** `?limit=2&orderby=name&fields=%ZZ` answers `400` with
 `details` of `Malformed query string: '%ZZ' is not a percent-escape`, byte for byte the same on a cursor request as on
 a request carrying no pagination parameters at all.
 
-**What has not changed.** `X-Has-More: false` is a complete walk only on a sort field that is unique and always
-present; `X-Has-More: true` with no `X-Cursor-Next` means the walk cannot continue on this sort field, not that it is
+**To keep in mind.** `X-Has-More: false` is a complete walk only on a sort field that is unique and always
+present and holds no value of digits only; `X-Has-More: true` with no `X-Cursor-Next` means the walk cannot continue on this sort field, not that it is
 done ([the stalled-walk state](#walking-a-collection)); and a descending sort over a sometimes-empty field drops the
 items holding no value and still reports completion
 ([gotcha 26](common-gotchas.md#26-cursor-pagination-stops-early-on-a-non-unique-sort-field)).
 
-## Resuming from the last sort key (without a cursor token)
+## Resuming from the Last Sort Key (Without a Cursor Token)
 
 Cursor pagination is query-parameter based. When you are working with the operator pipeline instead, you can get the
 same "no growing offsets" effect by filtering on the last value you saw:
@@ -506,7 +515,7 @@ that carries the last value and was not on the page. For a walk by time, read
 `/after/{timestamp}` ([below](#time-relative-endpoints)) and page it on `identifiers/key`, as
 [Pulling Changes Without Losing Any](../guide/pulling-changes.md) does.
 
-## Time-relative endpoints
+## Time-Relative Endpoints
 
 **For time-window reads, these are the recommended endpoints — use them in preference to `~where(timestamp...)` whenever the query has no non-time predicate.**
 
@@ -543,7 +552,7 @@ The same walk applies to the other collections: substitute `/v1/trade-orders/aft
 
 A time that does not parse answers `200 null` (`GET /v1/receipts/after/not-a-time`), not an error. A mode the collection does not accept answers `404` with `details` naming the modes it has (`Supported modes: create`), and a collection without the routes answers a plain `404`. `/v1/trade-records/after(modify)/…` and `before(modify)` answer the plain `404` too, without `details`.
 
-## Every key at once: `/keys`
+## Every Key at Once: `/keys`
 
 Every top-level collection answers `GET /v1/{collection}/keys` with a JSON array of the database keys of all its objects — "The database keys of all product objects in the set." — in the same order as the listing, so it agrees with `/count` and with `GET /v1/{collection}`, and every key resolves back as `GET /v1/{collection}/{key}`.
 
@@ -561,7 +570,7 @@ GET /v1/products/keys~take(100)     # an ordinary array: ~take, ~skip, /0, /-1, 
 - Member arrays that are collections in their own right have it too (`/v1/seasons/{id}/subperiods/keys`); ordinary member arrays (`/v1/products/{id}/categories/keys`) and the `before`/`after` windows do not (`404`).
 - `Accept: application/x-ndjson` gives one quoted key per line; `text/csv` is not available for an array of plain values.
 
-## Performance tips for large exports
+## Performance Tips for Large Exports
 
 - Favor smaller, consistent page sizes (e.g., 100–500 items) and iterate until the last page is smaller than your page size.
 - Prefer date-window filtering (`timestamp` ranges) over very large offsets. An unfiltered, unsorted `~skip(N)` steps over the skipped records cheaply, but it still steps over N of them — a deep offset is still proportional to its depth ([details](operators.md#a-skip-is-only-cheap-while-nothing-filters-sorts-or-projects-before-it)).
@@ -573,7 +582,7 @@ GET /v1/products/keys~take(100)     # an ordinary array: ~take, ~skip, /0, /-1, 
   response, never returns the cursor headers ([details](#cursor-pagination)).
 - **Use `/after/{timestamp}` and `/before/{timestamp}` for any time-sliced export** — they are the recommended pattern on every collection that supports them ([list](operators.md#time-relative-queries-before-and-after)). They use the collection's time index, stay linear in returned rows, and produce stable cursor boundaries between pages. `~where(timestamp>...)` works but is a predicate scan that gets slower as page offsets grow; reach for it only when you need to combine the time filter with a non-time condition.
 
-## Copy-paste recipes
+## Copy-Paste Recipes
 
 ```bash
 # Full catalog sync (operators)
