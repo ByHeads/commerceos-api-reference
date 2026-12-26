@@ -2469,9 +2469,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/stock-reset" \
 
 > **Warning:** Stock reset does **not** delete transaction history. It posts one stock adjustment in the owner's default stock, with a row for each product at each place under the owner's stock roots: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. The history before the reset stays.
 
-> **Current behavior.** `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product. Goods in another stock of the owner stay in that stock, and the default stock ends below zero by them. Units on an order that is `Reserved` or `Committed` are not written off either: a product with 3 units on such orders reads `"physicalQuantity": "0"`, `"availableQuantity": "-3"` after the reset. It may change.
-
-Read `stockAccounts` after a reset, not the place entries alone. Before a reset, move the goods of the owner's other stocks back to the default stock with a stock transfer, and fulfill or cancel the owner's open orders.
+`availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product. Goods in another stock of the owner stay in that stock, and the default stock ends below zero by them: read `stockAccounts` after a reset, not the place entries alone, and move the goods back to the default stock with a stock transfer before the reset. Units on an order that is `Reserved` or `Committed` are not written off either: a product with 3 units on such orders reads `"physicalQuantity": "0"`, `"availableQuantity": "-3"` after the reset. Fulfill or cancel the owner's open orders before a reset.
 
 **Stock Reset Fields:**
 
@@ -2963,7 +2961,7 @@ What an approved order and a committed stock transfer do to the three is in [3.5
 
 - **`instance` is a single object, not an array.** For tracked products in stock adjustments, the `instance` field is a single dynamic object (e.g., `{ "imei": "..." }`). For multiple instances, use `productInstances` (an array).
 
-- **Stock reset doesn't delete transactions.** It posts one stock adjustment in the owner's default stock, with rows of the reason `StockReset` that take every entry of the owner to `physicalQuantity` `0`; `availableQuantity` ends below zero by goods in another stock of the owner and by units on open orders (current behavior; it may change). The full history — including all pre-reset adjustments — remains intact and queryable.
+- **Stock reset doesn't delete transactions.** It posts one stock adjustment in the owner's default stock, with rows of the reason `StockReset` that take every entry of the owner to `physicalQuantity` `0`; `availableQuantity` ends below zero by goods in another stock of the owner and by units on open orders. The full history — including all pre-reset adjustments — remains intact and queryable.
 
 - **Adjustment direction has a precedence order, and the sign of `quantity` comes last.** The item's own `direction` wins, then the reason's `direction`, then the sign. A positive quantity with a `Decrease` reason decreases. A negative quantity with an `Increase` direction is a `400`. See [3.2 Decreasing Stock → Direction precedence](#32-decreasing-stock).
 

@@ -488,9 +488,7 @@ curl -X GET -u ":banana" "https://example.app.heads.com/api/v1/stock-adjustments
 
 ## Stock Resets
 
-Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots, child places included: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. Nothing is deleted: the earlier adjustments stay, and the reset's own adjustment is read at `/v1/stock-adjustments`.
-
-> **Current behavior.** `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product: goods in another stock of the owner stay in that stock, and the default stock ends below zero by them; units on an order that is `Reserved` or `Committed` are not written off, and `availableQuantity` ends below zero by them. It may change.
+Stock reset is a method endpoint (`POST /v1/stock-reset`). A stock reset posts one stock adjustment in the owner's default stock, with a row for each product (or for the one named in `product`) at each place under the owner's stock roots, child places included: a `Decrease` of what is there, an `Increase` of a negative balance, each with the reason `StockReset`. Afterwards every entry of the owner reads `"physicalQuantity": "0"`. `availableQuantity` reads `0` as well only where all the goods were in the default stock and no open order holds units of the product: goods in another stock of the owner stay in that stock, and the default stock ends below zero by them; units on an order that is `Reserved` or `Committed` are not written off, and `availableQuantity` ends below zero by them. Nothing is deleted: the earlier adjustments stay, and the reset's own adjustment is read at `/v1/stock-adjustments`.
 
 > **Note:** PATCH is also accepted for this endpoint.
 
