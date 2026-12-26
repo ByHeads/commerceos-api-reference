@@ -9,24 +9,6 @@ How to extract discount and surcharge data from receipts using field expansion. 
 
 ---
 
-## Table of Contents
-
-1. [Data Model](#data-model)
-2. [Receipt Summary Fields](#receipt-summary-fields)
-3. [Expanding Items — Per-Line Totals](#expanding-items--per-line-totals)
-4. [Expanding Discount Breakdown — Per-Rule Detail](#expanding-discount-breakdown--per-rule-detail)
-5. [Deep Expansion — Full Rule Details](#deep-expansion--full-rule-details)
-6. [Expanding Surcharges](#expanding-surcharges)
-7. [Receipt-Level Surcharges](#receipt-level-surcharges)
-8. [Combining Expansions](#combining-expansions)
-9. [Filtering and Projecting](#filtering-and-projecting)
-10. [Manual vs Automatic Discounts](#manual-vs-automatic-discounts)
-11. [Integration Pattern — Accounting Export](#integration-pattern--accounting-export)
-12. [Expansion Operator Reference](#expansion-operator-reference)
-13. [Pitfalls and Gotchas](#pitfalls-and-gotchas)
-
----
-
 ## Data Model
 
 Receipts store discount and surcharge data at two levels: **receipt-level totals** and **per-item breakdowns**. Understanding this structure is essential for correct extraction.

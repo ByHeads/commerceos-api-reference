@@ -9,51 +9,6 @@ A comprehensive guide to managing inventory in CommerceOS — from zero knowledg
 
 ---
 
-## Table of Contents
-
-- [Part 1: Concepts — The Two-Dimensional Inventory Model](#part-1-concepts--the-two-dimensional-inventory-model)
-- [Part 2: Setting Up Inventory Infrastructure](#part-2-setting-up-inventory-infrastructure)
-  - [2.1 Creating Stocks (Logical Containers)](#21-creating-stocks-logical-containers)
-  - [2.2 Creating Stock Places (Physical Locations)](#22-creating-stock-places-physical-locations)
-  - [2.3 Creating Stock Adjustment Reasons](#23-creating-stock-adjustment-reasons)
-- [Part 3: Stock Adjustments — Changing Inventory Levels](#part-3-stock-adjustments--changing-inventory-levels)
-  - [3.1 Basic Stock Adjustment — Increasing Stock](#31-basic-stock-adjustment--increasing-stock)
-  - [3.2 Decreasing Stock](#32-decreasing-stock)
-  - [3.3 Multi-Item Adjustments](#33-multi-item-adjustments)
-  - [3.4 Adjusting with a Specific Logical Stock](#34-adjusting-with-a-specific-logical-stock)
-  - [3.5 Reading Stock Levels](#35-reading-stock-levels)
-  - [3.6 Reading Adjustment History](#36-reading-adjustment-history)
-  - [3.7 Draft Adjustments](#37-draft-adjustments)
-- [Part 4: Stock Counts — Physical Inventory](#part-4-stock-counts--physical-inventory)
-  - [4.1 Creating a Stock Count](#41-creating-a-stock-count)
-  - [4.2 Recording Observations](#42-recording-observations)
-  - [4.3 Reviewing Variances](#43-reviewing-variances)
-  - [4.4 Approving a Stock Count](#44-approving-a-stock-count)
-  - [4.5 Stock Count Records — The Source of Truth](#45-stock-count-records--the-source-of-truth)
-- [The Count Queue](#the-count-queue)
-- [Revaluing Stock](#revaluing-stock)
-- [Part 5: Stock Transfers — Moving Stock Between Logical Stocks](#part-5-stock-transfers--moving-stock-between-logical-stocks)
-  - [5.1 Creating a Stock Transfer](#51-creating-a-stock-transfer)
-  - [5.2 Stock Transfer Lifecycle — Commit, Fulfill, Cancel](#52-stock-transfer-lifecycle--commit-fulfill-cancel)
-  - [5.3 Stock Transfer Records — The Source of Truth](#53-stock-transfer-records--the-source-of-truth)
-  - [5.4 Inter-Store Transfers](#54-inter-store-transfers)
-- [Part 6: Tracking — Serial Numbers and Batches](#part-6-tracking--serial-numbers-and-batches)
-  - [6.1 Configuring Tracking on Products](#61-configuring-tracking-on-products)
-  - [6.2 Stock Adjustments with Serial Numbers](#62-stock-adjustments-with-serial-numbers)
-  - [6.3 Stock Adjustments with Batches](#63-stock-adjustments-with-batches)
-  - [6.4 Tracking in Stock Counts](#64-tracking-in-stock-counts)
-  - [6.5 Tracking in Stock Transfers](#65-tracking-in-stock-transfers)
-- [Part 7: Stock Resets — Emergency Reconciliation](#part-7-stock-resets--emergency-reconciliation)
-- [Part 8: Integration Patterns](#part-8-integration-patterns)
-  - [8.1 Initial Stock Import](#81-initial-stock-import)
-  - [8.2 Ongoing Inventory Sync](#82-ongoing-inventory-sync)
-  - [8.3 Reading Current Stock for E-Commerce](#83-reading-current-stock-for-e-commerce)
-- [Part 9: Field Reference (Quick Reference Tables)](#part-9-field-reference-quick-reference-tables)
-- [Part 10: Pitfalls and Gotchas](#part-10-pitfalls-and-gotchas)
-- [Part 11: API Endpoint Reference](#part-11-api-endpoint-reference)
-
----
-
 ## Part 1: Concepts — The Two-Dimensional Inventory Model
 
 CommerceOS tracks inventory in **two independent dimensions**: logical and physical.

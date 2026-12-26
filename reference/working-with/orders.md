@@ -4,35 +4,6 @@ This guide covers trade orders in CommerceOS: order creation, items, instance tr
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [Order Lifecycle](#order-lifecycle)
-5. [Field Reference](#field-reference)
-6. [Creating Orders](#creating-orders)
-7. [Order Items](#order-items)
-8. [Instance Tracking (IMEI/Serial)](#instance-tracking-imeiserial)
-9. [Order Amounts and Totals](#order-amounts-and-totals)
-10. [Manual Unit Amounts](#manual-unit-amounts)
-11. [Discounts](#discounts)
-12. [Order Actions](#order-actions)
-13. [Payments](#payments)
-14. [Shipments](#shipments)
-15. [Order Addresses](#order-addresses)
-16. [Labels](#labels)
-17. [Returns and Refunds](#returns-and-refunds)
-18. [Endpoint Matrix](#endpoint-matrix)
-19. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-20. [Error Handling and Validation](#error-handling-and-validation)
-21. [Integration Playbook](#integration-playbook)
-22. [Case Study: Mobile Device Bundle Sale](#case-study-mobile-device-bundle-sale)
-23. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-24. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 Trade orders represent sales or purchase transactions between agents. Orders track their status as they progress through the fulfillment lifecycle, connecting customers, products, pricing, stock, and payments into a single transaction record.

@@ -4,28 +4,6 @@ This guide covers how a tenant runs one assortment for the whole chain, one per 
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [How a Store Finds Its Assortment](#how-a-store-finds-its-assortment)
-4. [Choosing a Setup](#choosing-a-setup)
-5. [Putting Products into Assortments](#putting-products-into-assortments)
-6. [What Makes a Product Show Up and Sell](#what-makes-a-product-show-up-and-sell)
-7. [The Agent-Side Lists: `assortment` and `assortmentRoots`](#the-agent-side-lists-assortment-and-assortmentroots)
-8. [Reading Assortments](#reading-assortments)
-9. [Editing a Context](#editing-a-context)
-10. [Removing a Product from an Assortment](#removing-a-product-from-an-assortment)
-11. [Changing the Owner of a Store](#changing-the-owner-of-a-store)
-12. [Suppliers and Manufacturers as Owners](#suppliers-and-manufacturers-as-owners)
-13. [Scopes](#scopes)
-14. [Error Responses](#error-responses)
-15. [Endpoint Matrix](#endpoint-matrix)
-16. [Pitfalls](#pitfalls)
-17. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 An **assortment** is the set of product nodes an agent offers. Every agent has one: companies, stores, suppliers, people. A store does not have to keep its own. It can use the assortment of its company, or of any other agent, and most setups work that way.

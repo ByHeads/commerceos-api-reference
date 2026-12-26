@@ -4,22 +4,6 @@ This guide covers what the API holds about dangerous goods: hazard classes and h
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Hazard Classes](#hazard-classes)
-4. [Dangerous Goods](#dangerous-goods)
-5. [Dangerous Goods on a Product](#dangerous-goods-on-a-product)
-6. [The Order Limit of a Hazard Class](#the-order-limit-of-a-hazard-class)
-7. [Fire Permits](#fire-permits)
-8. [The Journal of Confirmed Limit Overrides](#the-journal-of-confirmed-limit-overrides)
-9. [Endpoint Matrix](#endpoint-matrix)
-10. [Pitfalls](#pitfalls)
-11. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 | Collection | What it holds | Written |

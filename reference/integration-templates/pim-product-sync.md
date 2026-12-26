@@ -20,26 +20,6 @@ This guide provides a production-ready integration template with copy-paste payl
 
 ---
 
-## Table of Contents
-
-1. [Business Value and ROI](#business-value-and-roi)
-2. [Data Model Overview](#data-model-overview)
-3. [Identifier Strategy](#identifier-strategy)
-4. [Integration Architecture](#integration-architecture)
-5. [Phase 1: Foundation Setup](#phase-1-foundation-setup)
-6. [Phase 2: Full Catalog Sync](#phase-2-full-catalog-sync)
-7. [Phase 3: Incremental Updates](#phase-3-incremental-updates)
-8. [Phase 4: Pricing Synchronization](#phase-4-pricing-synchronization)
-9. [Phase 5: Multi-Channel Assortments](#phase-5-multi-channel-assortments)
-10. [Media and Asset Handling](#media-and-asset-handling)
-11. [VAT and Currency Configuration](#vat-and-currency-configuration)
-12. [Error Handling and Recovery](#error-handling-and-recovery)
-13. [Backfill and Replay Patterns](#backfill-and-replay-patterns)
-14. [Production Checklist](#production-checklist)
-15. [Copy-Paste Payload Reference](#copy-paste-payload-reference)
-
----
-
 ## Business Value and ROI
 
 ### Quantifiable Benefits

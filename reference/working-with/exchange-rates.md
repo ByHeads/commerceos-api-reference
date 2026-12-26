@@ -4,21 +4,6 @@ This page covers the exchange rates an organization maintains: the currency pair
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Currency Pairs](#currency-pairs)
-4. [Rates](#rates)
-5. [Changing and Removing a Rate](#changing-and-removing-a-rate)
-6. [The Exchange Rate of an Order](#the-exchange-rate-of-an-order)
-7. [The Exchange Rate of a Return](#the-exchange-rate-of-a-return)
-8. [Endpoint Matrix](#endpoint-matrix)
-9. [Pitfalls](#pitfalls)
-10. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 An exchange rate is "a general, maintained exchange rate for a currency pair, scoped to a legal entity and effective from a business date. The rate is the number of quote-currency units per one unit of the base currency; a rate applies from its effective date until a later-dated rate for the same pair takes over. Used for currency conversion in valuation and reporting."

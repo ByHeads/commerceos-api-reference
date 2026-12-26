@@ -4,23 +4,6 @@ This guide covers the buying side of a trade order end to end: placing a **purch
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [Purchase Orders](#purchase-orders)
-5. [The Recipe: Receive a Purchase Order](#the-recipe-receive-a-purchase-order)
-6. [Deliveries](#deliveries)
-7. [Returns](#returns)
-8. [Store Transfers](#store-transfers)
-9. [Order Rules and Supplier Instructions](#order-rules-and-supplier-instructions)
-10. [Purchasing Fields on Trade Orders](#purchasing-fields-on-trade-orders)
-11. [Endpoint Matrix](#endpoint-matrix)
-12. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 A [purchase order](#purchase-orders) says what you asked a supplier for. A **delivery** says what arrived, line by line, against that order — and, once approved, puts those units into the receiving store's stock and marks the order lines fulfilled. A **return** says what went back to the supplier, with a reason per line, and moves the units out again when it is executed.

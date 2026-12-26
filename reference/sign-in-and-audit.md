@@ -4,18 +4,6 @@ Three read-only collections say what happened around the accounts of a tenant: w
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [Sign-in Attempts](#sign-in-attempts)
-3. [Sign-in Lockouts](#sign-in-lockouts)
-4. [The Lockout Policy](#the-lockout-policy)
-5. [The Audit Log](#the-audit-log)
-6. [Pitfalls](#pitfalls)
-7. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads | Writes |

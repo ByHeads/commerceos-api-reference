@@ -22,39 +22,6 @@ A stock adjustment, a stock transfer and an order name products, places and agen
 
 ---
 
-## Table of Contents
-
-- [Part 1: What Are Product Instances?](#part-1-what-are-product-instances)
-- [Part 2: Setting Up Instance Types](#part-2-setting-up-instance-types)
-  - [2.1 Using Artifact for Generic Serial-Tracked Products](#21-using-artifact-for-generic-serial-tracked-products)
-  - [2.2 Using MobileDevice for Phones and Tablets](#22-using-mobiledevice-for-phones-and-tablets)
-  - [2.3 Configuring Batch Tracking](#23-configuring-batch-tracking)
-  - [2.4 Creating Batches](#24-creating-batches)
-  - [2.5 Combining Serial Number and Batch Tracking](#25-combining-serial-number-and-batch-tracking)
-- [Part 3: The serialNumber Field — A Universal Accessor](#part-3-the-serialnumber-field--a-universal-accessor)
-- [Part 4: Working with Product Instances in Transactions](#part-4-working-with-product-instances-in-transactions)
-  - [4.1 Stock Adjustments with Serial-Tracked Instances](#41-stock-adjustments-with-serial-tracked-instances)
-  - [4.2 Stock Adjustments with Batch-Tracked Instances](#42-stock-adjustments-with-batch-tracked-instances)
-  - [4.3 Trade Orders with Serial-Tracked Items](#43-trade-orders-with-serial-tracked-items)
-  - [4.4 MobileDevice + MobilePlan Bundling](#44-mobiledevice--mobileplan-bundling)
-  - [4.5 Stock Transfers with Instances](#45-stock-transfers-with-instances)
-  - [4.6 Stock Counts with Tracked Products](#46-stock-counts-with-tracked-products)
-  - [4.7 Reading Instances on Receipts](#47-reading-instances-on-receipts)
-  - [4.8 Replacing a Row's Units](#48-replacing-a-rows-units)
-- [Part 5: Reading Instance Data](#part-5-reading-instance-data)
-  - [5.1 Expanding Product Instances on Transactions](#51-expanding-product-instances-on-transactions)
-  - [5.2 The domain Field — Type-Specific Properties](#52-the-domain-field--type-specific-properties)
-  - [5.3 Reading Instance Data Across Multiple Items](#53-reading-instance-data-across-multiple-items)
-  - [5.4 Directives in domain, and What a Member Takes](#54-directives-in-domain-and-what-a-member-takes)
-- [Part 6: Integration Patterns](#part-6-integration-patterns)
-  - [6.1 WMS Integration — Serial Number Sync](#61-wms-integration--serial-number-sync)
-  - [6.2 E-Commerce — Serial Assignment at Fulfillment](#62-e-commerce--serial-assignment-at-fulfillment)
-  - [6.3 Pharma / Food — Batch Tracking for Recalls](#63-pharma--food--batch-tracking-for-recalls)
-- [Part 7: Field Reference Tables](#part-7-field-reference-tables)
-- [Part 8: Pitfalls and Gotchas](#part-8-pitfalls-and-gotchas)
-
----
-
 ## Part 1: What Are Product Instances?
 
 In CommerceOS, a **product** is a catalog entry — "iPhone 15 128GB" or "Organic Whole Milk 1L". A **product instance** is a specific physical unit (or batch of units) of that product, carrying tracking information that distinguishes it from other units.

@@ -6,27 +6,6 @@ Who writes a client, and how its secret reads, is in [Credentials → OAuth2 Cli
 
 ---
 
-## Table of Contents
-
-1. [The Server at a Glance](#the-server-at-a-glance)
-2. [Setting the Server Up](#setting-the-server-up)
-3. [The Client Record](#the-client-record)
-4. [How a Client Authenticates](#how-a-client-authenticates)
-5. [Client Credentials](#client-credentials)
-6. [The Authorization Code Flow](#the-authorization-code-flow)
-7. [Refresh](#refresh)
-8. [Access Tokens](#access-tokens)
-9. [Revocation](#revocation)
-10. [Introspection](#introspection)
-11. [Userinfo](#userinfo)
-12. [Discovery and the Key List](#discovery-and-the-key-list)
-13. [Signing Keys](#signing-keys)
-14. [Errors](#errors)
-15. [Sync Webhooks and OAuth2 Clients](#sync-webhooks-and-oauth2-clients)
-16. [Pitfalls](#pitfalls)
-
----
-
 ## The Server at a Glance
 
 The server answers beside the API, not under it. No API key reaches its routes; a client authenticates with its own id and secret.

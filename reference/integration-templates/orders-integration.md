@@ -20,24 +20,6 @@ This guide provides a production-ready integration template with copy-paste payl
 
 ---
 
-## Table of Contents
-
-1. [Business Value and ROI](#business-value-and-roi)
-2. [Data Model Overview](#data-model-overview)
-3. [Identifier Strategy](#identifier-strategy)
-4. [Integration Architecture](#integration-architecture)
-5. [Phase 1: Order Creation](#phase-1-order-creation)
-6. [Phase 2: Payment Handling](#phase-2-payment-handling)
-7. [Phase 3: Shipment Management](#phase-3-shipment-management)
-8. [Phase 4: Status Synchronization](#phase-4-status-synchronization)
-9. [Idempotency and Error Recovery](#idempotency-and-error-recovery)
-10. [Webhook Configuration](#webhook-configuration)
-11. [Batch Sizes, Peak Traffic and Monitoring](#sla-and-throughput-guidance)
-12. [Production Checklist](#production-checklist)
-13. [Copy-Paste Payload Reference](#copy-paste-payload-reference)
-
----
-
 ## Business Value and ROI
 
 ### Quantifiable Benefits

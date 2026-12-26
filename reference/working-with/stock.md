@@ -4,34 +4,6 @@ This guide covers inventory management in CommerceOS: stock places, stock entrie
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [Stock Place Hierarchy](#stock-place-hierarchy)
-5. [Field Reference](#field-reference)
-6. [Creating Stock Places](#creating-stock-places)
-7. [Stock Entries](#stock-entries)
-8. [Stock Adjustments](#stock-adjustments) (with [Draft Adjustments](#draft-adjustments))
-   - [Stock Revaluations](#stock-revaluations)
-   - [Logical Stocks and the Default Stock](#logical-stocks-and-the-default-stock)
-9. [Stock Reservations](#stock-reservations)
-10. [Stock Reset](#stock-reset)
-11. [Agent Stock Roots](#agent-stock-roots)
-12. [Shipment Orders](#shipment-orders)
-13. [Shipment Lifecycle](#shipment-lifecycle)
-14. [Delivery Terms](#delivery-terms)
-15. [Endpoint Matrix](#endpoint-matrix)
-16. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-17. [Error Handling and Validation](#error-handling-and-validation)
-18. [Integration Playbook](#integration-playbook)
-19. [Case Study: Warehouse-to-Customer Fulfillment](#case-study-warehouse-to-customer-fulfillment)
-20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-21. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 Stock management in CommerceOS uses hierarchical stock places to track inventory across physical and logical locations. The system maintains real-time visibility into:

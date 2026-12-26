@@ -4,22 +4,6 @@ This guide covers what a till is doing right now and how an integration takes pa
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Routes](#routes)
-3. [Scopes](#scopes)
-4. [Reading a Terminal's State](#reading-a-terminals-state)
-5. [Lines](#lines)
-6. [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)
-7. [Park, Resume, Discard](#park-resume-discard)
-8. [Supervisor Control](#supervisor-control)
-9. [Refusals](#refusals)
-10. [Endpoint Matrix](#endpoint-matrix)
-11. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 A POS terminal holds at most one **active cart** and any number of **parked carts**. The API reaches all of it **through the terminal**: `/v1/pos-terminals/{id}` has five members for it.

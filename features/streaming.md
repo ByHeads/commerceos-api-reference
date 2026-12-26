@@ -8,17 +8,6 @@ By default, the API buffers all results before sending the response. For a large
 
 ---
 
-## Table of Contents
-
-1. [Output Streaming (GET Responses)](#1-output-streaming-get-responses)
-2. [Batch Mutations (Arrays in the Body)](#2-batch-mutations-arrays-in-the-body)
-3. [Transaction Chunking](#3-transaction-chunking)
-4. [Error Handling](#4-error-handling)
-5. [When to Use Streaming](#5-when-to-use-streaming)
-6. [Quick Reference](#6-quick-reference)
-
----
-
 ## 1. Output Streaming (GET Responses)
 
 Streaming is opt-in per request: add `;stream=true` to the `Accept` header. Without that parameter the response is buffered, whatever the format.

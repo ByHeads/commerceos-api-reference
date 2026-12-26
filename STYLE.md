@@ -2,19 +2,7 @@
 
 How a page of this repository is written. Read it before you write or correct a page. A page that follows it passes the checks of part 11.
 
-The rules are in eleven parts:
-
-1. [Who Reads a Page, and What Belongs on One](#1-who-reads-a-page-and-what-belongs-on-one)
-2. [Statements and Evidence](#2-statements-and-evidence)
-3. [Example Data](#3-example-data)
-4. [Requests and Answers](#4-requests-and-answers)
-5. [Language](#5-language)
-6. [Notes and Pointers](#6-notes-and-pointers)
-7. [Headings and Structure](#7-headings-and-structure)
-8. [Fixed Structures](#8-fixed-structures)
-9. [One Subject, One Text](#9-one-subject-one-text)
-10. [Standing Decisions](#10-standing-decisions)
-11. [Checks Before a Commit](#11-checks-before-a-commit)
+The rules are in eleven parts, numbered 1 to 11.
 
 ---
 
@@ -192,15 +180,15 @@ There are two notations, by the kind of page.
   ## Related
   ```
 
-- Add no table of contents to a page: GitHub shows an outline of the headings beside every page. A page that has a section "Table of Contents" keeps it. When you change a heading on such a page, change the table with it.
+- No page has a table of contents: GitHub shows an outline of the headings beside every page. A list of other pages, or of the routes of a resource, is not one and may stand.
 - The closing section of a page is "Related". The pages of `reference/working-with/` call it "Related Guides" and the integration templates "Related Documentation".
 - Each family of pages has one skeleton.
 
-  **A page of `reference/working-with/`.** Title "Working with …". Then, in this order: "Table of Contents" where the page has one, "Overview", "Scopes", the sections of the subject, "Endpoint Matrix", the pitfalls ("Pitfalls" or "Business Rules and Pitfalls"), "Glossary" where the subject has words of its own, "Related Guides".
+  **A page of `reference/working-with/`.** Title "Working with …". Then, in this order: "Overview", "Scopes", the sections of the subject, "Endpoint Matrix", the pitfalls ("Pitfalls" or "Business Rules and Pitfalls"), "Glossary" where the subject has words of its own, "Related Guides".
 
   **A step guide** (`guide/examples/` pages that walk one flow, and the guides of `guide/`). An introduction that says what the reader has at the end. Then "Before You Start" with the leads `**What must exist.**` and `**Scopes.**`, then "Step 1: …" to "Step N: …", then "What Can Go Wrong", then "Related".
 
-  **An integration template** (`reference/integration-templates/`). "Executive Summary", "Table of Contents" where the page has one, the data model and the identifier strategy, the phases as "Phase N: …", "Error Handling and Recovery", "Production Checklist", "Related Documentation".
+  **An integration template** (`reference/integration-templates/`). "Executive Summary", the data model and the identifier strategy, the phases as "Phase N: …", "Error Handling and Recovery", "Production Checklist", "Related Documentation".
 
   **A reference page** (`reference/`, `features/`). An introduction, the "Base URL" line where the page lists bare request lines, "Scopes", the sections of the subject, "Related".
 

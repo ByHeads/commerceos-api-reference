@@ -4,18 +4,6 @@
 
 ---
 
-## Table of Contents
-
-1. [The Request](#the-request)
-2. [The Members](#the-members)
-3. [A Build Without a Tag](#a-build-without-a-tag)
-4. [Feature Flags](#feature-flags)
-5. [Writes](#writes)
-6. [Where the OpenAPI Documents Are Served](#where-the-openapi-documents-are-served)
-7. [Pitfalls](#pitfalls)
-
----
-
 ## The Request
 
 ```

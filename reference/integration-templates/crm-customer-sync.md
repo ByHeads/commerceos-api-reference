@@ -19,24 +19,6 @@ This guide provides a production-ready integration template with copy-paste payl
 
 ---
 
-## Table of Contents
-
-1. [Business Value and ROI](#business-value-and-roi)
-2. [Data Model Overview](#data-model-overview)
-3. [Identifier Strategy](#identifier-strategy)
-4. [Integration Architecture](#integration-architecture)
-5. [Phase 1: Initial Customer Load](#phase-1-initial-customer-load)
-6. [Phase 2: Bidirectional Sync](#phase-2-bidirectional-sync)
-7. [Phase 3: Deduplication and Conflict Resolution](#phase-3-deduplication-and-conflict-resolution)
-8. [Phase 4: GDPR and Consent Management](#phase-4-gdpr-and-consent-management)
-9. [Webhook Configuration](#webhook-configuration)
-10. [Pagination and Delta Sync](#pagination-and-delta-sync)
-11. [Error Handling and Recovery](#error-handling-and-recovery)
-12. [Production Checklist](#production-checklist)
-13. [Copy-Paste Payload Reference](#copy-paste-payload-reference)
-
----
-
 ## Business Value and ROI
 
 ### Quantifiable Benefits

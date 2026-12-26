@@ -4,33 +4,6 @@ This guide is the definitive playbook for pricing in CommerceOS. It covers the p
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [Field Reference](#field-reference)
-5. [Net vs Gross: The Core Concept](#net-vs-gross-the-core-concept)
-6. [Creating Prices](#creating-prices)
-7. [Price Scoping](#price-scoping)
-8. [Validity Periods](#validity-periods)
-9. [Open Prices](#open-prices)
-10. [Currency Management](#currency-management)
-11. [Price Selection Logic](#price-selection-logic)
-12. [Product-Price Relationships](#product-price-relationships)
-13. [Ending and Deleting a Price](#ending-and-deleting-a-price)
-14. [Reasons for a Price Change](#reasons-for-a-price-change)
-15. [The Period of a Price](#the-period-of-a-price)
-16. [Endpoint Matrix](#endpoint-matrix)
-17. [Finder and Query Patterns](#finder-and-query-patterns)
-18. [Error Handling and Validation](#error-handling-and-validation)
-19. [Integration Playbook: Price Sync](#integration-playbook-price-sync)
-20. [Case Study: Multi-Store Seasonal Pricing](#case-study-multi-store-seasonal-pricing)
-21. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-22. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 A price in CommerceOS is **net** (VAT excluded) unless `includesTax` is `true`, in which case `amount` is the gross price the customer sees. Either way, VAT is applied at transaction time from the product's VAT class and the VAT area of the sale, so one price list serves every store in an area and a rate change is handled for you. See [Prices That Include VAT](#prices-that-include-vat).

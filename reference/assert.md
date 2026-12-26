@@ -4,24 +4,6 @@
 
 ---
 
-## Table of Contents
-
-1. [The Request](#the-request)
-2. [The Six Expectations](#the-six-expectations)
-3. [How a Value Is Compared](#how-a-value-is-compared)
-4. [The Failure Document](#the-failure-document)
-5. [Suggestions](#suggestions)
-6. [A Default](#a-default)
-7. [Directives in an Expectation](#directives-in-an-expectation)
-8. [A Path Written Alone](#a-path-written-alone)
-9. [An Array Body](#an-array-body)
-10. [What Is Not Compared](#what-is-not-compared)
-11. [Asserting a Secret](#asserting-a-secret)
-12. [Refusals](#refusals)
-13. [Pitfalls](#pitfalls)
-
----
-
 ## The Request
 
 ```

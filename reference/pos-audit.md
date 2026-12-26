@@ -4,18 +4,6 @@ The tills keep a journal of what happens at them. `/v1/pos-audit-events` is that
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [POS Audit Events](#pos-audit-events)
-3. [POS Audit Reports](#pos-audit-reports)
-4. [An X Report on Request](#an-x-report-on-request)
-5. [X and Z Reports](#x-and-z-reports)
-6. [Pitfalls](#pitfalls)
-7. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads under | Writes under |

@@ -6,32 +6,6 @@ This guide is the playbook for VAT (Value Added Tax) in CommerceOS: the VAT clas
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [The Model in Brief](#the-model-in-brief)
-5. [Field Reference](#field-reference)
-6. [Net vs Gross: Core Formulas](#net-vs-gross-core-formulas)
-7. [VAT Classes](#vat-classes)
-8. [VAT Areas and the Reference Pack](#vat-areas-and-the-reference-pack)
-9. [VAT Rules](#vat-rules)
-10. [VAT Rate Defaults](#vat-rate-defaults)
-11. [VAT Registrations and `vatId`](#vat-registrations-and-vatid)
-12. [Assigning VAT to Products](#assigning-vat-to-products)
-13. [VAT in Trade Orders](#vat-in-trade-orders)
-14. [VAT in Receipts and Z Reports](#vat-in-receipts-and-z-reports)
-15. [Countries, Areas and Terminals](#countries-areas-and-terminals)
-16. [Endpoint Matrix](#endpoint-matrix)
-17. [Error Handling and Validation](#error-handling-and-validation)
-18. [Integration Playbook: VAT Setup](#integration-playbook-vat-setup)
-19. [Case Study: A Swedish Store with Food, Books and Standard Goods](#case-study-a-swedish-store-with-food-books-and-standard-goods)
-20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-21. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 CommerceOS taxes a sale by looking up **one rule per line**: the rule for the line's **VAT class** in the **VAT area** of the place the sale is supplied from, at the time of the sale. Products carry a class; areas carry rules; the platform does the rest at order, delivery and receipt time.

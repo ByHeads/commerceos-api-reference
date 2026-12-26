@@ -4,32 +4,6 @@ This guide is the definitive playbook for customer management in CommerceOS. It 
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [Agent Types](#agent-types)
-5. [Field Reference](#field-reference)
-6. [People (Individuals)](#people-individuals)
-7. [Companies](#companies)
-8. [Stores](#stores)
-9. [Addresses](#addresses)
-10. [Contact Methods](#contact-methods)
-11. [Trade Relationships](#trade-relationships)
-12. [Agent Finder](#agent-finder)
-13. [Customer Groups and Labels](#customer-groups-and-labels)
-14. [Timeline and History](#timeline-and-history)
-15. [Confirmation Attempts](#confirmation-attempts)
-16. [Endpoint Matrix](#endpoint-matrix)
-17. [Error Handling and Validation](#error-handling-and-validation)
-18. [Integration Playbook: Customer Sync](#integration-playbook-customer-sync)
-19. [Case Study: B2B Customer Onboarding](#case-study-b2b-customer-onboarding)
-20. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-21. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 Customers in CommerceOS are represented as **agents** - a unified concept that encompasses all parties in commercial transactions. The agent model provides consistent handling of identifiers, addresses, and contact methods across different entity types.

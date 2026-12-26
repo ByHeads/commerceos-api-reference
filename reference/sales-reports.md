@@ -4,23 +4,6 @@ Two ways to read what was sold without summing receipts yourself. A **period rep
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [Period Reports](#period-reports)
-3. [Sales Statistics](#sales-statistics)
-4. [`sales`](#sales)
-5. [`timeSeries`](#timeseries)
-6. [`productNodes`](#productnodes)
-7. [`receipts`](#receipts)
-8. [`dimensionValues`](#dimensionvalues)
-9. [Comparison Report Configurations](#comparison-report-configurations)
-10. [Free Report and Sales Summary Report Configurations](#free-report-and-sales-summary-report-configurations)
-11. [Pitfalls](#pitfalls)
-12. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads under | Writes under |

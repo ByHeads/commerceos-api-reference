@@ -4,23 +4,6 @@ This page covers the purchasing plan: **replenishment rules** that say how a pro
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Replenishment Rules](#replenishment-rules)
-4. [What Resolves for a Product at a Store](#what-resolves-for-a-product-at-a-store)
-5. [The Stock Progression](#the-stock-progression)
-6. [Order Proposals](#order-proposals)
-7. [Deciding](#deciding)
-8. [Placing the Orders](#placing-the-orders)
-9. [The Recalculation](#the-recalculation)
-10. [Endpoint Matrix](#endpoint-matrix)
-11. [Pitfalls](#pitfalls)
-12. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 | Resource | What it holds |

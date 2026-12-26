@@ -4,40 +4,6 @@ This guide is the definitive playbook for catalog management in CommerceOS. It c
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Glossary](#glossary)
-3. [Scopes](#scopes)
-4. [Product Lifecycle and States](#product-lifecycle-and-states)
-5. [Field Reference](#field-reference)
-6. [Product Node Hierarchy](#product-node-hierarchy)
-7. [Creating Products](#creating-products)
-8. [GTIN and PLU Codes](#gtin-and-plu-codes)
-9. [Product Variants and Instance Types](#product-variants-and-instance-types)
-10. [Categories](#categories)
-11. [Assortment Contexts](#assortment-contexts)
-12. [Product Families and Groups](#product-families-and-groups)
-13. [Stock Levels](#stock-levels)
-14. [Display and Marketing Fields](#display-and-marketing-fields)
-15. [Labels and Images](#labels-and-images)
-16. [Option Groups](#option-groups)
-17. [Publishing to a Sales Channel](#publishing-to-a-sales-channel)
-18. [Cross-References](#cross-references)
-19. [Notes and Picking Instructions](#notes-and-picking-instructions)
-20. [Copy Templates](#copy-templates)
-21. [Age Restrictions](#age-restrictions)
-22. [Dangerous Goods](#dangerous-goods)
-23. [Endpoint Matrix](#endpoint-matrix)
-24. [Finder and Indexing Patterns](#finder-and-indexing-patterns)
-25. [Error Handling and Validation](#error-handling-and-validation)
-26. [Integration Playbook: Catalog Sync](#integration-playbook-catalog-sync)
-27. [Case Study: Full Product Lifecycle](#case-study-full-product-lifecycle)
-28. [Business Rules and Pitfalls](#business-rules-and-pitfalls)
-29. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 Products are the core of your catalog in CommerceOS. Every item you sell, track, or report on starts as a product. Products exist within a hierarchical structure that enables flexible organization, variant management, and multi-tenant article numbering.

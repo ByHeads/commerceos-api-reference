@@ -4,22 +4,6 @@ This guide covers how an integration reads the configuration an administrator ke
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [The Context Root](#the-context-root)
-3. [Config Panel Values](#config-panel-values)
-4. [Key-Value Stores](#key-value-stores)
-5. [EPI Configurations](#epi-configurations)
-6. [Scopes](#scopes)
-7. [Secrets](#secrets)
-8. [Placeholders](#placeholders)
-9. [Refusals](#refusals)
-10. [Endpoint Matrix](#endpoint-matrix)
-11. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 Three kinds of configuration live behind `/v1/context`, and each has a name or an id that is its path segment under the root:

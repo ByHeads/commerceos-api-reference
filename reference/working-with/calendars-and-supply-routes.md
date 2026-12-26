@@ -4,19 +4,6 @@ This page covers the schedule side of purchasing: the **time zone** an agent kee
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Time Zones](#time-zones)
-4. [Calendars](#calendars)
-5. [Supply Routes](#supply-routes)
-6. [Endpoint Matrix](#endpoint-matrix)
-7. [Pitfalls](#pitfalls)
-8. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 | Resource | What it holds |

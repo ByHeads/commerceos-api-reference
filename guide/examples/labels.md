@@ -13,19 +13,6 @@ Labels are lightweight, colored tags you can attach to entities across the API f
 
 ---
 
-## Table of Contents
-
-1. [Label Fields](#label-fields)
-2. [Creating and Managing Labels](#creating-and-managing-labels)
-3. [Supported Entity Types](#supported-entity-types)
-4. [Assigning Labels to Entities](#assigning-labels-to-entities)
-5. [Filtering and Querying by Labels](#filtering-and-querying-by-labels)
-6. [Type Restrictions with `applicableOnlyTo`](#type-restrictions-with-applicableonlyto)
-7. [Integration Patterns](#integration-patterns)
-8. [Tips and Best Practices](#tips-and-best-practices)
-
----
-
 ## Label Fields
 
 | Field | Type | Description |

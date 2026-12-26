@@ -4,20 +4,6 @@ Three collections hold the cash of the tills. `/v1/cash-transfers` moves cash be
 
 ---
 
-## Table of Contents
-
-1. [Scopes](#scopes)
-2. [Cash Transfers](#cash-transfers)
-3. [Cash Float Slips](#cash-float-slips)
-4. [Cash Register Reports](#cash-register-reports)
-5. [Counting](#counting)
-6. [Report, Approve, Revise](#report-approve-revise)
-7. [E-mailing a Report](#e-mailing-a-report)
-8. [Pitfalls](#pitfalls)
-9. [Related](#related)
-
----
-
 ## Scopes
 
 | Collection | Reads under | Writes under |

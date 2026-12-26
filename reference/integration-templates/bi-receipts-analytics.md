@@ -20,24 +20,6 @@ This guide provides a production-ready integration template with copy-paste quer
 
 ---
 
-## Table of Contents
-
-1. [Business Value and ROI](#business-value-and-roi)
-2. [Data Model Overview](#data-model-overview)
-3. [Integration Architecture](#integration-architecture)
-4. [Phase 1: Initial Data Export](#phase-1-initial-data-export)
-5. [Phase 2: Incremental Sync](#phase-2-incremental-sync)
-6. [Phase 3: Data Transformation](#phase-3-data-transformation)
-7. [Handling Returns](#handling-returns)
-8. [Currency and VAT Normalization](#currency-and-vat-normalization)
-9. [Late-Arriving Data Patterns](#late-arriving-data-patterns)
-10. [Webhook and Streaming Options](#webhook-and-streaming-options)
-11. [Data Warehouse Schema Design](#data-warehouse-schema-design)
-12. [Production Checklist](#production-checklist)
-13. [Copy-Paste Query Reference](#copy-paste-query-reference)
-
----
-
 ## Business Value and ROI
 
 ### Quantifiable Benefits

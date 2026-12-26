@@ -4,15 +4,6 @@ Two collections show the work the server does on its own. `/v1/system-tasks` lis
 
 ---
 
-## Table of Contents
-
-1. [System Tasks](#system-tasks)
-2. [The Message Log](#the-message-log)
-3. [Pitfalls](#pitfalls)
-4. [Related](#related)
-
----
-
 ## System Tasks
 
 - **Scopes:** `admin:read` reads; `admin` reads and writes (`write:api` holds `admin`). Other scopes answer `404`.

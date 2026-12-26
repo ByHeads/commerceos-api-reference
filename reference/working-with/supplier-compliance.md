@@ -4,22 +4,6 @@ This page covers the records an organization keeps on the suppliers and factorie
 
 ---
 
-## Table of Contents
-
-1. [Overview](#overview)
-2. [Scopes](#scopes)
-3. [Manufacturer Relationships](#manufacturer-relationships)
-4. [Certification Standards](#certification-standards)
-5. [Certifications](#certifications)
-6. [Site Audits](#site-audits)
-7. [Trade Restrictions](#trade-restrictions)
-8. [Who Verified a Document](#who-verified-a-document)
-9. [Endpoint Matrix](#endpoint-matrix)
-10. [Pitfalls](#pitfalls)
-11. [Related Guides](#related-guides)
-
----
-
 ## Overview
 
 - A **manufacturer relationship** (`/v1/manufacturer-relationships`) is the record of a manufacturer that an organization monitors, with a description and labels of the monitor's own.

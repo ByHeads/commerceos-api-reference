@@ -4,23 +4,6 @@
 
 ---
 
-## Table of Contents
-
-1. [Write: `PUT /v1/write`](#write-put-v1write)
-2. [What a Path and a Value Can Be](#what-a-path-and-a-value-can-be)
-3. [Order and Transaction](#order-and-transaction)
-4. [An Array Body](#an-array-body)
-5. [Read: `PUT /v1/read`](#read-put-v1read)
-6. [A Read Answer Is a Write Body](#a-read-answer-is-a-write-body)
-7. [A Refused Path](#a-refused-path)
-8. [A Path After the Method](#a-path-after-the-method)
-9. [An Assertion Among the Paths](#an-assertion-among-the-paths)
-10. [Beside `PATCH /v1` and `/v1/new`](#beside-patch-v1-and-v1new)
-11. [Refusals](#refusals)
-12. [Limits and Pitfalls](#limits-and-pitfalls)
-
----
-
 ## Write: `PUT /v1/write`
 
 ```
