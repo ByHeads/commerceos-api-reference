@@ -65,6 +65,7 @@ The reader is a developer or an agent outside the company who integrates with th
 - Where a page shows two systems side by side, the second has `com.acme`. The integration templates use `com.acme` as the name of the integrator.
 - A placeholder for "a namespace of your own" is `com.example.<name>`. Not `com.myapp`, `com.yourcompany`, `com.namespace`.
 - `com.heads.…` is the API's own namespace. Use it only for identifiers the API itself gives.
+- `com.heads.id` stands on some twenty pages as an identifier of the caller's own (`"com.heads.id": "summer-single"`, `com.heads.id=store1`), as the examples of the served OpenAPI document have it. It stays there until the page is next edited, and then becomes `com.example.<name>` in the whole sequence. Do not write it in new text. The namespace check passes `com.heads` whole; list the lines to read with `git grep -n 'com\.heads\.id' -- '*.md'`.
 - The host is `https://example.app.heads.com/api/v1`. The key is `banana`, sent as `-u ":banana"`. A second caller of an example has a key that says who it is: `:banana-downtown`, `:readonly-key`.
 - A placeholder in a route is `{name}`, as the OpenAPI document writes it: `/v1/products/{id}`. A value the reader puts into a request that can otherwise be run is `<name>`: `"https://example.app.heads.com/api/v1/receipts/<key>"`. No `YOUR_…`.
 - Show no name, number or key of the server an answer was read on:

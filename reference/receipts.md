@@ -65,7 +65,7 @@ Content-Type: application/json
   {
     "identifiers": { "receiptID": "EXA00000000011" },
     "prefix": "EXA",
-    "ordinal": "1",
+    "ordinal": "11",
     "seller": { "identifiers": { "com.example.storeId": "STORE-001" } },
     "buyer": { "identifiers": { "com.example.customerId": "CUST-001" } },
     "posTerminal": { "identifiers": { "com.example.posId": "POS-001" } },
@@ -154,7 +154,7 @@ GET /v1/receipts/6b401deb013d7b07ba8139933e7c9395
 | Member | Description | Example |
 |--------|-------------|---------|
 | `prefix` | Store/terminal prefix | `EXA` |
-| `ordinal` | Sequential number within prefix | `"2"` |
+| `ordinal` | Sequential number within prefix | `"12"` |
 
 ---
 

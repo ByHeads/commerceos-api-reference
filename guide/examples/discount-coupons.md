@@ -59,7 +59,7 @@ When a cart presents a coupon code, the engine resolves the code to a coupon, ch
 | `redeemedOn` | date-time (read-only) | "When the coupon was last redeemed; cleared when its last remaining redemption is given back." |
 | `lastRedeemedBy` | identifiers (read-only) | "The identifiers of the receipt that last redeemed the coupon (`/v1/receipts/<key>`), when the sale was on one." |
 
-A plain `GET /v1/discount-coupons` holds `identifiers`, `status`, `issuer`, `time`, `pattern`, `stackable`, `redemptions` and `reversible`, and `name`, `code`, `beneficiary` and `maxRedemptions` when they hold a value. `maxRedemptions` and `redemptions` read as strings (`"maxRedemptions": "1", "redemptions": "0"`). `exhausted` is not in a plain read and not in the schema: ask for it with `~with(exhausted)`.
+A plain `GET /v1/discount-coupons` holds `identifiers`, `status`, `time`, `pattern`, `stackable`, `redemptions` and `reversible`, and `issuer`, `name`, `code`, `beneficiary` and `maxRedemptions` when they hold a value. `maxRedemptions` and `redemptions` read as strings (`"maxRedemptions": "1", "redemptions": "0"`). `exhausted` is not in a plain read and not in the schema: ask for it with `~with(exhausted)`.
 
 > **Read-only fields.** `redemptions`, `exhausted`, `redeemedOn` and `lastRedeemedBy` are maintained by the system. A body that names one is accepted and the value is not stored.
 

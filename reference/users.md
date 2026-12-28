@@ -54,7 +54,7 @@ GET /v1/users/com.example.userId=U-1
 
 | Member | Type | In the default representation | Notes |
 |---|---|---|---|
-| `identifiers` | `user identifiers` | ✓ | `key`, the system-assigned `userId`, plus your own namespaced identifiers. `userId` reads under every scope that reads users: `users:read`, `admin:read` and `admin` |
+| `identifiers` | `user identifiers` | ✓ | `key`, `userId` ([who gives it](#identifiersuserid-is-assigned-by-the-system)), plus your own namespaced identifiers. `userId` reads under every scope that reads users: `users:read`, `admin:read` and `admin` |
 | `agent` | `agent?` | ✓ | The person/company/store this account represents. Settable |
 | `localCredentials` | `local credentials[]` | ✓ | Email or username + password. A password is written as itself (`password`) or in its stored form ([`passwordHash`](credentials.md#a-stored-password-passwordhash)) |
 | `retailCredentials` | `retail credentials[]` | ✓ | Username known to Heads Retail |
@@ -124,7 +124,7 @@ Credentials and role assignments are attached afterwards, as sub-collections of 
 
 ### `identifiers.userId` Is Assigned by the System
 
-Every user gets a sequential `userId` (`U00001`, `U00002`, …) when it is created, whether or not you supply your own external identifier. It is read-only: you can address a user by it, but you cannot choose it. Every scope that reads users reads it: a user read under `users:read` or `admin:read` carries `identifiers.userId` as one read under `admin` does.
+The server gives every user a `userId` (`U00001`, `U00002`, …) unless the body that makes the user names one as the first identifier in `identifiers`. On a user that exists it cannot be changed: a `userId` in the body answers `200` and changes nothing. A `POST` or a `PUT` at `/v1/users` that makes a user stores a `userId` named first, or alone, in `identifiers`; named after another identifier it is not stored, and the user gets the server's next number. The answer of the write that makes the user does not show the `userId`; a read of the user does, and the user answers at `/v1/users/userId=<userId>` ([Config Import and Export](../features/config-import-export.md#users-and-their-credentials)). Every scope that reads users reads it: a user read under `users:read` or `admin:read` carries `identifiers.userId` as one read under `admin` does.
 
 ```bash
 GET /v1/users/userId=U00001

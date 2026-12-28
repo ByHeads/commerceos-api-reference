@@ -304,7 +304,7 @@ PUT /v1/products/com.example.sku=PROD-001
 }
 ```
 
-> **Important:** Use namespaced identifiers (e.g., `com.example.sku`) for all external IDs. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier.
+> **Important:** Use namespaced identifiers (e.g., `com.example.sku`) for all external IDs. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` are accepted (`201` for a `POST` of one object, `200` for a list), the identifier is dropped, and each repeat makes one more product with no identifier.
 
 ---
 
@@ -2263,7 +2263,7 @@ GET /v1/trade-orders/com.example.orderId=ORD-2024-001~with(items)
 
 | Mistake | Result | Fix |
 |---------|--------|-----|
-| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` answer `200`, drop the identifier and make a new object on every repeat | Use `com.example.<name>` format |
+| Bare identifier keys | `400` `failed coercion` for most bare keys; `id`, `url` and `code` are accepted (`201` for a `POST` of one object, `200` for a list), drop the identifier and make a new object on every repeat | Use `com.example.<name>` format |
 | Direct GTIN indexing | `404` | Use `~where(gtin~any(=...))~first` |
 | Missing `~with` for PLU | No `plu` in the answer | Add `~with(plu)` |
 | Wrong instance type | Order validation fails | Check product's instanceType |

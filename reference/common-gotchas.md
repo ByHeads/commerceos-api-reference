@@ -431,7 +431,7 @@ GET /products~where(status=Active)?orderby=name&limit=10
 
 ## 20. Product Identifiers Require Fully Qualified Namespace
 
-Product references in trade orders (and elsewhere) require a **fully qualified namespace** on identifiers. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier.
+Product references in trade orders (and elsewhere) require a **fully qualified namespace** on identifiers. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` are accepted (`201` for a `POST` of one object, `200` for a list), the identifier is dropped, and each repeat makes one more product with no identifier.
 
 ```bash
 # WRONG - bare "sku" key is not a valid identifier
@@ -2941,11 +2941,12 @@ Related: [Sign-in and Audit → Sign-in Lockouts](sign-in-and-audit.md#sign-in-l
 
 ## 133. A Dangerous Good's `hazardClass` Reads `null` After It Is Written
 
+The class `class-3` exists and has a `code` ([how it is made](working-with/dangerous-goods.md#hazard-classes)):
+
 ```bash
-POST /v1/dangerous-goods
-[{"identifiers": {"unNumber": "1263", "com.example.dgId": "paint"}, "properShippingName": "PAINT", "packingGroup": "II",
-  "hazardClass": {"identifiers": {"com.example.hazardId": "class-3"}}}]
-→ 200  [{"@type": "dangerous good", "identifiers": {…}, "properShippingName": "PAINT", "packingGroup": "II", "limitedQuantityThreshold": "0"}]
+PATCH /v1/dangerous-goods/unNumber=1263
+{"hazardClass": {"identifiers": {"com.example.hazardId": "class-3"}}}
+→ 200
 
 GET /v1/dangerous-goods/unNumber=1263~just(hazardClass)
 → 200  {"@type": "dangerous good", "hazardClass": null}

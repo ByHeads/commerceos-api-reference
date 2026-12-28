@@ -716,7 +716,7 @@ PATCH /v1/people/com.acme.crm-id=CRM-CUST-00001234/gdprExportData
 true
 ```
 
-The answer is `200` with one object: `name`, `nationalIds`, `nationalities`, `emailAddresses`, `phoneNumbers`, `postalAddresses`, `relationships` (each with its `supplier`, `consents`, `from` and `to`), `orders`, `payments`, `shipments` and `receipts`. Parties are names, not references. Nothing is stored.
+The answer is `200` with one object: `name`, `nationalIds`, `nationalities`, `emailAddresses`, `phoneNumbers`, `postalAddresses`, `relationships` (each with its `supplier`, `consents`, `from` and `to`), `orders`, `payments`, `shipments` and `receipts`. Parties are names, not references. Nothing is stored. Some figures of an order line, a receipt and a payment do not read as values in the export (`"+"`, or an object in place of a currency code): [Working with Customers](../working-with/customers.md#gdpr-considerations) says which, and where to read them before the export is handed over.
 
 - The key needs the scope that reaches the person and one scope of each of four families: `orders.sales:read`, `orders.payments:read`, `logistics:read` and `retail:read` (or the write scope of the family). Without one of them the answer is `403`, and `authorizedScopes` names the families the key lacks.
 - A `GET` of the member, and `~just(gdprExportData)`, read `null`: the export is answered to the write only.

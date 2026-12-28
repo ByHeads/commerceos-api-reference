@@ -327,7 +327,7 @@ Committed → (tryFulfill) → Fulfilled
 
 **Product Identifiers:**
 
-Product identifiers require a **fully qualified namespace**. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key:
+Product identifiers require a **fully qualified namespace**. A bare key is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` are accepted (`201` for a `POST` of one object, `200` for a list), the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key:
 
 ```bash
 # WRONG - bare key
@@ -1035,7 +1035,7 @@ A bulk write commits in chunks of **200 items**, so a failure part-way through l
 |---------|---------|-----|
 | Wrong path casing | 404 | `/customerRelations` not `/customer-relations` (nested) |
 | Missing `identifiers` wrapper | `201`/`200`, and an object nobody asked for | A reference written `{"com.example.id": "..."}` names nothing. On a trade order's `customer` the order is created (`201`) for a new agent without type, name or identifier. Write `{"identifiers": {"com.example.id": "..."}}`, and read the reference back in the answer |
-| Bare key inside `identifiers` | `400` for `sku`, `gtin`, `name` and `key`; `200` for `id`, `url` and `code` | A bare key inside `identifiers` is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` answer `200`, the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key. |
+| Bare key inside `identifiers` | `400` for `sku`, `gtin`, `name` and `key`; `201` or `200` for `id`, `url` and `code` | A bare key inside `identifiers` is not always refused: `sku`, `gtin`, `name` and `key` answer `400`; `id`, `url` and `code` are accepted (`201` for a `POST` of one object, `200` for a list), the identifier is dropped, and each repeat makes one more product with no identifier. Use a namespaced key. |
 | Empty parentheses on a parameterless operator | `404` for `~flat()` — or, for `~distinct()` / `~typeless()` / `~withAll()` over a collection, a silent `200 null`, and for `~entries()` a silent `200 null` whatever the target. `~first()`, `~last()`, `~count()` and `~any()` answer as the bare operator | `~flat` not `~flat()`. `~array()` is not on this list — `~array` takes arguments |
 | Argument left off an argument-taking operator | `400` for `~take` / `~orderBy` / `~distinctBy` / `~map` / `~renderTemplate`; otherwise a silent `200` running the operator with no argument — `~where` filters nothing, `~just` keeps nothing | Supply the argument: `~take(2)`, `~where(status=Active)`, `~just(name)` |
 | Currency as string | 400 | `{"identifiers": {"currencyCode": "SEK"}}` |

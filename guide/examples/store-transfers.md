@@ -423,6 +423,7 @@ curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliverie
     {"@type": "delivery item", "identifiers": {"@type": "common identifiers", "key": "<key>"}, "product": { … "com.example.sku": "WIDGET" … }, "quantity": "0", "expectedQuantity": "5", "remainingQuantity": "5", "status": ["New"], "discrepancy": ["ZeroDelivery"]},
     {"@type": "delivery item", "identifiers": {"@type": "common identifiers", "key": "<key>"}, "product": { … "com.example.sku": "GADGET" … }, "quantity": "0", "expectedQuantity": "2", "remainingQuantity": "2", "status": ["New"], "discrepancy": ["ZeroDelivery"]}
   ],
+  "receiver/identifiers/com.example.storeId": "HARBOUR",
   "orders": [{"@type": "trade order", "identifiers": {"@type": "trade order identifiers", "key": "<key>", "com.example.orderId": "TR-1001"}, … }]
 }]
 ```
@@ -659,9 +660,11 @@ curl -X GET -u ":banana-harbour" "https://example.app.heads.com/api/v1/deliverie
 [
   {"@type": "delivery", "identifiers": {"@type": "delivery identifiers", "key": "<first delivery>"}, … "status": ["New"], "discrepancy": ["ZeroDelivery"],
    "items": [{"@type": "delivery item", "identifiers": {"@type": "common identifiers", "key": "<first line>"}, "product": { … "com.example.sku": "WIDGET" … }, "quantity": "0", "expectedQuantity": "4", "remainingQuantity": "4", "status": ["New"], "discrepancy": ["ZeroDelivery"]}],
+   "receiver/identifiers/com.example.storeId": "HARBOUR",
    "orders": [{"@type": "trade order", … "com.example.orderId": "TR-1002" … }]},
   {"@type": "delivery", "identifiers": {"@type": "delivery identifiers", "key": "<second delivery>"}, … "status": ["New"], "discrepancy": ["ZeroDelivery"],
    "items": [{"@type": "delivery item", "identifiers": {"@type": "common identifiers", "key": "<second line>"}, "product": { … "com.example.sku": "WIDGET" … }, "quantity": "0", "expectedQuantity": "2", "remainingQuantity": "2", "status": ["New"], "discrepancy": ["ZeroDelivery"]}],
+   "receiver/identifiers/com.example.storeId": "HARBOUR",
    "orders": [{"@type": "trade order", … "com.example.orderId": "TR-1002" … }]}
 ]
 ```

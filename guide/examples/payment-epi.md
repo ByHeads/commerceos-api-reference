@@ -314,7 +314,7 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 #   (the answer is a JSON string with its quotes: paste the 32 characters between them)
 # The user identifier can be any identifier of exactly three dot-separated parts, com.<namespace>.<name>,
 # for example com.example.userId. It needs no registration. A key with a fourth part (com.heads.example.userId)
-# is dropped without an error: the request still answers 200, and a later call by that key finds nothing.
+# is refused with 400 failed coercion (The key 'com.heads.example.userId' is not a valid namespaced key), and nothing is stored.
 # The client node below uses the seed identifier of the Heads sample data, com.heads.seedID. On your own CommerceOS,
 # write {"key": "<company node key>"} instead, the same key as in step 4.
 curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
