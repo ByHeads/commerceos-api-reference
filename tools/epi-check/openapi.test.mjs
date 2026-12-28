@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDocument, buildCosDocument, render, renderAll, toYaml, OUTPUT_PATH, OUTPUT_PATHS } from "./openapi.mjs";
+import { build, buildDocument, buildCosDocument, render, renderAll, renderDocument, pathOf, toYaml, DOCUMENTS, OUTPUT_PATH, OUTPUT_PATHS } from "./openapi.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, "openapi.mjs");
@@ -72,9 +72,14 @@ export function unresolvedRefs(document, value = document, found = []) {
     return found;
 }
 
-test("generation is deterministic and both files on disk are current", () => {
+/** Every definition of every schema file of contract/, by file. */
+const schemaFiles = Object.fromEntries(readdirSync(join(here, "contract")).filter(name => name.endsWith(".schema.json")).sort().map(name => [name, JSON.parse(readFileSync(join(here, "contract", name), "utf8"))]));
+
+test("generation is deterministic and every file on disk is current", () => {
     assert.deepEqual(renderAll(), renderAll());
     assert.equal(render(), renderAll().epi);
+    for (const definition of DOCUMENTS) assert.equal(readFileSync(pathOf(definition), "utf8"), renderDocument(definition), `${definition.file}: run node tools/epi-check/openapi.mjs`);
+    assert.equal(new Set(DOCUMENTS.map(definition => definition.file)).size, DOCUMENTS.length, "no two documents share a file");
     for (const [name, path] of Object.entries(OUTPUT_PATHS)) assert.equal(readFileSync(path, "utf8"), renderAll()[name], `${path}: run node tools/epi-check/openapi.mjs`);
 });
 
@@ -111,17 +116,17 @@ test("the document lists the ten routes, three context parameters on every conte
         assert.ok(operation.description?.length > 40, `${method} ${path} says when CommerceOS calls it`);
         assert.equal(operation.tags.length, 1, `${method} ${path} has one tag`);
     }
-    const schema = JSON.parse(readFileSync(join(here, "contract", "dto.schema.json"), "utf8"));
     const cos = buildCosDocument();
     const inEpi = Object.keys(document.components.schemas), inCos = Object.keys(cos.components.schemas);
-    assert.deepEqual(new Set([...inEpi, ...inCos]), new Set(Object.keys(schema.$defs)), "every definition is in at least one document");
+    const inAny = new Set(DOCUMENTS.flatMap(definition => Object.keys(build(definition).components.schemas)));
+    assert.deepEqual(inAny, new Set(Object.values(schemaFiles).flatMap(file => Object.keys(file.$defs))), "every definition of every schema file is in at least one document");
+    assert.deepEqual(new Set([...inEpi, ...inCos]), new Set(Object.keys(schemaFiles["dto.schema.json"].$defs).filter(name => inEpi.includes(name) || inCos.includes(name))));
     assert.ok(inEpi.includes("ConfigSchema") && !inEpi.includes("PaymentOrderPatch"), "the EPI document carries the routes it serves");
     assert.ok(inCos.includes("PaymentOrderPatch") && inCos.includes("TokenResponse") && !inCos.includes("PaymentInitDto"), "the CommerceOS document carries the calls back");
-    for (const doc of [document, cos]) assert.equal(JSON.stringify(doc).includes("#/$defs/"), false, "every $defs reference is rewritten");
+    for (const definition of DOCUMENTS) assert.equal(JSON.stringify(build(definition)).includes("#/$defs/"), false, `${definition.file}: every $defs reference is rewritten`);
 });
 
 test("every schema and every property carries a description, so the documents explain themselves", () => {
-    const schema = JSON.parse(readFileSync(join(here, "contract", "dto.schema.json"), "utf8"));
     const missing = [];
     const walk = (node, path) => {
         for (const [name, property] of Object.entries(node.properties ?? {})) {
@@ -129,9 +134,9 @@ test("every schema and every property carries a description, so the documents ex
             walk(property, `${path}.${name}`);
         }
     };
-    for (const [name, definition] of Object.entries(schema.$defs)) {
-        if (!definition.description) missing.push(name);
-        walk(definition, name);
+    for (const [file, schema] of Object.entries(schemaFiles)) for (const [name, definition] of Object.entries(schema.$defs)) {
+        if (!definition.description) missing.push(`${file}: ${name}`);
+        walk(definition, `${file}: ${name}`);
     }
     assert.deepEqual(missing, []);
 });
@@ -161,6 +166,12 @@ test("the YAML on disk loads back to the same documents and every $ref resolves"
     const cos = loadYaml(readFileSync(OUTPUT_PATHS.cos, "utf8"));
     assert.deepEqual(cos, buildCosDocument());
     assert.deepEqual(unresolvedRefs(cos), []);
+    for (const definition of DOCUMENTS) {
+        const document = loadYaml(readFileSync(pathOf(definition), "utf8"));
+        assert.deepEqual(document, build(definition), definition.file);
+        assert.deepEqual(unresolvedRefs(document), [], definition.file);
+        assert.equal(document.openapi, "3.1.0", definition.file);
+    }
     assert.deepEqual(unresolvedRefs({ a: { $ref: "#/b/c" } }), ["#/b/c"], "the check itself sees a dangling reference");
 });
 
@@ -183,6 +194,6 @@ test("--check passes on a fresh file and fails after an edit", () => {
 });
 
 test("redocly lint, when the CLI is installed", { skip: spawnSync("npx", ["--no-install", "@redocly/cli", "--version"], { encoding: "utf8" }).status !== 0 && "@redocly/cli is not installed" }, () => {
-    const lint = spawnSync("npx", ["--no-install", "@redocly/cli", "lint", ...Object.values(OUTPUT_PATHS)], { encoding: "utf8" });
+    const lint = spawnSync("npx", ["--no-install", "@redocly/cli", "lint", ...DOCUMENTS.map(pathOf)], { encoding: "utf8" });
     assert.equal(lint.status, 0, lint.stdout + lint.stderr);
 });
