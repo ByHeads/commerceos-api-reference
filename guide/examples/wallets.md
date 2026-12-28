@@ -19,7 +19,7 @@ Your system decides who gets a card and for how much. CommerceOS holds the balan
 | Wallet provider | `/v1/wallet-providers` | The card type as wallets and tills see it. Holds the provider id and the code prefix | CommerceOS, when you configure the integration |
 | Wallet | `/v1/wallets` | One card: a code, a balance, a status, an expiry | You, one request per card ([step 3](#step-3-issue-a-card)) |
 
-**The native wallet integration** is the card type. "Native" means that CommerceOS keeps the balances itself. An external wallet integration (`/v1/wallet-integrations`) forwards to another company's gift card system instead; this page is about native ones only.
+**The native wallet integration** is the card type. "Native" means that CommerceOS keeps the balances itself. An external wallet integration (`/v1/wallet-integrations`) forwards to another company's gift card system instead, and [Wallet EPI Reference](wallet-epi.md) is its contract; this page is about native ones only.
 
 **The wallet provider** is made when the integration is configured, together with a payment method of the same id. The id is `com.heads.` followed by what stands after `native://` in the integration's `baseUrl`: `native://gift-card` gives `com.heads.gift-card`. The `com.heads.` part is fixed and you choose the rest. The provider and the payment method take the integration's name, and that name is what the cashier sees in the till's list of payment methods.
 

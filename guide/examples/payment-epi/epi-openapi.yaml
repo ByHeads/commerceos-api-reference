@@ -35,11 +35,7 @@ paths:
         "2XX":
           description: "Accepted. The body is ignored, and an empty body is fine."
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/ErrorBody"
+          description: "A failed call. CommerceOS reads the status alone and no error body: the install action answers 409 with the message Could not install integration '<name>'. '<baseUrl>' answered <status>., and the integration stays as it was."
   "/uninstall":
     post:
       tags:
@@ -50,17 +46,13 @@ paths:
         "2XX":
           description: "Accepted. The body is ignored, and an empty body is fine."
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/ErrorBody"
+          description: "A failed call. CommerceOS reads nothing of it: the integration becomes Inactive all the same."
   "/config-schema":
     get:
       tags:
         - "Lifecycle"
       summary: "The form that an administrator fills in per organization node"
-      description: "CommerceOS reads it at every install, after /install answers 2xx, and again before every configure, and stores the declaration. The back office renders one field per member when an administrator opens the configuration form of your integration on an organization node, and stores the values; your integration reads them back through GET /v1/context/{configId} on the CommerceOS side, where schema and configurationType are what you declared. Answer members: {} when you need no configuration."
+      description: "CommerceOS reads it at every install, after /install answers 2xx, and again before every configure, and stores the declaration. The back office renders one field per member when an administrator opens the configuration form of your integration on an organization node, and stores the values; your integration reads them back through GET /v1/context/{configId} on the CommerceOS side, where schema and configurationType are what you declared. Declare the configuration type with members: {} when you need no configuration."
       responses:
         "200":
           description: "OK"
@@ -69,11 +61,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ConfigSchema"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
-          content:
-            "application/json":
-              schema:
-                "$ref": "#/components/schemas/ErrorBody"
+          description: "A failed call. CommerceOS reads nothing of it, and neither the install nor the configure fails: CommerceOS then holds no declaration of yours, and a configuration reads with a schema made from its stored values."
   "/test":
     post:
       tags:
@@ -92,7 +80,7 @@ paths:
               schema:
                 type: "boolean"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -117,7 +105,7 @@ paths:
                 items:
                   "$ref": "#/components/schemas/MethodDto"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -142,7 +130,7 @@ paths:
                 items:
                   "$ref": "#/components/schemas/TerminalDto"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -170,7 +158,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/TerminalDto"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -207,7 +195,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/PaymentStep"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -244,7 +232,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/TransactionDto"
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -277,7 +265,7 @@ paths:
         "2XX":
           description: "Accepted. The body is ignored, and an empty body is fine."
         "4XX":
-          description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards."
+          description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards."
           content:
             "application/json":
               schema:
@@ -657,7 +645,7 @@ components:
           description: "When it happened, ISO 8601."
         means:
           "$ref": "#/components/schemas/PaymentMeansDto"
-          description: "What paid. Set it: the receipt prints it instead of the method name, the back office shows it in the Payment means column, and the sales reports group by it; without it those show the method name, nothing, and --. A card terminal sends Card with scheme and maskedPan. A provider without card data sends Singleton with its brand as id. Wallet is only for a wallet that CommerceOS itself holds the balance of."
+          description: "What paid. Set it: the receipt prints it instead of the method name, the back office shows it in the Payment means column, and the sales reports group by it; without it those show the method name, nothing, and --. A card terminal sends Card with scheme and maskedPan. A provider without card data sends Singleton with its brand as id. An integration that holds the balance of gift cards or vouchers sends Wallet with walletId and providerId: where CommerceOS holds a wallet for that pair, it books the payment or the refund on it."
         consumerPrintout:
           type: "string"
           description: "Receipt text for the customer copy, from the provider."
@@ -795,10 +783,10 @@ components:
           description: "Wallet."
         walletId:
           type: "string"
-          description: "The id of the wallet at the provider."
+          description: "The id of the wallet at the provider: the id that a wallet integration answered when the card was issued or read. CommerceOS finds its wallet by it."
         providerId:
           type: "string"
-          description: "The provider's id."
+          description: "The provider's id: for a wallet integration the methodId of the method. Set it: the wallet is then found by the pair of walletId and providerId."
         provider:
           type: "string"
           description: "The provider's display name."
@@ -807,7 +795,7 @@ components:
           description: "The masked wallet code."
         remainingBalance:
           type: "string"
-          description: "Decimal: what is left after this transaction."
+          description: "Decimal: what is left after this transaction. A Debit with zero here and refillable false sets the wallet that CommerceOS holds to redeemed."
         refillable:
           type: "boolean"
           description: "true when the wallet can be topped up."
@@ -819,7 +807,7 @@ components:
           description: "ISO 8601 date."
       required:
         - "type"
-      description: "A wallet such as a gift card or a stored-value account."
+      description: "A wallet such as a gift card or a stored-value account, held by CommerceOS or by your provider. Where CommerceOS holds a wallet with this walletId and providerId, which is so for a card that was issued or activated through it, the transaction is booked on that wallet: a Debit as a redemption, a Credit as its reversal. Where it holds none, the payment is recorded and nothing is booked on a wallet. A transaction without this means is booked on no wallet, except a Credit, which is booked on the wallet the payment was made with."
     AgentDto:
       oneOf:
         - "$ref": "#/components/schemas/PersonDto"

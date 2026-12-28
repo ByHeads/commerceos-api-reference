@@ -347,6 +347,11 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/
 
 ```bash
 # 3) Install. CommerceOS calls POST {baseUrl}/install. On success the status becomes Active.
+#    A refused install answers 409 and the integration stays Inactive: without the client of step 2
+#    "Could not install integration 'Piggy'. No associated OAuth2 client found.", and when your
+#    integration does not answer "Could not install integration 'Piggy'. No answer from
+#    'https://piggy.example.com/piggy'. Check the URL and ensure that the integration is running."
+#    The reference of what every integration shares, section 3, has the other refusals.
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy" \
   -H "Content-Type: application/json" \
   -d '{"install": true}'
@@ -588,8 +593,8 @@ Heads certifies your installed integration with the tool in `--cos` mode, throug
 ## 8. One Family, Two Paths
 
 A payment integration is one kind of EPI integration. Shipment, loyalty and wallet integrations are
-the others ([the loyalty contract](loyalty-epi.md) has a page of its own), and they share the same base: a `baseUrl`, `install`, `uninstall`, and configurations on
-organization nodes. The API exposes the family at `/v1/epi-integrations` and each kind at its own
+the others ([the wallet contract](wallet-epi.md) and [the loyalty contract](loyalty-epi.md) have pages of their own), and they share the same base: a `baseUrl`, `install`, `uninstall`, and configurations on
+organization nodes. [EPI Reference: What Every Integration Shares](epi.md) has that base in full. The API exposes the family at `/v1/epi-integrations` and each kind at its own
 path. A payment integration read through either path returns the same record.
 A payment integration reads with the same members on both paths, `methods`, `assignedTerminals` and
 `fetchTerminals` included. `install`, `uninstall` and `test` belong to the family and work on both

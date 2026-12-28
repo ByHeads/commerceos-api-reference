@@ -1245,16 +1245,31 @@ A value that is no boolean is `400` `Invalid data format. A value could not be c
 
 ## EPI Integrations & Configurations
 
-To build the integration behind `baseUrl`, read [Build a Payment Integration](./payment-epi.md).
+To build the integration behind `baseUrl`, read [EPI Reference: What Every Integration Shares](./epi.md) and the reference of the kind it names; [Build a Payment Integration](./payment-epi.md) is the tutorial for a payment integration. The requests below are the same for every kind, at the root of the kind.
 
 ### OAuth2 Client Prerequisites
 
-Installing an EPI integration requires a **confidential OAuth2 client** associated with the integration's user: the user whose `agent` is the integration. The install action will fail if:
+Installing an EPI integration requires exactly one **confidential OAuth2 client** associated with the integration's user: the user whose `agent` is the integration. The tenant's OAuth2 server must be configured, with a public address (`publicURL` of `/v1/config/oauth2`), since the install hands the integration its token address. Otherwise the `install` action answers `409` before it calls the integration, and the integration stays as it was:
 
-- No associated OAuth2 client exists
-- Multiple OAuth2 clients exist for the integration user
-- The OAuth2 client has no secret (non-confidential)
-- The OAuth2 Server is not configured
+| When | The `install` action answers `409` with |
+|---|---|
+| the integration's user has no OAuth2 client, or the integration has no user | `Could not install integration '<name>'. No associated OAuth2 client found.` |
+| the user has several OAuth2 clients | `Could not install integration '<name>'. Multiple OAuth2 clients found.` |
+| the client has no secret | `Could not install integration '<name>' with non-confidential client. Associated OAuth2 client with ID '<clientID>' has no secret.` |
+| the tenant has no OAuth2 server configuration | `Could not install integration '<name>'. The OAuth2 Server is not configured.` |
+| the OAuth2 server has no public address | `Could not install integration '<name>'. The OAuth2 Server is not configured: Missing public URL.` |
+
+Response `409`:
+
+```json
+{
+  "@type": "state conflict",
+  "error": "The request conflicts with the current state of the resource.",
+  "details": "Could not install integration 'Mock'. No associated OAuth2 client found."
+}
+```
+
+The install is also refused with `409` when the integration does not answer `POST {baseUrl}/install`, or answers it outside 2xx: [Lifecycle Endpoints](./epi.md#3-lifecycle-endpoints) has those two messages.
 
 **The OAuth2 client of an integration in the Heads sample data:**
 

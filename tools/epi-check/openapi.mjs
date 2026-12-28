@@ -13,6 +13,9 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { documents as paymentDocuments } from "./contract/payment.routes.mjs";
+import { documents as loyaltyDocuments } from "./contract/loyalty.routes.mjs";
+import { documents as sharedDocuments } from "./contract/shared.routes.mjs";
+import { documents as walletDocuments } from "./contract/wallet.routes.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(here, "..", "..");
@@ -21,7 +24,7 @@ const CONTRACT_DIR = join(here, "contract");
 export const SCHEMA_PATH = join(CONTRACT_DIR, "dto.schema.json");
 
 /** Every document, in the order they are written. A kind adds its own in contract/<kind>.routes.mjs. */
-export const DOCUMENTS = [...paymentDocuments];
+export const DOCUMENTS = [...paymentDocuments, ...sharedDocuments, ...loyaltyDocuments, ...walletDocuments];
 
 export const pathOf = definition => join(ROOT, definition.file);
 const byId = id => DOCUMENTS.find(definition => definition.id === id);
@@ -36,7 +39,7 @@ const ref = name => ({ $ref: `#/components/schemas/${name}` });
 const json = schema => ({ "application/json": { schema } });
 /** A schema of a route table: a name of a schema file's definition, or a literal schema. */
 const schemaOf = value => typeof value === "string" ? ref(value) : value;
-const ERROR_RESPONSE = { description: "A failed call: a non-2xx status with an error body. Read on every route except the stream, whose body CommerceOS discards.", content: json(ref("ErrorBody")) };
+const ERROR_RESPONSE = { description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards.", content: json(ref("ErrorBody")) };
 const COS_ERROR_RESPONSE = { description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details.", content: json(ref("CosErrorBody")) };
 const TOKEN_ERROR_RESPONSE = { description: "A refused token request, in OAuth2 shape: 400 invalid_scope for a scope that does not exist, 401 invalid_client for a wrong client id or secret.", content: json(ref("TokenErrorBody")) };
 

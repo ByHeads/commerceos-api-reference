@@ -59,6 +59,8 @@ The reader is a developer or an agent outside the company who integrates with th
 
   Not `**Response:**`, not `Response (200 OK):`, and not as a `# Response:` comment inside the block of the request. A shortened answer says so: ``Response `200`, shortened:``.
 
+  On a page of an EPI contract the reader's integration answers CommerceOS too. Such an answer is introduced with ``Your answer `200`:``, and `Response` stays the lead-in of what CommerceOS answers.
+
 ## 3. Example Data
 
 - An example identifier is in the namespace `com.example`: `com.example.sku=WIDGET-001`. One sequence uses one namespace from its first request to its last.
@@ -199,7 +201,16 @@ There are two notations, by the kind of page.
 - The parts of `reference/upgrading-to-26-2-7.md` keep their letters and numbers (A1, B3, F15, G7). A new entry takes the next number of its part.
 - `AGENTS.md` and `README.md` each hold a tree of the repository. Every page is named in both. When you add, move or remove a page, change both trees and every link to the page.
 - The count of numbered examples of `guide/advanced-queries.md` is named on other pages. When an example is added, change the count wherever it is named.
-- The payment EPI contract has one home for each fact: `tools/epi-check/contract/dto.schema.json` and the route tables of `tools/epi-check/openapi.mjs`. The two OpenAPI documents under `guide/examples/payment-epi/` are generated from them. After a change to either, run `node openapi.mjs` in `tools/epi-check`, then the tests of part 11. Do not edit the generated documents by hand.
+- An EPI contract has one home for each fact, under `tools/epi-check/contract/`. A member is described in one schema file, a route in one route table:
+
+  | What | Schema file | Route table |
+  |---|---|---|
+  | What every kind shares: the four lifecycle routes, the install payload, the configuration schema, the error body, the token, the configuration of a context, the key-value store | `dto.schema.json` | `routes.mjs`, and `shared.routes.mjs` for the document of the shared calls back |
+  | Payment | `dto.schema.json` | `payment.routes.mjs` |
+  | Wallet | `wallet.schema.json`; the payment types come from `dto.schema.json` | `wallet.routes.mjs`, which takes the payment routes from `payment.routes.mjs` |
+  | Loyalty | `loyalty.schema.json` | `loyalty.routes.mjs` |
+
+  The OpenAPI documents under `guide/examples/` (`<kind>-epi/epi-openapi.yaml`, `payment-epi/commerceos-openapi.yaml`, `epi/commerceos-openapi.yaml`) are generated from them by `tools/epi-check/openapi.mjs`. After a change to a home, run `node openapi.mjs` in `tools/epi-check`, then the tests of part 11. Do not edit a generated document by hand. A test of `tools/epi-check` holds each kind's page to its home: every route of a document is on the page and the other way round, and every member of the kind's schema file is named on the page.
 
 ## 9. One Subject, One Text
 
@@ -226,7 +237,7 @@ Decisions of the owner of the reference. A later writer keeps them.
 - A route that only a development or test server serves is named on the upgrading page alone, marked "development and test servers only".
 - The member lists of `reference/type-members.md` are a selection. The page says for each type what a plain `GET` returns and points to the OpenAPI schema for the whole list. Do not make the lists complete.
 - The additive lists of the upgrading page: the short lists, the actions and the config documents are whole; the long tail of members that come with `~with` is described, not listed. The sentence on unknown members says which lists are whole.
-- The card-acquisition extension is not part of the published payment EPI contract. The contract has ten routes.
+- The card-acquisition extension is not part of the published payment EPI contract. The payment contract has ten routes.
 - A layer that lets clients of an older release go on working is not documented.
 - A user is not removed by `DELETE`: it is deactivated (it still reads, with `inactive: true`). Say "deactivated".
 - A mapped type is not removed by `DELETE` (`200` `{"deletedCount": 0, "info": "Nothing happened"}`): it maps until its body is set to `null`.
@@ -262,12 +273,12 @@ A line that a check prints and that is right as it stands goes into `tools/style
 
 The checks of wording leave this file out, since it names the words they look for.
 
-Then the tests and the generated documents of the payment EPI tool:
+Then the tests of the EPI tool and the generated documents of every kind:
 
 ```bash
 (cd tools/epi-check && node --test)                         # every test passes; one is skipped without a server to test
 (cd guide/examples/payment-epi/sample && node --test)       # every test passes
-(cd tools/epi-check && node openapi.mjs --check)            # both documents "up to date"
+(cd tools/epi-check && node openapi.mjs --check)            # every document "up to date"
 ```
 
 Last, read your own diff once from top to bottom: `git diff`. A script that changed many pages is not checked until its whole diff was read.

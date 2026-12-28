@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heads.com/schemas/wallet-epi/wallet.schema.json",
+  "title": "Wallet EPI contract",
+  "description": "Every body of the wallet EPI that is the kind's own. The types of a payment, and those that every kind of integration shares, are in dto.schema.json. tools/epi-check/openapi.mjs renders this file into guide/examples/wallet-epi/epi-openapi.yaml.",
+  "$defs": {
+    "WalletMethod": {
+      "type": "object",
+      "properties": {
+        "methodId": { "type": "string", "description": "Your id of the method, for example com.example.cards. CommerceOS keeps one wallet provider and one payment method with this id, and every payment names it." },
+        "name": { "type": "string", "description": "Display name, of the provider and of the payment method." },
+        "supports": {
+          "type": "object",
+          "properties": {
+            "incoming": { "type": "boolean", "description": "Default true. Payments (direction Payment)." },
+            "outgoing": { "type": "boolean", "description": "Default true. Payouts (direction Payout)." },
+            "reversal": { "type": "boolean", "description": "Default true. Refunds through POST /payments/{paymentKey}/transactions." }
+          },
+          "description": "Which directions and reversals your provider handles. Kept on the provider and on the payment method."
+        },
+        "requires": {
+          "type": "object",
+          "properties": {
+            "terminal": { "type": "boolean", "description": "Default false. true when a payment needs a payment terminal record." },
+            "specification": { "type": "boolean", "description": "Default false. true when a payment must carry the itemized specification." }
+          },
+          "description": "What a payment with this method needs from CommerceOS. Kept on the payment method."
+        },
+        "allows": {
+          "type": "object",
+          "properties": {
+            "availableInPos": { "type": "boolean", "description": "Default true. false hides the method from the pay screen." },
+            "openCashBoxOnUse": { "type": "boolean", "description": "Default false. Open the cash drawer when the method is used." },
+            "openCashBoxOnReturn": { "type": "boolean", "description": "Default false. Open the cash drawer on a return paid with the method." },
+            "fullAmountFinishesReceipt": { "type": "boolean", "description": "Default false. A tender above the balance of the sale finishes the receipt, and the till pays the change back with a Payout on the same method." }
+          },
+          "description": "POS behavior switches. Kept on the payment method."
+        },
+        "wallet": { "$ref": "#/$defs/WalletMethodFlags" }
+      },
+      "required": ["methodId", "name"],
+      "description": "One kind of card that your integration offers. CommerceOS keeps one wallet provider and one payment method for each item of GET /methods when an administrator runs configure, and every configure writes each member again from this item, with the default where the member is absent."
+    },
+    "WalletMethodFlags": {
+      "type": "object",
+      "properties": {
+        "requiresPin": { "type": "boolean", "description": "Default false. Whether a card has a PIN. CommerceOS keeps it on the provider." },
+        "supportsTwoPhaseCapture": { "type": "boolean", "description": "Default true. Whether a payment can be reserved first and captured later. CommerceOS keeps it on the provider." },
+        "supportsIssue": { "type": "boolean", "description": "Default false. Whether POST /wallets answers. CommerceOS keeps it on the provider, and the back office offers to issue a card where it is true." },
+        "supportsActivate": { "type": "boolean", "description": "Default false. Whether POST /wallets/{code}/activate answers. CommerceOS keeps it on the provider." },
+        "supportsAddFunds": { "type": "boolean", "description": "Default false. Whether POST /wallets/{code}/add-funds answers. CommerceOS keeps it on the provider." },
+        "supportsDeferredRedemption": { "type": "boolean", "description": "Default false. With true, the till calls POST /wallets/{code}/redeem at the end of a sale that a card of this method paid, after the payment." },
+        "supportsPartialRedemption": { "type": "boolean", "description": "Default true. With true, the till asks the cashier how much to take of a scanned card that holds more than the sale. With false it takes the whole balance and pays the rest out to the customer." },
+        "barcodePattern": { "type": "string", "description": "A regular expression. A text scanned at the till's cart that it matches is a card of this method, and the card's code is the first group of the match, or the whole text where the expression has no group." },
+        "codePrefix": { "type": "string", "description": "The characters a code of this method starts with. CommerceOS keeps it on the provider." }
+      },
+      "description": "What a card of the method can do. Every member is optional, and so is the object."
+    },
+    "WalletIssueRequest": {
+      "type": "object",
+      "properties": {
+        "templateId": { "type": "string", "description": "Which kind of card to make: the template of the wallet product that was sold, or default where there is none." },
+        "amount": { "type": "string", "description": "Decimal: the first balance of the card, without trailing zeros, for example 500 or 100.5." }
+      },
+      "required": ["templateId"],
+      "description": "The body of POST /wallets."
+    },
+    "WalletIssueResult": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Your id of the card. CommerceOS keeps it as the wallet's walletId, and the Wallet means of a payment names the card by it." },
+        "code": { "type": "string", "description": "The code that the customer pays with. CommerceOS keeps it and sends it in the path of every later call for the card." },
+        "pin": { "type": "string", "description": "The card's PIN, where it has one. CommerceOS does not answer it on the wallet." },
+        "validThru": { "type": "string", "description": "ISO 8601: the moment the card expires. Without it the card does not expire." },
+        "transactionId": { "type": "string", "description": "Your id of the issue. CommerceOS keeps it on the wallet as issueTransactionId." }
+      },
+      "required": ["id", "code", "transactionId"],
+      "description": "The answer to POST /wallets: the new card."
+    },
+    "WalletAmountRequest": {
+      "type": "object",
+      "properties": {
+        "amount": { "type": "string", "description": "Decimal: the amount to load on the card, without trailing zeros." }
+      },
+      "description": "The body of POST /wallets/{code}/activate and of POST /wallets/{code}/add-funds."
+    },
+    "WalletReasonRequest": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "object",
+          "properties": {
+            "reason": { "type": "string", "description": "Why: the text of the API's action, or cancellation, repurchase or pos-repurchase where none was given." }
+          },
+          "description": "Notes for your own records."
+        }
+      },
+      "description": "The body of POST /wallets/{code}/cancel and of POST /wallets/{code}/repurchase."
+    },
+    "WalletTransactionResult": {
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "description": "Your id of what was done. CommerceOS keeps it on the wallet transaction it books." }
+      },
+      "required": ["transactionId"],
+      "description": "The answer to activate, add-funds, cancel and repurchase."
+    },
+    "WalletInfo": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Your id of the card: the id of POST /wallets, and the walletId of the Wallet means." },
+        "templateId": { "type": "string", "description": "The kind of card. A card that is sold at the till goes on the cart as the wallet product with this template." },
+        "status": { "enum": ["active", "unactivated", "closed", "cancelled", "expired", "redeemed"], "description": "The state of the card. The till takes a payment from an active card alone, and sells an unactivated one." },
+        "validityPeriod": {
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "description": "ISO 8601: the card is valid from this moment." },
+            "thru": { "type": "string", "description": "ISO 8601: the card expires at this moment. Without it the card does not expire." }
+          },
+          "description": "When the card is valid."
+        },
+        "securityDetails": {
+          "type": "object",
+          "properties": {
+            "pinRequired": { "type": "boolean", "description": "Whether this card has a PIN." }
+          },
+          "description": "What the card needs before it pays."
+        },
+        "balanceDetails": {
+          "type": "object",
+          "properties": {
+            "available": { "type": "string", "description": "Decimal: what the card can pay now." },
+            "reserved": { "type": "string", "description": "Decimal: what is reserved and still to be captured." },
+            "captured": { "type": "string", "description": "Decimal: what has been taken from the card." },
+            "currency": { "type": "string", "description": "ISO 4217 code of the three amounts." }
+          },
+          "required": ["available"],
+          "description": "The balance of the card."
+        },
+        "addFundsDetails": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean", "description": "Whether the card can be topped up." },
+            "minimum": { "type": "string", "description": "Decimal: the least a top-up may be." },
+            "maximum": { "type": "string", "description": "Decimal: the most a top-up may be." }
+          },
+          "description": "Whether and by how much the card can be topped up."
+        }
+      },
+      "required": ["id", "status", "balanceDetails"],
+      "description": "The answer to POST /wallets/{code}: the state and the balance of one card."
+    }
+  }
+}

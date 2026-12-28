@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heads.com/schemas/loyalty-epi/loyalty.schema.json",
+  "title": "Loyalty EPI contract",
+  "description": "Every body of the loyalty EPI. The types that every kind of integration shares are in dto.schema.json. tools/epi-check/openapi.mjs renders this file into guide/examples/loyalty-epi/epi-openapi.yaml.",
+  "$defs": {
+    "LoyaltyProvider": {
+      "type": "object",
+      "properties": {
+        "providerId": {
+          "type": "string",
+          "description": "Your id of the loyalty program, for example com.example.club. CommerceOS keeps one loyalty provider for each id."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the program."
+        },
+        "supports": {
+          "type": "object",
+          "properties": {
+            "tiers": {
+              "type": "boolean",
+              "description": "Whether the program has membership tiers."
+            },
+            "rewards": {
+              "type": "boolean",
+              "description": "Whether the program has rewards and coupons. With true, a member's session stays open when the customer is taken off the cart."
+            },
+            "search": {
+              "type": "boolean",
+              "description": "Whether POST /member-search answers."
+            },
+            "onIdentify": {
+              "type": "boolean",
+              "description": "Whether you want POST /on-identify when a customer is attached to a sale at the till."
+            }
+          },
+          "description": "What the program can do. A flag that is absent is false, and so is every flag when supports is absent."
+        },
+        "customerExternalIdNamespace": {
+          "type": "string",
+          "description": "The namespace of your customer ids, for example com.example.customerId. customerId of a member is an identifier of the customer under it."
+        },
+        "customerGroupExternalIdNamespace": {
+          "type": "string",
+          "description": "The namespace of your customer group ids. customerGroupExternalIds of a member are identifiers of customer groups under it."
+        },
+        "storeExternalIdNamespace": {
+          "type": "string",
+          "description": "The namespace of your store ids. storeId of a call is the store's identifier under it."
+        },
+        "terminalExternalIdNamespace": {
+          "type": "string",
+          "description": "The namespace of your terminal ids. terminalId of a call is the POS terminal's identifier under it."
+        }
+      },
+      "required": [
+        "providerId",
+        "name"
+      ],
+      "description": "One loyalty program of GET /methods."
+    },
+    "LoyaltyIdentifyRequest": {
+      "type": "object",
+      "properties": {
+        "memberIdentifier": {
+          "type": "string",
+          "description": "What was scanned, tapped or typed at the till: the part of the text that the till's member tile captured."
+        },
+        "identifierType": {
+          "type": "string",
+          "description": "How to resolve the identifier. cardToken: the payment terminal's alias of a card the customer presented. Absent for anything else."
+        }
+      },
+      "required": [
+        "memberIdentifier"
+      ],
+      "description": "The body of POST /members/{key}/identify."
+    },
+    "LoyaltyMember": {
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "description": "Your id of the member. CommerceOS finds the customer that has it under customerExternalIdNamespace, or makes one."
+        },
+        "customerGroupExternalIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Your ids of the groups or tiers the member is in. The member leaves your other groups. Leave it out to keep the customer's groups as they are."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The member's name, for a customer that CommerceOS makes."
+        }
+      },
+      "required": [
+        "customerId"
+      ],
+      "description": "A member, as identify answers it and as a reward may name it."
+    },
+    "LoyaltySearchRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name as typed: a first name, a last name, or both in either order."
+        },
+        "limit": {
+          "type": "integer",
+          "description": "The most hits to answer, 10 when absent. Cap it."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "The body of POST /member-search."
+    },
+    "LoyaltySearchHit": {
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "description": "Your id of the member: the memberIdentifier of a later identify."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The member's name."
+        },
+        "email": {
+          "type": "string",
+          "description": "The member's e-mail address."
+        },
+        "mobilePhone": {
+          "type": "string",
+          "description": "The member's mobile phone number."
+        }
+      },
+      "required": [
+        "customerId"
+      ],
+      "description": "One member that a search found."
+    },
+    "LoyaltySearchResult": {
+      "type": "object",
+      "properties": {
+        "hits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LoyaltySearchHit"
+          },
+          "description": "The members found, at most limit."
+        },
+        "total": {
+          "type": "integer",
+          "description": "How many members match in all: more than hits holds when the search was capped."
+        }
+      },
+      "required": [
+        "hits",
+        "total"
+      ],
+      "description": "The answer of POST /member-search."
+    },
+    "LoyaltyOnIdentifyRequest": {
+      "type": "object",
+      "properties": {
+        "customerKey": {
+          "type": "string",
+          "description": "The key of the customer in CommerceOS: GET /v1/agents/key=<key> reads the customer."
+        },
+        "customerId": {
+          "type": "string",
+          "description": "The customer's identifier under your customerExternalIdNamespace. Absent when the customer has none."
+        },
+        "loyaltyKey": {
+          "type": "string",
+          "description": "The session key, when the customer came through identify or a reward. Absent otherwise."
+        },
+        "storeId": {
+          "type": "string",
+          "description": "The store's identifier under your storeExternalIdNamespace, \"\" when it has none."
+        },
+        "terminalId": {
+          "type": "string",
+          "description": "The POS terminal's identifier under your terminalExternalIdNamespace, \"\" when it has none."
+        }
+      },
+      "required": [
+        "customerKey",
+        "storeId",
+        "terminalId"
+      ],
+      "description": "The body of POST /on-identify."
+    },
+    "LoyaltyReceiptContext": {
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "description": "The store's identifier under your storeExternalIdNamespace, \"\" when it has none."
+        },
+        "terminalId": {
+          "type": "string",
+          "description": "The POS terminal's identifier under your terminalExternalIdNamespace, \"\" when it has none."
+        },
+        "receiptId": {
+          "type": "string",
+          "description": "The number of the receipt of the sale, for example EXA00000000001."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "When the call was made, ISO 8601 in UTC."
+        }
+      },
+      "required": [
+        "storeId",
+        "terminalId",
+        "receiptId",
+        "timestamp"
+      ],
+      "description": "The sale that a session ended with."
+    },
+    "LoyaltyCompleteRequest": {
+      "type": "object",
+      "properties": {
+        "receiptContext": {
+          "$ref": "#/$defs/LoyaltyReceiptContext"
+        }
+      },
+      "description": "The body of POST /members/{key}/complete."
+    },
+    "LoyaltyReserveRequest": {
+      "type": "object",
+      "properties": {
+        "couponIdentifier": {
+          "type": "string",
+          "description": "What was scanned: the part of the text that the till's coupon tile captured."
+        },
+        "storeId": {
+          "type": "string",
+          "description": "The store's identifier under your storeExternalIdNamespace, \"\" when it has none."
+        }
+      },
+      "required": [
+        "couponIdentifier",
+        "storeId"
+      ],
+      "description": "The body of POST /members/{key}/rewards/reserve."
+    },
+    "LoyaltyReward": {
+      "type": "object",
+      "properties": {
+        "couponDescription": {
+          "type": "string",
+          "description": "A text for the cashier or the customer. The till shows it when the reward is reserved."
+        },
+        "lineItemCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Codes of products to add to the cart, one piece each: a GTIN, a PLU or another code that names one product in CommerceOS."
+        },
+        "member": {
+          "$ref": "#/$defs/LoyaltyMember"
+        },
+        "data": {
+          "type": "object",
+          "description": "Anything else of your provider. CommerceOS does not read it."
+        }
+      },
+      "description": "The answer of POST /members/{key}/rewards/reserve. Every member is optional."
+    }
+  }
+}

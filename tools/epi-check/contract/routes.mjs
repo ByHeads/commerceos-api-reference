@@ -1,7 +1,8 @@
 // The route tables that every kind of EPI integration shares. One home for each fact: a kind's route
 // table (contract/<kind>.routes.mjs) takes these and adds its own, and openapi.mjs writes the documents.
 //
-// A route of an integration: { method, path, tag, contextful, summary, request?, requestText?, response, when }.
+// A route of an integration: { method, path, tag, contextful, summary, request?, requestText?, response, failure?, when }.
+// `failure` is on a route whose answer outside 2xx CommerceOS reads no error body of: it says what CommerceOS does instead.
 // `request` and `response` name a schema of contract/*.schema.json, or a literal shape. `when` says what
 // makes CommerceOS call the route; it becomes the operation description.
 
@@ -14,11 +15,14 @@ export const TEXT_BODY = "The request carries Content-Type text/plain;charset=UT
  */
 export const lifecycleRoutes = kind => [
     { method: "post", path: "/install", tag: "Lifecycle", contextful: false, summary: "Install: receive the OAuth2 client for the calls back to CommerceOS", request: "InstallPayload", requestText: true, response: "none",
+      failure: "A failed call. CommerceOS reads the status alone and no error body: the install action answers 409 with the message Could not install integration '<name>'. '<baseUrl>' answered <status>., and the integration stays as it was.",
       when: `An administrator runs the install action on the ${kind.record} record. Store the body: it is the only credential your integration gets. The request carries Content-Type text/plain;charset=UTF-8, not application/json, so parse the body as JSON whatever the header says. On any 2xx the integration becomes Active.` },
     { method: "post", path: "/uninstall", tag: "Lifecycle", contextful: false, summary: "Uninstall: the integration becomes Inactive", response: "none",
+      failure: "A failed call. CommerceOS reads nothing of it: the integration becomes Inactive all the same.",
       when: "The administrator runs the uninstall action. Forget the stored client. A failure is logged and ignored." },
     { method: "get", path: "/config-schema", tag: "Lifecycle", contextful: false, summary: "The form that an administrator fills in per organization node", response: "ConfigSchema",
-      when: "CommerceOS reads it at every install, after /install answers 2xx, and again before every configure, and stores the declaration. The back office renders one field per member when an administrator opens the configuration form of your integration on an organization node, and stores the values; your integration reads them back through GET /v1/context/{configId} on the CommerceOS side, where schema and configurationType are what you declared. Answer members: {} when you need no configuration." },
+      failure: "A failed call. CommerceOS reads nothing of it, and neither the install nor the configure fails: CommerceOS then holds no declaration of yours, and a configuration reads with a schema made from its stored values.",
+      when: "CommerceOS reads it at every install, after /install answers 2xx, and again before every configure, and stores the declaration. The back office renders one field per member when an administrator opens the configuration form of your integration on an organization node, and stores the values; your integration reads them back through GET /v1/context/{configId} on the CommerceOS side, where schema and configurationType are what you declared. Declare the configuration type with members: {} when you need no configuration." },
     { method: "post", path: "/test", tag: "Lifecycle", contextful: true, summary: "Test the configuration of the context", response: "boolean",
       when: `The administrator runs the test method on the integration: one call per configured node. Read the configuration behind the context id, check it against your provider, and answer the JSON literal true. The back office accepts only true; anything else fails there with 'The integration did not accept the configuration.' The test method of the API (POST /v1/${kind.root}/{id}/test) reports success for any truthy JSON body (\"ok\", {}, 1, []) and fail for false, null, 0, \"\", an empty body, a non-2xx or a failed call. When you can name the reason, answer a non-2xx with an error body: the administrator sees '<code>: <message>' next to the failed status in the back office. The API test method answers only success or fail per node name, with no reason.` },
 ];

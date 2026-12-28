@@ -18,7 +18,7 @@ This is a **high-level reference, example database and cookbook-style guide** fo
 
 **Why no endpoint listings?** The API serves its own documentation at each deployed instance. Endpoint schemas and model definitions are always up-to-date there, so this repository focuses on the higher-level patterns that don't change between versions.
 
-The one exception is the payment EPI: CommerceOS calls *your* service there, so no running instance can document it. Its contract ships here as two OpenAPI 3.1 documents, next to a tutorial, a sample integration and a conformance tool. See [Build a Payment Integration](guide/examples/payment-epi.md).
+The one exception is the EPI contracts: CommerceOS calls *your* service there, so no running instance can document it. Each kind of integration has its contract here as a page and an OpenAPI 3.1 document, and [EPI Reference: What Every Integration Shares](guide/examples/epi.md) lists them. The payment kind also has a tutorial, a sample integration and a conformance tool: see [Build a Payment Integration](guide/examples/payment-epi.md).
 
 **Version.** This reference describes one release of the CommerceOS API: the one named in the title of the [upgrading page](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api-docs` on the instance), and that page for what changed.
 
@@ -73,8 +73,16 @@ commerceos-api-reference/
 │   │   ├── orders.md             # Trade order examples
 │   │   ├── users.md              # User management examples
 │   │   ├── configuration.md      # Settings and config examples
+│   │   ├── epi.md                # EPI reference: what every kind of integration shares
+│   │   ├── epi/                  # The calls every kind of integration may make on CommerceOS
+│   │   │   └── commerceos-openapi.yaml # OpenAPI 3.1: the token, the configuration of a context, the key-value store
 │   │   ├── payment-epi.md        # Build a Payment Integration: the tutorial
+│   │   ├── wallet-epi.md         # Wallet EPI contract: methods, the seven wallet calls, paying with a card
+│   │   ├── wallet-epi/           # The wallet EPI contract as a document
+│   │   │   └── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to a wallet integration
 │   │   ├── loyalty-epi.md        # Loyalty EPI contract: identify, member search, on-identify, rewards
+│   │   ├── loyalty-epi/          # The loyalty EPI contract as a document
+│   │   │   └── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to a loyalty integration
 │   │   ├── payment-epi/          # The payment EPI contract and its test material
 │   │   │   ├── reference.md      # Contract reference: every call, header, step and error
 │   │   │   ├── flows.md          # Decline, cancel, refund, asynchronous completion, troubleshooting
@@ -169,7 +177,8 @@ commerceos-api-reference/
 └── tools/
     ├── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
     │   ├── README.md             # How to run the tool and read its report
-    │   └── contract/             # The schema of the contract's bodies, which the tool checks against
+    │   ├── openapi.mjs           # Writes and checks the OpenAPI documents of every kind of EPI integration
+    │   └── contract/             # The homes of the EPI contracts: a schema file and a route table for each kind, and what all share
     └── style-check/              # The checks of STYLE.md for the pages of this repository (Node 22, no dependencies); README.md
 ```
 
@@ -221,10 +230,12 @@ commerceos-api-reference/
 | Curl Examples | [`guide/examples.md`](guide/examples.md) |
 | Advanced Queries | [`guide/advanced-queries.md`](guide/advanced-queries.md) |
 | Creating Skills | [`guide/creating-skills.md`](guide/creating-skills.md) |
+| EPI Integrations: What Every Kind Shares | [`guide/examples/epi.md`](guide/examples/epi.md), [`guide/examples/epi/commerceos-openapi.yaml`](guide/examples/epi/commerceos-openapi.yaml) |
 | Payment Integration (EPI) | [`guide/examples/payment-epi.md`](guide/examples/payment-epi.md), [`guide/examples/payment-epi/reference.md`](guide/examples/payment-epi/reference.md) |
 | Payment Conformance Tool | [`tools/epi-check/README.md`](tools/epi-check/README.md) |
 | Style Guide for Writers of These Pages | [`STYLE.md`](STYLE.md), checked with [`tools/style-check`](tools/style-check/README.md) |
-| Loyalty Integration (EPI) | [`guide/examples/loyalty-epi.md`](guide/examples/loyalty-epi.md) |
+| Wallet Integration (EPI) | [`guide/examples/wallet-epi.md`](guide/examples/wallet-epi.md), [`guide/examples/wallet-epi/epi-openapi.yaml`](guide/examples/wallet-epi/epi-openapi.yaml) |
+| Loyalty Integration (EPI) | [`guide/examples/loyalty-epi.md`](guide/examples/loyalty-epi.md), [`guide/examples/loyalty-epi/epi-openapi.yaml`](guide/examples/loyalty-epi/epi-openapi.yaml) |
 
 ---
 

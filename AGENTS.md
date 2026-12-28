@@ -44,6 +44,9 @@ commerceos-api-reference/
 │   │   ├── closing-the-till.md   # Guide: a till's cash from the float to the approved report
 │   │   ├── advanced.md           # Advanced query patterns
 │   │   ├── configuration.md      # System configuration examples
+│   │   ├── epi.md                # EPI reference: what every kind of integration shares
+│   │   ├── epi/                  # The calls every kind of integration may make on CommerceOS
+│   │   │   └── commerceos-openapi.yaml # OpenAPI 3.1: the token, the configuration of a context, the key-value store
 │   │   ├── payment-epi.md        # Build a Payment Integration: tutorial
 │   │   ├── payment-epi/          # The payment EPI contract and its test material
 │   │   │   ├── reference.md      # Contract reference: every call, header, step and error
@@ -53,7 +56,12 @@ commerceos-api-reference/
 │   │   │   ├── images/           # The till's screens during a payment
 │   │   │   ├── sample/           # Piggy Bank, a runnable sample integration (Node 22, no dependencies); README.md
 │   │   │   └── scenarios/        # The conformance scenarios, one JSON file each; README.md
+│   │   ├── wallet-epi.md         # Wallet EPI contract: methods, the seven wallet calls, paying with a card
+│   │   ├── wallet-epi/           # The wallet EPI contract as a document
+│   │   │   └── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to a wallet integration
 │   │   ├── loyalty-epi.md        # Loyalty EPI contract: identify, member search, on-identify, rewards
+│   │   ├── loyalty-epi/          # The loyalty EPI contract as a document
+│   │   │   └── epi-openapi.yaml  # OpenAPI 3.1: the calls CommerceOS makes to a loyalty integration
 │   │   ├── discount-rules.md     # Discount and pricing rules
 │   │   ├── discount-coupons.md   # Coupon codes that activate discount rules
 │   │   ├── inventory.md          # Stock and inventory management
@@ -146,7 +154,8 @@ commerceos-api-reference/
 └── tools/
     ├── epi-check/                # Conformance tool for payment integrations (Node 22, no dependencies)
     │   ├── README.md             # How to run the tool and read its report
-    │   └── contract/             # The schema of the contract's bodies, which the tool checks against
+    │   ├── openapi.mjs           # Writes and checks the OpenAPI documents of every kind of EPI integration
+    │   └── contract/             # The homes of the EPI contracts: a schema file and a route table for each kind, and what all share
     └── style-check/              # The checks of STYLE.md for the pages of this repository (Node 22, no dependencies); README.md
 ```
 
