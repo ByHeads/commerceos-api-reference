@@ -29,7 +29,7 @@ Receipts can be imported into CommerceOS via `POST /v1/receipts`. This is typica
 |-------|------|-------------|
 | `identifiers.receiptID` | string | Human-readable receipt ID (e.g., `"EXA00000000012"`) |
 | `prefix` | string | Store/terminal prefix (e.g., `"EXA"`) |
-| `ordinal` | decimal (string) | Sequential number within prefix (e.g., `"1"`) |
+| `ordinal` | decimal (string) | Sequential number within prefix (e.g., `"12"`) |
 | `timestamp` | date-time | Transaction timestamp (read-only after creation) |
 | `seller` | agent | Store or company that sold the products |
 | `buyer` | agent | Customer or company that purchased |

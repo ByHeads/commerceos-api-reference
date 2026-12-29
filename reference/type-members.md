@@ -532,7 +532,7 @@ hidden (non-essential), labels (non-essential), config (non-essential),
 posMode (non-essential)
 ```
 
-A user has **no `name` member** — the display name comes from the linked `agent`. `identifiers.userId` is given by the server (`U00001`, …) unless the body that makes the user names one as the first identifier in `identifiers`; on a user that exists it cannot be changed ([Users](users.md#identifiersuserid-is-assigned-by-the-system)).
+A user has **no `name` member** — the display name comes from the linked `agent`. `identifiers.userId` is given by the server (`U00001`, …) unless the body that makes the user names one as the first identifier in `identifiers`; on a user that exists it cannot be changed ([Users](users.md#who-gives-identifiersuserid)).
 
 The non-essential members are absent from a plain `GET`; ask for them with `~with(...)` or `~withAll`. `roleAssignments` is the one that misleads — a plain read of a fully provisioned user shows no roles at all. See [Users → Members](users.md#members) and [gotcha 34](common-gotchas.md#34-roleassignments-is-missing-from-the-default-user-representation).
 
