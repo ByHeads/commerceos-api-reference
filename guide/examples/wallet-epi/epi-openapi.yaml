@@ -277,7 +277,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Issue a new card"
-      description: "A card without a code is made: the action issue of /v1/wallets in the API, and at the till the payment of a sale that holds a wallet product for which no card was scanned. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS makes a wallet from the answer: id is its walletId, code its code, transactionId its issueTransactionId, validThru the end of its validity. For a failure answer a non-2xx with an error body. The API's action then answers 500 with '<code>: <message>' of your error in details, and no wallet is made."
+      description: "A card without a code is made: the action issue of /v1/wallets in the API, and at the till the payment of a sale that holds a wallet product for which no card was scanned. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS makes a wallet from the answer: id is its walletId, code its code, transactionId its issueTransactionId, validThru the end of its validity. For a failure answer a non-2xx with an error body. No wallet is made. Current behavior: the API's action then answers 500 with '<code>: <message>' of your error in details. It may change."
       parameters:
         - "$ref": "#/components/parameters/ConfigId"
         - "$ref": "#/components/parameters/ConfigHash"
@@ -309,7 +309,7 @@ paths:
       tags:
         - "Wallet"
       summary: "The state and the balance of a card"
-      description: "A card is scanned at the till's cart; a code is entered in the till's balance check, top-up or buy-back; a card with a code is sold, before and after its activation; an order is paid by a wallet through the API; the action checkBalance of a wallet in the API. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The body is {}. It is a POST and not a GET. CommerceOS stores nothing of the answer. For a failure answer a non-2xx with an error body. The till shows the cashier '<code>: <message>' of your error in a dialog; the API's action answers 500 with the same text in details. Answer a card you do not know that way: an unknown code is a failure."
+      description: "A card is scanned at the till's cart; a code is entered in the till's balance check, top-up or buy-back; a card with a code is sold, before and after its activation; an order is paid by a wallet through the API; the action checkBalance of a wallet in the API. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The body is {}. It is a POST and not a GET. CommerceOS stores nothing of the answer, except at the sale of a card: the wallet it then makes takes id and validityPeriod.thru of the answer. For a failure answer a non-2xx with an error body. The till shows the cashier '<code>: <message>' of your error in a dialog. Answer a card you do not know that way: an unknown code is a failure. Current behavior: the API's action answers a failure with 500, and the same text in details. It may change."
       parameters:
         - name: "code"
           in: "path"
@@ -348,7 +348,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Activate a card that exists"
-      description: "The sale of a card with a code is paid at the till: a card whose state you answered as unactivated when it was scanned. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS reads the card with POST /wallets/{code} before this call and once more after it, and makes its wallet from that last answer: id is the walletId, and transactionId of this call the issueTransactionId. For a failure answer a non-2xx with an error body."
+      description: "The sale of a card with a code is paid at the till: a card whose state you answered as unactivated when it was scanned. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS reads the card with POST /wallets/{code} before this call and once more after it, and makes its wallet from that last answer: id is the walletId, validityPeriod.thru the end of its validity, and transactionId of this call the issueTransactionId. For a failure answer a non-2xx with an error body. The cashier then sees '<code>: <message>' of your error, no wallet is made, and the sale is not finished; the next try makes the call again."
       parameters:
         - name: "code"
           in: "path"
@@ -386,7 +386,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Top up a card"
-      description: "The action addFunds of a wallet in the API, and at the till the payment of a sale that holds a top-up. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS adds the amount to the balance of its wallet and books a wallet transaction with your transactionId. For a failure answer a non-2xx with an error body."
+      description: "The action addFunds of a wallet in the API, and at the till the payment of a sale that holds a top-up. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. CommerceOS adds the amount to the balance of its wallet and books a wallet transaction with your transactionId. For a failure answer a non-2xx with an error body. The wallet stays as it was. The till shows the cashier '<code>: <message>' of your error and does not finish the sale. Current behavior: the API's action answers a failure with 500, and the same text in details. It may change."
       parameters:
         - name: "code"
           in: "path"
@@ -424,7 +424,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Cancel a card"
-      description: "The action cancel of a wallet in the API. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. tags.reason is cancellation. CommerceOS makes the call each time the action runs, so the same card can arrive twice: answer a card that is cancelled already as your provider does. For a failure answer a non-2xx with an error body."
+      description: "The action cancel of a wallet in the API. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. tags.reason is cancellation. CommerceOS makes the call each time the action runs, so the same card can arrive twice: answer a card that is cancelled already as your provider does. For a failure answer a non-2xx with an error body. The wallet stays as it was. Current behavior: the API's action answers a failure with 500, and '<code>: <message>' of your error in details. It may change."
       parameters:
         - name: "code"
           in: "path"
@@ -462,7 +462,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Buy a card back"
-      description: "The action repurchase of a wallet in the API, and at the till the end of a sale that holds a buy-back. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. tags.reason is the reason of the API's action, repurchase where it gave none, and pos-repurchase from the till. CommerceOS sets the balance of its wallet to zero and books a wallet transaction with your transactionId. For a failure answer a non-2xx with an error body."
+      description: "The action repurchase of a wallet in the API, and at the till the end of a sale that holds a buy-back. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. tags.reason is the reason of the API's action, repurchase where it gave none, and pos-repurchase from the till. After the API's action CommerceOS sets the balance of its wallet to zero and books a wallet transaction with your transactionId. For a failure answer a non-2xx with an error body. The wallet stays as it was, and the till shows the cashier '<code>: <message>' of your error. Current behavior: the API's action answers a failure with 500, and the same text in details; a buy-back at the till does not finish after your 200, and each new try makes the call again, so answer a second repurchase of one card without paying twice. It may change."
       parameters:
         - name: "code"
           in: "path"
@@ -500,7 +500,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Redeem at the end of the sale"
-      description: "Announced with wallet.supportsDeferredRedemption. A sale that a card of the method paid is finished at the till: the call comes after the payment's stream ended in Complete and before the receipt is written, once for each such payment. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The body is {}. For a failure answer a non-2xx with an error body. The cashier then sees 'Could not redeem bonus check <id>.', the payment is taken out of the sale and the cashier pays that amount another way. CommerceOS sends no refund for the payment it took out: release what your payment took yourself."
+      description: "Announced with wallet.supportsDeferredRedemption. A sale that a card of the method paid is finished at the till: the call comes after the payment's stream ended in Complete and before the receipt is written, once for each such payment. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The body is {}. For a failure answer a non-2xx with an error body. The cashier then sees 'Could not redeem bonus check <id>.', the payment is taken out of the sale and the cashier pays that amount another way. Current behavior: CommerceOS sends no refund for the payment it took out, so release what your payment took yourself when you refuse. It may change."
       parameters:
         - name: "code"
           in: "path"
@@ -1533,7 +1533,7 @@ components:
           description: "Your id of the card: the id of POST /wallets, and the walletId of the Wallet means."
         templateId:
           type: "string"
-          description: "The kind of card. A card that is sold at the till goes on the cart as the wallet product with this template."
+          description: "The kind of card. A number is read as its digits. A card that is sold at the till goes on the cart as the wallet product with this template whose price is balanceDetails.available."
         status:
           enum:
             - "active"
@@ -1551,7 +1551,7 @@ components:
               description: "ISO 8601: the card is valid from this moment."
             thru:
               type: "string"
-              description: "ISO 8601: the card expires at this moment. Without it the card does not expire."
+              description: "ISO 8601: the end of the card's validity. The till shows it in its balance check, and a card that is sold takes it. CommerceOS does not hold a card to it: say expired in status."
           description: "When the card is valid."
         securityDetails:
           type: "object"

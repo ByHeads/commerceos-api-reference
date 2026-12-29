@@ -109,13 +109,13 @@
       "type": "object",
       "properties": {
         "id": { "type": "string", "description": "Your id of the card: the id of POST /wallets, and the walletId of the Wallet means." },
-        "templateId": { "type": "string", "description": "The kind of card. A card that is sold at the till goes on the cart as the wallet product with this template." },
+        "templateId": { "type": "string", "description": "The kind of card. A number is read as its digits. A card that is sold at the till goes on the cart as the wallet product with this template whose price is balanceDetails.available." },
         "status": { "enum": ["active", "unactivated", "closed", "cancelled", "expired", "redeemed"], "description": "The state of the card. The till takes a payment from an active card alone, and sells an unactivated one." },
         "validityPeriod": {
           "type": "object",
           "properties": {
             "from": { "type": "string", "description": "ISO 8601: the card is valid from this moment." },
-            "thru": { "type": "string", "description": "ISO 8601: the card expires at this moment. Without it the card does not expire." }
+            "thru": { "type": "string", "description": "ISO 8601: the end of the card's validity. The till shows it in its balance check, and a card that is sold takes it. CommerceOS does not hold a card to it: say expired in status." }
           },
           "description": "When the card is valid."
         },
