@@ -351,7 +351,9 @@ curl -X PUT -u ":banana" "https://example.app.heads.com/api/v1/key-value-stores/
 #    "Could not install integration 'Piggy'. No associated OAuth2 client found.", and when your
 #    integration does not answer "Could not install integration 'Piggy'. No answer from
 #    'https://piggy.example.com/piggy'. Check the URL and ensure that the integration is running."
-#    The reference of what every integration shares, section 3, has the other refusals.
+#    "OAuth2 Client Prerequisites" of EPI Integrations & Configurations (configuration.md) has the
+#    other refusals of the client and the OAuth2 server, and section 3 of the reference of what
+#    every integration shares the one for an answer outside 2xx.
 curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy" \
   -H "Content-Type: application/json" \
   -d '{"install": true}'

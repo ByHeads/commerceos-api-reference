@@ -299,6 +299,8 @@ curl -H "Authorization: Bearer <token>" "https://example.app.heads.com/api/v1/co
 
 > **Current behavior.** The answer to a write that changes `configuration` carries the `configurationHash` of the values before the write. Read the configuration again for the new hash. It may change.
 
+> **Current behavior.** The `node` of a configuration is stored only when the key that writes it also reads the organization, with `org:read` or `users:read` beside `integrations` for example. Under `integrations` alone a `POST /v1/epi-configurations` with a `node` answers `201` and stores none: the `configure` of that configuration then answers `500` `EPI configuration not found. Could not find any defined EPI configuration from the node '' and integration '<name>'.`, and the `test` method reports the node `""` as `fail`. Read `node` in the answer of the write. It may change.
+
 ### Writing an EPI configuration's values
 
 One configuration has three addresses, and its values are at `/configuration[/<member>…]` of each:

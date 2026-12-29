@@ -18,7 +18,7 @@ This is a **high-level reference, example database and cookbook-style guide** fo
 
 **Why no endpoint listings?** The API serves its own documentation at each deployed instance. Endpoint schemas and model definitions are always up-to-date there, so this repository focuses on the higher-level patterns that don't change between versions.
 
-The one exception is the EPI contracts: CommerceOS calls *your* service there, so no running instance can document it. Each kind of integration has its contract here as a page and an OpenAPI 3.1 document, and [EPI Reference: What Every Integration Shares](guide/examples/epi.md) lists them. The payment kind also has a tutorial, a sample integration and a conformance tool: see [Build a Payment Integration](guide/examples/payment-epi.md).
+The one exception is the EPI contracts: CommerceOS calls *your* service there, so no running instance can document it. The payment, wallet and loyalty kinds each have their contract here as a page and an OpenAPI 3.1 document, and [EPI Reference: What Every Integration Shares](guide/examples/epi.md) lists them. The payment kind also has a tutorial, a sample integration and a conformance tool: see [Build a Payment Integration](guide/examples/payment-epi.md).
 
 **Version.** This reference describes one release of the CommerceOS API: the one named in the title of the [upgrading page](reference/upgrading-to-26-2-7.md). Older releases differ in places; for one of those, use the documentation your tenant serves (`/api-docs` on the instance), and that page for what changed.
 

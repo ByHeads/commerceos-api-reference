@@ -249,7 +249,7 @@ export function startPiggyServer({ port = 0, now = () => new Date(), waitMs = 30
 
         // Sections 2 and 4: test reads the configuration behind the context id and checks it against
         // CONFIG_SCHEMA. A named problem goes back as an error body, so the administrator reads it
-        // next to the failed status; a bare false would show nothing.
+        // on the configuration's page in the back office; a bare false names no reason.
         if (route === "POST /test") {
             if (!installation?.cosBaseUrl) return json(response, 400, errorBody("Not installed: no CommerceOS to read the configuration from"));
             let configuration;

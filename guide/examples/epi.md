@@ -15,10 +15,17 @@ headers, the configuration schema and the error body are in the document of each
 
 **Scopes.** The requests an administrator sends on this page need `integrations`: the integration,
 its configurations, and `install`, `uninstall`, `configure` and `test` (`integrations:read` reads the
-records). The integration's user and its OAuth2 client are written under `admin` by a key that also
-reaches the integration as the user's `agent`: under `admin` and `integrations` alone the user is
-made without its `agent`, and the install is then refused. The calls of section 7 carry the token of
-the integration's own client, with the scope named beside each.
+records). The `node` of a configuration is stored when the key also reads the organization, with
+`org:read` for example
+([Working with the Configuration Store](../../reference/working-with/configuration-store.md#epi-configurations)).
+The integration's user and its OAuth2 client are written under `admin` with a
+scope that reads agents, `users:read` for example ([Users](../../reference/users.md#scopes)). The
+calls of section 7 carry the token of the integration's own client, with the scope named beside each.
+
+> **Current behavior.** A write that names an agent the key does not read is not refused. Under `admin` without a scope that reads agents, with `integrations` or without it, `POST /v1/users` answers `201` and makes the user without its `agent`: the install then answers `409` `Could not install integration '<name>'. No associated OAuth2 client found.` Under `integrations` alone, `POST /v1/epi-configurations` answers `201` and stores no `node`. Read `agent` and `node` in the answer of the write. It may change.
+
+In the printed requests and answers of this page the host, the context id and the hash stand for
+those of your tenant, and a key is shortened.
 
 ## 1. The Kinds
 
@@ -41,13 +48,15 @@ kind answers `400` `Missing name. Expected an identifiers object with a name pro
 
 **CommerceOS calls your integration.** Each call goes to the `baseUrl` of the integration's record
 plus a fixed path. The calls carry no credential. Every call but three carries the context headers
-of section 4, and nothing else says who calls: protect the endpoint at the network level. `baseUrl`
-is an absolute `https` address that CommerceOS reaches.
+of section 4, and nothing else says who calls: protect the endpoint at the network level. Give an
+absolute `https` address that CommerceOS reaches as `baseUrl`. CommerceOS does not check the scheme:
+it takes an `http` address and calls it.
 
 A body that CommerceOS sends is JSON, and the request carries `Content-Type: text/plain;charset=UTF-8`:
 parse the body as JSON whatever the header says. A JSON body parser that acts only on
 `application/json` reads an empty body. A call with the context headers carries
-`accept: application/json`.
+`accept: application/json`, except the payment stream `PUT /payments/{paymentKey}`, which carries
+`accept: text/event-stream`. The three calls without the context headers carry `accept: */*`.
 
 **Your integration calls CommerceOS.** It calls `{cosBaseUrl}/api/v1/...` with the OAuth2 client that
 it receives in the install payload (section 3). That client is the only credential of your
@@ -89,7 +98,7 @@ has no config panel and no store of that name.
 | answers outside 2xx | `Could not install integration '<name>'. '<baseUrl>' answered <status>.`, with the status text of the answer after the status where the answer has one |
 
 The integration's page in the back office shows the same message after its words for an install
-error (`Installationsfel:` on a Swedish back office). The `install` action is also refused before
+error, `Install error:` on an English back office. The `install` action is also refused before
 any call when the integration's user and its OAuth2 client are not in place:
 [EPI Integrations & Configurations](./configuration.md#oauth2-client-prerequisites) has those refusals.
 
@@ -102,8 +111,9 @@ a configuration then reads with a schema that CommerceOS makes from the stored v
 `false`, `null`, `0`, `""`, an empty body, an answer outside 2xx and a call that fails. The back
 office accepts only `true`; anything else fails there with `The integration did not accept the
 configuration.` When the test fails for a reason you can name, an invalid value for example, answer
-a non-2xx with an error body (section 6): the administrator then sees `<code>: <message>` next to
-the failed status in the back office. The `test` method of the API answers only `success` or `fail`
+a non-2xx with an error body (section 6): the page of the configuration in the back office then shows
+`Test failed: <code>: <message>`. The page of the integration shows `Failed` for the node, without
+the reason. The `test` method of the API answers only `success` or `fail`
 for each node, with no reason. Answer `false` only when you have nothing to say.
 
 ## 4. Context Headers
@@ -126,6 +136,9 @@ X-EPI-Context-Config-Id: v5EX
 X-EPI-Context-Config-Hash: bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k
 X-EPI-Debug-Info: {"nodeName":"Example Store","baseUrl":"https://partner.example.com/epi","name":"Partner"}
 ```
+
+These are the headers of the `POST /test` for a store whose own configuration has no values: the id
+and the hash are those of the company's configuration.
 
 CommerceOS finds the configuration for the organization node of the call: the one on the node
 itself, else the nearest one on a node above it. A configuration without values is passed over. So a
@@ -186,12 +199,12 @@ grammar; a configuration schema uses this subset.
 from locale to string, for example `{ "en-US": "The API key", "sv-SE": "API-nyckeln" }`. CommerceOS
 keeps them as you declare them, and the back office shows the administrator's language: the exact
 locale, then the same language, then `en-US`, then the first value. The label of an input is `title`,
-else `description`, else the member name; when a member has both, the description sits behind an
-info icon beside the label.
+else `description`, else the member name; a member with a `title` has an info icon beside the label, which
+shows the `description`, or the title again where the member declares none.
 
 **`multiline`** on a `string` member makes the input a block of text, for a PEM certificate. A
 `secret` is always a single-line password input, so a multi-line secret, a PEM private key for
-example, loses its line breaks when pasted: accept a single-line form of it, or type it `string`
+example, has its line breaks turned into spaces when pasted: accept a single-line form of it, or type it `string`
 with `multiline` when administrators may see it.
 
 Answer `"members": {}` on the configuration type when your integration needs no configuration: the
@@ -279,26 +292,73 @@ What a kind calls beyond these three is on the page of the kind. Other resources
 own record among them, are not available to the client unless an administrator gave it a scope for
 them.
 
+The token:
+
 ```bash
-# Token
 curl -X POST "https://example.app.heads.com/oauth2/v1/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "grant_type=client_credentials&client_id=<client id>&client_secret=<client secret>&scope=me%20com.example.partner:write"
-# → { "token_type": "Bearer", "expires_in": 3599, "access_token": "...", "scope": "me com.example.partner:write" }
+  -d "grant_type=client_credentials&client_id=partner-integration-client&client_secret=<client secret>&scope=me%20com.example.partner:write"
+```
 
-# The configuration for the context id of an incoming call
+Response `200`, shortened:
+
+```jsonc
+{ "token_type": "Bearer", "expires_in": 3599, "access_token": "eyJhbGciOiJF…", "scope": "me com.example.partner:write" }
+```
+
+The configuration for the context id of an incoming call:
+
+```bash
 curl -X GET -H "Authorization: Bearer <access token>" "https://example.app.heads.com/api/v1/context/v5EX"
-# → { "@type": "EPI configuration", "identifiers": { "contextConfigId": "v5EX", ... }, "schema": { "@type": "type schema", "piggy configuration": { ... } },
-#     "configurationType": "piggy configuration", "configuration": { ... }, "configurationHash": "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k" }
+```
 
-# Your key-value store: write, read, delete
+Response `200`:
+
+```json
+{ "@type": "EPI configuration",
+  "identifiers": { "@type": "EPI configuration identifiers", "key": "d1fb8732…", "contextConfigId": "v5EX", "com.example.configId": "partner-company" },
+  "schema": { "@type": "type schema",
+    "partner configuration": { "description": "Account at Partner", "members": {
+      "merchantId": { "type": "string", "description": "Merchant id", "title": "Merchant id" },
+      "apiKey": { "type": "secret", "description": "API key", "title": "API key" } } } },
+  "configurationType": "partner configuration",
+  "configuration": { "merchantId": "M-1001", "apiKey": "sk-test-1001" },
+  "configurationHash": "bjEusL05DLltlCH0iSqcWFAkurTdVlG7bHRMg9uaf0k" }
+```
+
+Your key-value store. A write answers what it stored:
+
+```bash
 curl -X PUT -H "Authorization: Bearer <access token>" "https://example.app.heads.com/api/v1/context/kv/com.example.partner/session-1" \
-  -H "Content-Type: application/json" -d '{ "providerSessionId": "S-123", "state": "pending" }'
+  -H "Content-Type: application/json" \
+  -d '{ "providerSessionId": "S-123", "state": "pending" }'
+```
+
+Response `200`:
+
+```json
+{ "providerSessionId": "S-123", "state": "pending" }
+```
+
+A read answers the same body with `200`:
+
+```bash
 curl -X GET -H "Authorization: Bearer <access token>" "https://example.app.heads.com/api/v1/context/kv/com.example.partner/session-1"
+```
+
+And the delete:
+
+```bash
 curl -X DELETE -H "Authorization: Bearer <access token>" "https://example.app.heads.com/api/v1/context/kv/com.example.partner/session-1"
 ```
 
-Read the configuration with nothing after its id: the id of a configuration can end in `-`, and `-~` is read as part of the id, so `/v1/context/ab1-~just(configuration)` is a `404` ([gotcha 102](../../reference/common-gotchas.md#102-an-epi-configuration-id-ending-in---takes-no-path-operator)).
+Response `200`:
+
+```json
+{ "deletedCount": 1, "info": "Deleted 1 items" }
+```
+
+Read the configuration with nothing after its id: the id of an older configuration can end in `-`, and `-~` is read as part of the id, so `/v1/context/ab1-~just(configuration)` is a `404` ([gotcha 102](../../reference/common-gotchas.md#102-an-epi-configuration-id-ending-in---takes-no-path-operator)).
 
 Read `scope` in the token answer. A requested scope that your client lacks is left out without an
 error, so a missing store scope shows up as a `404` on the first state call, not at the token. A
@@ -321,7 +381,7 @@ An administrator, or you on a test tenant, takes the same steps for every kind. 
 The test and its answer:
 
 ```bash
-curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Piggy/test" \
+curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrations/name=Partner/test" \
   -H "Content-Type: application/json" \
   -d 'true'
 ```
@@ -329,17 +389,18 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/payment-integrat
 Response `200`:
 
 ```json
-{ "integrationName": "Piggy", "configurationTests": { "Example AB": "success", "Example Store": "success" } }
+{ "integrationName": "Partner", "configurationTests": { "Example AB": "success", "Example Store": "success" } }
 ```
 
 The answer is keyed by node name. Two configured nodes with the same name share one entry, and the
-one tested last wins. A node without a name is keyed `""`.
+one tested last wins. A node without a name is keyed `""`. The `test` method works on an integration
+that is `Inactive` too. Sent `false` instead of `true`, it answers `200` `null` and calls nothing.
 
 What differs by kind:
 
 | Kind | Root | The scopes its client needs | What `configure` makes |
 |---|---|---|---|
-| Payment | `/v1/payment-integrations` | `me`, `orders.payments:write` with `payment-records:write`, `payment-means:read` | one payment method for each item of `GET /methods` |
+| Payment | `/v1/payment-integrations` | `me`, `orders.payments:write` with `payment-records:write`; `payment-means:read` where it sends `means` with a payment record | one payment method for each item of `GET /methods` |
 | Wallet | `/v1/wallet-integrations` | `me` | one wallet provider and one payment method for each item of `GET /methods` |
 | Loyalty | `/v1/loyalty-integrations` | `me`; `supply-chains:write` where it reads the customer of an `on-identify` call | one loyalty provider for each item of `GET /methods` |
 
