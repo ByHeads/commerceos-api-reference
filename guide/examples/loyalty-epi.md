@@ -59,7 +59,7 @@ The scopes of your integration's OAuth2 client are those an administrator gave i
 | keeps state in its key-value store | `<name>:write`, with the name of the store |
 | reads the customer of an `on-identify` call, `GET /v1/agents/key=<key>` | `supply-chains:write` |
 
-Under `me` alone, and under the scopes the back office gives a new client, `GET /v1/agents/key=<key>` answers `404`. An integration that needs only `customerId` and `loyaltyKey` of `on-identify` needs no scope for it.
+`supply-chains:write` is the narrowest scope that reads the customer by the `customerKey` of `on-identify`. Under `me` alone `GET /v1/agents/key=<key>` answers `404`, and so it does under `me`, `geo:read`, `orders.sales:write`, `orders.payments:write`, `payment-records:write` and `payment-means:read` together, and under `me` with each of the read scopes `supply-chains:read`, `customers:read`, `suppliers:read`, `org:read`, `users:read` and `admin:read`. Under `customers:read` a customer reads at `/v1/customers/{id}/customerAgent` alone, by the key of the customer's trade relationship, which `on-identify` does not carry. An integration that needs only `customerId` and `loyaltyKey` of `on-identify` needs no scope for it.
 
 ## 2. The Session Key
 
@@ -79,11 +79,11 @@ The bodies of this section are JSON sent as `text/plain;charset=UTF-8`: parse th
 | Call | Body → answer | When |
 |---|---|---|
 | `GET /methods` | → an array of providers: `{ providerId, name, supports?: { tiers?, rewards?, search?, onIdentify? }, customerExternalIdNamespace, customerGroupExternalIdNamespace, storeExternalIdNamespace, terminalExternalIdNamespace }` | the `configure` action on a configuration |
-| `POST /members/{key}/identify` | `{ memberIdentifier, identifierType? }` → `{ customerId, customerGroupExternalIds?, displayName? }`; an identifier that belongs to no member is a non-2xx with `errors[].code` `UnknownMember` | a code is scanned, a card tapped (`identifierType: "cardToken"`, the terminal's alias of the card) or text typed at the till. `memberIdentifier` is whatever was scanned, tapped or typed; `identifierType` is sent for a card alias only |
+| `POST /members/{key}/identify` | `{ memberIdentifier, identifierType? }` → `{ customerId, customerGroupExternalIds?, displayName? }`; an identifier that belongs to no member is a non-2xx with `errors[].code` `UnknownMember` | a code is scanned; a cashier's customer search finds nobody, on a till whose POS profile has `memberLookupOnSearchMiss`; or a card is tapped (`identifierType: "cardToken"`, the terminal's alias of the card). `memberIdentifier` is what the tile's pattern captured of a scan, and the whole text of a search. The tapped card was not run: it needs a payment terminal |
 | `POST /member-search` | `{ name, limit? }` → `{ hits: [{ customerId, displayName?, email?, mobilePhone? }], total }`; a hit's `customerId` identifies through `identify`; `limit` defaults to 10 and your service caps it | announced with `supports.search`. No till calls it. |
-| `POST /on-identify` | `{ customerKey, customerId?, loyaltyKey?, storeId, terminalId }` → any 2xx, body ignored | announced with `supports.onIdentify`; sent in the background whenever a customer is attached to a till order, however they were picked: identified, found in the till's customer search, created at the till, or picked in the order wizard. A failure is logged and never shown to the cashier; there is no retry |
-| `POST /members/{key}/complete` | `{ receiptContext?: { storeId, terminalId, receiptId, timestamp } }` → any 2xx | after payment |
-| `POST /members/{key}/cancel` | empty → any 2xx | the cart is discarded, parked carts included; an `identify` answer arrives for a cart that was already discarded; or the customer is taken off the cart and the provider does not declare `supports.rewards`. A provider with rewards keeps its session when the customer is removed. The API makes the call in one case: [`POST /members/{key}/cancel`](#post-memberskeycancel) |
+| `POST /on-identify` | `{ customerKey, customerId?, loyaltyKey?, storeId, terminalId }` → any 2xx, body ignored | announced with `supports.onIdentify`; sent in the background whenever a customer is attached to a till order, however they were picked: identified, named by a reward, found in the till's customer search, created at the till, or picked in the order wizard. A failure is logged and never shown to the cashier; there is no retry |
+| `POST /members/{key}/complete` | `{ receiptContext: { storeId, terminalId, receiptId, timestamp } }` → any 2xx | after payment |
+| `POST /members/{key}/cancel` | empty → any 2xx | the cart is cleared, also one that was parked and taken back; or the customer is taken off the cart and the provider does not declare `supports.rewards`. A provider with rewards keeps its session when the customer is removed. The API makes the call in one case: [`POST /members/{key}/cancel`](#post-memberskeycancel) |
 | `POST /members/{key}/rewards/reserve` | `{ couponIdentifier, storeId }` → `{ couponDescription?, lineItemCodes?, member?, data? }` | a coupon is scanned |
 | `POST /members/{key}/rewards/complete`, `POST /members/{key}/rewards/cancel` | empty → any 2xx | No till calls these two routes, nor `member-search`. The till calls `rewards/reserve` only. A reserved reward is settled by the session's `complete` and released by the session's `cancel` |
 
@@ -127,7 +127,9 @@ Your answer `200`:
 | `supports` | The four flags of [Capability Flags](#4-capability-flags). Each is optional and `false` when absent, and `supports` itself may be absent: an item with `providerId` and `name` alone is kept with the four flags `false` and no namespace |
 | the four namespaces | Under which identifier of a customer, a customer group, a store and a POS terminal CommerceOS finds your ids |
 
-- Answer one program. The till works with the provider of the active integration, and with a second provider on the integration whose `supports.onIdentify` is `false`, `on-identify` is not sent for the first one either.
+- Answer one program. The till works with the providers of the active integration together.
+
+> **Current behavior.** With two providers on the integration, `supports.onIdentify` and `supports.rewards` act only where both providers have the flag. Where one of the two has `onIdentify` `false`, `on-identify` is not sent; where one has `rewards` `false`, `cancel` follows when the customer is taken off the cart. It may change.
 
 > **Current behavior.** An item without `providerId` is kept as a loyalty provider whose `providerId` reads `null`, and the `configure` answers `200`. It may change. Send `providerId` on every item.
 
@@ -137,7 +139,7 @@ What CommerceOS keeps of the answer, and how it reads through the API, is in [Wh
 
 ### `POST /members/{key}/identify`
 
-**When.** A member code is scanned at the till, a card is tapped, or text is typed where the till looks members up. A scanned text reaches the route through a tile of the till's POS profile: the tile has a pattern, and `memberIdentifier` is what the pattern captures of the text. With the pattern `^MEMBER-(\d+)$`, the scan of `MEMBER-10001` arrives as:
+**When.** A member code is scanned at the till, a cashier's customer search finds nobody, or a card is tapped. A scanned text reaches the route through a tile of the till's POS profile: the tile has a pattern, and `memberIdentifier` is what the pattern captures of the text. With the pattern `^MEMBER-(\d+)$`, the scan of `MEMBER-10001` arrives as:
 
 ```http
 POST /members/4f2c1e9a-6c2b-4a5e-9d0e-1b7f3c8a2d10/identify HTTP/1.1
@@ -149,7 +151,9 @@ content-type: text/plain;charset=UTF-8
 {"memberIdentifier":"10001"}
 ```
 
-A card tapped on the terminal arrives with the terminal's alias of the card: `{ "memberIdentifier": "tok_8f1…", "identifierType": "cardToken" }`.
+**A customer search that finds nobody.** On a till whose POS profile has `memberLookupOnSearchMiss`, a cashier who searches the customers, finds nobody and presses Enter sends the searched text whole, with no pattern: the search for `10002` arrives as `{"memberIdentifier":"10002"}`. The member of the answer is attached to the cart as after a scan.
+
+**A tapped card.** A card tapped on the terminal arrives with the terminal's alias of the card: `{ "memberIdentifier": "tok_8f1…", "identifierType": "cardToken" }`. This call was not run: it needs a payment terminal.
 
 Your answer `200`:
 
@@ -160,16 +164,16 @@ Your answer `200`:
 | Member | What CommerceOS does with it |
 |---|---|
 | `customerId` | Finds the customer that has this id under your `customerExternalIdNamespace`, or makes a person with it. The customer is attached to the cart, and the key becomes the cart's session |
-| `customerGroupExternalIds` | Matched against the customer groups that have these ids under your `customerGroupExternalIdNamespace`. Leave the member out to keep the customer's groups as they are |
+| `customerGroupExternalIds` | The customer joins the customer groups that have these ids under your `customerGroupExternalIdNamespace`, and leaves every other group that has an id under it; a group without an id under the namespace is not touched. An id that no group has adds nothing, and `[]` takes the customer out of every group of yours. Leave the member out to keep the customer's groups as they are. The groups read in `groups` of the customer's trade relationship ([Working with Customers](../../reference/working-with/customers.md)) |
 | `displayName` | The name of a person that CommerceOS makes |
 
 **An identifier that no member has.** Answer a non-2xx with an error whose `code` is `UnknownMember`:
 
 ```json
-{ "errors": [ { "code": "UnknownMember", "message": "No member has 10001" } ] }
+{"errors":[{"code":"UnknownMember","message":"No member has 10009"}]}
 ```
 
-That is no failure of the lookup. The cashier sees the till's text for a failed lookup followed by `Unknown member`, in a dialog closed with OK; your `message` is not shown. For a tapped card the cashier sees nothing, and with the POS profile's member lookup on a search miss the till offers to create the customer instead.
+That is no failure of the lookup. The cashier sees the till's text for a failed lookup followed by `Unknown member`, in a dialog closed with OK; your `message` is not shown. On a till whose POS profile has `memberLookupOnSearchMiss` the cashier sees nothing, after a scan and after a customer search alike.
 
 **Any other failure.** The cashier sees the till's text for a failed lookup, then a text made of your answer, in the same dialog:
 
@@ -233,8 +237,7 @@ Your answer: any 2xx, body ignored. The call settles the session and every rewar
 
 **When.** The session ends without a sale:
 
-- the cashier clears or discards the cart of the session, a parked cart included;
-- an `identify` answer arrives for a cart that was already discarded;
+- the cashier clears the cart of the session. Parking a cart sends no call: the cart keeps its key, and `cancel` follows when the cart is taken back and cleared;
 - the customer is taken off the cart and the provider does not declare `supports.rewards`. A provider with rewards keeps its session then, and hears `cancel` when the cart is cleared;
 - a supervisor denies the age control of a self-checkout lane through the API, `{"denyAgeRestriction": true}` on the lane's `/supervisor/actions`, and the lane's POS profile has `cancelOnAgeDenial`: the cart is discarded with the denial, and the call follows once the request has answered. [Working with POS Carts](../../reference/working-with/pos-carts.md) has the action. Every other discard through the API is refused while the cart has a session.
 
@@ -264,14 +267,20 @@ content-type: text/plain;charset=UTF-8
 {"couponIdentifier":"COUPON-1","storeId":"STORE-1"}
 ```
 
-Your answer `200`, one that names a member and one that names a product:
+Your answer `200`:
 
 ```json
-{ "couponDescription": "Welcome gift", "member": { "customerId": "100234", "customerGroupExternalIds": ["gold"], "displayName": "Anna Andersson" }, "data": { "campaign": "welcome" } }
+{"couponDescription":"10 % off one item","lineItemCodes":[]}
+```
+
+An answer can name a member, as the one to `COUPON-2` here, or products, as the one to `COUPON-3`:
+
+```json
+{"couponDescription":"Welcome gift","member":{"customerId":"100234","customerGroupExternalIds":["gold"],"displayName":"Anna Andersson"},"data":{"campaign":"welcome"}}
 ```
 
 ```json
-{ "couponDescription": "A free item", "lineItemCodes": ["7350012000011"] }
+{"couponDescription":"A free item","lineItemCodes":["7350012000011"]}
 ```
 
 | Member | What CommerceOS does with it |
@@ -281,11 +290,11 @@ Your answer `200`, one that names a member and one that names a product:
 | `member` | The member is attached to the cart as after `identify`, and `on-identify` follows where the provider has `supports.onIdentify` |
 | `data` | Not read |
 
-Every member is optional: `{}` reserves the reward and changes nothing in the cart.
+Every member is optional: after the answer `{}` the cart is as it was, and the cashier sees no dialog.
 
 **A failure.** A non-2xx answer shows the cashier `Coupon reserve failed: Error: ` and the text made of your error body, `<code>: <message>`, in a dialog closed with OK. For `404` with `{ "errors": [ { "code": "UnknownCoupon", "message": "No coupon has COUPON-X" } ] }` that is `Coupon reserve failed: Error: UnknownCoupon: No coupon has COUPON-X`. The session stays.
 
-A code of `lineItemCodes` that names no product gives the same dialog, with `Coupon reserve failed: Error: No product found for PLU <code>`, although you answered `200`: your reservation stands until the session's `complete` or `cancel`.
+> **Current behavior.** A code of `lineItemCodes` that names no product gives the same dialog, with `Coupon reserve failed: Error: No product found for PLU <code>`, although you answered `200`, and no call tells you: your reservation stands until the session's `complete` or `cancel`. It may change. Answer only codes of products that the tenant has.
 
 ### `POST /members/{key}/rewards/complete`
 
@@ -353,20 +362,30 @@ Response `200`:
 `GET /v1/loyalty-providers` lists the providers of every loyalty integration, each with the same members.
 
 - An integration that no configuration has been configured for lists `"providers": []`.
-- A provider that your service stops reporting stays listed: a later `configure` whose `/methods` answer leaves it out removes nothing.
 - A provider is kept by its `providerId`: two integrations that report the same id share one loyalty provider.
-- The providers are read-only. A `POST` to `/v1/loyalty-providers` answers `400` `Found no matching 'loyalty provider' using this index. Check identifiers.`, a `PATCH` of a provider answers `200` and changes nothing, and a `DELETE` answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`. They change only through your `/methods` answer.
+- The providers are read-only. A `POST` to `/v1/loyalty-providers` answers `400` `Found no matching 'loyalty provider' using this index. Check identifiers.`, and a `PATCH` of a provider answers `200` and changes nothing. They change only through your `/methods` answer.
+
+> **Current behavior.** A loyalty provider cannot be removed, nor taken off its integration. A provider that your service stops reporting stays listed: a later `configure` whose `/methods` answer leaves it out removes nothing. A `DELETE` of the provider answers `200` `{"deletedCount": 0, "info": "Nothing happened"}`. It may change.
 
 ## 4. Capability Flags
 
-`supports` in the `GET /methods` answer says what the till may call. `tiers` and `rewards` govern the reward routes and the member tier shown to the cashier; `rewards` also decides whether a session outlives the removal of its customer from the cart. `search` announces `POST /member-search`; `onIdentify` announces `POST /on-identify`, which the till then sends for every customer attached to an order, members or not. A flag left out is `false`.
+`supports` in the `GET /methods` answer says what your program can do. A flag left out is `false`.
+
+| Flag | What it changes at the till |
+|---|---|
+| `tiers` | Nothing in a call: `customerGroupExternalIds` of a member is applied to the customer's groups whatever the flag says |
+| `rewards` | Whether a session outlives the removal of its customer from the cart: with `true` it stays until the cart is cleared, with `false` `cancel` follows the removal |
+| `search` | Announces `POST /member-search`, which no till calls |
+| `onIdentify` | Announces `POST /on-identify`, which the till then sends for every customer attached to an order, members or not |
+
+> **Current behavior.** A scanned coupon reaches `POST /members/{key}/rewards/reserve` also where the provider has `rewards` `false`. It may change. Refuse the call with a non-2xx where your program has no rewards.
 
 ## 5. Checklist
 
 - [ ] Every route but `install`, `uninstall` and `config-schema` checks `X-EPI-Context-Config-Id` and refuses a call without it with `400` and an error body.
-- [ ] `identify` answers an unknown identifier with a non-2xx and `errors[].code` `UnknownMember`. For `UnknownMember` the till shows its own "unknown member" text after its "lookup failed" text; nothing for a tapped card; or, with the POS profile's member lookup on search miss, the offer to create the customer. The integration's message is not shown. Any other error body shows as `<code>: <message>` after the till's "lookup failed" text.
+- [ ] `identify` answers an unknown identifier with a non-2xx and `errors[].code` `UnknownMember`. For `UnknownMember` the till shows its own "unknown member" text after its "lookup failed" text, or nothing where the POS profile has `memberLookupOnSearchMiss`. The integration's message is not shown. Any other error body shows as `<code>: <message>` after the till's "lookup failed" text.
 - [ ] `on-identify` answers quickly and never depends on `customerId` or `loyaltyKey` being present.
-- [ ] `complete` and `cancel` are idempotent on `{key}`: the till can repeat them.
+- [ ] `complete` and `cancel` do not count on a second call: each arrives once for a session, also when you answer a non-2xx.
 - [ ] `cancel` is accepted without a body, and for a key that only `rewards/reserve` has seen.
 - [ ] `member-search` caps `limit` and answers `total` for the whole match, not the page.
 - [ ] `GET /methods` answers one program, with `providerId` on it.

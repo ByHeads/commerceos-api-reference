@@ -20,11 +20,11 @@
           "properties": {
             "tiers": {
               "type": "boolean",
-              "description": "Whether the program has membership tiers."
+              "description": "Whether the program has membership tiers. customerGroupExternalIds of a member is applied whatever the flag says."
             },
             "rewards": {
               "type": "boolean",
-              "description": "Whether the program has rewards and coupons. With true, a member's session stays open when the customer is taken off the cart."
+              "description": "Whether the program has rewards and coupons. With true, a member's session stays open when the customer is taken off the cart; with false, cancel follows."
             },
             "search": {
               "type": "boolean",
@@ -65,7 +65,7 @@
       "properties": {
         "memberIdentifier": {
           "type": "string",
-          "description": "What was scanned, tapped or typed at the till: the part of the text that the till's member tile captured."
+          "description": "What was scanned at the till, as the part of the text that the till's member tile captured; the whole text of a customer search that found nobody; or the alias of a tapped card."
         },
         "identifierType": {
           "type": "string",
@@ -89,7 +89,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Your ids of the groups or tiers the member is in. The member leaves your other groups. Leave it out to keep the customer's groups as they are."
+          "description": "Your ids of the groups or tiers the member is in. The customer joins the customer groups that have these ids under customerGroupExternalIdNamespace and leaves the other groups that have an id under it. An id that no group has adds nothing. Leave it out to keep the customer's groups as they are."
         },
         "displayName": {
           "type": "string",
@@ -230,6 +230,9 @@
           "$ref": "#/$defs/LoyaltyReceiptContext"
         }
       },
+      "required": [
+        "receiptContext"
+      ],
       "description": "The body of POST /members/{key}/complete."
     },
     "LoyaltyReserveRequest": {

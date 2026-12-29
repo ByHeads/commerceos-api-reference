@@ -92,7 +92,7 @@ paths:
       tags:
         - "Lifecycle"
       summary: "The loyalty programs that this configuration offers"
-      description: "The administrator runs configure on a configuration. CommerceOS keeps one loyalty provider for each item, by providerId, and writes its name, its four flags and its four namespaces again at every configure. A provider that a later answer leaves out stays. Answer one program: the till works with the provider of the active integration."
+      description: "The administrator runs configure on a configuration. CommerceOS keeps one loyalty provider for each item, by providerId, and writes its name, its four flags and its four namespaces again at every configure. A provider that a later answer leaves out stays. Answer one program. Current behavior: with two providers on the integration, supports.onIdentify and supports.rewards act only where both providers have the flag, and a provider cannot be removed, nor taken off its integration. It may change."
       parameters:
         - "$ref": "#/components/parameters/ConfigId"
         - "$ref": "#/components/parameters/ConfigHash"
@@ -117,7 +117,7 @@ paths:
       tags:
         - "Member"
       summary: "Identify a member"
-      description: "A member code is scanned at the till, or a card is tapped on a till that looks members up by card. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The till makes a new key for each lookup. On 200 the customer with customerId is attached to the cart, made first where CommerceOS has none, and the key is the cart's session. For an identifier that no member has, answer a non-2xx with an error whose code is UnknownMember: that is no failure of the lookup. The cashier then sees the till's text for a failed lookup and 'Unknown member', and nothing at all for a tapped card. Any other non-2xx is a failed lookup: the cashier sees the till's text for it and '<code>: <message>' of your error body in a dialog. A scan while the cart has a member makes no call."
+      description: "A member code is scanned at the till; a cashier's customer search finds nobody, on a till whose POS profile has memberLookupOnSearchMiss; or a card is tapped on a till that looks members up by card (the tapped card was not run: it needs a payment terminal). The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The till makes a new key for each lookup. On 200 the customer with customerId is attached to the cart, made first where CommerceOS has none, and the key is the cart's session. For an identifier that no member has, answer a non-2xx with an error whose code is UnknownMember: that is no failure of the lookup. The cashier then sees the till's text for a failed lookup and 'Unknown member', and nothing at all on a till with memberLookupOnSearchMiss. Any other non-2xx is a failed lookup: the cashier sees the till's text for it and '<code>: <message>' of your error body in a dialog. A scan while the cart has a member makes no call."
       parameters:
         - name: "key"
           in: "path"
@@ -187,7 +187,7 @@ paths:
       tags:
         - "Member"
       summary: "A customer was attached to a sale at the till"
-      description: "Announced with supports.onIdentify. The till sends it in the background when a customer is attached to a sale, however the customer was picked: identified, named by a reward, found in the till's customer search or made at the till. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. A non-2xx answer is logged and the cashier sees nothing; CommerceOS does not call again."
+      description: "Announced with supports.onIdentify. The till sends it in the background when a customer is attached to a sale, however the customer was picked: identified, named by a reward, found in the till's customer search, made at the till or picked in the order wizard. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. A non-2xx answer is logged and the cashier sees nothing; CommerceOS does not call again."
       parameters:
         - "$ref": "#/components/parameters/ConfigId"
         - "$ref": "#/components/parameters/ConfigHash"
@@ -249,7 +249,7 @@ paths:
       tags:
         - "Member"
       summary: "The session ended without a sale"
-      description: "The cart of the session is discarded at the till, or a supervisor's denial of an age control through the API cancels the sale of a self-checkout; or the customer is taken off the cart and the provider has no supports.rewards. The request has no body. The call releases every reward reserved under the session. A non-2xx answer is logged and the cashier sees nothing; CommerceOS does not call again."
+      description: "The cart of the session is cleared at the till, also one that was parked and taken back, or a supervisor's denial of an age control through the API cancels the sale of a self-checkout; or the customer is taken off the cart and the provider has no supports.rewards. The request has no body. The call releases every reward reserved under the session. A non-2xx answer is logged and the cashier sees nothing; CommerceOS does not call again."
       parameters:
         - name: "key"
           in: "path"
@@ -274,7 +274,7 @@ paths:
       tags:
         - "Reward"
       summary: "Reserve a reward or a coupon"
-      description: "A coupon is scanned at the till. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. A cart without a session gets a new key first, so the key is not always one that identify has seen. On 200 the till shows couponDescription, adds one piece of each product of lineItemCodes to the cart, and attaches member as identify does. A non-2xx shows the cashier 'Coupon reserve failed: Error: <code>: <message>' of your error body in a dialog, and nothing is reserved."
+      description: "A coupon is scanned at the till. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. A cart without a session gets a new key first, so the key is not always one that identify has seen. On 200 the till shows couponDescription, adds one piece of each product of lineItemCodes to the cart, and attaches member as identify does. A non-2xx shows the cashier 'Coupon reserve failed: Error: <code>: <message>' of your error body in a dialog, and nothing is reserved. Current behavior: the call is made also where the provider has supports.rewards false, and a code of lineItemCodes that names no product fails at the till after your 200, with no call that tells you. It may change."
       parameters:
         - name: "key"
           in: "path"
@@ -505,10 +505,10 @@ components:
           properties:
             tiers:
               type: "boolean"
-              description: "Whether the program has membership tiers."
+              description: "Whether the program has membership tiers. customerGroupExternalIds of a member is applied whatever the flag says."
             rewards:
               type: "boolean"
-              description: "Whether the program has rewards and coupons. With true, a member's session stays open when the customer is taken off the cart."
+              description: "Whether the program has rewards and coupons. With true, a member's session stays open when the customer is taken off the cart; with false, cancel follows."
             search:
               type: "boolean"
               description: "Whether POST /member-search answers."
@@ -537,7 +537,7 @@ components:
       properties:
         memberIdentifier:
           type: "string"
-          description: "What was scanned, tapped or typed at the till: the part of the text that the till's member tile captured."
+          description: "What was scanned at the till, as the part of the text that the till's member tile captured; the whole text of a customer search that found nobody; or the alias of a tapped card."
         identifierType:
           type: "string"
           description: "How to resolve the identifier. cardToken: the payment terminal's alias of a card the customer presented. Absent for anything else."
@@ -554,7 +554,7 @@ components:
           type: "array"
           items:
             type: "string"
-          description: "Your ids of the groups or tiers the member is in. The member leaves your other groups. Leave it out to keep the customer's groups as they are."
+          description: "Your ids of the groups or tiers the member is in. The customer joins the customer groups that have these ids under customerGroupExternalIdNamespace and leaves the other groups that have an id under it. An id that no group has adds nothing. Leave it out to keep the customer's groups as they are."
         displayName:
           type: "string"
           description: "The member's name, for a customer that CommerceOS makes."
@@ -655,6 +655,8 @@ components:
       properties:
         receiptContext:
           "$ref": "#/components/schemas/LoyaltyReceiptContext"
+      required:
+        - "receiptContext"
       description: "The body of POST /members/{key}/complete."
     LoyaltyReserveRequest:
       type: "object"
