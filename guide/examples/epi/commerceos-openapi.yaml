@@ -221,7 +221,7 @@ components:
             "{store}:write": "Read, write and delete the keys of the key-value store named {store}, for example com.example.partner:write. Granted by the administrator who creates your client; {store}:read reads only."
   schemas:
     LocalizableString:
-      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then the first value. An empty string counts as missing."
+      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. An empty string is a value like any other: where it is the one picked, the label is empty."
       oneOf:
         - type: "string"
         - type: "object"

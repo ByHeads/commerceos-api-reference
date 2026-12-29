@@ -1123,7 +1123,7 @@ components:
         - "$ref": "#/components/schemas/IntermediatePaymentStep"
       description: "Any step of the payment stream. On the wire each step is one SSE message: a line 'event: <type>', a line 'data: <JSON>', a blank line. Write exactly one space after each colon: CommerceOS strips a fixed number of characters. It adds type from the event line unless the data JSON carries its own type, which wins. Messages are split at a blank line, several data lines are joined with a newline, and id:, retry: and comment lines are ignored."
     LocalizableString:
-      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then the first value. An empty string counts as missing."
+      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. An empty string is a value like any other: where it is the one picked, the label is empty."
       oneOf:
         - type: "string"
         - type: "object"

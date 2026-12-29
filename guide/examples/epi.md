@@ -198,7 +198,9 @@ grammar; a configuration schema uses this subset.
 **Texts.** A type's `description` and a member's `title` and `description` are a string or a map
 from locale to string, for example `{ "en-US": "The API key", "sv-SE": "API-nyckeln" }`. CommerceOS
 keeps them as you declare them, and the back office shows the administrator's language: the exact
-locale, then the same language, then `en-US`, then the first value. The label of an input is `title`,
+locale, then the same language, then `en-US`, then another English locale, then the first value.
+An empty string is a value like any other: an empty text for the administrator's locale gives an
+empty label. The label of an input is `title`,
 else `description`, else the member name; a member with a `title` has an info icon beside the label, which
 shows the `description`, or the title again where the member declares none.
 

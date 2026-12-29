@@ -435,7 +435,7 @@ components:
         - "errors"
       description: "The body of a non-2xx answer. A body that is JSON without errors is shown as 'Request failed: <status>.', and one that is not JSON as that text followed by a parse note."
     LocalizableString:
-      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then the first value. An empty string counts as missing."
+      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. An empty string is a value like any other: where it is the one picked, the label is empty."
       oneOf:
         - type: "string"
         - type: "object"
