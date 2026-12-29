@@ -117,7 +117,7 @@ paths:
       tags:
         - "Member"
       summary: "Identify a member"
-      description: "A member code is scanned at the till; a cashier's customer search finds nobody, on a till whose POS profile has memberLookupOnSearchMiss; or a card is tapped on a till that looks members up by card (the tapped card was not run: it needs a payment terminal). The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The till makes a new key for each lookup. On 200 the customer with customerId is attached to the cart, made first where CommerceOS has none, and the key is the cart's session. For an identifier that no member has, answer a non-2xx with an error whose code is UnknownMember: that is no failure of the lookup. The cashier then sees the till's text for a failed lookup and 'Unknown member', and nothing at all on a till with memberLookupOnSearchMiss. Any other non-2xx is a failed lookup: the cashier sees the till's text for it and '<code>: <message>' of your error body in a dialog. A scan while the cart has a member makes no call."
+      description: "A member code is scanned at the till; a cashier presses the tile of the member lookup while the till's search field holds a text, which arrives whole; a cashier's customer search finds nobody, on a till whose POS profile has memberLookupOnSearchMiss; or a card is tapped on a till that looks members up by card (the tapped card was not run: it needs a payment terminal). The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. The till makes a new key for each lookup. On 200 the customer with customerId is attached to the cart, made first where CommerceOS has none, and the key is the cart's session. For an identifier that no member has, answer a non-2xx with an error whose code is UnknownMember: that is no failure of the lookup. The cashier then sees the till's text for a failed lookup and 'Unknown member'. Current behavior: on a till with memberLookupOnSearchMiss the cashier sees nothing at all after UnknownMember. It may change. Any other non-2xx is a failed lookup: the cashier sees the till's text for it and '<code>: <message>' of your error body in a dialog. A scan while the cart has a member makes no call."
       parameters:
         - name: "key"
           in: "path"
@@ -505,7 +505,7 @@ components:
           properties:
             tiers:
               type: "boolean"
-              description: "Whether the program has membership tiers. customerGroupExternalIds of a member is applied whatever the flag says."
+              description: "Whether the program has membership tiers. Current behavior: the flag changes nothing, and customerGroupExternalIds of a member is applied whatever it says. It may change."
             rewards:
               type: "boolean"
               description: "Whether the program has rewards and coupons. With true, a member's session stays open when the customer is taken off the cart; with false, cancel follows."
@@ -537,10 +537,10 @@ components:
       properties:
         memberIdentifier:
           type: "string"
-          description: "What was scanned at the till, as the part of the text that the till's member tile captured; the whole text of a customer search that found nobody; or the alias of a tapped card."
+          description: "What was scanned at the till, as the part of the text that the till's member tile captured; the whole text of the till's search field when the tile is pressed, or of a customer search that found nobody; or the alias of a tapped card."
         identifierType:
           type: "string"
-          description: "How to resolve the identifier. cardToken: the payment terminal's alias of a card the customer presented. Absent for anything else."
+          description: "How to resolve the identifier. cardToken: the payment terminal's alias of a card the customer presented; a call with it was not run: it needs a payment terminal. Absent for anything else."
       required:
         - "memberIdentifier"
       description: "The body of POST /members/{key}/identify."

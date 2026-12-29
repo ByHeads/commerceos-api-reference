@@ -20,7 +20,7 @@
           "properties": {
             "tiers": {
               "type": "boolean",
-              "description": "Whether the program has membership tiers. customerGroupExternalIds of a member is applied whatever the flag says."
+              "description": "Whether the program has membership tiers. Current behavior: the flag changes nothing, and customerGroupExternalIds of a member is applied whatever it says. It may change."
             },
             "rewards": {
               "type": "boolean",
@@ -65,11 +65,11 @@
       "properties": {
         "memberIdentifier": {
           "type": "string",
-          "description": "What was scanned at the till, as the part of the text that the till's member tile captured; the whole text of a customer search that found nobody; or the alias of a tapped card."
+          "description": "What was scanned at the till, as the part of the text that the till's member tile captured; the whole text of the till's search field when the tile is pressed, or of a customer search that found nobody; or the alias of a tapped card."
         },
         "identifierType": {
           "type": "string",
-          "description": "How to resolve the identifier. cardToken: the payment terminal's alias of a card the customer presented. Absent for anything else."
+          "description": "How to resolve the identifier. cardToken: the payment terminal's alias of a card the customer presented; a call with it was not run: it needs a payment terminal. Absent for anything else."
         }
       },
       "required": [
