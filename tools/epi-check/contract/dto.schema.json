@@ -541,7 +541,7 @@
       "description": "Any step of the payment stream. On the wire each step is one SSE message: a line 'event: <type>', a line 'data: <JSON>', a blank line. Write exactly one space after each colon: CommerceOS strips a fixed number of characters. It adds type from the event line unless the data JSON carries its own type, which wins. Messages are split at a blank line, several data lines are joined with a newline, and id:, retry: and comment lines are ignored."
     },
     "LocalizableString": {
-      "description": "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. An empty string is a value like any other: where it is the one picked, the label is empty.",
+      "description": "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. Current behavior: an empty string is picked like any other value, and the label is then empty, also where another locale has a text. It may change. Leave a locale out of the map where you have no text for it.",
       "oneOf": [
         { "type": "string" },
         {
@@ -556,12 +556,12 @@
       "pattern": "^\\S.*$"
     },
     "ConfigMember": {
-      "description": "One configuration member. The administrator sees title as the label, else description, else the member name; a member with a title has an info icon beside the label that shows the description. A member has no nested members: a group is a member typed with another type of the schema.",
+      "description": "One configuration member. The administrator sees title as the label, else description, else the member name; an input whose member has a title has an info icon beside the label that shows the description, or the title again where the member declares none; a member typed with another type of the schema is a card with the title as its heading, without an icon. A member has no nested members: a group is a member typed with another type of the schema.",
       "type": "object",
       "properties": {
         "type": { "$ref": "#/$defs/ConfigTypeString" },
         "title": { "$ref": "#/$defs/LocalizableString", "description": "The label of the field." },
-        "description": { "$ref": "#/$defs/LocalizableString", "description": "Help text, shown behind an info icon when title is present, else as the label." },
+        "description": { "$ref": "#/$defs/LocalizableString", "description": "Help text, shown behind the info icon of an input when title is present, else as the label." },
         "multiline": { "type": "boolean", "description": "On a string member: edited as a block of text, for a PEM certificate for example. A secret is always a single-line password field." }
       },
       "required": ["type"]

@@ -19,10 +19,13 @@ records). The `node` of a configuration is stored when the key also reads the or
 `org:read` for example
 ([Working with the Configuration Store](../../reference/working-with/configuration-store.md#epi-configurations)).
 The integration's user and its OAuth2 client are written under `admin` with a
-scope that reads agents, `users:read` for example ([Users](../../reference/users.md#scopes)). The
+scope that reads the integration, `users:read` for example ([Users](../../reference/users.md#scopes)).
+`org:read` reads a company and a store and not an integration: under `admin` and `org:read` without
+`users:read`, the `POST /v1/users` that names the integration as its `agent` answers `400`
+`Found no matching 'agent' using this index. Check identifiers.` and makes no user. The
 calls of section 7 carry the token of the integration's own client, with the scope named beside each.
 
-> **Current behavior.** A write that names an agent the key does not read is not refused. Under `admin` without a scope that reads agents, with `integrations` or without it, `POST /v1/users` answers `201` and makes the user without its `agent`: the install then answers `409` `Could not install integration '<name>'. No associated OAuth2 client found.` Under `integrations` alone, `POST /v1/epi-configurations` answers `201` and stores no `node`. Read `agent` and `node` in the answer of the write. It may change.
+> **Current behavior.** A write that names an agent is not refused where the key reads no agent at all. Under `admin` with no scope that reads an agent, with `integrations` or without it, `POST /v1/users` answers `201` and makes the user without its `agent`: the install then answers `409` `Could not install integration '<name>'. No associated OAuth2 client found.` Under `integrations` alone, `POST /v1/epi-configurations` answers `201` and stores no `node`. Read `agent` and `node` in the answer of the write. It may change.
 
 In the printed requests and answers of this page the host, the context id and the hash stand for
 those of your tenant, and a key is shortened.
@@ -108,11 +111,19 @@ a configuration then reads with a schema that CommerceOS makes from the stored v
 
 **What `POST /test` answers.** Answer the JSON literal `true`. The `test` method of the API
 (section 8) reports `success` for any truthy JSON body (`"ok"`, `{}`, `1`, `[]`) and `fail` for
-`false`, `null`, `0`, `""`, an empty body, an answer outside 2xx and a call that fails. The back
-office accepts only `true`; anything else fails there with `The integration did not accept the
-configuration.` When the test fails for a reason you can name, an invalid value for example, answer
-a non-2xx with an error body (section 6): the page of the configuration in the back office then shows
-`Test failed: <code>: <message>`. The page of the integration shows `Failed` for the node, without
+`false`, `null`, `0`, `""`, an empty body, a body that is not JSON, an answer outside 2xx and a call
+that fails. The back office accepts only `true`. The page of the configuration in the back office
+shows why a test failed, after `Test failed: `:
+
+| Your answer to `POST /test` | The back office shows |
+|---|---|
+| 2xx with any other JSON (`false`, `null`, `0`, `""`, `"ok"`, `"true"`, `{}`, `1`, `[]`), or with an empty body | `The integration did not accept the configuration.` |
+| 2xx with a body that is not JSON | the reason the body did not parse, `Unexpected token 'y', "yes" is not valid JSON` for the body `yes` |
+| outside 2xx | the message of section 6, `InvalidKey: The API key is not valid` for the error body there |
+| none: the call fails | `fetch failed` |
+
+When the test fails for a reason you can name, an invalid value for example, answer
+a non-2xx with an error body (section 6). The page of the integration shows `Failed` for the node, without
 the reason. The `test` method of the API answers only `success` or `fail`
 for each node, with no reason. Answer `false` only when you have nothing to say.
 
@@ -199,14 +210,17 @@ grammar; a configuration schema uses this subset.
 from locale to string, for example `{ "en-US": "The API key", "sv-SE": "API-nyckeln" }`. CommerceOS
 keeps them as you declare them, and the back office shows the administrator's language: the exact
 locale, then the same language, then `en-US`, then another English locale, then the first value.
-An empty string is a value like any other: an empty text for the administrator's locale gives an
-empty label. The label of an input is `title`,
-else `description`, else the member name; a member with a `title` has an info icon beside the label, which
-shows the `description`, or the title again where the member declares none.
+The label of an input is `title`,
+else `description`, else the member name. An input whose member has a `title` has an info icon beside
+the label: pointing at it shows the `description`, or the title again where the member declares none.
+A member whose type is another type of the schema is a card with the title as its heading, and has no
+icon.
+
+> **Current behavior.** An empty string is picked like any other value: an empty text for the administrator's locale gives an empty label, also where another locale has a text. Leave a locale out of the map where you have no text for it. It may change.
 
 **`multiline`** on a `string` member makes the input a block of text, for a PEM certificate. A
 `secret` is always a single-line password input, so a multi-line secret, a PEM private key for
-example, has its line breaks turned into spaces when pasted: accept a single-line form of it, or type it `string`
+example, has its line breaks turned into spaces when pasted, and is stored so: accept a single-line form of it, or type it `string`
 with `multiline` when administrators may see it.
 
 Answer `"members": {}` on the configuration type when your integration needs no configuration: the
@@ -268,12 +282,12 @@ Four calls are exceptions:
 - `POST /install`: the status alone is read (section 3).
 - `POST /uninstall` and `GET /config-schema`: nothing of a failed answer is read (section 3).
 - `POST /test`: the `test` method of the API reports any failure as `fail`, without the message. The
-  back office shows `<code>: <message>` (section 3).
+  back office shows the message on the page of the configuration (section 3).
 
 An answer with a 2xx status and an empty body is taken as no value. Any other body of a 2xx answer
 must be JSON.
 
-> **Current behavior.** A read at `configure` that answers outside 2xx, or with a body that is not the JSON the kind's page names, makes the `configure` action answer `500` with the message above in `details`. It may change.
+> **Current behavior.** A read at `configure` that answers outside 2xx makes the `configure` action answer `500` with the message above in `details`. A read that answers 2xx with a body that is not the JSON the kind's page names, or that gets no answer, makes it answer `500` too, with a `details` that does not name the cause. For the `GET /methods` of a payment integration it is `(intermediate value) is not iterable` for an empty body and for JSON that is not a list, the reason the body did not parse for a body that is not JSON, and `fetch failed` for a call without an answer. It may change.
 
 ## 7. Calls from Your Integration to CommerceOS
 

@@ -84,7 +84,9 @@ curl -X POST -u ":banana" "https://example.app.heads.com/api/v1/users" \
   }]'
 ```
 
-**Read `agent` in the answer.** The key needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). Under `admin` alone the answer is `200` and the user has no `agent`: it cannot sign in, and its API keys and tokens answer `401`.
+**Read `agent` in the answer.** The key needs a scope that reads agents beside `admin`, such as `users:read`, `admin:read` or `supply-chains:read` (`supply-chains:write` reads them as well). A user without an `agent` cannot sign in, and its API keys and tokens answer `401`.
+
+> **Current behavior.** Under `admin` alone the answer is `200` and the user has no `agent`. It may change.
 
 The server gives every user an `identifiers.userId` (`U00001`, `U00002`, …) unless the body that makes the user names one as the first identifier in `identifiers`. On a user that exists it cannot be changed: a `userId` in the body answers `200` and changes nothing. The answer to the `POST` does not carry it: read the user to see it. You can address the user by it ([when a `userId` in the body is stored](../features/config-import-export.md#users-and-their-credentials)). Use your own namespaced identifier as the handle your integration stores.
 

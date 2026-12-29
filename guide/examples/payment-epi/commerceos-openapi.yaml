@@ -266,7 +266,7 @@ components:
       pattern: "^(-?\\d+(\\.\\d+)?|Missing)$"
       description: "A decimal number as a string, never a JSON number. CommerceOS sends a whole amount without decimals (\"15\", not \"15.00\") and a fraction without trailing zeros (\"10.04\", but \"298.5\" for 298.50); accept both and compare numerically. In a specification item CommerceOS may send the literal \"Missing\" for a quantity or amount it does not know; do not parse it as a number. Answer in either numeric form."
     LocalizableString:
-      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. An empty string is a value like any other: where it is the one picked, the label is empty."
+      description: "A string, or a map from locale to string, for example {\"en-US\": \"The API key\", \"sv-SE\": \"API-nyckeln\"}. The back office picks the exact locale, then any key of the same language, then en-US, then another English key, then the first value. Current behavior: an empty string is picked like any other value, and the label is then empty, also where another locale has a text. It may change. Leave a locale out of the map where you have no text for it."
       oneOf:
         - type: "string"
         - type: "object"
@@ -277,7 +277,7 @@ components:
       type: "string"
       pattern: "^\\S.*$"
     ConfigMember:
-      description: "One configuration member. The administrator sees title as the label, else description, else the member name; a member with a title has an info icon beside the label that shows the description. A member has no nested members: a group is a member typed with another type of the schema."
+      description: "One configuration member. The administrator sees title as the label, else description, else the member name; an input whose member has a title has an info icon beside the label that shows the description, or the title again where the member declares none; a member typed with another type of the schema is a card with the title as its heading, without an icon. A member has no nested members: a group is a member typed with another type of the schema."
       type: "object"
       properties:
         type:
@@ -287,7 +287,7 @@ components:
           description: "The label of the field."
         description:
           "$ref": "#/components/schemas/LocalizableString"
-          description: "Help text, shown behind an info icon when title is present, else as the label."
+          description: "Help text, shown behind the info icon of an input when title is present, else as the label."
         multiline:
           type: "boolean"
           description: "On a string member: edited as a block of text, for a PEM certificate for example. A secret is always a single-line password field."
