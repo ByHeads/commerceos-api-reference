@@ -7,7 +7,7 @@ The contract is also an OpenAPI 3.1 document: [`wallet-epi/epi-openapi.yaml`](wa
 **Base URL:** `https://example.app.heads.com/api/v1`
 **API Key:** `banana` (passed via Basic Auth with empty username: `-u ":banana"`)
 
-**Scopes.** The requests of this page to CommerceOS write the integration and its wallet providers under `integrations`, and issue and change cards under `wallet:write`. Your integration's own client needs `me`.
+**Scopes.** The requests of this page to CommerceOS write and read the integration, its configuration and its wallet providers under `integrations`, and issue, read and change cards under `wallet:write`. Your integration's own client needs `me` to read its configuration at `/v1/context`.
 
 > **See also:** [EPI Reference: What Every Integration Shares](epi.md) | [Payment EPI Reference](payment-epi/reference.md) | [Gift Cards and Vouchers](wallets.md) | [Examples Index](../examples.md)
 
@@ -86,7 +86,7 @@ What each member of `wallet` does:
 | `supportsDeferredRedemption` | With `true`, the till calls [`POST /wallets/{code}/redeem`](#post-walletscoderedeem) at the end of the sale |
 | `barcodePattern` | Tells the till which scanned texts are cards of this method ([section 4](#4-paying-with-a-wallet)) |
 | `codePrefix` | Kept on the provider beside the pattern |
-| `supportsIssue`, `supportsAddFunds` | Kept on the provider. The actions `issue` and `addFunds` of the API reach your integration whatever the two say |
+| `supportsIssue`, `supportsAddFunds` | Kept on the provider. The actions `issue` and `addFunds` of the API reach your integration whatever the two say. The provider's page in the back office offers to issue cards where `supportsIssue` is `true` |
 | `requiresPin`, `supportsTwoPhaseCapture`, `supportsActivate` | Kept on the provider, and read through the API |
 
 ## 3. The Wallet Calls
@@ -105,7 +105,7 @@ A call you cannot carry out answers a non-2xx status with the error body of [Err
 | `cancel` | `POST /wallets/{code}/cancel` |
 | `repurchase` | `POST /wallets/{code}/repurchase` |
 
-[Gift Cards and Vouchers](wallets.md#top-up-cancel-buy-back) owns the actions. In each printed request below the hash is written `<hash>`, and `X-EPI-Debug-Info` is left out. In a printed answer of CommerceOS a key is cut to its first eight characters.
+[Gift Cards and Vouchers](wallets.md#top-up-cancel-buy-back) owns the actions. In each printed request below the hash is written `<hash>`, the request line has the route without the path of your `baseUrl`, and `X-EPI-Debug-Info` and the headers that every HTTP client sends (`host`, `content-length`, `user-agent` and the like) are left out. The hosts are those of this page's examples, `cards.example.com` for your integration and `example.app.heads.com` for CommerceOS. In a printed answer of CommerceOS a key is cut to its first eight characters.
 
 ### `POST /wallets`
 
@@ -263,7 +263,7 @@ Answer a code you do not know with a failure.
 
 **When.** The sale of a card that exists is paid at the till. The steps, for a card whose barcode the cashier scans at the cart:
 
-1. `POST /wallets/{code}` at the scan. Your answer says `unactivated`, and the till puts a wallet product of your method on the cart: the one whose template is the answer's `templateId` and whose price is the answer's `balanceDetails.available`. Answer the value the card is sold for there, while it is unactivated. Where no product fits, the till shows `No matching wallet product found`: a card of the template `99` where the product has `7`, and a card that answers `"available": "0"` where the product costs 200.
+1. `POST /wallets/{code}` at the scan. Your answer says `unactivated`, and the till puts a wallet product of your method on the cart: the one whose template is the answer's `templateId` and whose price is the answer's `balanceDetails.available`. Answer the value the card is sold for there, while it is unactivated. Where no product fits, the till shows `No matching wallet product found`. Each of the two alone is enough: a card of the template `99` that answers `"available": "200"`, where the product of 200 has the template `7`; and a card of the template `7` that answers `"available": "0"`, where the product costs 200.
 2. When the sale is paid: `POST /wallets/{code}` once more, then this call, then `POST /wallets/{code}` a third time.
 
 A cashier can also start from the product. A wallet product that goes on the cart opens a dialog with the amount and a field for the card's code:
@@ -357,7 +357,7 @@ Your answer `200`:
 { "transactionId": "CAN-my8lo29m-3" }
 ```
 
-> **Current behavior.** After a `cancel` that your integration answered with `200`, the wallet in CommerceOS reads as before: `status` `active`, the same balance, no new transaction. A second `cancel` reaches your integration again, and `addFunds` is still taken. It may change.
+> **Current behavior.** After a `cancel` that your integration answered with `200`, the wallet in CommerceOS reads as before: `status` `active`, the same balance, no new transaction. A second `cancel` reaches your integration again, and `addFunds` is still taken. Because of that, answer a `cancel` of a card that is cancelled already as your provider does. It may change.
 
 **A failure** leaves the wallet as it was. No till makes this call.
 
@@ -484,7 +484,7 @@ The cashier opens the payment dialog, picks your method by its name and types or
 | `^EXC(\d{8})$` | `EXC12345678` | `POST /wallets/12345678` |
 | `^EXC(\d{8})$` | `ABC999` | None: the text is no card of the method |
 
-The till's dialogs that take a code do not cut it:
+The balance check, the top-up and the buy-back do not cut the text. The dialog of a wallet product does, as the cart does ([`activate`](#post-walletscodeactivate)).
 
 | Dialog | A text the pattern matches, `EXC77770002` | A bare code, `80000003` |
 |---|---|---|
@@ -507,7 +507,7 @@ Response `400`, shortened:
 { "details": "Wallet provider codePrefix is sealed once set; cannot change from 'EXC' to 'ZZZ'." }
 ```
 
-A configure is not held to that: another `codePrefix` in your `GET /methods` answer replaces the prefix, and an answer without the member clears it.
+> **Current behavior.** A configure is not held to that: another `codePrefix` in your `GET /methods` answer replaces the prefix, an answer without the member clears it, and a prefix that another wallet provider of the tenant has is taken as well. Because of that, answer the same `codePrefix` at every configure. It may change.
 
 ### The `Wallet` Means
 
@@ -631,7 +631,7 @@ The first answers `201` with `"status": "Inactive"` and `"providers": []`, the s
 - [ ] `id` is the same in the answers to `POST /wallets` and `POST /wallets/{code}`, and in `walletId` of the `Wallet` means.
 - [ ] Every transaction of a payment by a card has the `Wallet` means with `walletId` and `providerId`.
 - [ ] `POST /wallets/{code}/redeem` finds the card by your `id`.
-- [ ] A second `cancel` or `repurchase` of one card does no harm.
+- [ ] A second `cancel` or `repurchase` of one card does no harm. This holds while a `cancel` leaves the wallet in CommerceOS as it was and a buy-back at the till does not finish.
 - [ ] A payment that `redeem` refused is given back to the card by your integration. This holds while CommerceOS sends no refund for such a payment.
 
 ## Related

@@ -424,7 +424,7 @@ paths:
       tags:
         - "Wallet"
       summary: "Cancel a card"
-      description: "The action cancel of a wallet in the API. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. tags.reason is cancellation. CommerceOS makes the call each time the action runs, so the same card can arrive twice: answer a card that is cancelled already as your provider does. For a failure answer a non-2xx with an error body. The wallet stays as it was. Current behavior: the API's action answers a failure with 500, and '<code>: <message>' of your error in details. It may change."
+      description: "The action cancel of a wallet in the API. The request carries Content-Type text/plain;charset=UTF-8, not application/json: parse the body as JSON whatever the header says. tags.reason is cancellation. For a failure answer a non-2xx with an error body. The wallet stays as it was. Current behavior: after your 200 the wallet in CommerceOS reads as before and the action can run again, so the same card can arrive twice; because of that, answer a card that is cancelled already as your provider does. The API's action answers a failure with 500, and '<code>: <message>' of your error in details. It may change."
       parameters:
         - name: "code"
           in: "path"
