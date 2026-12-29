@@ -556,7 +556,7 @@ curl -X PATCH -u ":banana" "https://example.app.heads.com/api/v1/users" \
   }]'
 ```
 
-The body names two agents, the user's `agent` and the key's `node`: the key that sends it needs a scope that reads agents beside `admin`. Read both members in the answer. A `node` that names no agent is not refused: an agent without a name is made, and the key is bound to it.
+The body names two agents, the user's `agent` and the key's `node`: the key that sends it needs a scope that reads agents beside `admin`. Read both members in the answer. A `node` that names no agent is not refused: an agent without a name is made, and the key is bound to it. An `agent` that names no agent makes one too under `admin` with `users:read` or `supply-chains:write`, and answers `400` under `admin` with another scope that reads agents ([Users](../reference/users.md)).
 
 `replace` makes that credential collection exactly the supplied set, dropping anything unlisted — which is what makes the call idempotent. A key dropped this way is taken off the user and not removed: it answers `401`, it still reads at `/v1/apikey-credentials/{identifier}`, and its value stays taken (`409` `Another API key already holds this value.` for a new key with that value). `DELETE /v1/apikey-credentials/{identifier}` removes it. Use `add` to attach without disturbing what is there, and `remove` to detach specific entries. See [Array Write Operations](../reference/resource-patterns.md#array-write-operations).
 

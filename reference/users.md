@@ -24,6 +24,8 @@ Read the [scope story](#scopes) before you start — it determines what a given 
 
 Under a key that reads some agents and not the one named, the write is refused and no user is made: with `admin` and `org:read`, an `agent` that is a person or an integration answers `400` `Found no matching 'agent' using this index. Check identifiers.`, and an `agent` that is a company or a store is stored.
 
+An `agent` whose identifier no agent has is refused under some keys and makes an agent under others. Under `admin` with `users:read` or `supply-chains:write` the write answers `201`: an agent without a name is made, an object of type `agent` that holds the identifier, and the user points at it. Under `admin` with another scope that reads agents (`admin:read`, `supply-chains:read` and `org:read` among them) it answers `400` `Found no matching 'agent' using this index. Check identifiers.` and no user is made. Name an agent that exists.
+
 **There is no `users:write` scope.** User provisioning is an administrative operation, not something an ordinary integration key can do. A key scoped to `products:write` and `orders.sales:write` cannot create a user: its `POST /v1/users` answers `404`, as for a collection that is not there. Under `users:read` or `admin:read` the `POST` answers `400` `Found no matching 'user' using this index. Check identifiers.` Neither is a validation error — check the scope before you debug the request body.
 
 ---

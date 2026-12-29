@@ -287,7 +287,7 @@ Four calls are exceptions:
 An answer with a 2xx status and an empty body is taken as no value. Any other body of a 2xx answer
 must be JSON.
 
-> **Current behavior.** A read at `configure` that answers outside 2xx makes the `configure` action answer `500` with the message above in `details`. A read that answers 2xx with a body that is not the JSON the kind's page names, or that gets no answer, makes it answer `500` too, with a `details` that does not name the cause. For the `GET /methods` of a payment integration it is `(intermediate value) is not iterable` for an empty body and for JSON that is not a list, the reason the body did not parse for a body that is not JSON, and `fetch failed` for a call without an answer. It may change.
+> **Current behavior.** A read at `configure` that answers outside 2xx makes the `configure` action answer `500` with the message above in `details`. A read that answers 2xx with a body that is not the JSON the kind's page names, or that gets no answer, makes it answer `500` too, with a `details` that does not name the cause. For the `GET /methods` of a payment integration it is `(intermediate value) is not iterable` for an empty body, for a `204` and for the JSON bodies `{"a":1}`, `null` and `7`, `Cannot read properties of undefined (reading 'incoming')` for a JSON string such as `"text"`, the reason the body did not parse for a body that is not JSON, and `fetch failed` for a call without an answer. It may change.
 
 ## 7. Calls from Your Integration to CommerceOS
 

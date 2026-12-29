@@ -452,7 +452,7 @@ PATCH /v1/pos-terminals/posTerminalName=Kassa%201/cart
 | Body | Answer |
 |---|---|
 | `{"customer": { "identifiers": { "com.example.customerId": "CUST-001" } }}` | `200`, the cart with `customer` expanded. The customer is attached as the till attaches one: the trade relationship is ensured, and `relationship` and `projectReferenceRequired` follow. A project reference the cart holds that is not valid for the new customer is cleared |
-| `{"customer": null}` | `200`, the customer is detached. With none attached: `409`, "No customer attached to cart". On a cart that has a loyalty session: `409`, see below |
+| `{"customer": null}` | `200`, the customer is detached. With none attached: `409`, "No customer attached to cart". On a cart that has a loyalty session: `409`, unless the active loyalty provider supports rewards, see below |
 | a `customer` that matches nothing | `400` `The customer was not found; pass a reference to an existing one, e.g. { "identifiers": { "key": "…" } }.` Nothing is attached |
 | `{"manualNotes": "Called ahead, picks up at 17:00"}` | `200`, the receipt note. `null` clears it |
 | `{"visibility": "Everywhere"}` | `200`. One of `This terminal`, `This store`, `Everywhere`; the same values and the same rule as when parking. `null` clears it |
@@ -678,7 +678,7 @@ No request starts a loyalty session: the till starts it when a member identifies
 
 The till cancels a loyalty session when it empties a cart. The API cannot: while the cart has a loyalty session, `discardCart` and `resetSession` answer `409`. `parkCart` and `unclog` stay open.
 
-The till also removes a member's customer from the cart and ends the loyalty session with it. The API cannot end the session, so `{"customer": null}` on such a cart answers `409` (see [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)). The one request that does cancel a loyalty session is the supervisor's `denyAgeRestriction` on a lane that cancels on denial.
+The till also removes a member's customer from the cart and ends the loyalty session with it. The API cannot end the session, so `{"customer": null}` on such a cart answers `409` (see [The Cart's Customer, Note and Visibility](#the-carts-customer-note-and-visibility)). The exception is an active loyalty provider that supports rewards: there the request answers `200`, the customer is removed and the session is kept, and the till cancels the session when the cart is cleared at the till. The one request that does cancel a loyalty session is the supervisor's `denyAgeRestriction` on a lane that cancels on denial.
 
 A pending card tap (`session.cardAcquisitionStatus` is `"Pending"`) stops nothing: `discardCart`, `resetSession`, a `DELETE` of the last line, `parkCart` and `unclog` all go through, and the card is released at the payment terminal. A `DELETE` of the last line on a self-checkout with an active session keeps the card for that session.
 
@@ -729,7 +729,7 @@ The other texts quoted in this guide are English whatever the user's language. A
 
 | Text | When |
 |---|---|
-| The cart has a loyalty session; remove the customer at the till, which cancels the session. | `{"customer": null}` on a cart with a loyalty session |
+| The cart has a loyalty session; remove the customer at the till, which cancels the session. | `{"customer": null}` on a cart with a loyalty session, where the active loyalty provider does not support rewards |
 | The cart has a loyalty session; discard it at the till, which cancels the session. | `discardCart` and `resetSession` on a cart with a loyalty session |
 | The cart cannot be discarded: it has moved money or the terminal is frozen. | a `discardCart` that passed the other checks while the terminal still keeps the cart |
 | The terminal is not under an age control. | `denyAgeRestriction` on a lane that is not under an age-control lock |

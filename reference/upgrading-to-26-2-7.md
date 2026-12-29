@@ -373,7 +373,7 @@ Local credentials read `"actions": {"@type": "local credentials actions"}` under
 - **A preset discount function reads as `preset discount function`.** It read as `manual discount function`, and the preset row note and receipt note functions read under their own `@type` too. A client that picked functions out by `@type` adds the three types. See [POS Examples → The Preset Discount Function](../guide/examples/pos.md#the-preset-discount-function).
 - **The write that creates a POS function answers the members of the function's own type.** See [POS Examples → POS Functions](../guide/examples/pos.md#pos-functions).
 - **The membership consent settings of a POS profile are checked together.** A profile write that leaves them inconsistent answers `400`: send them in one body. See [POS Examples → The Create-Customer Form](../guide/examples/pos.md#the-create-customer-form).
-- **`{"customer": null}` on a cart with a loyalty session is `409`.** It detached the customer. The customer is removed at the till, which cancels the session. See [POS Carts → The Cart's Customer, Note and Visibility](working-with/pos-carts.md#the-carts-customer-note-and-visibility).
+- **`{"customer": null}` on a cart with a loyalty session is `409`.** It detached the customer. The customer is removed at the till, which cancels the session. Where the active loyalty provider supports rewards, the request answers `200`: the customer is removed and the session is kept. See [POS Carts → The Cart's Customer, Note and Visibility](working-with/pos-carts.md#the-carts-customer-note-and-visibility).
 
 ### D3. Fixed
 
