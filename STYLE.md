@@ -210,7 +210,7 @@ There are two notations, by the kind of page.
   | Wallet | `wallet.schema.json`; the payment types come from `dto.schema.json` | `wallet.routes.mjs`, which takes the payment routes from `payment.routes.mjs` |
   | Loyalty | `loyalty.schema.json` | `loyalty.routes.mjs` |
 
-  The OpenAPI documents under `guide/examples/` (`<kind>-epi/epi-openapi.yaml`, `payment-epi/commerceos-openapi.yaml`, `epi/commerceos-openapi.yaml`) are generated from them by `tools/epi-check/openapi.mjs`. After a change to a home, run `node openapi.mjs` in `tools/epi-check`, then the tests of part 11. Do not edit a generated document by hand. A test of `tools/epi-check` holds each kind's page to its home: every route of a document is on the page and the other way round, and every member of the kind's schema file is named on the page.
+  The OpenAPI documents under `guide/examples/` (`<kind>-epi/epi-openapi.yaml`, `payment-epi/commerceos-openapi.yaml`, `epi/commerceos-openapi.yaml`) are generated from them by `tools/epi-check/openapi.mjs`. After a change to a home, run `node openapi.mjs` in `tools/epi-check`, then the tests of part 11. Do not edit a generated document by hand. A sentence of a shared description that is true of some documents only stands under `x-notes` beside the description, and a document names the notes it takes in `notes` of its entry in the route table. A test of `tools/epi-check` holds each kind's page to its home: every route of a document is on the page and the other way round, and every member of the kind's schema file is named on the page.
 
 ## 9. One Subject, One Text
 

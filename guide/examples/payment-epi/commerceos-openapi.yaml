@@ -322,7 +322,7 @@ components:
           description: "clientSecret from the install payload."
         scope:
           type: "string"
-          description: "scope from the install payload, or the subset you need, space-separated: me, orders.payments:write, payment-records:write and the <store>:write scope of your key-value store. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist fails the whole request with 400 invalid_scope."
+          description: "scope from the install payload, or the subset you need, space-separated. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist fails the whole request with 400 invalid_scope. A payment integration needs me, orders.payments:write, payment-records:write and the <store>:write scope of its key-value store."
       required:
         - "grant_type"
         - "client_id"

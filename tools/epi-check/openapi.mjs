@@ -39,7 +39,8 @@ const ref = name => ({ $ref: `#/components/schemas/${name}` });
 const json = schema => ({ "application/json": { schema } });
 /** A schema of a route table: a name of a schema file's definition, or a literal schema. */
 const schemaOf = value => typeof value === "string" ? ref(value) : value;
-const ERROR_RESPONSE = { description: "A failed call: a non-2xx status with an error body. CommerceOS reads it, except on a stream, whose body it discards.", content: json(ref("ErrorBody")) };
+const ERROR_RESPONSE = { description: "A failed call: a non-2xx status with an error body.", content: json(ref("ErrorBody")) };
+const STREAM_ERROR_RESPONSE = { description: "A failed call: a non-2xx status. CommerceOS discards its body.", content: json(ref("ErrorBody")) };
 const COS_ERROR_RESPONSE = { description: "A failed call: a non-2xx status with a CommerceOS error body: the text in error, and mostly the reason in details.", content: json(ref("CosErrorBody")) };
 const TOKEN_ERROR_RESPONSE = { description: "A refused token request, in OAuth2 shape: 400 invalid_scope for a scope that does not exist, 401 invalid_client for a wrong client id or secret.", content: json(ref("TokenErrorBody")) };
 
@@ -71,7 +72,8 @@ function epiOperation(route) {
     if (route.request) operation.requestBody = { required: route.requestRequired !== false, content: route.requestText
         ? { "text/plain": { schema: { type: "string", contentMediaType: "application/json", contentSchema: schemaOf(route.request) } } }
         : json(schemaOf(route.request)) };
-    operation.responses = { ...responseOf(route.response), "4XX": route.failure ? { description: route.failure } : ERROR_RESPONSE };
+    // `default` and not `4XX`: CommerceOS takes every status outside 2xx as a failure, a 500 as a 422.
+    operation.responses = { ...responseOf(route.response), default: route.failure ? { description: route.failure } : route.response === "stream" ? STREAM_ERROR_RESPONSE : ERROR_RESPONSE };
     return operation;
 }
 
@@ -128,6 +130,20 @@ const CONTEXT_PARAMETERS = {
     DebugInfo: header("X-EPI-Debug-Info", "JSON with nodeName, baseUrl and name. Logging only. CommerceOS always sends all three headers; check at least X-EPI-Context-Config-Id."),
 };
 
+/**
+ * A description of a schema file may have sentences that are true of some documents only, under `x-notes`:
+ * `{ description, "x-notes": { <note>: <sentence> } }`. A document names the notes it takes in `notes`;
+ * each such sentence follows the description, and `x-notes` itself is never written.
+ */
+function withNotes(value, notes) {
+    if (Array.isArray(value)) return value.map(item => withNotes(item, notes));
+    if (!value || typeof value !== "object") return value;
+    const { "x-notes": own, ...rest } = value;
+    const result = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, withNotes(v, notes)]));
+    if (own) result.description = [rest.description, ...Object.entries(own).filter(([note]) => notes.includes(note)).map(([, sentence]) => sentence)].join(" ");
+    return result;
+}
+
 /** A document of the routes that an integration serves. */
 function buildEpi(definition, defs) {
     const paths = {};
@@ -171,7 +187,7 @@ function buildCos(definition, defs) {
 /** One document, by its definition or its id. */
 export function build(definition, defs) {
     if (typeof definition === "string") definition = byId(definition);
-    defs ??= loadDefs(definition.schemas);
+    defs = withNotes(defs ?? loadDefs(definition.schemas), definition.notes ?? []);
     return definition.side === "cos" ? buildCos(definition, defs) : buildEpi(definition, defs);
 }
 

@@ -28,7 +28,10 @@
         "clientSecret": { "type": "string", "description": "The OAuth2 client secret. CommerceOS refuses to install an integration whose client has no secret." },
         "scope": {
           "type": "string",
-          "description": "The scopes of that client, space-separated, as CommerceOS holds them. A client created in the back office for an integration has: me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read, and the administrator adds <store>:write when the integration keeps state in a key-value store. Send the string back as scope in the token request, or the subset you need: me, orders.payments:write, payment-records:write and your store scope. An install changes none of the client's scopes (it creates the key-value store named by each <name>:write scope the client holds where no panel or store has that name), and a token never carries a scope the client lacks."
+          "description": "The scopes of that client, space-separated, as CommerceOS holds them. A client created in the back office for an integration has: me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read, and the administrator adds <store>:write when the integration keeps state in a key-value store. Send the string back as scope in the token request, or the subset you need. An install changes none of the client's scopes (it creates the key-value store named by each <name>:write scope the client holds where no panel or store has that name), and a token never carries a scope the client lacks.",
+          "x-notes": {
+            "paymentClient": "A payment integration needs me, orders.payments:write, payment-records:write and its store scope."
+          }
         }
       },
       "required": ["cosBaseUrl", "tokenUrl", "clientId", "clientSecret", "scope"],
@@ -373,9 +376,10 @@
       "properties": {
         "code": {
           "type": "string",
-          "description": "A provider-defined code. On a Fail step the POS shows the translation of the code when it has one (translation key ErrorCondition:<code>), else message, and never concatenates the two. On an error body (transactions, cancel, test, methods, terminals) the cashier sees '<code>: <message>' verbatim."
+          "description": "A provider-defined code. Where CommerceOS shows an error body, it shows '<code>: <message>' verbatim.",
+          "x-notes": { "stream": "On a Fail step the POS shows the translation of the code when it has one (translation key ErrorCondition:<code>), else message, and never concatenates the two." }
         },
-        "message": { "type": "string", "description": "A human-readable description. On a Fail step the cashier sees errors[0].message unless code has a translation." },
+        "message": { "type": "string", "description": "A human-readable description.", "x-notes": { "stream": "On a Fail step the cashier sees errors[0].message unless code has a translation." } },
         "params": {
           "type": "array",
           "items": { "type": "string" },
@@ -395,7 +399,8 @@
         }
       },
       "required": ["errors"],
-      "description": "The body of a non-2xx answer on every route except PUT /payments/{paymentKey}. On the stream route CommerceOS discards the body and the cashier sees 'Request failed: <status>.'; report a payment error as a Fail step in a 200 stream instead. A non-2xx whose body is not JSON with errors is shown as 'Request failed: <status>.' followed by a parse note."
+      "description": "The body of a non-2xx answer. A body that is JSON without errors is shown as 'Request failed: <status>.', and one that is not JSON as that text followed by a parse note.",
+      "x-notes": { "stream": "PUT /payments/{paymentKey} is the exception: CommerceOS discards the body of a non-2xx answer there and the cashier sees 'Request failed: <status>.'; report a payment error as a Fail step in a 200 stream instead." }
     },
     "StepCreate": {
       "type": "object",
@@ -596,7 +601,10 @@
         "client_secret": { "type": "string", "description": "clientSecret from the install payload." },
         "scope": {
           "type": "string",
-          "description": "scope from the install payload, or the subset you need, space-separated: me, orders.payments:write, payment-records:write and the <store>:write scope of your key-value store. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist fails the whole request with 400 invalid_scope."
+          "x-notes": {
+            "paymentClient": "A payment integration needs me, orders.payments:write, payment-records:write and the <store>:write scope of its key-value store."
+          },
+          "description": "scope from the install payload, or the subset you need, space-separated. A request without scope gets every scope the client holds. A requested scope the client lacks is left out of the token without an error, so read scope in the answer: a missing store scope shows up as 404 on the first state call, not at the token. A scope that does not exist fails the whole request with 400 invalid_scope."
         }
       },
       "required": ["grant_type", "client_id", "client_secret"]

@@ -44,7 +44,7 @@ export const EPI_ROUTES = [
 /** The document of the wallet kind. openapi.mjs writes it. */
 export const documents = [
     {
-        id: "wallet-epi", side: "epi", file: "guide/examples/wallet-epi/epi-openapi.yaml", schemas: ["dto.schema.json", "wallet.schema.json"],
+        id: "wallet-epi", side: "epi", notes: ["stream"], file: "guide/examples/wallet-epi/epi-openapi.yaml", schemas: ["dto.schema.json", "wallet.schema.json"],
         page: "guide/examples/wallet-epi.md",
         title: "Wallet EPI: the routes that your integration serves",
         description: "The seventeen routes that CommerceOS calls on a wallet integration, as the wallet EPI (External Partner Interface) specifies them, under the baseUrl of the wallet integration record. A wallet integration is a payment integration that holds the balance of gift cards, vouchers or bonus checks: it serves the ten routes of the payment contract, where GET /methods answers the wallet's own item, and seven routes for the cards. The routes install, uninstall and config-schema carry no context headers. Every other route carries the three X-EPI-Context headers, and nothing else identifies the caller: protect the endpoint at the network level. Each operation says when CommerceOS calls it; each schema field says what it means. The calls in the other direction are those of every kind: epi/commerceos-openapi.yaml. What a schema cannot state, such as what the cashier sees, is in wallet-epi.md, and for a payment in payment-epi/reference.md.",

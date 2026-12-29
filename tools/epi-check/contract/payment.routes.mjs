@@ -33,7 +33,7 @@ export const COS_ROUTES = [
 /** The two documents of the payment kind. openapi.mjs writes them. */
 export const documents = [
     {
-        id: "payment-epi", side: "epi", file: "guide/examples/payment-epi/epi-openapi.yaml", schemas: ["dto.schema.json"],
+        id: "payment-epi", side: "epi", notes: ["stream", "paymentClient"], file: "guide/examples/payment-epi/epi-openapi.yaml", schemas: ["dto.schema.json"],
         page: "guide/examples/payment-epi/reference.md",
         title: "Payment EPI: the routes that your integration serves",
         description: "The ten routes that CommerceOS calls on a payment integration, as the payment EPI (External Partner Interface) specifies them, under the baseUrl of the payment integration record. Bare routes carry no context headers, because they run before any configuration exists. Contextful routes carry the three X-EPI-Context headers, and nothing else identifies the caller: protect the endpoint at the network level. Each operation says when CommerceOS calls it; each schema field says what it means. The calls in the other direction are in commerceos-openapi.yaml. Behavior that a schema cannot state, such as what the cashier sees and the ledger effect of each action, is in reference.md.",
@@ -42,7 +42,7 @@ export const documents = [
         routes: EPI_ROUTES, extra: ["ErrorBody", "PaymentStep"],
     },
     {
-        id: "payment-cos", side: "cos", file: "guide/examples/payment-epi/commerceos-openapi.yaml", schemas: ["dto.schema.json"],
+        id: "payment-cos", side: "cos", notes: ["stream", "paymentClient"], file: "guide/examples/payment-epi/commerceos-openapi.yaml", schemas: ["dto.schema.json"],
         page: "guide/examples/payment-epi/reference.md",
         title: "CommerceOS for payment integrations: the routes that your integration calls",
         description: "The four things a payment integration does on CommerceOS, with the OAuth2 client it received in the install payload: get a token, read the configuration behind a context id, keep its own state in its key-value store, and complete a payment asynchronously. Every call carries Authorization: Bearer <token>, content-type application/json and accept application/json. The scopes of the client bound what it can do; a client created in the back office for an integration has me geo:read orders.sales:write orders.payments:write payment-records:write payment-means:read, and the administrator adds {store}:write for the integration's key-value store. These routes need me, orders.payments:write, payment-records:write and that store scope. Other resources, such as payment integrations and payment terminals, are not available to the client. The full CommerceOS API is documented at {cosBaseUrl}/api-docs.",
